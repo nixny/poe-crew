@@ -1061,6 +1061,9 @@ var (
 )
 
 func p2pErrCode(err error) string {
+	if err == nil {
+		return ""
+	}
 	s := err.Error()
 	switch {
 	case errors.Is(err, tailnet.ErrSetupToken):

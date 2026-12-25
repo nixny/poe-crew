@@ -370,6 +370,12 @@ func TestCodesThatDoNotCount(t *testing.T) {
 	}
 	try("expired", expired, "p2p.invite_expired")
 	anna.do(t, "renew_invite", p2pIn{Days: 7})
+	// Whose address comes first in the code is chance, and until Ben has heard of it he still lets Cleo in (see p2p.Store).
+	waitFor(t, "Ben knows too", func() bool {
+		here, _ := anna.p2pNow().node.Store.Doc()
+		there, _ := ben.p2pNow().node.Store.Doc()
+		return there.InviteEpoch == here.InviteEpoch
+	})
 	try("withdrawn", good, "p2p.invite_withdrawn")
 
 	good = anna.code(t)
