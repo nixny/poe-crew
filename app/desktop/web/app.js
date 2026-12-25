@@ -190,7 +190,9 @@ function dialog({ title, text, ok, cancel, list, tick, input, first, danger, hol
     const scrim = h('div', { class: 'scrim on' });
     const okBtn = h('button', { class: 'btn pri' }, ok || t('ui.ok'));
     const opener = document.activeElement;
-    const close = (v) => { dlg.classList.remove('on'); scrim.classList.remove('on'); pageStill(); setTimeout(() => { dlg.remove(); scrim.remove(); }, 250); focusBack(opener); resolve(v); };
+    // After a held yes the focus does not go back to the button that opened the dialog: the key is still down, and its
+    // repeat pressed that button again, so the first question came up once more (found by the Mac session, 25.12.).
+    const close = (v) => { dlg.classList.remove('on'); scrim.classList.remove('on'); pageStill(); setTimeout(() => { dlg.remove(); scrim.remove(); }, 250); if (!(hold && v)) focusBack(opener); resolve(v); };
     let sw = '';
     if (tick) { sw = tgl(tick, false, (on) => { okBtn.disabled = !on; }); okBtn.disabled = true; }
     let field = null;
