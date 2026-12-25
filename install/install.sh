@@ -86,7 +86,9 @@ if [ -n "$BINARY" ]; then
 	cp "$BINARY" "$TMP/poecrew"
 else
 	[ -n "$MINISIGN_PUBKEY" ] || die "this installer has no release key yet; use --binary <file>"
-	command -v minisign >/dev/null || { apt-get update -qq; apt-get install -y -qq minisign >/dev/null; }
+	command -v minisign >/dev/null || { apt-get update -qq; apt-get install -y -qq minisign >/dev/null; } ||
+		die "this system has no minisign, which checks the download (Ubuntu has it since 24.04, Debian since 12).
+Use a newer system, or download the program yourself (https://github.com/$REPO/releases) and name it: --binary <file>"
 	if [ -n "$VERSION" ]; then base="https://github.com/$REPO/releases/download/$VERSION"
 	else base="https://github.com/$REPO/releases/latest/download"; fi
 	say "downloading the server program"

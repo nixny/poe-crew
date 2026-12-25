@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"io"
+	"log"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -573,18 +574,31 @@ func TestSecretEnv(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "tailnet_key"), []byte("from systemd\n"), 0o600)
 	os.WriteFile(filepath.Join(dir, "other"), []byte("from the file\n"), 0o600)
-	for _, x := range []struct{ value, file, creds, want string }{
-		{"", "", "", ""},
-		{"", "", dir, "from systemd"},
-		{"", filepath.Join(dir, "other"), dir, "from the file"},
-		{"direct", filepath.Join(dir, "other"), dir, "direct"},
-		{"", "", t.TempDir(), ""},
+	os.Mkdir(filepath.Join(dir, "unreadable"), 0o700)
+	var said bytes.Buffer
+	log.SetOutput(&said)
+	defer log.SetOutput(os.Stderr)
+	for _, x := range []struct {
+		value, file, creds, want string
+		logs                     bool // a file named for it that cannot be read
+	}{
+		{"", "", "", "", false},
+		{"", "", dir, "from systemd", false},
+		{"", filepath.Join(dir, "other"), dir, "from the file", false},
+		{"direct", filepath.Join(dir, "other"), dir, "direct", false},
+		{"", "", t.TempDir(), "", false},
+		{"", filepath.Join(dir, "unreadable"), "", "", true},
+		{"", filepath.Join(dir, "missing"), "", "", true},
 	} {
+		said.Reset()
 		t.Setenv("POECREW_TAILNET_KEY", x.value)
 		t.Setenv("POECREW_TAILNET_KEY_FILE", x.file)
 		t.Setenv("CREDENTIALS_DIRECTORY", x.creds)
 		if got := secretEnv("POECREW_TAILNET_KEY"); got != x.want {
 			t.Errorf("%+v: %q", x, got)
+		}
+		if x.logs != strings.Contains(said.String(), "POECREW_TAILNET_KEY: ") || strings.Contains(said.String(), "from ") {
+			t.Errorf("%+v: the log says %q", x, said.String())
 		}
 	}
 }

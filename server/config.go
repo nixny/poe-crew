@@ -30,6 +30,8 @@
 package server
 
 import (
+	"errors"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
@@ -156,7 +158,8 @@ func (c Config) discordEnabled() bool { return c.DiscordID != "" && c.DiscordSec
 func (c Config) secureCookies() bool { return strings.HasPrefix(c.PublicURL, "https://") }
 
 // secretEnv reads a secret from K, from the file named in K_FILE (Docker secrets), or from systemd's credential of that
-// name (POECREW_TAILNET_KEY: tailnet_key, see install/install.sh). Never logged.
+// name (POECREW_TAILNET_KEY: tailnet_key, see install/install.sh). Never logged; that a file named for it cannot be read
+// is: a wrong permission looked as if nothing had been set.
 func secretEnv(k string) string {
 	if v := env(k, ""); v != "" {
 		return v
@@ -166,8 +169,12 @@ func secretEnv(k string) string {
 		f = filepath.Join(dir, strings.ToLower(strings.TrimPrefix(k, "POECREW_")))
 	}
 	if f != "" {
-		if b, err := os.ReadFile(f); err == nil {
+		b, err := os.ReadFile(f)
+		if err == nil {
 			return strings.TrimSpace(string(b))
+		}
+		if env(k+"_FILE", "") != "" || !errors.Is(err, fs.ErrNotExist) {
+			log.Printf("%s: %v", k, err)
 		}
 	}
 	return ""

@@ -32,7 +32,14 @@ jobs:
       - name: scripts are well-formed
         run: shellcheck -S error install/install.sh backup/backup.sh
       - name: minisign can be installed (needed for downloads)
+        if: matrix.os != 'ubuntu-22.04'
         run: sudo apt-get update -qq && sudo apt-get install -y -qq minisign && command -v minisign
+      - name: without minisign nothing is downloaded, and the reason is said
+        if: matrix.os == 'ubuntu-22.04' # there is no such package yet
+        run: |
+          if out="$(sudo bash install/install.sh --local 2>&1)"; then exit 1; fi
+          echo "$out"; echo "$out" | grep -F "this system has no minisign"
+          test ! -e /opt/poecrew
       - name: install
         run: |
           sudo bash install/install.sh --local --binary ./poecrew
@@ -50,7 +57,7 @@ jobs:
           if sudo journalctl -u poecrew --since "$since" --no-pager | grep -F "Discord login is off"; then exit 1; fi
           if sudo journalctl -u poecrew --no-pager | grep -F not-a-real-secret; then exit 1; fi
       - name: only the right file, signed and not older, is installed
-        if: matrix.os != 'ubuntu-22.04' # its minisign checks signatures, but cannot make a key without a password
+        if: matrix.os != 'ubuntu-22.04'
         run: |
           mkdir -p web/latest web/v9.9.8 && cd web && minisign -G -W -p test.pub -s test.key >/dev/null
           arch="$(dpkg --print-architecture)"; f="poecrew-server-linux-$arch"
@@ -103,19 +110,23 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: docker build -f docker/Dockerfile -t poecrew .
-      - name: start it as compose.yaml does
+      - name: start it with compose.yaml
+        working-directory: docker
+        env: { POECREW_IMAGE: poecrew }
         run: |
-          mkdir -m 700 secrets && echo not-a-real-secret > secrets/discord_secret && chmod 644 secrets/discord_secret
-          run() { docker run -d --name crew --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
-            -e POECREW_PUBLIC_URL=https://crew.example.org -e POECREW_DISCORD_ID=123456789012345678 \
-            -e POECREW_DISCORD_SECRET_FILE=/run/secrets/discord_secret -v "$PWD/secrets:/run/secrets:ro" \
-            -v crew-data:/data -p 127.0.0.1:8080:8080 poecrew; }
-          up() { for _ in $(seq 1 20); do curl -fsS http://127.0.0.1:8080/healthz && return; sleep 1; done; docker logs crew; return 1; }
-          run; up
-          if docker logs crew 2>&1 | grep -F "Discord login is off"; then exit 1; fi
-          docker stop crew && docker rm crew
-          run; up
-          docker rm -f crew
+          sed 's/^POECREW_DISCORD_ID=.*/POECREW_DISCORD_ID=123456789012345678/' .env.example > .env
+          mkdir secrets && echo not-a-real-secret > secrets/discord_secret && chmod 700 secrets && chmod 644 secrets/*
+          up() {
+            docker compose up -d --no-build --pull never "$@" poecrew # without Caddy, which wants a real domain
+            id="$(docker compose ps -q poecrew)"
+            ip="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$id")"
+            for _ in $(seq 1 20); do curl -fsS "http://$ip:8080/healthz" && return; sleep 1; done
+            docker compose logs poecrew; return 1
+          }
+          up
+          if docker compose logs poecrew | grep -F "Discord login is off"; then exit 1; fi
+          up --force-recreate # a new container on the same data
+          docker compose down
       - name: the compose files are valid
         working-directory: docker
         run: |
