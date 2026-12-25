@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -56,6 +57,7 @@ const (
 	headerAuth   = "X-PoeCrew-P2P"
 	headerResp   = "X-PoeCrew-P2P-Answer"
 	headerProto  = "X-PoeCrew-P2P-Version"
+	headerBig    = "X-PoeCrew-P2P-Big" // the app that asks for a file takes one over smallBlob
 	pathPrefix   = "/p2p/v1/"
 	maxPushCount = 2000
 )
@@ -664,8 +666,9 @@ type fileMiss struct {
 }
 
 const (
-	missesRound = 20        // so many files a peer does not have are asked for in one round
-	refusedWait = time.Hour // what was refused is not loaded again before that
+	missesRound = 20               // so many files a peer does not have are asked for in one round
+	refusedWait = time.Hour        // what was refused is not loaded again before that
+	filesRound  = 45 * time.Second // after that no further file is begun: the next round goes on
 )
 
 // Files downloads the crew's files and its players' pictures that are not here yet from a peer that just answered. One
@@ -677,7 +680,8 @@ func (n *Node) Files(ctx context.Context, peer string) {
 	}
 	n.vmu.Lock()
 	missed := map[string]fileMiss{}
-	for _, sum := range n.lacking() {
+	lacking := n.lacking()
+	for sum := range lacking {
 		if m := n.missed[peer+" "+sum]; !m.refused || n.now().Sub(m.at) >= refusedWait {
 			missed[sum] = m
 		}
@@ -685,13 +689,13 @@ func (n *Node) Files(ctx context.Context, peer string) {
 	n.vmu.Unlock()
 	order := sortedKeys(missed)
 	slices.SortStableFunc(order, func(a, b string) int { return missed[a].at.Compare(missed[b].at) })
-	misses, busyInRow, got := 0, 0, false
+	misses, busyInRow, got, began := 0, 0, false, time.Now()
 	defer func() {
 		if got {
 			n.changed() // the page can show them, and the next round goes on at once
 		}
 	}()
-	for len(order) > 0 {
+	for len(order) > 0 && time.Since(began) < filesRound {
 		sum := order[0]
 		order = order[1:]
 		n.vmu.Lock()
@@ -721,7 +725,9 @@ func (n *Node) Files(ctx context.Context, peer string) {
 		if busy {
 			continue
 		}
-		data, err := n.get(ctx, peer, "blob/"+sum)
+		fctx, cancel := context.WithTimeout(ctx, FileTime(lacking[sum]))
+		data, err := n.get(fctx, peer, "blob/"+sum)
+		cancel()
 		if err == nil {
 			err = n.keepFile(data, sum)
 		}
@@ -747,20 +753,21 @@ func (n *Node) Files(ctx context.Context, peer string) {
 	}
 }
 
-// lacking lists the files of the crew and the pictures of its players that are not here, as far as this app would ever
-// play or show them.
-func (n *Node) lacking() []string {
-	need := map[string]bool{}
+// lacking lists the files of the crew and the pictures of its players that are not here, with their sizes, as far as this
+// app would ever play or show them.
+func (n *Node) lacking() map[string]int64 {
+	need := map[string]int64{}
 	doc, _ := n.Store.Doc()
 	for key, it := range doc.Media {
-		if media.Now(ListOfKey(key)) != "" { // the key's list says the kind
-			need[it.Sum] = true
+		if media.Now(ListOfKey(key)) != "" && it.Size <= MaxBlob { // the key's list says the kind
+			need[it.Sum] = it.Size
 		}
 	}
 	for _, sum := range n.Store.ProfilePics() {
-		need[sum] = true
+		need[sum] = media.PictureMax
 	}
-	return slices.DeleteFunc(sortedKeys(need), n.Blobs.Has)
+	maps.DeleteFunc(need, func(sum string, _ int64) bool { return n.Blobs.Has(sum) })
+	return need
 }
 
 // tidyAfter is how long a file nobody names stays: one that was just added is not in the crew document yet.
@@ -899,8 +906,11 @@ func (n *Node) ask(ctx context.Context, method, peer, what, to string, body []by
 	if n.HTTP != nil {
 		hc = *n.HTTP
 	}
+	most := int64(maxReqBody)
 	if strings.HasPrefix(what, "blob/") {
 		hc.Timeout = 0 // a file over a slow line takes longer than an answer: ctx says how long (Files)
+		most = MaxBlob
+		req.Header.Set(headerBig, "1")
 	}
 	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse } // no app sends one
 	resp, err := hc.Do(req)
@@ -908,7 +918,7 @@ func (n *Node) ask(ctx context.Context, method, peer, what, to string, body []by
 		return nil, "", err
 	}
 	defer resp.Body.Close()
-	b, err := io.ReadAll(io.LimitReader(resp.Body, maxReqBody+1))
+	b, err := io.ReadAll(io.LimitReader(resp.Body, most+1))
 	if err != nil {
 		return nil, "", err
 	}
@@ -1267,6 +1277,9 @@ func (n *Node) handleBlob(w http.ResponseWriter, r *http.Request, caller string,
 	}
 	data, err := n.Blobs.Get(r.PathValue("sum"))
 	if err != nil {
+		return httpErr{http.StatusNotFound, noFileHere}
+	}
+	if len(data) > smallBlob && r.Header.Get(headerBig) == "" { // it would refuse the file, and load it again and again
 		return httpErr{http.StatusNotFound, noFileHere}
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")

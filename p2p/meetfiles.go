@@ -11,6 +11,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
+	"time"
 
 	"poecrew/media"
 )
@@ -50,7 +52,7 @@ func (n *Node) meetWants() (lack map[string]string, mine map[string]bool) {
 	}
 	doc, _ := n.Store.Doc()
 	for key, it := range doc.Media {
-		if media.Now(ListOfKey(key)) != "" {
+		if media.Now(ListOfKey(key)) != "" && it.Size <= MaxBlob {
 			add(it.Sum, doc.Creator)
 		}
 	}
@@ -70,15 +72,15 @@ func (n *Node) meetFiles(ctx context.Context, m *Meet) error {
 		if _, ok := m.Files[sum]; ok || !n.Blobs.Has(sum) {
 			continue
 		}
-		if left == 0 {
-			m.bringing = true
-			return nil
-		}
-		left--
 		data, err := n.Blobs.Get(sum)
 		if err != nil {
 			continue
 		}
+		if left == 0 || !timeFor(ctx, int64(len(data))) {
+			m.bringing = true
+			return nil
+		}
+		left--
 		ref := meetFileRef{K: newMeetKey()}
 		g, err := ref.aead()
 		if err != nil {
@@ -123,6 +125,10 @@ func (n *Node) meetFiles(ctx context.Context, m *Meet) error {
 		}
 		left--
 		if err := n.meetFetchFile(ctx, m, sum, ref); err != nil {
+			if errors.Is(err, errNoTime) {
+				m.More = true
+				break
+			}
 			if errors.Is(err, ErrMeetWait) {
 				m.More = true
 				return err
@@ -174,16 +180,30 @@ func (n *Node) meetFind(ctx context.Context, m *Meet, sum, author string) (meetF
 	return ref, ok, nil
 }
 
+// errNoTime: this round is too short for that file. A later one has the time (app/desktop: meetRound).
+var errNoTime = errors.New("p2p: no time left for this file")
+
+// timeFor tells whether a file of that size can come through before ctx ends. Begun all the same, it would hold up what
+// the player waits for, and fail.
+func timeFor(ctx context.Context, size int64) bool {
+	end, ok := ctx.Deadline()
+	return !ok || time.Until(end) >= FileTime(size)
+}
+
 func (n *Node) meetFetchFile(ctx context.Context, m *Meet, sum string, ref meetFileRef) error {
 	msg, err := m.call(ctx, n.now(), http.MethodGet, ref.M, "", nil, nil)
 	if err != nil {
 		return err
 	}
-	_, link := msg.file("file")
-	if link == "" {
+	i := slices.IndexFunc(msg.Attachments, func(a meetAtt) bool { return a.Filename == "file" })
+	if i < 0 {
 		return errBadRecord
 	}
-	b, err := m.fetch(ctx, n.now(), link)
+	size := msg.Attachments[i].Size
+	if !timeFor(ctx, size) {
+		return errNoTime
+	}
+	b, err := m.fetchLarge(ctx, n.now(), msg.Attachments[i].URL, size)
 	if err != nil {
 		return err
 	}

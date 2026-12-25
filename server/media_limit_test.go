@@ -96,3 +96,24 @@ func TestReplaceInAFullStore(t *testing.T) {
 	_, code = put("song_milestone", 101, 7, "")
 	want("a bigger one into it", code, "media.quota", 2)
 }
+
+// An animated picture may have 10 MB (25.12.), a song 4: each has its own limit, although all come to one address.
+func TestLargestUpload(t *testing.T) {
+	ts := newTestServer(t)
+	anna := ts.crewWith("Anna")[0]
+	gif := append([]byte("GIF89a"), make([]byte, 10<<20-6)...)
+	for _, x := range []struct {
+		what, kind, slot string
+		data             []byte
+		want             any
+	}{
+		{"a GIF of 10 MB", "gif", "gif_bad", gif, nil},
+		{"a larger one", "gif", "gif_bad", append(gif, 0), "file.too_big"},
+		{"a song over 4 MB", "song", "song_good", append(fakeMP3(100), make([]byte, 4<<20)...), "file.too_big"},
+	} {
+		_, m := anna.do("POST", "/api/v2/crew/media?kind="+x.kind+"&slot="+x.slot+"&name=X", bytes.NewReader(x.data), map[string]string{"Content-Type": "application/octet-stream"})
+		if m["error"] != x.want {
+			t.Errorf("%s: %v", x.what, m["error"])
+		}
+	}
+}

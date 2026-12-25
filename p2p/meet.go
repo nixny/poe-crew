@@ -77,11 +77,11 @@ var (
 
 const (
 	meetPrefix   = "pcb1:"
-	meetTail     = 64 << 10        // a page's changing part; larger: folded into the old part
-	meetPageRest = 3 * time.Minute // pages are written at most this often; until then the news carry it
-	meetNewsOld  = 60              // records that stay in the news although their page has them
-	meetNewsMax  = 1000            // hard limit of the news
-	meetMaxFile  = 10 << 20
+	meetTail     = 64 << 10           // a page's changing part; larger: folded into the old part
+	meetPageRest = 3 * time.Minute    // pages are written at most this often; until then the news carry it
+	meetNewsOld  = 60                 // records that stay in the news although their page has them
+	meetNewsMax  = 1000               // hard limit of the news
+	meetMaxFile  = 20 << 20           // Discord takes no larger one (10 MB until September 2026)
 	meetMaxPlain = 64 << 20           // such a file unpacked: a page has a player's whole history
 	meetMaxRecs  = MaxEventsPerPlayer // … and its records
 	meetMaxV     = 1 << 40            // nobody writes a page that often
@@ -188,14 +188,17 @@ func meetName(id string) string { return id[:min(len(id), 10)] }
 // ── Talking to Discord ───────────────────────────────────────────────────────
 
 type meetMsg struct {
-	ID          string `json:"id"`
-	Content     string `json:"content"`
-	Edited      string `json:"edited_timestamp"`
-	Attachments []struct {
-		ID       string `json:"id"`
-		Filename string `json:"filename"`
-		URL      string `json:"url"`
-	} `json:"attachments"`
+	ID          string    `json:"id"`
+	Content     string    `json:"content"`
+	Edited      string    `json:"edited_timestamp"`
+	Attachments []meetAtt `json:"attachments"`
+}
+
+type meetAtt struct {
+	ID       string `json:"id"`
+	Filename string `json:"filename"`
+	URL      string `json:"url"`
+	Size     int64  `json:"size"`
 }
 
 func (g *meetMsg) file(name string) (id, link string) {
@@ -212,11 +215,16 @@ type meetFile struct {
 	data []byte
 }
 
-func (m *Meet) client() *http.Client {
+// client is what asks Discord. size: how much goes or comes, a large file takes longer than an answer.
+func (m *Meet) client(size int64) *http.Client {
+	hc := http.Client{Timeout: 30 * time.Second}
 	if m.HTTP != nil {
-		return m.HTTP
+		hc = *m.HTTP
 	}
-	return &http.Client{Timeout: 30 * time.Second}
+	if hc.Timeout > 0 {
+		hc.Timeout = max(hc.Timeout, FileTime(size))
+	}
+	return &hc
 }
 
 // call sends one request about the webhook's messages. keep: attachments the message keeps when it is changed.
@@ -273,7 +281,7 @@ func (m *Meet) call(ctx context.Context, now time.Time, method, msg, content str
 		req.Header.Set("Content-Type", ctype)
 	}
 	req.Header.Set("User-Agent", "DiscordBot (https://github.com/nixny/poe-crew, 2)")
-	resp, err := m.client().Do(req)
+	resp, err := m.client(int64(body.Len())).Do(req)
 	if err != nil {
 		var ue *url.Error // its text has the address, and that is the secret
 		if errors.As(err, &ue) {
@@ -330,12 +338,16 @@ func (m *Meet) delete(ctx context.Context, now time.Time, msg string) error {
 
 // fetch downloads an attachment (Discord's file server; it does not count towards the webhook's limits).
 func (m *Meet) fetch(ctx context.Context, now time.Time, link string) ([]byte, error) {
+	return m.fetchLarge(ctx, now, link, 0)
+}
+
+func (m *Meet) fetchLarge(ctx context.Context, now time.Time, link string, size int64) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
 	if err != nil {
 		return nil, errors.New("p2p: Discord file")
 	}
 	m.Stats.Files++
-	resp, err := m.client().Do(req)
+	resp, err := m.client(size).Do(req)
 	if err != nil {
 		return nil, errors.New("p2p: Discord file not reached")
 	}

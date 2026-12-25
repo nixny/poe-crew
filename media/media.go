@@ -40,7 +40,7 @@ type Limits struct {
 }
 
 // Default is what both the hosted server and a crew without a server use.
-var Default = Limits{QuotaBytes: 100 << 20, SoundBytes: 2 << 20, SoundSeconds: 45, SongBytes: 4 << 20, SongSeconds: 45, GifBytes: 4 << 20}
+var Default = Limits{QuotaBytes: 100 << 20, SoundBytes: 2 << 20, SoundSeconds: 45, SongBytes: 4 << 20, SongSeconds: 45, GifBytes: 10 << 20}
 
 // Check looks at a file for kind and returns its type ("mp3", "ogg", "gif", "webp") and length in seconds, or an
 // error code as the language files know it ("file.too_big", "file.type", "media.unreadable", "media.too_long").

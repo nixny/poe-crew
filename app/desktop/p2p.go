@@ -298,7 +298,7 @@ func (a *app) p2pUp(run *p2pRun, tn *tailnet.Node) error {
 			h = countHandler(&netInner, h)
 		}
 		srv = &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second,
-			ReadTimeout: time.Minute, WriteTimeout: time.Minute, MaxHeaderBytes: 16 << 10}
+			ReadTimeout: time.Minute, WriteTimeout: p2p.FileTime(p2p.MaxBlob) + 15*time.Second, MaxHeaderBytes: 16 << 10}
 		go srv.Serve(ln)
 	}
 	run.mu.Lock()
@@ -1592,17 +1592,15 @@ func (a *app) syncAll(run *p2pRun, wait time.Duration) (reached, refused int, wh
 	return reached, refused, who
 }
 
-// p2pFiles loads the crew's files that are missing here from everybody who just answered, at once. The time is enough for
-// the largest song (4 MB) over a line with 1 Mbit/s; the other app's server gives an answer a minute.
+// p2pFiles loads the crew's files that are missing here from everybody who just answered, at once. How long that may take
+// is said there (p2p.FileTime).
 func (a *app) p2pFiles(run *p2pRun) {
 	run.mu.Lock()
 	there := run.there
 	run.mu.Unlock()
-	ctx, cancel := context.WithTimeout(run.ctx, 45*time.Second)
-	defer cancel()
 	var wg sync.WaitGroup
 	for _, p := range there {
-		wg.Go(func() { run.node.Files(ctx, p) })
+		wg.Go(func() { run.node.Files(run.ctx, p) })
 	}
 	wg.Wait()
 }

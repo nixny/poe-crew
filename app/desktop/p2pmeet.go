@@ -125,7 +125,11 @@ func (a *app) meetRound(run *p2pRun, last bool) time.Duration {
 	}
 	_, storePath, _ := a.p2pPaths()
 	a.p2pSave(run, storePath) // on disk before the others can have it
-	_, err := a.meetDo(run, func(ctx context.Context) error {
+	limit := time.Minute
+	if !last { // nobody waits for this one: time for the largest file too
+		limit += p2p.FileTime(p2p.MaxBlob)
+	}
+	_, err := a.meetDo(run, limit, func(ctx context.Context) error {
 		_, err := run.node.MeetSync(ctx, m, last)
 		return err
 	})
@@ -149,8 +153,8 @@ func (a *app) meetRound(run *p2pRun, last bool) time.Duration {
 }
 
 // meetDo runs one exchange, notes how it went and keeps the place. The caller holds run.meetMu.
-func (a *app) meetDo(run *p2pRun, do func(ctx context.Context) error) (code string, err error) {
-	ctx, cancel := context.WithTimeout(run.ctx, time.Minute)
+func (a *app) meetDo(run *p2pRun, limit time.Duration, do func(ctx context.Context) error) (code string, err error) {
+	ctx, cancel := context.WithTimeout(run.ctx, limit)
 	defer cancel()
 	err = do(ctx)
 	if run.ctx.Err() != nil { // stopped meanwhile: that says nothing about the meeting point
@@ -248,7 +252,7 @@ func (a *app) meetNow(run *p2pRun, do func(ctx context.Context, m *p2p.Meet) err
 	m := a.meetState(run)
 	err := meetTry(run.ctx, m, func(ctx context.Context) error { return do(ctx, m) })
 	if err == nil {
-		_, err = a.meetDo(run, func(ctx context.Context) error {
+		_, err = a.meetDo(run, time.Minute, func(ctx context.Context) error {
 			return meetTry(ctx, m, func(ctx context.Context) error { _, err := run.node.MeetSync(ctx, m, false); return err })
 		})
 	}

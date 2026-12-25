@@ -1,6 +1,6 @@
 // Crew media: sounds, songs and animated pictures that admins upload for their crew.
 //
-// Rules (infra/PLAN.md, section 5): sounds and songs up to 45 s, sounds 2 MB, songs 4 MB, animated pictures up to 4 MB,
+// Rules (infra/PLAN.md, section 5): sounds and songs up to 45 s, sounds 2 MB, songs 4 MB, animated pictures up to 10 MB,
 // 100 MB per crew, 200 uploads per crew and hour. The type is checked from the content, never from a file name,
 // and the length of sounds and songs is measured from the audio data.
 //
@@ -32,7 +32,7 @@ func (s *Server) mediaRoutes(mux *http.ServeMux) {
 		writeJSON(w, http.StatusOK, map[string]any{"slots": mediaSlots})
 	})
 	mux.HandleFunc("GET /api/v2/crew/media", s.wrap(inCrew, s.handleMediaList))
-	mux.HandleFunc("POST /api/v2/crew/media", s.wrapBody(creator, DefaultLimits.SongMaxBytes, s.handleMediaUpload))
+	mux.HandleFunc("POST /api/v2/crew/media", s.wrapBody(creator, max(DefaultLimits.SongMaxBytes, DefaultLimits.GifMaxBytes), s.handleMediaUpload))
 	mux.HandleFunc("POST /api/v2/crew/media/update", s.wrap(creator, s.handleMediaUpdate))
 	mux.HandleFunc("POST /api/v2/crew/media/delete", s.wrap(creator, s.handleMediaDelete))
 	mux.HandleFunc("POST /api/v2/crew/media/test", s.wrap(creator, s.handleMediaTest))

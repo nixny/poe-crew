@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"poecrew/media"
 )
 
 // asked is an app's address that counts which files were asked for there, in that order, and can keep one waiting.
@@ -313,5 +315,88 @@ func TestJoinBeforeTheFiles(t *testing.T) {
 	}
 	if n.Sync(context.Background(), l.url); told != 1 {
 		t.Fatal("told of files although none came")
+	}
+}
+
+// bigGIF places an animated picture as large as they may be.
+func bigGIF(t *testing.T, n *Node) string {
+	t.Helper()
+	data := append([]byte("GIF89a"), make([]byte, media.Default.GifBytes-6)...)
+	sum, err := n.Blobs.Put(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := n.SetMedia("gif_bad#a", &MediaItem{Sum: sum, Name: "x", Kind: "gif", Ext: "gif", Size: int64(len(data))}); err != nil {
+		t.Fatal(err)
+	}
+	return sum
+}
+
+type tripper func(*http.Request) (*http.Response, error)
+
+func (f tripper) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// TestLargestFile: the largest picture reaches the others. An app from before 2.0.0-test.5 refuses it, and would load it
+// again and again: it hears that it is not here. What only a newer app takes is not asked for.
+func TestLargestFile(t *testing.T) {
+	a, b, c := crewOfThree(t)
+	s, sum := songs(t, a, 1), bigGIF(t, a.n)
+	if _, err := a.n.UpdateCrew(func(d *CrewDoc) error {
+		d.Media["gif_bad#b"] = MediaItem{Sum: strings.Repeat("ab", 32), Name: "y", Kind: "gif", Ext: "gif", Size: MaxBlob + 1}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	l := listen(t, a)
+	if err := b.n.Sync(context.Background(), l.url); err != nil || !b.n.Blobs.Has(sum) {
+		t.Fatalf("Ben does not get it: %v", err)
+	}
+	if got := l.took(); len(got) != 2 {
+		t.Fatalf("asked for %d files", len(got))
+	}
+	came := int64(0)
+	c.n.HTTP = &http.Client{Transport: tripper(func(r *http.Request) (*http.Response, error) {
+		r.Header.Del(headerBig)
+		resp, err := http.DefaultTransport.RoundTrip(r)
+		if err == nil && strings.Contains(r.URL.Path, "/blob/"+sum) {
+			came += resp.ContentLength
+		}
+		return resp, err
+	})}
+	if err := c.n.Sync(context.Background(), l.url); err != nil || c.n.Blobs.Has(sum) || !c.n.Blobs.Has(s[0]) || came > 100 {
+		t.Fatalf("an older app: %v, %d bytes came, song %v", err, came, c.n.Blobs.Has(s[0]))
+	}
+}
+
+// TestMeetLargestFile: so it does over Discord. In a round that is too short for it, because the player waits, it is not
+// begun, and nothing fails.
+func TestMeetLargestFile(t *testing.T) {
+	withFakeHook(t)
+	c := meetCrew(t, time.Now, "Ben")
+	a, b := c[0], c[1]
+	sum := bigGIF(t, a.n)
+	round := func(p *meeter, limit time.Duration) {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(context.Background(), limit)
+		defer cancel()
+		if _, err := p.n.MeetSync(ctx, p.m, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const short = 40 * time.Second
+	long := time.Minute + FileTime(MaxBlob)
+	if round(a, short); len(a.m.Files) != 0 || !a.m.More {
+		t.Fatalf("begun in a short round: %v, more %v", a.m.Files, a.m.More)
+	}
+	round(a, long)
+	round(a, long) // the page tells of it
+	if len(a.m.Files) != 1 {
+		t.Fatal("it is not at Discord")
+	}
+	if round(b, short); b.n.Blobs.Has(sum) || !b.m.More {
+		t.Fatalf("loaded in a short round, more %v", b.m.More)
+	}
+	if round(b, long); !b.n.Blobs.Has(sum) {
+		t.Fatal("Ben does not get it")
 	}
 }

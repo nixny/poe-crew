@@ -12,9 +12,17 @@ import (
 
 var b64 = base64.RawURLEncoding
 
-// MaxBlob is the largest file the crew shares (sounds, songs, pictures); the server's media limits apply on top
-// when a file is added in the app.
-const MaxBlob = 8 << 20
+// MaxBlob is the largest file the crew shares: an animated picture (media.Default, which applies on top when a file is
+// added in the app).
+const MaxBlob = 10 << 20
+
+// smallBlob is the largest file an app before 2.0.0-test.5 takes.
+const smallBlob = 4 << 20
+
+// FileTime is how long a file of that size may be under way: 100 KB a second go over a line with 1 Mbit/s.
+func FileTime(size int64) time.Duration {
+	return 15*time.Second + time.Duration(size)*time.Second/(100<<10)
+}
 
 // Blobs keeps the crew's files under their SHA-256, so the same name always means the same content and any
 // member can hand a file on without being able to change it.

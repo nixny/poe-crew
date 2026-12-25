@@ -90,7 +90,7 @@ var DefaultLimits = Limits{
 	SoundMaxSeconds: 45, // 45 since 22.12.: a 1.x streak clip ran 35 s
 	SongMaxBytes:    4 << 20,
 	SongMaxSeconds:  45, // 45 since 22.12.: the overlay plays a song for at most 45 s, as in 1.x
-	GifMaxBytes:     4 << 20,
+	GifMaxBytes:     10 << 20,
 	AvatarMaxBytes:  512 << 10,
 	ReportKeep:      30 * 24 * time.Hour,
 	SessionTTL:      60 * 24 * time.Hour,

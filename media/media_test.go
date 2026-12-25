@@ -33,6 +33,16 @@ func TestCheck(t *testing.T) {
 	if _, _, code := Check("gif", []byte("GIF89a......"), Default); code != "" {
 		t.Fatalf("gif: %s", code)
 	}
+	gif := append([]byte("GIF89a"), make([]byte, 10<<20-6)...) // 10 MB since 25.12.; songs stay at 4
+	if _, _, code := Check("gif", gif, Default); code != "" {
+		t.Fatalf("gif of 10 MB: %s", code)
+	}
+	if _, _, code := Check("gif", append(gif, 0), Default); code != "file.too_big" {
+		t.Fatalf("a larger one: %s", code)
+	}
+	if _, _, code := Check("song", append(fakeMP3(100), make([]byte, 4<<20)...), Default); code != "file.too_big" {
+		t.Fatalf("song over 4 MB: %s", code)
+	}
 	if KindOf("song_good") != "song" || KindOf("nope") != "" || !ValidSlot("sound", "death_random") {
 		t.Fatal("slot lookup")
 	}
