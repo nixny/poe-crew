@@ -1332,7 +1332,7 @@
   "num.open": "Open Crew in numbers",
   "num.short": "Numbers",
   "num.title": "Crew in numbers",
-  "num.intro": "1.0 only ran in nixny's own crew, 2.0 is for everyone.",
+  "num.intro": "1.0 only ran in nixny's group of friends, 2.0 is for everyone.",
   "num.failed": "The numbers could not be loaded. Try again in a moment.",
   "num.ca": "~",
   "num.about": "~{n}",
@@ -1343,9 +1343,9 @@
   "num.images": "Pictures",
   "num.prompts_n": "{n} prompts",
   "num.words_n": "{n} words",
-  "num.night": "between midnight and 5 am",
-  "num.day": "on the longest day, {day}, in about {h} hours",
-  "num.longest": "were in the longest prompt",
+  "num.night": "midnight to 5 am",
+  "num.day": "{day}, ~{h} h",
+  "num.longest": "{n} on average",
   "num.how": "As of {day}. A prompt is a message to Claude. Values with “~” are estimates, answers count as decisions. Testing in the game does not count, the trailer is part of 2.0.",
   "num.by": "Crew is a project by",
   "num.r_ideas": "Ideas",
@@ -1362,5 +1362,10 @@
   "num.wishes": "New wishes",
   "num.decisions": "Decisions",
   "num.days": "of work on {n} days",
-  "num.all": "Total"
+  "num.all": "Total",
+  "num.r_trailer": "Trailer",
+  "num.r_trailer_sub": "idea and direction",
+  "num.f_night": "Night shift",
+  "num.f_day": "Longest day",
+  "num.f_long": "Longest prompt"
 }

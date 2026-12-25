@@ -2411,11 +2411,13 @@ table.chtab td small{display:block;color:var(--mut);font-size:var(--t-xs)}table.
 .azt tbody th{font:500 var(--t-s)/1.3 var(--ui);letter-spacing:0;text-transform:none;color:var(--fg)}.azt tbody th .i{width:16px;height:16px;margin-right:9px;vertical-align:-3px;color:#8FA6FF}
 .azt .e{text-align:right}.azt td{color:var(--mut)}.azt .stk{height:6px;min-width:56px;margin:0 10px}.azt .g{width:1%;padding-left:20px;text-align:right}
 .azt td.g{font:600 1.15rem/1 var(--disp);color:var(--fg)}.azt td.g small{margin-right:.3em;font:500 var(--t-xs)/1 var(--ui);color:var(--mut)}
-.az3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin:12px 0 0;padding-top:12px;border-top:1px solid var(--line)}
-.az3 b{display:block;font:600 1.05rem/1.25 var(--disp)}.az3 small{display:block;font-size:var(--t-xs);line-height:1.35;color:var(--mut);text-wrap:balance}
+.az3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:12px 0 0;padding-top:14px;border-top:1px solid var(--line)}
+.az3>div{min-width:0;padding:0 0 0 18px;border-left:1px solid var(--line);white-space:nowrap}.az3>div:first-child{padding-left:0;border:0}
+.az3 span{display:flex;align-items:center;gap:7px;font-size:var(--t-xs);font-weight:600;line-height:1.35;color:#B9C6F2}.az3 span .i{flex:none;width:16px;height:16px;color:#8FA6FF}
+.az3 b{display:block;margin:4px 0 1px;font:600 1.3rem/1.25 var(--disp)}.az3 small{display:block;font-size:var(--t-xs);line-height:1.35;color:var(--mut)}
 .azl>.hlp{grid-area:f;margin:0;padding:12px 22px 14px;border-top:1px solid var(--line);font-size:var(--t-xs);line-height:1.45}
 @media (max-width:860px){.azl>.azp{padding-inline:18px}.azn,.azs>b{font-size:2.4rem}.azp::after{right:16px;width:62px;height:62px}.azu li{column-gap:10px}.azu .mk{width:32px;height:32px}.azu .mk .i{width:18px;height:18px}.azu b{font-size:.95rem}
- .azl:not([class*=r-])>.db{padding-inline:20px}.azl:not([class*=r-])>.dh{padding-left:20px}.azl>.hlp{padding-inline:18px}.az3{gap:12px}.azt .stk{min-width:32px}}
+ .azl:not([class*=r-])>.db{padding-inline:20px}.azl:not([class*=r-])>.dh{padding-left:20px}.azl>.hlp{padding-inline:18px}.azl .dh p{font-size:var(--t-xs)}.az3>div{padding-left:10px}.az3 span{gap:5px}.az3 b{font-size:1.15rem}.azt .stk{min-width:32px}}
 @media (max-height:639px){.azl:not([class*=r-])>.dh{padding-top:12px}.azl:not([class*=r-])>.db{padding-block:6px 8px}.azl>.azp{padding-block:16px 10px}.azp::after{top:16px}.azu{padding:8px 0;gap:6px}.azc{padding-top:8px}.azs>small{margin-top:0}.azt{margin-top:6px}.azt :is(th,td){padding-block:4px}.azt thead th{padding-bottom:2px}.az3{margin-top:6px;padding-top:6px}.azl>.hlp{padding-block:8px 10px;line-height:1.35}}
 
 /* ═══ Grundlage für noch nicht umgebaute Teile ═══

@@ -89,6 +89,14 @@ Crew liest die Log-Datei des Spiels (`Client.txt`) und sonst nichts. Die App lie
 verändert das Spiel nicht und schickt nichts an jemand anderen als deine Crew. Solange das Spiel nicht läuft, ruht
 die App: keine Verbindung, kein Overlay-Fenster.
 
+## Wer dahintersteht und wie viel Arbeit es war
+
+Crew ist ein Projekt von nixny: Ideen, Struktur und Planung, UX-Design, Tests, die Entscheidungen sowie Idee und Regie
+des Trailers. Den Code hat Claude geschrieben, die KI von Anthropic. Daraus machen wir kein Geheimnis, deshalb stehen
+die Zahlen hier; in der App siehst du sie mit einem Klick auf das Logo.
+
+<p align="center"><img src="docs/img/crew-zahlen.de.png" alt="Crew in Zahlen, Stand 24. Dezember 2026: ca. 68 Stunden Arbeit an 13 Tagen, ca. 265 neue Wünsche, ca. 470 Entscheidungen und ca. 520 Korrekturen, 1.501 Prompts mit 30.524 Wörtern, 200 Bilder. Stunden, Wünsche, Entscheidungen und Korrekturen sind geschätzt." width="760"></p>
+
 ## Fragen, Probleme, Sicherheit
 
 - Hilfe beim Installieren: [`docs/de/installieren.md`](docs/de/installieren.md).

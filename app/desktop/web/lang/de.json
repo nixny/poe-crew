@@ -1332,7 +1332,7 @@
   "num.open": "Crew in Zahlen öffnen",
   "num.short": "In Zahlen",
   "num.title": "Crew in Zahlen",
-  "num.intro": "1.0 lief nur in der eigenen Crew, 2.0 ist für alle.",
+  "num.intro": "1.0 lief nur in der eigenen Freundesgruppe, 2.0 ist für alle.",
   "num.failed": "Die Zahlen ließen sich nicht laden. Versuch es gleich noch einmal.",
   "num.ca": "ca.",
   "num.about": "ca. {n}",
@@ -1343,9 +1343,9 @@
   "num.images": "Bilder",
   "num.prompts_n": "{n} Prompts",
   "num.words_n": "{n} Wörter",
-  "num.night": "zwischen Mitternacht und 5 Uhr",
-  "num.day": "am längsten Tag, dem {day}, in ca. {h} Stunden",
-  "num.longest": "hatte der längste Prompt",
+  "num.night": "zwischen 0 und 5 Uhr",
+  "num.day": "{day}, ca. {h} Std.",
+  "num.longest": "im Schnitt sind es {n}",
   "num.how": "Stand {day}. Ein Prompt ist eine Nachricht an Claude. Werte mit „ca.“ sind geschätzt, Antworten zählen als Entscheidungen. Testen im Spiel zählt nicht mit, der Trailer steckt in 2.0.",
   "num.by": "Crew ist ein Projekt von",
   "num.r_ideas": "Ideen",
@@ -1362,5 +1362,10 @@
   "num.wishes": "Neue Wünsche",
   "num.decisions": "Entscheidungen",
   "num.days": "Arbeit an {n} Tagen",
-  "num.all": "Gesamt"
+  "num.all": "Gesamt",
+  "num.r_trailer": "Trailer",
+  "num.r_trailer_sub": "Idee und Regie",
+  "num.f_night": "Nachtschicht",
+  "num.f_day": "Längster Tag",
+  "num.f_long": "Längster Prompt"
 }

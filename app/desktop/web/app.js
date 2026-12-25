@@ -1017,13 +1017,14 @@ async function numbersDialog() {
   const row = ([icon, key]) => h('tr', {}, h('th', { scope: 'row' }, ic(icon), t('num.' + key)), h('td', { class: 'e' }, val(key, d.v1[key])),
     h('td', { 'aria-hidden': 'true' }, share(key)), h('td', {}, val(key, d.v2[key])),
     h('td', { class: 'g' }, about.includes(key) ? h('small', {}, t('num.ca')) : '', n(d.total[key])));
-  const fact = (v, text) => h('div', {}, h('b', {}, v), h('small', {}, text));
+  // All three alike: what it is, the number, one short line on it.
+  const fact = (icon, key, v, text) => h('div', {}, h('span', {}, ic(icon), t('num.f_' + key)), h('b', {}, v), h('small', {}, text));
   const rows = [['idee', 'wishes'], ['check', 'decisions'], ['hammer', 'corrections'], ['chat', 'prompts'], ['text', 'words'], ['bild', 'images']].filter(([, key]) => d.total[key] != null);
   const scrim = h('div', { class: 'scrim on' });
   const close = () => { dlg.classList.remove('on'); scrim.classList.remove('on'); pageStill(); setTimeout(() => { dlg.remove(); scrim.remove(); }, 250); focusBack(opener); };
   const dlg = h('div', { class: 'dlg azl', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('num.title'), tabindex: '-1' },
     h('div', { class: 'azp' }, h('span', { class: 'azv' }, t('num.by')), h('b', { class: 'azn' }, 'nixny'),
-      h('ul', { class: 'azu' }, part('idee', 'ideas'), part('plan', 'plan'), part('stift', 'ux'), part('controller', 'test'), part('check', 'decide')),
+      h('ul', { class: 'azu' }, part('idee', 'ideas'), part('plan', 'plan'), part('stift', 'ux'), part('controller', 'test'), part('check', 'decide'), part('play', 'trailer')),
       h('p', { class: 'azc' }, t('num.code'))),
     h('div', { class: 'dh' }, h('div', {}, h('h3', {}, t('num.title')), h('p', {}, t('num.intro'))),
       h('button', { class: 'close', 'data-klick': 'back', 'aria-label': t('ui.close'), title: t('ui.close'), onclick: close }, ic('x'))),
@@ -1032,9 +1033,9 @@ async function numbersDialog() {
         h('small', {}, t('num.days', { n: n(d.days) })), h('span', { class: 'p' }, h('span', {}, h('b', {}, '1.0'), val('hours', d.v1.hours)), h('span', {}, h('b', {}, '2.0'), val('hours', d.v2.hours)))),
       h('table', { class: 'azt' }, h('thead', {}, h('tr', {}, h('th', {}), h('th', { class: 'e', scope: 'col' }, '1.0'), h('th', { 'aria-hidden': 'true' }), h('th', { scope: 'col' }, '2.0'), h('th', { class: 'g', scope: 'col' }, t('num.all')))),
         h('tbody', {}, ...rows.map(row))),
-      h('div', { class: 'az3' }, fact(t('num.prompts_n', { n: n(d.night) }), t('num.night')),
-        fact(t('num.prompts_n', { n: n(d.longestDay.prompts) }), t('num.day', { day: day(d.longestDay.date), h: n(d.longestDay.hours) })),
-        fact(t('num.words_n', { n: n(d.longestPrompt) }), t('num.longest')))),
+      h('div', { class: 'az3' }, fact('mond', 'night', t('num.prompts_n', { n: n(d.night) }), t('num.night')),
+        fact('kalender', 'day', t('num.prompts_n', { n: n(d.longestDay.prompts) }), t('num.day', { day: day(d.longestDay.date, { month: 'short' }), h: n(d.longestDay.hours) })),
+        fact('chat', 'long', t('num.words_n', { n: n(d.longestPrompt) }), t('num.longest', { n: n(Math.round(d.total.words / d.total.prompts)) })))),
     h('p', { class: 'hlp' }, t('num.how', { day: day(d.asOf, { year: 'numeric' }) })));
   scrim.onclick = close;
   dlg.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); else tabInside(dlg, e); });
