@@ -411,7 +411,6 @@
   "wiz.step": "Step {n} of {of}",
   "wiz.next": "Next",
   "wiz.back": "Back",
-  "wiz.skip": "Skip",
   "wiz.finish": "Done",
   "wiz.mode_title": "How do you play?",
   "wiz.mode_lead": "You can change this later: Settings › Start assistant.",

@@ -916,7 +916,9 @@ function wizard(st) {
     w.step = n;
     refresh();
   } }, t('wiz.back'));
-  const cancel = h('a', { class: 'lnk wcancel', href: '#', onclick: (e) => { e.preventDefault(); return finish(false, true); } }, t('wiz.skip'));
+  // No way around the first setup (nixny, 26.12.: "in der einrichtung skip möglichkeit. rausmachen!"). Who runs the
+  // assistant again later can cancel: what this run made is undone and the app is as it was before (w.again).
+  const cancel = w.again ? h('a', { class: 'lnk wcancel', href: '#', onclick: (e) => { e.preventDefault(); return finish(false, true); } }, t('ui.cancel')) : '';
   // The step slides in when it changes, not each time the window is drawn again (every change, every 30 s).
   const pane = h('div', { class: 'wpane' }, ...body);
   if (S.wizDrawn === step) pane.style.animation = 'none';
@@ -2552,7 +2554,7 @@ function crewChoose(st) {
       refresh();
     } }, ic('play', 's'), t('solo.start'))));
   } else if (pick === 'p2p') {
-    out.push(h('p', {}, t('crew.p2p_setup')), h('div', { class: 'arow' }, h('button', { class: 'btn pri', onclick: () => { S.wiz = { active: true, step: 3, mode: 'p2p' }; refresh(); } },
+    out.push(h('p', {}, t('crew.p2p_setup')), h('div', { class: 'arow' }, h('button', { class: 'btn pri', onclick: () => { S.wiz = { active: true, step: 3, mode: 'p2p', again: true }; refresh(); } },
       ic('pfeil', 's'), t('crew.p2p_start'))));
   } else if (pick === 'server') {
     const addr = h('input', { id: 'srvaddr', class: 'inp', value: st.server || '', placeholder: 'https://crew.example.org / POECREWSRV1.…' });
@@ -2818,12 +2820,12 @@ function apSettings(st) {
   } else if (st.self_update && ((st.p2p || {}).outdated || st.error === 'p2p.outdated')) upd.push(h('p', { class: 'hlp' }, t('update.none_yet'))); // sent here for an update that is not there yet
   if (up.error) upd.push(h('p', {}, ic('warn', 's'), ' ', errText(up.error)));
   // Set up again (wish from the Mac test, 21.12.): run the assistant once more, or start from scratch.
-  const again = () => { S.wiz = { active: true, step: 1, mode: '' }; S.wizDrawn = 0; refresh(); };
+  const again = (later) => { S.wiz = { active: true, step: 1, mode: '', again: !!later }; S.wizDrawn = 0; refresh(); }; // later: not after a reset
   const dev = st.platform === 'darwin' ? 'Mac' : 'PC';
   const card = (icon, key, cls, ...kids) => h('section', { class: 'card' + (cls ? ' ' + cls : ''), id: key === 'ap.update' ? 'set-upd' : null }, h('p', { class: 'ch' }, ic(icon, 's'), t(key)), ...kids);
   out.push(h('div', { class: 'cards2' }, card('zahnrad', 'set.g_app', '', ...gen), card('upload', 'ap.update', '', ...upd), card('akt', 'set.g_game', 'wide', ...game), card('pfeil', 'reset.title', 'wide',
     h('div', { class: 'setrow' }, h('div', {}, h('b', {}, t('reset.wizard')), h('small', {}, t('reset.wizard_hint'))),
-      h('button', { class: 'btn ter', onclick: async () => { await api('POST', '/api/onboarded', { done: false }); again(); } }, t('reset.wizard_btn'))),
+      h('button', { class: 'btn ter', onclick: async () => { await api('POST', '/api/onboarded', { done: false }); again(true); } }, t('reset.wizard_btn'))),
     h('div', { class: 'setrow' }, h('div', {}, h('b', {}, t('reset.all')), h('small', {}, t('reset.all_hint'))),
       h('button', { class: 'btn ter dangerbtn', onclick: async () => {
         if (!await dialog({ danger: true, title: t('reset.all'), text: t('reset.all_confirm'), list: [t('reset.all_l1'), t('reset.all_l2'), t('reset.all_l3')], ok: t('reset.all_btn') })) return;
