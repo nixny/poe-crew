@@ -76,7 +76,11 @@ func StartSolo(cmdline []string, dataDir string) (*SoloServer, error) {
 	}
 	logf, _ := os.OpenFile(filepath.Join(dataDir, "server.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	cmd.Stdout, cmd.Stderr = logf, logf
-	if err := cmd.Start(); err != nil {
+	err = cmd.Start()
+	if logf != nil {
+		logf.Close() // the server has its own handle; held open here, Windows refuses to move the folder (reset)
+	}
+	if err != nil {
 		return nil, err
 	}
 	s := &SoloServer{URL: "http://" + addr, cmd: cmd, stdin: stdin}
