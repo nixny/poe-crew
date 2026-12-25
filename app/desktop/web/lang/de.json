@@ -529,6 +529,8 @@
   "ap.o_on": "Overlay läuft",
   "ap.n_log": "Spiel-Log nicht gefunden",
   "ap.n_log_text": "Starte PoE2 einmal oder trag den Pfad ein.",
+  "ap.n_copy": "Crew kann sich so nicht aktualisieren",
+  "ap.n_copy_text": "Crew liegt noch dort, wo du sie entpackt hast (meist „Downloads“). Beende sie, zieh sie in „Programme“ und starte sie dort, sonst kann sie sich nicht aktualisieren.",
   "ap.f_played": "Spielzeit",
   "ap.f_per_level": "{time} je Level",
   "ap.f_deaths": "Tode",

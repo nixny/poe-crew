@@ -55,6 +55,11 @@ func (a *app) startSolo() error {
 // playing solo with one's own picture). The solo server has no Discord login of its own; the app connects to
 // Discord itself (discord.go) and hands the result on. Best effort: a name changed too recently stays.
 func (a *app) soloDiscord() {
+	// Not while the assistant runs: a sign-in made in it and then cancelled left its name in the solo profile, the
+	// solo server keeps what it is given (found by the Mac session, 26.12.). It follows when the assistant is done.
+	if a.loadWizardBegin() != nil {
+		return
+	}
 	a.mu.Lock()
 	on, c := a.solo != nil && a.set.Token != "", a.client()
 	name, pic := a.set.DiscordName, a.set.DiscordPic

@@ -529,6 +529,8 @@
   "ap.o_on": "Overlay running",
   "ap.n_log": "Game log not found",
   "ap.n_log_text": "Start PoE2 once or enter the path.",
+  "ap.n_copy": "Crew cannot update itself like this",
+  "ap.n_copy_text": "Crew is still where you unpacked it (usually Downloads). Quit it, move it to Applications and start it there, or it cannot update itself.",
   "ap.f_played": "Time played",
   "ap.f_per_level": "{time} per level",
   "ap.f_deaths": "Deaths",

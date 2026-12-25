@@ -155,3 +155,42 @@ func TestWizardBackFromSignIn(t *testing.T) {
 		t.Fatalf("what was there before the assistant: %+v", b.set)
 	}
 }
+
+// The assistant run again and left in the middle: at the next start the app is set up as before, not "new" with its
+// crew (it showed the overview then and counted nothing). And who stands like that already is marked as set up.
+func TestWizardRunAgainAndLeft(t *testing.T) {
+	a := testApp(t)
+	a.mu.Lock()
+	a.set.P2P, a.set.Onboarded, a.set.Lang = true, true, "de"
+	a.save()
+	a.mu.Unlock()
+	a.handleWizardBegin(httptest.NewRecorder(), httptest.NewRequest("POST", "/api/wizard/begin", nil))
+	a.mu.Lock()
+	a.set.Lang, a.set.Onboarded = "en", false // what an older page did before it began, and a change made in the assistant
+	a.save()
+	a.mu.Unlock()
+
+	b := testApp(t)
+	b.settingsPath = a.settingsPath
+	s, _ := core.LoadSettings(a.settingsPath)
+	b.set = s
+	b.wizardRecover()
+	if !b.set.Onboarded || !b.set.P2P || b.set.Lang != "de" || b.loadWizardBegin() != nil {
+		t.Fatalf("after an assistant run again and left: %+v", b.set)
+	}
+
+	// Left "not set up" with a crew by an older version, no assistant open: healed at the start.
+	b.mu.Lock()
+	b.set.Onboarded = false
+	b.mu.Unlock()
+	b.wizardRecover()
+	if !b.set.Onboarded {
+		t.Fatal("a crew without the mark stayed unmarked")
+	}
+	// Nothing set up: the first assistant is still due.
+	c := testApp(t)
+	c.wizardRecover()
+	if c.set.Onboarded {
+		t.Fatal("an app with nothing in it counts as set up")
+	}
+}

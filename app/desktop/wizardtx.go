@@ -108,20 +108,31 @@ func (a *app) handleWizardUndo(w http.ResponseWriter, r *http.Request) any {
 // handleWizardDone keeps what the assistant made.
 func (a *app) handleWizardDone(w http.ResponseWriter, r *http.Request) any {
 	os.Remove(a.wizardBeginPath())
+	go a.soloDiscord() // held back while the assistant ran (solo.go)
 	a.charFromLog()
 	return map[string]bool{"ok": true}
 }
 
 // wizardRecover runs at app start, before anything is resumed: an assistant left in the middle (app closed or
-// crashed) is undone, and it starts again.
+// crashed) is undone. The first one starts again. One that was run again later leaves the app as it was before it,
+// set up: it used to come back as "not set up" with its crew, showed the overview and counted nothing, without a
+// word (found by the Mac session, 26.12.). Who stands like that from an older version is healed here too.
 func (a *app) wizardRecover() {
-	if a.loadWizardBegin() == nil {
+	wb := a.loadWizardBegin()
+	if wb == nil {
+		a.mu.Lock()
+		if !a.set.Onboarded && (a.set.P2P || a.set.Solo || a.set.Token != "") {
+			log.Printf("assistant: set up but not marked so, marking it")
+			a.set.Onboarded = true
+			a.save()
+		}
+		a.mu.Unlock()
 		return
 	}
 	log.Printf("assistant: left unfinished last time, undoing its steps")
 	a.wizardUndo("", false)
 	a.mu.Lock()
-	a.set.Onboarded = false
+	a.set.Onboarded = wb.Settings.Onboarded
 	a.save()
 	a.mu.Unlock()
 	os.Remove(a.wizardBeginPath())

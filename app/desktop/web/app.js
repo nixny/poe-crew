@@ -822,7 +822,10 @@ function wizard(st) {
     await api('POST', '/api/onboarded', { done: true });
     S.wiz = { active: false };
     if (openDash) api('POST', '/api/open-dashboard', {});
-    return refresh();
+    await refresh();
+    // Cancelled after another language was chosen in step 1: the app is back in the old one, and so is this page.
+    const lang = (S.state || {}).lang;
+    if (skipped && lang && lang !== S.lang) { await loadLang(lang); await refresh(); }
   };
   const next = h('button', { type: 'button', class: 'btn pri', id: 'wnext', 'aria-disabled': String(!!missing),
     onmouseenter: () => hint(false), onfocus: () => hint(false), onmouseleave: unhint, onblur: unhint,
@@ -868,7 +871,12 @@ function wizard(st) {
         // One that leads in over Discord: a page of its own says what that means, or lets the player choose.
         if (i.discord && !w.dcJoin) { w.dcJoin = true; return refresh(); }
       }
-      if (step === WIZ_STEPS) return apply(); // "Yes, set it up"
+      if (step === WIZ_STEPS) { // "Yes, set it up". Meanwhile there is no cancelling: what is half made cannot be told
+        // apart from what is done, and the message of the setup stood on after it (found by the Mac session, 26.12.).
+        const locked = (on) => { w.applying = on; document.querySelectorAll('.wfoot .wcancel').forEach((x) => { x.disabled = on; }); };
+        locked(true);
+        try { return await apply(); } finally { locked(false); }
+      }
       let n = step + 1;
       if (n === 4 && gone(4)) n = 5;
       if (n === 5) { // before the characters' step: is there anything to show?
@@ -919,7 +927,7 @@ function wizard(st) {
   // No way around the first setup (nixny, 26.12.: "in der einrichtung skip möglichkeit. rausmachen!"). Who runs the
   // assistant again later can cancel: what this run made is undone and the app is as it was before (w.again). The
   // button stands first in every step: away from "Next", and never where "Back" was a moment ago.
-  const cancel = w.again ? h('button', { type: 'button', class: 'btn ter wcancel', 'data-klick': 'back', onclick: () => finish(false, true) }, ic('x', 's'), t('ui.cancel')) : '';
+  const cancel = w.again ? h('button', { type: 'button', class: 'btn ter wcancel', 'data-klick': 'back', disabled: w.applying || null, onclick: () => (w.applying ? null : finish(false, true)) }, ic('x', 's'), t('ui.cancel')) : '';
   // The step slides in when it changes, not each time the window is drawn again (every change, every 30 s).
   const pane = h('div', { class: 'wpane' }, ...body);
   if (S.wizDrawn === step) pane.style.animation = 'none';
@@ -1127,7 +1135,7 @@ function apPages(st) {
 function resumeWizard(st) {
   const p2p = st.p2p || {}, solo = st.solo || {};
   const mode = p2p.on ? 'p2p' : solo.on ? 'solo' : st.logged_in ? 'server' : '';
-  const w = { active: true, step: 1, mode, applied: mode, began: true };
+  const w = { active: true, step: 1, mode, applied: mode, began: true, again: !!st.onboarded }; // again: run once more, may be cancelled
   if (p2p.on || solo.on) { w.step = WIZ_STEPS; w.setupDone = true; w.crewHere = true; w.crewPick = p2p.on ? (p2p.creator ? 'new' : 'join') : ''; }
   else if (mode === 'server') { w.step = 3; w.server = st.server || ''; }
   return w;
@@ -1520,6 +1528,9 @@ function apOverview(st) {
   // fits typing an address in); alone with the local server not running, that is the reason (found by the Mac session).
   if (st.error && !(fault === 'stopped' && ['p2p.start', 'p2p.outdated'].includes(st.error))) notes.push(note(t('ap.problem'), (st.solo || {}).on && !(st.solo || {}).running ? t('solo.stopped') : st.error === 'server.unreachable' ? t('crew.load_server') : errText(st.error)));
   if (noLog && fault && fault !== 'unreachable') notes.push(note(t('ap.n_log'), t('ap.n_log_text'), h('button', { class: 'btn ter', onclick: () => { S.ap = 'ein'; refresh(); } }, t('ap.set'))));
+  // A Mac app still where it was unpacked runs from a read-only copy macOS makes (app_copy, macapp_darwin.go): it
+  // cannot update itself, and said nothing about it. Most start it exactly so (found by the Mac session, 26.12.).
+  if (st.app_copy) notes.push(note(t('ap.n_copy'), t('ap.n_copy_text')));
   if (st.platform === 'windows' && !st.webview2) {
     notes.push(note('WebView2', t('webview2.missing'), h('button', { class: 'btn ter', onclick: async () => {
       const r = await api('POST', '/api/webview2/install', {}); msg(r.error ? errText(r.error) : t('webview2.started'), !!r.error);
@@ -2826,7 +2837,7 @@ function apSettings(st) {
   const card = (icon, key, cls, ...kids) => h('section', { class: 'card' + (cls ? ' ' + cls : ''), id: key === 'ap.update' ? 'set-upd' : null }, h('p', { class: 'ch' }, ic(icon, 's'), t(key)), ...kids);
   out.push(h('div', { class: 'cards2' }, card('zahnrad', 'set.g_app', '', ...gen), card('upload', 'ap.update', '', ...upd), card('akt', 'set.g_game', 'wide', ...game), card('pfeil', 'reset.title', 'wide',
     h('div', { class: 'setrow' }, h('div', {}, h('b', {}, t('reset.wizard')), h('small', {}, t('reset.wizard_hint'))),
-      h('button', { class: 'btn ter', onclick: async () => { await api('POST', '/api/onboarded', { done: false }); again(true); } }, t('reset.wizard_btn'))),
+      h('button', { class: 'btn ter', onclick: () => again(true) }, t('reset.wizard_btn'))),
     h('div', { class: 'setrow' }, h('div', {}, h('b', {}, t('reset.all')), h('small', {}, t('reset.all_hint'))),
       h('button', { class: 'btn ter dangerbtn', onclick: async () => {
         if (!await dialog({ danger: true, title: t('reset.all'), text: t('reset.all_confirm'), list: [t('reset.all_l1'), t('reset.all_l2'), t('reset.all_l3')], ok: t('reset.all_btn') })) return;
