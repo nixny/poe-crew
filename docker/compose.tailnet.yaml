@@ -1,0 +1,46 @@
+# Crew server inside your crew's private Tailscale network – for a NAS, a home PC or any Docker host.
+# No public address, no open port, no router settings. Tailscale is built into the server.
+#
+# Setup (details: docs "Tailscale" and "Server at home"):
+#   1. Tailscale: access rules and an auth key with tag:poecrew (guide "Tailscale").
+#   2. cp .env.tailnet.example .env   and fill it in (Discord client ID)
+#   3. mkdir -p secrets, then two files, each one line:
+#        secrets/tailnet_key      the Tailscale auth key
+#        secrets/discord_secret   the Discord client secret
+#      then: chmod 700 secrets && chmod 644 secrets/*   (the server in the container, user 65532, must be able to
+#      read them, because Compose mounts them with the host's permissions; the folder itself stays private)
+#   4. docker compose -f compose.tailnet.yaml up -d
+#   5. Access code for the apps:
+#        docker compose -f compose.tailnet.yaml cp poecrew:/data/app-access.txt ./app-access.txt
+#      It contains the key: give it only to your crew, then delete the copy.
+#
+# Update:  docker compose -f compose.tailnet.yaml pull && docker compose -f compose.tailnet.yaml up -d
+
+services:
+  poecrew:
+    image: ${POECREW_IMAGE:-ghcr.io/nixny/poecrew:latest}
+    restart: unless-stopped
+    # No "ports:": the server is reachable only inside your tailnet.
+    env_file: .env
+    environment:
+      POECREW_DATA: /data                      # also keeps the Tailscale device (/data/tailnet)
+      POECREW_PUBLIC_URL: http://127.0.0.1:47822  # the apps show the dashboard locally on this port
+      POECREW_TRUSTED_PROXIES: ""
+      POECREW_DISCORD_SECRET_FILE: /run/secrets/discord_secret
+      POECREW_TAILNET_KEY_FILE: /run/secrets/tailnet_key
+    secrets: [discord_secret, tailnet_key]
+    volumes:
+      - poecrew-data:/data
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+
+secrets:
+  discord_secret:
+    file: ./secrets/discord_secret
+  tailnet_key:
+    file: ./secrets/tailnet_key
+
+volumes:
+  poecrew-data:

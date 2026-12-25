@@ -1,0 +1,157 @@
+package main
+
+import (
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"poecrew/app/core"
+)
+
+// The assistant creates nothing for good before its last step: picking another way to play undoes what it set up
+// (keeping language and Discord), skipping undoes everything, and an assistant left in the middle is undone at the
+// next start.
+func TestWizardUndoesItsSteps(t *testing.T) {
+	a := testApp(t)
+	dir := filepath.Dir(a.settingsPath)
+	a.set.Lang, a.set.Server = "de", "https://old.example"
+	a.save()
+	post := func(path, body string) {
+		req := httptest.NewRequest("POST", path, strings.NewReader(body))
+		switch path {
+		case "/api/wizard/begin":
+			a.handleWizardBegin(httptest.NewRecorder(), req)
+		case "/api/wizard/undo":
+			a.handleWizardUndo(httptest.NewRecorder(), req)
+		case "/api/wizard/done":
+			a.handleWizardDone(httptest.NewRecorder(), req)
+		}
+	}
+	post("/api/wizard/begin", "{}")
+
+	// The player picks solo: the app starts a solo server (here only its traces) and connects Discord.
+	os.MkdirAll(filepath.Join(dir, "solo", "data"), 0o700)
+	os.MkdirAll(filepath.Join(dir, "p2p", "files"), 0o700)
+	os.WriteFile(filepath.Join(dir, "p2p", "files", "pic"), []byte("x"), 0o600)
+	os.WriteFile(filepath.Join(dir, "p2p", "crew.json"), []byte("{}"), 0o600)
+	a.mu.Lock()
+	a.set.Solo, a.set.Server, a.set.Token = true, "http://127.0.0.1:47823", "solotoken"
+	a.set.DiscordID, a.set.DiscordName, a.set.Lang = "1", "nixny", "en"
+	a.set.WelcomeSeen = true // the welcome animation ran at this first start: it never runs by itself again
+	a.save()
+	a.mu.Unlock()
+
+	// Back to step 2, another way to play.
+	post("/api/wizard/undo", `{"keep_identity":true}`)
+	if a.set.Solo || a.set.Server != "https://old.example" || a.set.Token != "" {
+		t.Fatalf("solo choice left behind: %+v", a.set)
+	}
+	if a.set.DiscordName != "nixny" || a.set.Lang != "en" || !a.set.WelcomeSeen {
+		t.Fatalf("identity lost: %+v", a.set)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "solo")); !os.IsNotExist(err) {
+		t.Fatal("solo data of the assistant still there")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "p2p", "crew.json")); !os.IsNotExist(err) {
+		t.Fatal("crew of the assistant still there")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "p2p", "files", "pic")); err != nil {
+		t.Fatal("the Discord picture went too")
+	}
+	if a.loadWizardBegin() == nil {
+		t.Fatal("starting point forgotten while the assistant goes on")
+	}
+
+	// The app closes in the middle: the next start undoes it all.
+	a.mu.Lock()
+	a.set.P2P, a.set.Onboarded = true, true
+	a.save()
+	a.mu.Unlock()
+	b := testApp(t)
+	b.settingsPath = a.settingsPath
+	s, _ := core.LoadSettings(a.settingsPath)
+	b.set = s
+	b.wizardRecover()
+	if b.set.P2P || b.set.Onboarded || b.set.DiscordName != "" || b.set.Lang != "de" || !b.set.WelcomeSeen {
+		t.Fatalf("unfinished assistant not undone: %+v", b.set)
+	}
+	if b.loadWizardBegin() != nil {
+		t.Fatal("starting point kept after undoing")
+	}
+
+	// A finished assistant keeps everything.
+	post("/api/wizard/begin", "{}")
+	b.mu.Lock()
+	b.set.Server = "https://new.example"
+	b.save()
+	b.mu.Unlock()
+	a.set = b.set
+	post("/api/wizard/done", "{}")
+	if a.loadWizardBegin() != nil || a.set.Server != "https://new.example" {
+		t.Fatal("finishing did not keep the setup")
+	}
+}
+
+// Nothing is live before the assistant's last step: not before "Finish", and not while it runs again.
+func TestSetupDone(t *testing.T) {
+	a := testApp(t)
+	if a.setupDone() {
+		t.Fatal("live before the assistant finished")
+	}
+	a.set.Onboarded = true
+	if !a.setupDone() {
+		t.Fatal("not live after finishing")
+	}
+	if err := os.WriteFile(a.wizardBeginPath(), []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if a.setupDone() {
+		t.Fatal("live while the assistant runs again")
+	}
+}
+
+// Going back from the sign-in step takes the sign-ins back (nixny, 23.12.: "jedes zurück resetten das wovon es
+// zurück geht"): the one at the server and the one at Discord are gone, only the language stays, and the assistant
+// goes on (its starting point stays noted). What the player had before the assistant began is not touched.
+func TestWizardBackFromSignIn(t *testing.T) {
+	a := testApp(t)
+	a.set.Lang = "en"
+	a.save()
+	a.handleWizardBegin(httptest.NewRecorder(), httptest.NewRequest("POST", "/api/wizard/begin", strings.NewReader("{}")))
+	undo := func() {
+		a.handleWizardUndo(httptest.NewRecorder(), httptest.NewRequest("POST", "/api/wizard/undo", strings.NewReader(`{"keep_lang":true}`)))
+	}
+
+	// Step 1 German, step 2 an own server, step 3 signed in there; Discord was connected on the way.
+	a.mu.Lock()
+	a.set.Lang, a.set.Server, a.set.Token = "de", "http://127.0.0.1:1", "token"
+	a.set.DiscordID, a.set.DiscordName, a.set.DiscordPic, a.set.P2PName = "1", "nixny", "pic", "nixny"
+	a.save()
+	a.mu.Unlock()
+	undo()
+	if a.set.Token != "" || a.set.Server != "" || a.set.DiscordID != "" || a.set.DiscordName != "" || a.set.DiscordPic != "" || a.set.P2PName != "" {
+		t.Fatalf("a sign-in is left: %+v", a.set)
+	}
+	if a.set.Lang != "de" {
+		t.Fatalf("language %q, want the one chosen in step 1", a.set.Lang)
+	}
+	if a.loadWizardBegin() == nil {
+		t.Fatal("the assistant goes on: its starting point has to stay noted")
+	}
+
+	// Set up again by someone who was connected to Discord before: that is where the app stood, it stays.
+	b := testApp(t)
+	b.set.DiscordID, b.set.DiscordName = "2", "before"
+	b.save()
+	b.handleWizardBegin(httptest.NewRecorder(), httptest.NewRequest("POST", "/api/wizard/begin", strings.NewReader("{}")))
+	b.mu.Lock()
+	b.set.DiscordID, b.set.DiscordName = "3", "other"
+	b.save()
+	b.mu.Unlock()
+	b.handleWizardUndo(httptest.NewRecorder(), httptest.NewRequest("POST", "/api/wizard/undo", strings.NewReader(`{"keep_lang":true}`)))
+	if b.set.DiscordID != "2" || b.set.DiscordName != "before" {
+		t.Fatalf("what was there before the assistant: %+v", b.set)
+	}
+}

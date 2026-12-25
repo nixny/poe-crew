@@ -1,0 +1,163 @@
+package core
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// fakeServer imitates the parts of the Crew server the app core uses.
+func fakeServer(t *testing.T) *httptest.Server {
+	var srv *httptest.Server
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /auth/discord", func(w http.ResponseWriter, r *http.Request) {
+		// The real server goes through Discord first; the end result is this redirect to the app.
+		// Before it, a page that guessed the port tries its own code, and tries to end the login: neither counts
+		// without the mark of this login.
+		for _, q := range []string{"code=THEIRS", "code=", "code=THEIRS&state=guess"} {
+			if resp, err := http.Get("http://127.0.0.1:" + r.URL.Query().Get("port") + "/callback?" + q); err == nil {
+				resp.Body.Close()
+				if resp.StatusCode != http.StatusNotFound {
+					t.Errorf("the app answered a way back without its mark (%s): %d", q, resp.StatusCode)
+				}
+			}
+		}
+		http.Redirect(w, r, "http://127.0.0.1:"+r.URL.Query().Get("port")+"/callback?code=HANDOFF1&state="+
+			url.QueryEscape(r.URL.Query().Get("state")), http.StatusFound)
+	})
+	mux.HandleFunc("POST /api/v2/app/exchange", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Code string }
+		json.NewDecoder(r.Body).Decode(&in)
+		if in.Code != "HANDOFF1" || r.Header.Get("X-PoeCrew") != "1" {
+			w.WriteHeader(404)
+			w.Write([]byte(`{"error":"code.invalid"}`))
+			return
+		}
+		w.Write([]byte(`{"ok":true,"token":"TOKEN1"}`))
+	})
+	mux.HandleFunc("POST /api/v2/app/heartbeat", func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Header.Get("X-PoeCrew-App") == "1.0.0":
+			w.WriteHeader(http.StatusUpgradeRequired)
+		case r.Header.Get("Authorization") != "Bearer TOKEN1":
+			w.WriteHeader(http.StatusUnauthorized)
+		default:
+			w.Write([]byte(`{"ok":true}`))
+		}
+	})
+	srv = httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestDiscordLoginFlow(t *testing.T) {
+	srv := fakeServer(t)
+	c := NewClient(srv.URL, "", "2.0.0")
+	// The "browser" just follows the redirects, like a real one would after Discord.
+	browser := func(u string) error {
+		go func() {
+			resp, err := http.Get(u)
+			if err == nil {
+				resp.Body.Close()
+			}
+		}()
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	tok, err := c.LoginWithDiscord(ctx, browser)
+	if err != nil || tok != "TOKEN1" || c.Token != "TOKEN1" {
+		t.Fatalf("login: %q %v", tok, err)
+	}
+	if err := c.Heartbeat(true, false); err != nil {
+		t.Fatalf("heartbeat: %v", err)
+	}
+}
+
+func TestErrors(t *testing.T) {
+	srv := fakeServer(t)
+	if err := NewClient(srv.URL, "", "2.0.0").Heartbeat(false, false); err != ErrAuth {
+		t.Fatalf("no token: %v", err)
+	}
+	if err := NewClient(srv.URL, "TOKEN1", "1.0.0").Heartbeat(false, false); err != ErrOutdated {
+		t.Fatalf("old app: %v", err)
+	}
+	_, err := NewClient(srv.URL, "", "2.0.0").ExchangeCode("WRONG")
+	if ae, ok := err.(*APIError); !ok || ae.Code != "code.invalid" {
+		t.Fatalf("wrong code: %v", err)
+	}
+}
+
+func TestSettings(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "PoE Crew", "settings.json")
+	s, err := LoadSettings(p)
+	if err != nil || !s.Overlay || s.UpdateMode != "auto" {
+		t.Fatalf("defaults: %+v %v", s, err)
+	}
+	s.Server, s.Token = "https://crew.example.org", "T"
+	if err := s.Save(p); err != nil {
+		t.Fatal(err)
+	}
+	s2, _ := LoadSettings(p)
+	if s2.Server != s.Server || s2.Token != "T" {
+		t.Fatalf("reload: %+v", s2)
+	}
+}
+
+// The app's profile carries what its pages decide on: a crew from version 1 waiting to be taken over (the
+// assistant's third choice), whether this account may found a crew, and the characters' class and level.
+func TestMeCarriesV1AndCrewRights(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"id":"a1","name":"nixny","crew":null,"v1_open":true,"can_create_crew":false,
+			"characters":[{"name":"NixnyRonin","class":"Invoker","level":92,"main":true}]}`))
+	}))
+	defer srv.Close()
+	m, err := NewClient(srv.URL, "T", "2.0.0").Me()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !m.V1Open || m.CanCreateCrew || len(m.Characters) != 1 || m.Characters[0].Class != "Invoker" || m.Characters[0].Level != 92 {
+		t.Fatalf("me %+v", m)
+	}
+	b, _ := json.Marshal(m) // as the app page gets it in its state
+	if !strings.Contains(string(b), `"v1_open":true`) || !strings.Contains(string(b), `"can_create_crew":false`) {
+		t.Fatalf("state %s", b)
+	}
+}
+
+// AFK goes along with the heartbeat only when true; a server older than it refuses the unknown field, and then the
+// beat comes again without it.
+func TestHeartbeatAFK(t *testing.T) {
+	var bodies []string
+	old := false // the server knows no afk
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var in map[string]bool
+		json.NewDecoder(r.Body).Decode(&in)
+		b, _ := json.Marshal(in)
+		bodies = append(bodies, string(b))
+		if _, has := in["afk"]; has && old {
+			w.WriteHeader(http.StatusBadRequest)
+			w.Write([]byte(`{"error":"input.invalid"}`))
+			return
+		}
+		w.Write([]byte(`{"ok":true}`))
+	}))
+	defer srv.Close()
+	c := NewClient(srv.URL, "T", "2.0.0")
+	if err := c.Heartbeat(true, false); err != nil || bodies[0] != `{"playing":true}` {
+		t.Fatalf("not away: %v %v", err, bodies)
+	}
+	if err := c.Heartbeat(true, true); err != nil || bodies[1] != `{"afk":true,"playing":true}` {
+		t.Fatalf("away: %v %v", err, bodies)
+	}
+	old, bodies = true, nil
+	if err := c.Heartbeat(true, true); err != nil || len(bodies) != 2 || bodies[1] != `{"playing":true}` {
+		t.Fatalf("older server: %v %v", err, bodies)
+	}
+}

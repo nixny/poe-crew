@@ -1,0 +1,804 @@
+package server
+
+import (
+	"bytes"
+	"encoding/binary"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"poecrew/tailnet"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"poecrew/triggers"
+)
+
+// ── Test harness ─────────────────────────────────────────────────────────────
+
+type tserver struct {
+	t   *testing.T
+	s   *Server
+	ts  *httptest.Server
+	now time.Time
+}
+
+func newTestServer(t *testing.T) *tserver {
+	t.Helper()
+	cfg := Config{Addr: "127.0.0.1:0", DataDir: t.TempDir(), Operators: map[string]bool{}, DevLogin: true,
+		InactiveDays: 90, MaxCrews: 1000, MinApp: "2.0.0", SourceURL: "https://example.org/src", OpenCrews: true}
+	s, err := newServer(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := &tserver{t: t, s: s, now: time.Unix(1_800_000_000, 0)}
+	s.now = func() time.Time { return ts.now }
+	ts.ts = httptest.NewServer(s.routes())
+	s.cfg.PublicURL = ts.ts.URL
+	t.Cleanup(func() {
+		ts.ts.Close()
+		s.mu.Lock()
+		s.dirty = false // a planned save (saveSoon) finds nothing to do any more
+		s.mu.Unlock()
+	})
+	return ts
+}
+
+// user is a browser with its own cookies.
+type user struct {
+	t    *testing.T
+	ts   *tserver
+	c    *http.Client
+	id   string
+	name string
+}
+
+func (ts *tserver) login(name string) *user {
+	jar, _ := cookiejar.New(nil)
+	u := &user{t: ts.t, ts: ts, c: &http.Client{Jar: jar}, name: name}
+	if st, body := u.post("/auth/dev", map[string]any{"name": name}); st != 200 {
+		ts.t.Fatalf("login %s: %d %v", name, st, body)
+	}
+	_, me := u.get("/api/v2/me")
+	u.id = me["id"].(string)
+	return u
+}
+
+func (u *user) do(method, path string, body io.Reader, hdr map[string]string) (int, map[string]any) {
+	u.t.Helper()
+	req, _ := http.NewRequest(method, u.ts.ts.URL+path, body)
+	if method != "GET" {
+		req.Header.Set("X-PoeCrew", "1")
+	}
+	for k, v := range hdr {
+		req.Header.Set(k, v)
+	}
+	resp, err := u.c.Do(req)
+	if err != nil {
+		u.t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var m map[string]any
+	b, _ := io.ReadAll(resp.Body)
+	json.Unmarshal(b, &m)
+	return resp.StatusCode, m
+}
+
+func (u *user) get(path string) (int, map[string]any) { return u.do("GET", path, nil, nil) }
+
+func (u *user) post(path string, v any) (int, map[string]any) {
+	b, _ := json.Marshal(v)
+	return u.do("POST", path, bytes.NewReader(b), map[string]string{"Content-Type": "application/json"})
+}
+
+// must fails the test unless the call returned 200.
+func (u *user) must(path string, v any) map[string]any {
+	u.t.Helper()
+	st, m := u.post(path, v)
+	if st != 200 {
+		u.t.Fatalf("%s %s: %d %v", u.name, path, st, m)
+	}
+	return m
+}
+
+// wantErr fails unless the call returned the given error code.
+func (u *user) wantErr(path string, v any, code string) {
+	u.t.Helper()
+	st, m := u.post(path, v)
+	if st == 200 || m["error"] != code {
+		u.t.Fatalf("%s %s: want %s, got %d %v", u.name, path, code, st, m)
+	}
+}
+
+// crewWith creates a crew by the first user and lets the others join with an invite.
+func (ts *tserver) crewWith(names ...string) []*user {
+	var us []*user
+	for _, n := range names {
+		us = append(us, ts.login(n))
+	}
+	us[0].must("/api/v2/crews", map[string]any{"name": names[0] + "s Crew"})
+	_, code := us[0].get("/api/v2/crew/code")
+	for _, u := range us[1:] {
+		u.must("/api/v2/crew/join", map[string]any{"code": code["code"]})
+	}
+	return us
+}
+
+func crewOf(u *user) map[string]any {
+	_, m := u.get("/api/v2/crew")
+	c, _ := m["crew"].(map[string]any)
+	return c
+}
+
+func roleIn(u *user, who *user) string {
+	for _, x := range crewOf(u)["members"].([]any) {
+		m := x.(map[string]any)
+		if m["id"] == who.id {
+			return m["role"].(string)
+		}
+	}
+	return ""
+}
+
+// ── Tests ────────────────────────────────────────────────────────────────────
+
+func TestCreateJoinAndMemberList(t *testing.T) {
+	ts := newTestServer(t)
+	us := ts.crewWith("Anna", "Ben", "Cleo")
+	c := crewOf(us[2])
+	if c["name"] != "Annas Crew" || len(c["members"].([]any)) != 3 {
+		t.Fatalf("crew: %v", c)
+	}
+	if roleIn(us[1], us[0]) != RoleCreator || roleIn(us[0], us[1]) != RoleMember {
+		t.Fatal("roles wrong")
+	}
+	// One crew per account.
+	_, code := us[0].get("/api/v2/crew/code")
+	us[1].wantErr("/api/v2/crew/join", map[string]any{"code": code["code"]}, "crew.already")
+	us[1].wantErr("/api/v2/crews", map[string]any{"name": "Second"}, "crew.already")
+}
+
+func TestCrewIsolation(t *testing.T) {
+	ts := newTestServer(t)
+	a := ts.crewWith("Anna", "Ben")
+	b := ts.crewWith("Xena")
+	// Xena never sees Anna's crew or its invites, whatever she sends.
+	if crewOf(b[0])["name"] != "Xenas Crew" {
+		t.Fatal("wrong crew")
+	}
+	_, mine := b[0].get("/api/v2/crew/code")
+	_, theirs := a[0].get("/api/v2/crew/code")
+	if mine["code"] == theirs["code"] {
+		t.Fatal("crews share a join code")
+	}
+	// Kicking someone of another crew fails.
+	b[0].wantErr("/api/v2/crew/kick", map[string]any{"account": a[1].id}, "not_found")
+
+}
+
+// Only the creator manages (decided 21.12.: no admins, the same with and without a server); admins in an old data
+// file become members.
+func TestRoles(t *testing.T) {
+	ts := newTestServer(t)
+	us := ts.crewWith("Anna", "Ben", "Cleo")
+	anna, ben, cleo := us[0], us[1], us[2]
+	if st, _ := ben.get("/api/v2/crew/code"); st != 403 {
+		t.Fatal("member sees the join code")
+	}
+	ben.wantErr("/api/v2/crew/kick", map[string]any{"account": cleo.id}, "auth.forbidden")
+	ben.wantErr("/api/v2/crew/code/renew", map[string]any{}, "auth.forbidden")
+	if st, _ := anna.post("/api/v2/crew/role", map[string]any{"account": ben.id, "role": "admin"}); st != http.StatusNotFound && st != http.StatusMethodNotAllowed {
+		t.Fatalf("roles can still be given: %d", st)
+	}
+	anna.must("/api/v2/crew/kick", map[string]any{"account": cleo.id})
+	if crewOf(cleo) != nil {
+		t.Fatal("cleo still in crew")
+	}
+	anna.wantErr("/api/v2/crew/kick", map[string]any{"account": anna.id}, "member.self")
+	ts.s.mu.Lock()
+	ts.s.st.crewOf(ts.s.st.Accounts[anna.id]).Members[ben.id].Role = RoleAdmin
+	ts.s.settleOld()
+	ts.s.mu.Unlock()
+	if roleIn(anna, ben) != RoleMember {
+		t.Fatal("an old admin did not become a member")
+	}
+}
+
+func TestTransferAndLeave(t *testing.T) {
+	ts := newTestServer(t)
+	us := ts.crewWith("Anna", "Ben")
+	anna, ben := us[0], us[1]
+	anna.wantErr("/api/v2/crew/leave", map[string]any{}, "crew.creator_must_transfer")
+	ben.wantErr("/api/v2/crew/transfer", map[string]any{"account": anna.id}, "auth.forbidden")
+	anna.must("/api/v2/crew/transfer", map[string]any{"account": ben.id})
+	if roleIn(ben, ben) != RoleCreator || roleIn(ben, anna) != RoleMember {
+		t.Fatal("transfer roles wrong")
+	}
+	anna.must("/api/v2/crew/leave", map[string]any{})
+	if crewOf(anna) != nil || len(crewOf(ben)["members"].([]any)) != 1 {
+		t.Fatal("leave failed")
+	}
+	// Last member leaving as creator deletes (softly).
+	st, m := ben.post("/api/v2/crew/leave", map[string]any{})
+	if st != 200 || m["deleted"] != true {
+		t.Fatalf("last leave: %d %v", st, m)
+	}
+}
+
+// Deleting a crew is final, at once (decided 21.12.): no restoring, the members are free, the code stops working.
+func TestDeleteIsFinal(t *testing.T) {
+	ts := newTestServer(t)
+	us := ts.crewWith("Anna", "Ben")
+	anna, ben := us[0], us[1]
+	_, code := anna.get("/api/v2/crew/code")
+	anna.wantErr("/api/v2/crew/delete", map[string]any{"confirm": "wrong"}, "crew.confirm_name")
+	ben.wantErr("/api/v2/crew/delete", map[string]any{"confirm": "Annas Crew"}, "auth.forbidden")
+	anna.must("/api/v2/crew/delete", map[string]any{"confirm": "Annas Crew"})
+	if crewOf(anna) != nil || crewOf(ben) != nil || len(ts.s.st.Crews) != 0 {
+		t.Fatal("not gone at once")
+	}
+	carl := ts.login("Carl")
+	carl.wantErr("/api/v2/crew/join", map[string]any{"code": code["code"]}, "crew.code_invalid")
+	if st, _ := anna.post("/api/v2/crew/restore", map[string]any{}); st != http.StatusNotFound && st != http.StatusMethodNotAllowed {
+		t.Fatalf("restore still there: %d", st)
+	}
+	ben.must("/api/v2/crews", map[string]any{"name": "Neu"})
+	// A crew an old data file still kept for restoring is gone at start.
+	ts.s.mu.Lock()
+	cr := ts.s.st.crewOf(ts.s.st.Accounts[ben.id])
+	cr.DeletedAt = ts.now.Unix()
+	ts.s.settleOld()
+	ts.s.mu.Unlock()
+	if crewOf(ben) != nil {
+		t.Fatal("old pending deletion kept")
+	}
+}
+
+func TestInactiveCleanup(t *testing.T) {
+	ts := newTestServer(t)
+	us := ts.crewWith("Anna")
+	lonely := ts.login("Lonely")
+	// Looking at the dashboard does not count, only playing does.
+	ts.now = ts.now.Add(80 * 24 * time.Hour)
+	us[0].must("/auth/dev", map[string]any{"name": "Anna"}) // the 60-day session ran out meanwhile
+	if crewOf(us[0])["inactive_delete_at"] == nil {
+		t.Fatal("no warning after 80 days without playing")
+	}
+	us[0].must("/api/v2/app/heartbeat", map[string]any{"playing": true})
+	if crewOf(us[0])["inactive_delete_at"] != nil {
+		t.Fatal("warning although someone plays")
+	}
+	ts.now = ts.now.Add(89 * 24 * time.Hour)
+	ts.s.cleanup()
+	if len(ts.s.st.Crews) != 1 {
+		t.Fatal("deleted although played 89 days ago")
+	}
+	ts.now = ts.now.Add(2 * 24 * time.Hour)
+	ts.s.cleanup()
+	if len(ts.s.st.Crews) != 0 {
+		t.Fatal("inactive crew kept")
+	}
+	if ts.s.st.Accounts[lonely.id] != nil {
+		t.Fatal("crewless inactive account kept")
+	}
+}
+func TestJoinCode(t *testing.T) {
+	ts := newTestServer(t)
+	anna := ts.login("Anna")
+	anna.must("/api/v2/crews", map[string]any{"name": "Annas Crew"})
+	_, c := anna.get("/api/v2/crew/code")
+	code := c["code"].(string)
+	if len(normCode(code)) != 16 {
+		t.Fatalf("code too short: %q", code)
+	}
+	// Case and dashes do not matter.
+	ben := ts.login("Ben")
+	ben.must("/api/v2/crew/join", map[string]any{"code": strings.ToLower(normCode(code))})
+	// Renewing makes the old code useless.
+	newCode := anna.must("/api/v2/crew/code/renew", map[string]any{})["code"].(string)
+	cleo := ts.login("Cleo")
+	cleo.wantErr("/api/v2/crew/join", map[string]any{"code": code}, "crew.code_invalid")
+	// Guessing is cut off after 10 wrong tries, even with the right code afterwards.
+	for i := 0; i < 9; i++ {
+		cleo.wantErr("/api/v2/crew/join", map[string]any{"code": "AAAA-BBBB-CCCC-DDDD"}, "crew.code_invalid")
+	}
+	cleo.wantErr("/api/v2/crew/join", map[string]any{"code": newCode}, "rate.limited")
+	// A full crew takes nobody else.
+	ts.s.lim.MaxMembers = 2
+	ts.s.rl = newLimiter() // all test users share one IP; start fresh so only the crew size counts
+	dave := ts.login("Dave")
+	dave.wantErr("/api/v2/crew/join", map[string]any{"code": newCode}, "crew.full")
+}
+
+func TestServerCrewLimit(t *testing.T) {
+	ts := newTestServer(t)
+	ts.s.cfg.MaxCrews = 1
+	ts.login("Anna").must("/api/v2/crews", map[string]any{"name": "One"})
+	ts.login("Ben").wantErr("/api/v2/crews", map[string]any{"name": "Two"}, "server.full")
+}
+
+// A closed server (the default without dev login): only operators found crews, everyone may still join one.
+func TestClosedServer(t *testing.T) {
+	ts := newTestServer(t)
+	ts.s.cfg.OpenCrews = false
+	anna := ts.login("Anna")
+	if _, me := anna.get("/api/v2/me"); me["can_create_crew"] != false {
+		t.Fatalf("closed server: can_create_crew = %v", me["can_create_crew"])
+	}
+	anna.wantErr("/api/v2/crews", map[string]any{"name": "Nope"}, "crew.create_closed")
+	ts.s.cfg.Operators[anna.id] = true
+	if _, me := anna.get("/api/v2/me"); me["can_create_crew"] != true {
+		t.Fatalf("operator: can_create_crew = %v", me["can_create_crew"])
+	}
+	anna.must("/api/v2/crews", map[string]any{"name": "Ours"})
+	_, code := anna.get("/api/v2/crew/code")
+	ben := ts.login("Ben")
+	ben.must("/api/v2/crew/join", map[string]any{"code": code["code"]})
+	if _, info := ben.get("/api/v2/info"); info["open_crews"] != false {
+		t.Fatalf("info open_crews = %v", info["open_crews"])
+	}
+}
+
+func TestCrewCreateConfig(t *testing.T) {
+	for _, tc := range []struct {
+		create, dev string
+		open        bool
+	}{
+		{"", "", false}, {"", "1", true}, {"anyone", "", true}, {"operators", "1", false}, {"bogus", "", false},
+	} {
+		t.Setenv("POECREW_CREW_CREATE", tc.create)
+		t.Setenv("POECREW_DEV_LOGIN", tc.dev)
+		if got := loadConfig().OpenCrews; got != tc.open {
+			t.Errorf("create=%q dev=%q: open=%v, want %v", tc.create, tc.dev, got, tc.open)
+		}
+	}
+}
+
+func TestDiscordIDOf(t *testing.T) {
+	for id, want := range map[string]string{"123456789012345678": "123456789012345678", "dev:anna": "", "solo": "", "": ""} {
+		if got := discordIDOf(&Account{DiscordID: id}); got != want {
+			t.Errorf("%q: %q", id, got)
+		}
+	}
+}
+
+func TestCSRFAndAppVersion(t *testing.T) {
+	ts := newTestServer(t)
+	anna := ts.login("Anna")
+	req, _ := http.NewRequest("POST", ts.ts.URL+"/api/v2/crews", strings.NewReader(`{"name":"Evil"}`))
+	resp, err := anna.c.Do(req) // no X-PoeCrew header, like a forged form from another site
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("csrf: %d", resp.StatusCode)
+	}
+	st, m := anna.do("GET", "/api/v2/me", nil, map[string]string{"X-PoeCrew-App": "1.9.9"})
+	if st != http.StatusUpgradeRequired || m["error"] != "app.outdated" {
+		t.Fatalf("outdated app: %d %v", st, m)
+	}
+	if st, _ := anna.do("GET", "/api/v2/me", nil, map[string]string{"X-PoeCrew-App": "2.0.1"}); st != 200 {
+		t.Fatal("current app refused")
+	}
+}
+
+func TestAccountDeleteHandsOver(t *testing.T) {
+	ts := newTestServer(t)
+	us := ts.crewWith("Anna", "Ben", "Cleo")
+	anna, ben, cleo := us[0], us[1], us[2]
+	anna.wantErr("/api/v2/me/delete", map[string]any{"confirm": "nope"}, "account.confirm_name")
+	anna.must("/api/v2/me/delete", map[string]any{"confirm": "Anna"})
+	// The longest-standing member takes over (here both joined at once: one of them).
+	if (roleIn(ben, ben) == RoleCreator) == (roleIn(ben, cleo) == RoleCreator) {
+		t.Fatalf("successor wrong: %v", crewOf(ben))
+	}
+	if st, _ := anna.get("/api/v2/me"); st != http.StatusUnauthorized {
+		t.Fatal("deleted account still logged in")
+	}
+}
+
+func TestProfileAndCharacters(t *testing.T) {
+	ts := newTestServer(t)
+	anna := ts.login("Anna")
+	anna.must("/api/v2/me/characters", map[string]any{"characters": []map[string]any{
+		{"name": "IceShotAnna", "class": "Deadeye", "build_url": "https://mobalytics.gg/x"},
+		{"name": "AltAnna", "main": true},
+	}})
+	_, me := anna.get("/api/v2/me")
+	ch := me["characters"].([]any)
+	if len(ch) != 2 || ch[1].(map[string]any)["main"] != true || ch[0].(map[string]any)["main"] == true {
+		t.Fatalf("characters: %v", ch)
+	}
+	anna.wantErr("/api/v2/me/characters", map[string]any{"characters": []map[string]any{{"name": "X1", "build_url": "javascript:alert(1)"}}}, "character.build_url")
+	anna.wantErr("/api/v2/me/characters", map[string]any{"characters": []map[string]any{{"name": "Dup"}, {"name": "dup"}}}, "character.duplicate")
+	// Name change once a week.
+	anna.must("/api/v2/me", map[string]any{"name": "Anna B"})
+	anna.wantErr("/api/v2/me", map[string]any{"name": "Anna C"}, "name.too_soon")
+	ts.now = ts.now.Add(8 * 24 * time.Hour)
+	anna.must("/api/v2/me", map[string]any{"name": "Anna C"})
+	anna.must("/api/v2/me", map[string]any{"lang": "de"})
+	anna.wantErr("/api/v2/me", map[string]any{"lang": "xx"}, "input.invalid")
+}
+
+// fakeMP3 builds n MPEG-1 Layer III frames at 128 kbit/s, 44.1 kHz (each 417 bytes, 1152 samples).
+func fakeMP3(n int) []byte {
+	var b bytes.Buffer
+	b.WriteString("ID3\x03\x00\x00\x00\x00\x00\x00") // empty ID3 tag
+	frame := make([]byte, 417)
+	binary.BigEndian.PutUint32(frame, 0xFFFB9000)
+	for i := 0; i < n; i++ {
+		b.Write(frame)
+	}
+	return b.Bytes()
+}
+
+func TestMP3Length(t *testing.T) {
+	ext, secs := audioInfo(fakeMP3(383)) // 383 * 1152 / 44100 ≈ 10.0 s
+	if ext != "mp3" || secs < 9.9 || secs > 10.1 {
+		t.Fatalf("mp3: %s %.2f", ext, secs)
+	}
+	if ext, _ := audioInfo([]byte("not audio at all")); ext != "" {
+		t.Fatal("text taken for audio")
+	}
+}
+
+func TestMediaUploadAndAccess(t *testing.T) {
+	ts := newTestServer(t)
+	us := ts.crewWith("Anna", "Ben")
+	anna, ben := us[0], us[1]
+	outsider := ts.crewWith("Xena")[0]
+	upload := func(u *user, q string, body []byte) (int, map[string]any) {
+		return u.do("POST", "/api/v2/crew/media?"+q, bytes.NewReader(body), map[string]string{"Content-Type": "audio/mpeg"})
+	}
+	if st, m := upload(ben, "kind=sound&slot=death_random&name=Boom", fakeMP3(100)); st != 403 {
+		t.Fatalf("member upload: %d %v", st, m)
+	}
+	if st, m := upload(anna, "kind=sound&slot=nope&name=Boom", fakeMP3(100)); m["error"] != "media.slot" {
+		t.Fatalf("bad slot: %d %v", st, m)
+	}
+	if st, m := upload(anna, "kind=sound&slot=death_random&name=Long", fakeMP3(1750)); m["error"] != "media.too_long" { // ~46 s
+		t.Fatalf("too long: %d %v", st, m)
+	}
+	st, m := upload(anna, "kind=sound&slot=death_random&name=Boom", fakeMP3(100))
+	if st != 200 {
+		t.Fatalf("upload: %d %v", st, m)
+	}
+	if st, m := upload(anna, "kind=sound&slot=death_random&name=Again", fakeMP3(100)); m["error"] != "media.duplicate" {
+		t.Fatalf("duplicate: %d %v", st, m)
+	}
+	// The same file in another list is fine (stored once); deleting it there keeps the file for the first list.
+	st, m2 := upload(anna, "kind=sound&slot=streak:CS&name=Again", fakeMP3(100))
+	if st != 200 || m2["id"] == m["id"] {
+		t.Fatalf("same file in another list: %d %v", st, m2)
+	}
+	anna.wantErr("/api/v2/crew/media/update", map[string]any{"id": m2["id"], "slot": "death_random"}, "media.duplicate") // nor moved there
+	anna.must("/api/v2/crew/media/update", map[string]any{"id": m2["id"], "slot": "streak:CS"})
+	quota := ts.s.lim.MediaQuotaBytes
+	ts.s.lim.MediaQuotaBytes = 1
+	if _, m := upload(anna, "kind=sound&slot=death_random&name=Again", fakeMP3(100)); m["error"] != "media.duplicate" {
+		t.Fatalf("duplicate in a full store: %v", m)
+	}
+	ts.s.lim.MediaQuotaBytes = quota
+	anna.must("/api/v2/crew/media/delete", map[string]any{"id": m2["id"]})
+	_, list := ben.get("/api/v2/crew/media")
+	items := list["media"].([]any)
+	if len(items) != 1 || list["used"].(float64) != float64(len(fakeMP3(100))) {
+		t.Fatalf("list: %v", list)
+	}
+	url := items[0].(map[string]any)["url"].(string)
+	// Members can download it, others cannot (and get the same answer as for a missing file).
+	if st, _ := ben.do("GET", url, nil, nil); st != 200 {
+		t.Fatalf("member download: %d", st)
+	}
+	if st, _ := outsider.do("GET", url, nil, nil); st != 404 {
+		t.Fatalf("outsider download: %d", st)
+	}
+	// Reports reach the operator; outsiders cannot report foreign media.
+	id := items[0].(map[string]any)["id"].(string)
+	ben.must("/api/v2/media/report", map[string]any{"id": id, "reason": "too loud"})
+	outsider.wantErr("/api/v2/media/report", map[string]any{"id": id, "reason": "x"}, "not_found")
+	ts.s.cfg.Operators[outsider.id] = true
+	_, ov := outsider.get("/api/v2/op/overview")
+	if len(ov["reports"].([]any)) != 1 {
+		t.Fatalf("operator reports: %v", ov["reports"])
+	}
+	// Deleting frees the space.
+	anna.must("/api/v2/crew/media/delete", map[string]any{"id": id})
+	_, list = ben.get("/api/v2/crew/media")
+	if list["used"].(float64) != 0 {
+		t.Fatal("space not freed")
+	}
+}
+
+// Problem reports go to the developer from the app (app/desktop/report.go); the server keeps none, and old ones
+// with their logs go at start.
+func TestNoReportsOnTheServer(t *testing.T) {
+	ts := newTestServer(t)
+	anna := ts.crewWith("Anna")[0]
+	if st, _ := anna.post("/api/v2/bug", map[string]any{"text": "Ton fehlt seit dem Update komplett"}); st != http.StatusNotFound && st != http.StatusMethodNotAllowed {
+		t.Fatalf("the server still takes reports: %d", st)
+	}
+	dir := filepath.Join(ts.s.cfg.DataDir, "bugs")
+	os.MkdirAll(dir, 0o700)
+	os.WriteFile(filepath.Join(dir, "x.log"), []byte("old"), 0o600)
+	ts.s.mu.Lock()
+	ts.s.settleOld()
+	ts.s.mu.Unlock()
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatal("old report logs kept")
+	}
+}
+
+func TestPersistence(t *testing.T) {
+	ts := newTestServer(t)
+	ts.crewWith("Anna", "Ben")
+	ts.s.dirty = true
+	ts.s.flush()
+	s2, err := newServer(ts.s.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s2.st.Crews) != 1 || len(s2.st.Accounts) != 2 {
+		t.Fatalf("reload: %d crews, %d accounts", len(s2.st.Crews), len(s2.st.Accounts))
+	}
+}
+
+// TestTailnetPublicURL: a tailnet-only server is reached through the app's local dashboard, so that is its address
+// (Discord redirect, OBS links) unless one is set.
+func TestTailnetPublicURL(t *testing.T) {
+	t.Setenv("POECREW_DATA", t.TempDir())
+	t.Setenv("POECREW_PUBLIC_URL", "")
+	t.Setenv("POECREW_TAILNET_KEY", "")
+	if u := loadConfig().PublicURL; u == tailnet.LocalDashboard {
+		t.Fatal("ordinary server must not use the dashboard address")
+	}
+	t.Setenv("POECREW_TAILNET_KEY", "tskey-auth-test")
+	if u := loadConfig().PublicURL; u != tailnet.LocalDashboard {
+		t.Fatalf("tailnet server address %q", u)
+	}
+	t.Setenv("POECREW_PUBLIC_URL", "http://example.test")
+	if u := loadConfig().PublicURL; u != "http://example.test" {
+		t.Fatalf("set address must win: %q", u)
+	}
+}
+
+// A secret comes from the variable, else from the file it names, else from systemd's credential (install/install.sh).
+func TestSecretEnv(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "tailnet_key"), []byte("from systemd\n"), 0o600)
+	os.WriteFile(filepath.Join(dir, "other"), []byte("from the file\n"), 0o600)
+	for _, x := range []struct{ value, file, creds, want string }{
+		{"", "", "", ""},
+		{"", "", dir, "from systemd"},
+		{"", filepath.Join(dir, "other"), dir, "from the file"},
+		{"direct", filepath.Join(dir, "other"), dir, "direct"},
+		{"", "", t.TempDir(), ""},
+	} {
+		t.Setenv("POECREW_TAILNET_KEY", x.value)
+		t.Setenv("POECREW_TAILNET_KEY_FILE", x.file)
+		t.Setenv("CREDENTIALS_DIRECTORY", x.creds)
+		if got := secretEnv("POECREW_TAILNET_KEY"); got != x.want {
+			t.Errorf("%+v: %q", x, got)
+		}
+	}
+}
+
+// Media changes play at once (no drafts, decided 21.12.): a new file plays, a replacement takes over, a removal counts
+// right away; the cards pick the live files. Drafts in an old data file are put live at start.
+func TestMediaAtOnce(t *testing.T) {
+	ts := newTestServer(t)
+	us := ts.crewWith("Anna", "Ben")
+	anna := us[0]
+	upload := func(q string, body []byte) map[string]any {
+		_, m := anna.do("POST", "/api/v2/crew/media?"+q, bytes.NewReader(body), map[string]string{"Content-Type": "audio/mpeg"})
+		return m
+	}
+	list := func() map[string]any { _, l := anna.get("/api/v2/crew/media"); return l }
+	pick := func() string {
+		ts.s.mu.Lock()
+		defer ts.s.mu.Unlock()
+		a := ts.s.st.Accounts[anna.id]
+		cr := ts.s.st.crewOf(a)
+		cards := []triggers.Card{{Kind: "death", Song: "nice"}}
+		g := ts.s.game(cr, a)
+		triggers.Pick(cards, g.Files, &cr.Pick, "", "", nil)
+		return cards[0].File
+	}
+	first := upload("kind=song&slot=song_milestone&name=Boom", fakeMP3(100))["id"].(string)
+	if l := list(); l["changes"] != nil || pick() != ts.s.st.Media[first].Hash {
+		t.Fatalf("a new file plays at once: %v", l)
+	}
+	second := upload("kind=song&slot=song_milestone&name=Bang&replaces="+first, fakeMP3(101))["id"].(string)
+	if ts.s.st.Media[first] != nil || pick() != ts.s.st.Media[second].Hash {
+		t.Fatal("the replacement did not take over at once")
+	}
+	// Data from before may have two songs there, and the page replaces the newest only: the list holds one all the same,
+	// also when a file is moved into it.
+	ts.s.mu.Lock()
+	crewID := ts.s.st.Accounts[anna.id].CrewID
+	ts.s.st.Media["x-old"] = &Media{ID: "x-old", CrewID: crewID, Hash: "o", Ext: "mp3", Kind: "song", Slot: "song_milestone", Created: 1}
+	ts.s.st.Media["x-else"] = &Media{ID: "x-else", CrewID: "another", Hash: "o", Ext: "mp3", Kind: "song", Slot: "song_milestone", Created: 1}
+	ts.s.mu.Unlock()
+	third := upload("kind=song&slot=song_milestone&name=1&replaces="+second, fakeMP3(102))["id"].(string)
+	if l := list(); len(l["media"].([]any)) != 1 || pick() != ts.s.st.Media[third].Hash || ts.s.st.Media[third].Name != "1" {
+		t.Fatalf("one song for the 69th death: %v", l["media"])
+	}
+	upload("kind=song&slot=song_good&name=A", fakeMP3(103))
+	second = upload("kind=song&slot=song_good&name=B", fakeMP3(104))["id"].(string)
+	anna.must("/api/v2/crew/media/update", map[string]any{"id": second, "slot": "song_milestone", "name": strings.Repeat("ä", 70)})
+	if l := list(); len(l["media"].([]any)) != 2 || pick() != ts.s.st.Media[second].Hash || ts.s.st.Media[second].Name != strings.Repeat("ä", 60) {
+		t.Fatalf("moved there: %v", l["media"])
+	}
+	if ts.s.st.Media["x-else"] == nil {
+		t.Fatal("another crew's song went")
+	}
+	if m := upload("kind=song&slot=song_good&name=%3C%3E", fakeMP3(105)); m["error"] != "input.invalid" {
+		t.Fatalf("a file without a name: %v", m)
+	}
+	for _, m := range list()["media"].([]any) {
+		if id := m.(map[string]any)["id"]; id != second {
+			anna.must("/api/v2/crew/media/delete", map[string]any{"id": id})
+		}
+	}
+	anna.must("/api/v2/crew/media/delete", map[string]any{"id": second})
+	if l := list(); len(l["media"].([]any)) != 0 || pick() != "" {
+		t.Fatalf("removed at once: %v", l["media"])
+	}
+	for _, p := range []string{"/api/v2/crew/media/release", "/api/v2/crew/media/undo", "/api/v2/crew/media/switch"} {
+		if st, _ := anna.post(p, map[string]any{}); st != http.StatusNotFound && st != http.StatusMethodNotAllowed {
+			t.Fatalf("%s still there: %d", p, st)
+		}
+	}
+	// An old data file with drafts: they go live, as a release did.
+	ts.s.mu.Lock()
+	cr := ts.s.st.crewOf(ts.s.st.Accounts[anna.id])
+	ts.s.st.Media["x-new"] = &Media{ID: "x-new", CrewID: cr.ID, Hash: "n", Ext: "mp3", Kind: "sound", Slot: "death_random", State: "new"}
+	ts.s.st.Media["x-del"] = &Media{ID: "x-del", CrewID: cr.ID, Hash: "d", Ext: "mp3", Kind: "sound", Slot: "death_random", State: "del"}
+	ts.s.settleOld()
+	if m := ts.s.st.Media["x-new"]; m == nil || m.State != "" || ts.s.st.Media["x-del"] != nil {
+		t.Fatalf("settled: %+v", ts.s.st.Media["x-new"])
+	}
+	ts.s.mu.Unlock()
+}
+
+// Files in the lists until 24.12.: they go into the pools, a song that was in two of them once, and the crew's own
+// sounds of single occasions go for good, with their space.
+func TestMediaListsBefore(t *testing.T) {
+	ts := newTestServer(t)
+	anna := ts.crewWith("Anna")[0]
+	ids := map[string]string{}
+	upload := func(kind, slot string, n int) string {
+		_, m := anna.do("POST", "/api/v2/crew/media?name=Song&kind="+kind+"&slot="+slot, bytes.NewReader(fakeMP3(n)), map[string]string{"Content-Type": "audio/mpeg"})
+		id, _ := m["id"].(string)
+		if id == "" {
+			t.Fatalf("%s: %v", slot, m)
+		}
+		return id
+	}
+	for i, slot := range []string{"song_death", "song_milestone", "song_good"} {
+		ids[slot] = upload("song", slot, 100+i)
+	}
+	ids["death"] = upload("sound", "death_random", 90)
+	ts.s.mu.Lock()
+	defer ts.s.mu.Unlock()
+	st := ts.s.st
+	cr := st.crewOf(st.Accounts[anna.id])
+	good, death := st.Media[ids["song_good"]], st.Media[ids["death"]]
+	size := cr.MediaBytes - death.Size
+	good.Slot, death.Slot = "song_level", "death"
+	twice := *good // the same song in a second list
+	twice.ID, twice.Slot, twice.Blocked = good.ID+"-x", "song_act", true
+	st.Media[twice.ID] = &twice
+	cr.MediaBytes += twice.Size
+	file := filepath.Join(ts.s.cfg.DataDir, "crews", cr.ID, "media", death.Hash+".mp3")
+	if _, err := os.Stat(file); err != nil {
+		t.Fatal(err)
+	}
+	ts.s.settleOld()
+	slots := map[string]int{}
+	for _, m := range st.Media {
+		slots[m.Slot]++
+	}
+	if !reflect.DeepEqual(slots, map[string]int{"song_death": 1, "song_milestone": 1, "song_good": 1}) || cr.MediaBytes != size {
+		t.Fatalf("lists %v, %d bytes (want %d)", slots, cr.MediaBytes, size)
+	}
+	if _, err := os.Stat(file); !os.IsNotExist(err) {
+		t.Fatal("the file of a list that is gone is still there")
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(file), good.Hash+".mp3")); err != nil {
+		t.Fatalf("the song that was in two lists: %v", err)
+	}
+	if m := st.inList(cr.ID, good.Hash, "song_good"); m == nil || !m.Blocked {
+		t.Fatalf("one of the two was blocked: %+v", m)
+	}
+	if id := mediaID(st, cr.ID, good.Hash, "song_good"); id != "" {
+		t.Fatal("the same song goes into its list a second time")
+	}
+}
+
+// The crew's lines: only the creator changes them, at once; the cards follow.
+func TestCrewLines(t *testing.T) {
+	ts := newTestServer(t)
+	us := ts.crewWith("Anna", "Ben")
+	anna, ben := us[0], us[1]
+	ben.wantErr("/api/v2/crew/lines/add", map[string]any{"group": "roast", "text": "Na, {Name}?"}, "auth.forbidden")
+	add := anna.must("/api/v2/crew/lines/add", map[string]any{"group": "roast", "text": "Na, {Name}?"})
+	anna.wantErr("/api/v2/crew/lines/add", map[string]any{"group": "fix", "text": "x"}, "lines.group")
+	anna.wantErr("/api/v2/crew/lines/add", map[string]any{"group": "roast", "text": "{Wer}"}, "lines.text")
+	anna.must("/api/v2/crew/lines/off", map[string]any{"id": "roast/0", "off": true})
+	anna.wantErr("/api/v2/crew/lines/off", map[string]any{"id": "roast/999", "off": true}, "not_found")
+	_, l := ben.get("/api/v2/crew/lines?lang=de")
+	ms := l["themes"].(map[string]any)["deaths"].([]any)
+	roast := ms[0].(map[string]any)
+	items := roast["items"].([]any)
+	first, last := items[0].(map[string]any), items[len(items)-1].(map[string]any)
+	if roast["group"] != "roast" || first["id"] != "roast/0" || first["off"] != true || first["mark"].(float64) != 35 ||
+		last["id"] != add["id"] || last["own"] != true || last["text"] != "Na, {Name}?" {
+		t.Fatalf("lines: %v / %v / %v", roast["group"], first, last)
+	}
+	if _, en := ben.get("/api/v2/crew/lines?lang=en"); en["themes"].(map[string]any)["deaths"].([]any)[0].(map[string]any)["items"].([]any)[1].(map[string]any)["text"] == items[1].(map[string]any)["text"] {
+		t.Fatal("the language changed nothing")
+	}
+	ts.s.mu.Lock()
+	cr := ts.s.st.crewOf(ts.s.st.Accounts[anna.id])
+	g := ts.s.game(cr, ts.s.st.Accounts[anna.id])
+	ts.s.mu.Unlock()
+	if g.Lines == nil || len(g.Lines.Own) != 1 || g.Lines.Off[0] != "roast/0" {
+		t.Fatalf("the rules do not see the crew's lines: %+v", g.Lines)
+	}
+	anna.must("/api/v2/crew/lines/delete", map[string]any{"id": add["id"]})
+	anna.wantErr("/api/v2/crew/lines/delete", map[string]any{"id": add["id"]}, "not_found")
+}
+
+// The app asks only while the game runs, so its login must outlast a break between leagues; a browser's does not.
+func TestAppSessionOutlastsABreak(t *testing.T) {
+	ts := newTestServer(t)
+	anna := ts.login("Anna")
+	ts.s.mu.Lock()
+	app := ts.s.newSession(anna.id, "app")
+	web := ts.s.newSession(anna.id, "web")
+	ts.s.mu.Unlock()
+	ok := func(tok string) bool {
+		r := httptest.NewRequest("GET", "/api/v2/me", nil)
+		r.Header.Set("Authorization", "Bearer "+tok)
+		ts.s.mu.Lock()
+		defer ts.s.mu.Unlock()
+		return ts.s.session(r).acc != nil
+	}
+	ts.now = ts.now.Add(100 * 24 * time.Hour)
+	if !ok(app) || ok(web) {
+		t.Fatalf("after 100 days: app %v, browser %v", ok(app), ok(web))
+	}
+	ts.now = ts.now.Add(170 * 24 * time.Hour) // used in between: it counts anew
+	if !ok(app) {
+		t.Fatal("a used app session ran out")
+	}
+	ts.now = ts.now.Add(181 * 24 * time.Hour)
+	if ok(app) {
+		t.Fatal("an unused app session never runs out")
+	}
+}
+
+// Only a real Discord login counts as one: the pages say "from your Discord login" next to the name and the picture.
+func TestDiscordOnlyWithDiscordLogin(t *testing.T) {
+	ts := newTestServer(t)
+	anna := ts.crewWith("Anna")[0]
+	for id, real := range map[string]bool{"123456789012345678": true, "solo": false, "v1:anna": false, "dev:anna": false, "": false} {
+		ts.s.mu.Lock()
+		for _, a := range ts.s.st.Accounts {
+			a.DiscordID, a.DiscordPic = id, "abc"
+		}
+		ts.s.mu.Unlock()
+		_, me := anna.get("/api/v2/me")
+		pic, _ := me["avatar"].(string)
+		if me["discord"] != real || (pic != "") != real {
+			t.Errorf("%q: discord %v, picture %q", id, me["discord"], pic)
+		}
+	}
+}

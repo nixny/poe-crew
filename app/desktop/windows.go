@@ -1,0 +1,687 @@
+package main
+
+// Running the app window and the overlay as child processes (see webwin_windows.go for why), and the overlay's
+// event queue that its page reads from this app.
+
+import (
+	"errors"
+	"log"
+	"maps"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"sync"
+	"time"
+
+	"poecrew/app/core"
+	"poecrew/triggers"
+)
+
+// webviewDataDir is where WebView2 keeps its cache and settings for this app.
+func (a *app) webviewDataDir() string { return filepath.Join(filepath.Dir(a.settingsPath), "webview2") }
+
+// startChild starts this program again as a window process. The returned command is running.
+func (a *app) startChild(kind, url string) (*exec.Cmd, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.Command(exe, "-webwin", kind, "-url", url, "-settings", a.settingsPath)
+	a.mu.Lock()
+	style := a.set.OverlayStyle
+	corner, size, _, _ := a.set.OverlayLook()
+	a.mu.Unlock()
+	cmd.Env = append(os.Environ(), "POECREW_OVERLAY_STYLE="+strconv.Itoa(style), "POECREW_OVERLAY_CORNER="+corner,
+		"POECREW_OVERLAY_SIZE="+strconv.Itoa(size))
+	perfChild(cmd) // a Mac's window tells this program its helper processes (the page "Performance")
+	err = cmd.Start()
+	if err == nil {
+		perfNote(cmd.Process.Pid, kind) // which window this process is
+		if kind != "overlay" {          // the overlay never takes the focus from the game
+			allowForeground(cmd.Process.Pid)
+		}
+	}
+	return cmd, err
+}
+
+// showAppWindow opens the app's page: in its own WebView2 window if possible, else in the default browser.
+// Closing the window keeps the app in the notification area (tray icon) unless the player chose "quit on close".
+func (a *app) showAppWindow(url string) {
+	if webView2Version() == "" {
+		openBrowser(url)
+		return
+	}
+	a.mu.Lock()
+	if a.appWin {
+		a.mu.Unlock()
+		focusAppWindow()
+		return
+	}
+	a.appWin = true
+	a.mu.Unlock()
+	cmd, err := a.startChild("app", url)
+	if err != nil {
+		a.mu.Lock()
+		a.appWin = false
+		a.mu.Unlock()
+		log.Printf("app window: %v – using the browser", err)
+		openBrowser(url)
+		return
+	}
+	go func() {
+		t0 := time.Now()
+		err := cmd.Wait()
+		perfNote(cmd.Process.Pid, "")
+		a.mu.Lock()
+		a.appWin = false
+		keep := trayRunning() && !a.set.QuitOnClose
+		hint := keep && !a.set.TrayHint
+		if hint {
+			a.set.TrayHint = true
+			a.save()
+		}
+		de := a.set.Lang == "de"
+		a.mu.Unlock()
+		if err != nil && time.Since(t0) < 15*time.Second { // the window could not start: fall back
+			log.Printf("app window failed (%v) – using the browser", err)
+			openBrowser(url)
+			return
+		}
+		if !keep {
+			log.Printf("app window closed – quitting")
+			a.quit()
+			return
+		}
+		log.Printf("app window closed – still running in the notification area")
+		if hint {
+			if de {
+				trayBalloon("Crew läuft weiter", "Spiel-Log, Overlay und Crew laufen im Infobereich weiter. Rechtsklick auf das Symbol: öffnen oder beenden.")
+			} else {
+				trayBalloon("Crew keeps running", "Game log, overlay and crew go on in the notification area. Right-click the icon to open or quit.")
+			}
+		}
+	}()
+}
+
+// showDashWindow opens the dashboard in its own WebView2 window, where sounds play without a click first (the
+// welcome tune, previews): a browser keeps a page silent until it is clicked, localhost too. A second call brings
+// the open window to the front; a jump to a page (page) opens it anew there. Without WebView2 (or not on Windows)
+// the default browser shows it, as before.
+func (a *app) showDashWindow(url string, page bool) {
+	if webView2Version() == "" {
+		openBrowser(url)
+		return
+	}
+	// One at a time: the look at the open window and the start of a new one were two steps, so ten calls at once
+	// opened six windows (the Mac session's check, 22.12.).
+	a.dashWinMu.Lock()
+	defer a.dashWinMu.Unlock()
+	a.mu.Lock()
+	old := a.dashWin
+	if old != nil && page {
+		// Replaced: it is no longer the app's dashboard window from here on. Before, its end (killed just below)
+		// came while it still was, looked like a window that could not start, and the browser opened as well.
+		a.dashWin = nil
+	}
+	a.mu.Unlock()
+	if old != nil {
+		if !page {
+			focusWindow("dash")
+			return
+		}
+		old.Process.Kill() // its Wait sees it was replaced and does nothing more
+	}
+	cmd, err := a.startChild("dash", url)
+	if err != nil {
+		log.Printf("dashboard window: %v – using the browser", err)
+		openBrowser(url)
+		return
+	}
+	a.mu.Lock()
+	a.dashWin = cmd
+	a.mu.Unlock()
+	go func() {
+		t0 := time.Now()
+		err := cmd.Wait()
+		perfNote(cmd.Process.Pid, "")
+		a.mu.Lock()
+		mine := a.dashWin == cmd
+		if mine {
+			a.dashWin = nil
+		}
+		a.mu.Unlock()
+		if mine && err != nil && time.Since(t0) < 15*time.Second { // the window could not start: fall back
+			log.Printf("dashboard window failed (%v) – using the browser", err)
+			openBrowser(url)
+		}
+	}()
+}
+
+// openWindow shows the app window again (from the tray icon or a second start).
+func (a *app) openWindow() {
+	a.mu.Lock()
+	url := a.pageURL
+	a.mu.Unlock()
+	if url != "" {
+		a.showAppWindow(url)
+	}
+}
+
+// quit ends the app; the solo server ends with it (its input pipe closes).
+func (a *app) quit() {
+	a.p2pStop()
+	a.mu.Lock()
+	srv := a.solo
+	a.save()
+	a.mu.Unlock()
+	if srv != nil {
+		srv.Stop()
+	}
+	trayRemove()
+	os.Exit(0)
+}
+
+// overlayLoop keeps the overlay window running while "Overlay & sounds" is on, and restarts it if it ends
+// unexpectedly (with growing pauses, so a broken setup does not loop fast). This is the watchdog version 1 lacked.
+func (a *app) overlayLoop(pageURL string) {
+	pause := 3 * time.Second
+	for {
+		a.mu.Lock()
+		want := a.set.Overlay
+		a.mu.Unlock()
+		if !want || webView2Version() == "" {
+			time.Sleep(5 * time.Second)
+			continue
+		}
+		if !a.overlayWanted() { // at rest no window runs; netLoop closes the one that does (live.go)
+			time.Sleep(2 * time.Second)
+			continue
+		}
+		cmd, err := a.startChild("overlay", pageURL)
+		if err != nil {
+			log.Printf("overlay: %v", err)
+			time.Sleep(pause)
+			continue
+		}
+		a.mu.Lock()
+		a.overlayCmd = cmd
+		a.mu.Unlock()
+		t0 := time.Now()
+		err = cmd.Wait()
+		perfNote(cmd.Process.Pid, "")
+		a.mu.Lock()
+		a.overlayCmd = nil
+		still, onPurpose := a.set.Overlay, a.overlayStopped
+		a.overlayStopped = false
+		a.mu.Unlock()
+		if !still {
+			continue // switched off on purpose
+		}
+		if onPurpose { // closed by the app for a new look, corner or size: back at once, not counted as a crash
+			pause = 3 * time.Second
+			continue
+		}
+		if time.Since(t0) > 2*time.Minute {
+			pause = 3 * time.Second // it ran fine for a while: restart quickly
+		} else if pause < time.Minute {
+			pause *= 2
+		}
+		log.Printf("overlay ended (%v) – restarting in %s", err, pause)
+		time.Sleep(pause)
+	}
+}
+
+// hotkey switches what Shift+F8 (show) and Shift+F9 (sound) stand for; the overlay page notices the change and
+// says so on a short card.
+func (a *app) hotkey(id int) {
+	a.gate.seen(&a.gate.show) // outside the game the overlay window comes for the key (live.go)
+	a.mu.Lock()
+	switch id {
+	case hotkeyShowID:
+		a.set.OverlayHidden = !a.set.OverlayHidden
+	case hotkeySoundID:
+		a.set.OverlayMuted = !a.set.OverlayMuted
+	case hotkeyMenuID:
+		a.menu = overlayMenu{Open: !a.menu.Open}
+	default:
+		a.mu.Unlock()
+		return
+	}
+	a.save()
+	a.mu.Unlock()
+	a.changes.Add(1)
+}
+
+const hotkeyShowID, hotkeySoundID, hotkeyMenuID = 1, 2, 3
+
+// The overlay menu (design: Shift+F10): a card over the stack with rows the arrow keys change. While it is open the
+// app holds ↑ ↓ ← → Enter Esc (so they do not reach the game); the game keeps the focus.
+var menuRows = []string{"volume", "size", "opacity", "sounds", "corner", "defaults", "dashboard", "app"}
+
+type overlayMenu struct {
+	Open bool `json:"open"`
+	Row  int  `json:"row"`
+}
+
+// menuKey handles a key while the menu is open: up, down, left, right, enter, esc. It returns whether the menu is
+// still open.
+func (a *app) menuKey(key string) bool {
+	a.mu.Lock()
+	defer func() { a.save(); a.mu.Unlock(); a.changes.Add(1) }()
+	m := &a.menu
+	corner, size, opacity, volume := a.set.OverlayLook()
+	step := 0
+	switch key {
+	case "up":
+		m.Row = (m.Row + len(menuRows) - 1) % len(menuRows)
+	case "down":
+		m.Row = (m.Row + 1) % len(menuRows)
+	case "left":
+		step = -1
+	case "right":
+		step = 1
+	case "esc":
+		m.Open = false
+	case "enter":
+		switch menuRows[m.Row] {
+		case "sounds":
+			a.set.OverlayMuted = !a.set.OverlayMuted
+		case "defaults":
+			a.set.OverlayCorner, a.set.OverlaySize, a.set.OverlayOpacity, a.set.OverlayVolume = "", 0, 0, 0
+			a.set.OverlayMuted = false
+			go a.stopOverlay()
+		case "dashboard": // without a crew or a server there is none yet: then the app window, where one is set up
+			m.Open = false
+			go func() {
+				if a.openDashboard("") != "" {
+					a.openWindow()
+				}
+			}()
+		case "app":
+			m.Open = false
+			go a.openWindow()
+		}
+	}
+	if step != 0 {
+		switch menuRows[m.Row] {
+		case "volume":
+			a.set.OverlayVolume = min(max(volume+10*step, 1), 100)
+		case "size":
+			a.set.OverlaySize = min(max(size+10*step, 50), 200)
+			go a.stopOverlay() // a new width: the window is made again
+		case "opacity":
+			a.set.OverlayOpacity = min(max(opacity+10*step, 30), 100)
+		case "sounds":
+			a.set.OverlayMuted = !a.set.OverlayMuted
+		case "corner":
+			order := []string{"tr", "br", "bc", "bl", "tl", "tc"}
+			i := 0
+			for k, c := range order {
+				if c == corner {
+					i = k
+				}
+			}
+			a.set.OverlayCorner = order[(i+len(order)+step)%len(order)]
+			if a.set.OverlayCorner[1] != corner[1] {
+				go a.stopOverlay()
+			}
+		}
+	}
+	return m.Open
+}
+
+// stopOverlay closes the overlay window (when the player turns it off).
+func (a *app) stopOverlay() {
+	a.mu.Lock()
+	cmd := a.overlayCmd
+	if cmd != nil && cmd.Process != nil {
+		a.overlayStopped = true
+		a.gate.polled.Store(0) // the window is going: its last question must not pass for a running one (awaitOverlay)
+	}
+	a.mu.Unlock()
+	if cmd != nil && cmd.Process != nil {
+		cmd.Process.Kill()
+	}
+}
+
+// ── Overlay events ───────────────────────────────────────────────────────────
+
+// overlayEvent is one card for the overlay page.
+type overlayEvent struct {
+	ID        int64  `json:"id"`
+	Kind      string `json:"kind"` // death, level or example
+	Name      string `json:"name"`
+	Character string `json:"character"`
+	Level     int    `json:"level,omitempty"`
+	Area      string `json:"area,omitempty"`
+	Sound     string `json:"sound,omitempty"`   // crew file to play (its fingerprint); empty = built-in tone
+	Example   string `json:"example,omitempty"` // kind "example": the overlay shows its example cards for this key
+	Key       string `json:"key,omitempty"`     // info and error cards: which text (overlay.info.<key> in the language files)
+	Arg       string `json:"arg,omitempty"`     // filled into that text, e.g. the key "Shift+F8"
+	Pic       string `json:"pic,omitempty"`     // the player's picture: fingerprint of a crew file (crew without a server)
+	// From the card decision (package triggers): badge numbers, built-in tone or song, the line to show and read.
+	Count     int            `json:"count,omitempty"`
+	Milestone int            `json:"milestone,omitempty"`
+	Tone      string         `json:"tone,omitempty"`
+	Song      string         `json:"song,omitempty"`
+	Gif       string         `json:"gif,omitempty"` // "builtin": the occasion's built-in animation (with a song)
+	Line      *triggers.Line `json:"line,omitempty"`
+	Part      string         `json:"part,omitempty"`  // act card
+	First     bool           `json:"first,omitempty"` // act card: first of the crew
+	Msg       string         `json:"msg,omitempty"`   // map card: deadly, tier, unique, maps, best; crash: reason
+	Num       int            `json:"num,omitempty"`
+	Was       int            `json:"was,omitempty"`
+	With      string         `json:"with,omitempty"`   // best time equalled: whose it is, if somebody else's
+	Silent    bool           `json:"silent,omitempty"` // the card without sound (SoundScope)
+	NoSay     bool           `json:"no_say,omitempty"` // the player switched the lines read aloud off: the line shows, unread
+	Solo      bool           `json:"solo,omitempty"`   // solo mode: the card's words do not speak of a crew (overlay.js)
+	// Title card: the title's id (the overlay names it in the player's language), version 1's name as a fallback,
+	// its rarity and version 1's icon name.
+	TitleID string `json:"title_id,omitempty"`
+	Title   string `json:"title,omitempty"`
+	Rarity  string `json:"rarity,omitempty"`
+	Icon    string `json:"icon,omitempty"`
+}
+
+// cardEvents turns the decided cards of one feed entry into overlay cards, with the crew's own file where one was
+// picked (songs, fun sounds, playlists); else the overlay plays its own.
+// own: the entry is this player's own (cards meant only for the player, like the map chime, show only then);
+// me: this player's ID, for cards meant for one other player ("you were overtaken").
+func (a *app) cardEvents(own bool, me, name, pic, character string, level int, area string, cards []triggers.Card) []overlayEvent {
+	a.mu.Lock()
+	hears := soundPrefs{scope: a.set.SoundScope, off: maps.Clone(a.set.SoundOff)}
+	if a.set.Solo { // alone every card is one's own: "only others", chosen in a crew, would silence them all
+		hears.scope = "all"
+	}
+	a.mu.Unlock()
+	var out []overlayEvent
+	for _, c := range cards {
+		if (c.Own && !own) || (c.For != "" && c.For != me) {
+			continue
+		}
+		c = hears.tune(c, own || c.Own || c.For != "")
+		e := overlayEvent{NoSay: hears.off["lines"], Kind: c.Kind, Name: name, Pic: pic, Character: character, Level: level, Area: area, Count: c.Count,
+			Milestone: c.Milestone, Tone: c.Tone, Song: c.Song, Line: c.Line, Part: c.Part, First: c.First, Msg: c.Msg,
+			Num: c.Num, Was: c.Was, With: c.With, Solo: c.Solo, TitleID: c.TitleID, Title: c.Title, Rarity: c.Rarity, Icon: c.Icon}
+		if c.Area != "" {
+			e.Area = c.Area
+		}
+		if c.Silent {
+			e.Silent = true
+			out = append(out, e)
+			continue
+		}
+		if s := a.mediaSum(c.File); s != "" { // the crew's own file, picked by whoever decided the card
+			e.Sound = s
+		}
+		if g := a.mediaSum(c.Gif); g != "" {
+			e.Gif = g
+		}
+		if c.Song != "" && e.Gif == "" {
+			e.Gif = "builtin" // a GIF only comes with a song (design rule)
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+// soundPrefs is what the player hears (settings SoundScope and SoundOff).
+type soundPrefs struct {
+	scope string
+	off   map[string]bool
+}
+
+// tune applies the player's own choices to one decided card. mine: the card is about the player themselves.
+// Outside the chosen scope the card is silent. A kind of sound switched off is taken from the card, which then
+// plays what it would play without it: no song means no GIF either (a GIF only comes with a song) and the card's
+// short tone; no fun sound or announcer playlist means the app's own tone for the occasion.
+func (p soundPrefs) tune(c triggers.Card, mine bool) triggers.Card {
+	if (p.scope == "me" && !mine) || (p.scope == "others" && mine) {
+		c.Silent = true
+		return c
+	}
+	if p.off["music"] && c.Song != "" {
+		c.Song, c.File, c.Gif = "", "", ""
+	}
+	if p.off["fun"] && c.Fun {
+		c.Fun, c.File = false, ""
+	}
+	if p.off["streak"] && c.Playlist {
+		c.Playlist, c.File = false, ""
+	}
+	return c
+}
+
+// overlayQueue keeps the latest cards; the page asks for everything after the last id it has shown.
+type overlayQueue struct {
+	mu     sync.Mutex
+	nextID int64
+	items  []overlayEvent
+	onPush func() // the app page shows the same news: tell it (set before use)
+}
+
+func (q *overlayQueue) push(e overlayEvent) {
+	if q.onPush != nil {
+		defer q.onPush()
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.nextID++
+	e.ID = q.nextID
+	q.items = append(q.items, e)
+	if len(q.items) > 50 {
+		q.items = q.items[len(q.items)-50:]
+	}
+}
+
+func (q *overlayQueue) after(id int64) []overlayEvent {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	out := []overlayEvent{}
+	for _, e := range q.items {
+		if e.ID > id {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// feedState is what the feed loop keeps from one look at the crew's feed to the next.
+type feedState struct {
+	last  int64           // time of the newest entry seen; -1 before the first look, which only sets the starting point
+	seen  map[string]bool // entries already looked at
+	whose string          // the server, login and crew the starting point belongs to
+	rev   string          // the crew's revision the profile was last fetched for, and when
+	revAt time.Time
+}
+
+// feedLoop reads the crew's feed from the server and turns new entries into overlay cards.
+// The first read only sets the starting point, so old events are not shown again after a restart.
+func (a *app) feedLoop() {
+	st := feedState{last: -1, seen: map[string]bool{}}
+	for {
+		time.Sleep(3 * time.Second)
+		a.feedOnce(&st)
+	}
+}
+
+// feedOnce is one look at the crew's feed.
+func (a *app) feedOnce(st *feedState) {
+	if !a.online() { // at rest nobody is asked (live.go); asked before the client is made
+		return
+	}
+	a.mu.Lock()
+	c, want, known := a.client(), a.set.Overlay, a.me != nil
+	a.mu.Unlock()
+	if c == nil || c.Token == "" || !want {
+		return
+	}
+	// The own profile says which cards are one's own and which crew the starting point belongs to. The app page
+	// fetches it when it is open (handleState); after a quiet start (autostart, -tray) nobody has, and every card
+	// that is only for the player themself was left out: "… zieht an Tim vorbei", the own clean map (found by the
+	// Mac session, 23.12.). So the loop fetches it itself, once. Until it is there the feed waits: read without it,
+	// its entries would count as seen, and the starting point would move again once the crew is known.
+	if !known {
+		a.fetchMe(c)
+	}
+	a.mu.Lock()
+	me, crew, crewRev := "", "", ""
+	if a.me != nil {
+		me = a.me.ID
+		if a.me.Crew != nil {
+			crew, crewRev = a.me.Crew.ID, a.me.Crew.Rev
+		}
+	}
+	a.mu.Unlock()
+	if me == "" {
+		return
+	}
+	// Another server, login or crew (joined in the assistant, say): start again at the end of its feed, as after
+	// a restart; what was there before is not news (version 1's rule).
+	if w := c.Server + "|" + c.Token + "|" + crew; w != st.whose {
+		st.whose, st.last = w, -1
+		clear(st.seen)
+	}
+	a.refreshServerSounds(c) // at most every five minutes
+	items, rev, err := c.Feed()
+	if err != nil {
+		// "No crew" while the profile still names one: removed, or the crew was deleted. There is no feed to carry
+		// a revision any more, so the profile is fetched at once, and the page and the overlay know.
+		var refused *core.APIError
+		if crew != "" && errors.As(err, &refused) && refused.Code == "crew.none" {
+			a.mirror().changed() // what the local dashboard kept is from before
+			if a.fetchMe(c) {
+				a.bump()
+			}
+		}
+		return
+	}
+	// The crew changed (someone joined, left or was removed, the role, a name): the feed says so with another
+	// revision than the profile has. The profile is fetched, and the open crew page loads its list again (its
+	// signature has the revision). Until then the page learned it with the profile's next look, up to a minute
+	// later (found by the Mac session, 23.12.: the new creator's role after 27 s). The same revision is not asked
+	// for twice within a minute, should the two ever disagree for longer.
+	if rev != "" && rev != crewRev && (rev != st.rev || time.Since(st.revAt) > time.Minute) {
+		st.rev, st.revAt = rev, time.Now()
+		// What the local dashboard kept of the crew is from before the change: the page that loads its list again
+		// now has to get it from the server, not the copy of up to 15 s ago (found by the Mac session, 23.12.: the
+		// open crew page kept showing the old role).
+		a.mirror().changed()
+		if a.fetchMe(c) {
+			a.bump()
+		}
+	}
+	show := a.cardsNow() && a.setupDone()
+	var fresh []core.FeedItem
+	keys := feedKeys(len(items))
+	for _, it := range items {
+		key := keys(strconv.FormatInt(it.At, 10) + "|" + it.Kind + "|" + it.Account + "|" + it.Character + "|" + strconv.Itoa(it.Level))
+		if show && st.last >= 0 && it.At >= st.last && !st.seen[key] && it.At >= time.Now().Unix()-cardMaxAge {
+			fresh = append(fresh, it)
+		}
+		st.seen[key] = true
+		if it.At > st.last {
+			st.last = it.At
+		}
+	}
+	for _, it := range lastCards(fresh) {
+		for _, e := range a.cardEvents(me == it.Account, me, it.Name, "", it.Character, it.Level, it.Area, it.Cards) {
+			a.cards.push(e)
+		}
+	}
+	if st.last < 0 {
+		st.last = 0
+	}
+	if len(st.seen) > 2000 {
+		st.seen = map[string]bool{}
+	}
+}
+
+// feedKeys tells equal feed entries apart (simulation test 22.12.): two deaths of the same character in the same second
+// are two entries, so the n-th equal one gets "#n". The order of a feed stays the same between looks, so the keys do.
+func feedKeys(n int) func(base string) string {
+	count := make(map[string]int, n)
+	return func(base string) string {
+		count[base]++
+		return base + "#" + strconv.Itoa(count[base])
+	}
+}
+
+// waveCards is how many new cards one look at the crew's feed shows at most: in a wave (a crew member dying over and
+// over, many events at once) the newest ones; the overlay keeps five on screen anyway.
+const waveCards = 5
+
+// cardMaxAge: an event older than this (seconds) is never shown as a card, it is no news any more (the overlay's
+// own rule 9 counts from when the card arrived; this one from when it happened).
+const cardMaxAge = 150
+
+// lastCards keeps the newest waveCards of the new entries (oldest first, as they are shown).
+func lastCards[T any](fresh []T) []T {
+	if len(fresh) > waveCards {
+		return fresh[len(fresh)-waveCards:]
+	}
+	return fresh
+}
+
+func (a *app) handleOverlayEvents(w http.ResponseWriter, r *http.Request) any {
+	a.gate.polled.Store(time.Now().UnixNano()) // the overlay window runs (live.go awaitOverlay)
+	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
+	a.mu.Lock()
+	lang, hidden, muted, menu := a.set.Lang, a.set.OverlayHidden, a.set.OverlayMuted, a.menu
+	corner, size, opacity, volume := a.set.OverlayLook()
+	a.mu.Unlock()
+	a.mu.Lock()
+	keys := a.hotkeysNow()
+	a.mu.Unlock()
+	return map[string]any{"events": a.cards.after(after), "lang": lang, "corner": corner, "size": size,
+		"opacity": opacity, "volume": volume, "muted": muted, "hidden": hidden, "menu": menu, "keys": keys,
+		"net": a.overlayNet(time.Now())}
+}
+
+// cardsNow says whether the crew's cards are shown now: while the game runs, or always for someone who only watches
+// or who switched on "also without PoE" (wish from the Mac test, 22.12.). Where the game cannot be seen (Linux), always.
+func (a *app) cardsNow() bool {
+	a.mu.Lock()
+	always := a.set.OverlayAnyTime || a.set.Watcher
+	a.mu.Unlock()
+	if always {
+		return true
+	}
+	running, known := a.gameNow()
+	return running || !known
+}
+
+// overlayExamples are the example cards the overlay knows (demoEvents in web/overlay.js).
+var overlayExamples = map[string]bool{"streak": true, "level70": true, "map1": true, "mapstreak": true, "record": true,
+	"crash": true, "info": true, "error": true, "title-G": true, "title-S": true, "title-E": true, "title-L": true, "title-M": true,
+	"m35": true, "s69": true, "s100": true, "slevel": true, "sact": true, "screw": true}
+
+// handleOverlayTest shows a test card with sound, so the overlay can be checked without the game.
+func (a *app) handleOverlayTest(w http.ResponseWriter, r *http.Request) any {
+	var in struct {
+		Kind string `json:"kind"`
+	}
+	readBody(r, &in)
+	a.gate.seen(&a.gate.show) // outside the game no overlay window runs: it comes for the example (live.go)
+	a.awaitOverlay()
+	if overlayExamples[in.Kind] {
+		a.cards.push(overlayEvent{Kind: "example", Example: in.Kind})
+		return map[string]bool{"ok": true}
+	}
+	if in.Kind != "level" {
+		in.Kind = "death"
+	}
+	a.cards.push(overlayEvent{Kind: in.Kind, Name: "Test", Character: "TestChar", Level: 42, Area: "Clearfell"})
+	return map[string]bool{"ok": true}
+}
+
+// handleWebView2Install downloads Microsoft's small WebView2 setup and starts it (point H). Windows only.
+func (a *app) handleWebView2Install(w http.ResponseWriter, r *http.Request) any {
+	if err := installWebView2(); err != nil {
+		log.Printf("webview2 install: %v", err)
+		return map[string]string{"error": "webview2.install"}
+	}
+	return map[string]bool{"ok": true}
+}

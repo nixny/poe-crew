@@ -1,0 +1,245 @@
+//go:build darwin && cgo
+
+package main
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"poecrew/app/core"
+)
+
+// Every key the app lets the player choose has a Mac key code, except F21–F24 (a Mac has none).
+func TestMacKeyCodes(t *testing.T) {
+	var keys []string
+	for c := 'A'; c <= 'Z'; c++ {
+		keys = append(keys, string(c))
+	}
+	for c := '0'; c <= '9'; c++ {
+		keys = append(keys, string(c))
+	}
+	for n := 1; n <= 20; n++ {
+		keys = append(keys, "F"+strconv.Itoa(n))
+	}
+	seen := map[int]string{}
+	for _, k := range keys {
+		code, ok := macKeyCodes[k]
+		if !ok {
+			t.Errorf("no key code for %s", k)
+			continue
+		}
+		if other, dup := seen[code]; dup {
+			t.Errorf("%s and %s share the key code %#x", k, other, code)
+		}
+		seen[code] = k
+	}
+	if _, _, ok := macKey(hotkey{Shift: true, Key: "F21"}); ok {
+		t.Error("F21 taken on a Mac")
+	}
+}
+
+// A link somebody else wrote may open a page in the browser and nothing else.
+func TestMacIsWeb(t *testing.T) {
+	for u, want := range map[string]bool{
+		"https://poe.ninja/poe2/builds": true, "http://example.org": true, "HTTPS://EXAMPLE.ORG/a": true,
+		"smb://server/share": false, "file:///Applications/Calculator.app": false, "javascript:alert(1)": false,
+		"discord://-/invite/x": false, "x-apple.systempreferences:": false, "https:": false, "//example.org": false, "": false,
+	} {
+		if got := macIsWeb(u); got != want {
+			t.Errorf("%q: %v", u, got)
+		}
+	}
+}
+
+// What the build script puts into the linker's options is refused when it could start another option.
+func TestMacBuildRefuses(t *testing.T) {
+	for name, c := range map[string]struct{ version, webhook, support string }{
+		"version": {"2.0 -X main.x=y", "", ""},
+		"webhook": {"2.0.0", "https://example.org/a -X main.x=y", ""},
+		"support": {"2.0.0", "https://example.org/a", "https://example.org/\"b"},
+	} {
+		cmd := exec.Command("bash", "../mac/build.sh", c.version, t.TempDir())
+		cmd.Env = append(os.Environ(), "POECREW_REPORT_WEBHOOK="+c.webhook, "POECREW_SUPPORT_URL="+c.support, "PATH=/usr/bin:/bin")
+		if c.webhook == "" {
+			cmd.Env = append(cmd.Env, "POECREW_REPORT_WEBHOOK=https://example.org/a")
+		}
+		if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "refused:") {
+			t.Errorf("%s: %v\n%s", name, err, out)
+		}
+	}
+}
+
+func TestMacKeyDefaults(t *testing.T) {
+	for name, s := range defaultHotkeys() {
+		k, err := parseHotkey(s)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		code, mods, ok := macKey(k)
+		if !ok || mods != macCmd|macOption {
+			t.Errorf("%s = %s: code %#x mods %#x ok %v", name, s, code, mods, ok)
+		}
+	}
+	if _, mods, _ := macKey(hotkey{Ctrl: true, Shift: true, Key: "K"}); mods != macControl|macShift {
+		t.Errorf("Ctrl+Shift: mods %#x", mods)
+	}
+}
+
+func TestAppBundle(t *testing.T) {
+	if b := appBundle("/Applications/Crew.app/Contents/MacOS/poecrew"); b != "/Applications/Crew.app" {
+		t.Errorf("bundle = %q", b)
+	}
+	if b := appBundle("/tmp/build/poecrew"); b != "" {
+		t.Errorf("a program outside a bundle gave %q", b)
+	}
+}
+
+// The uninstall never touches the home folder or the root, whatever data folder it is given.
+func TestMacUninstallRefuses(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	for _, d := range []string{"/", home, home + "/"} {
+		if err := macUninstall(d, "/tmp/build/poecrew"); err == nil {
+			t.Errorf("%q was accepted", d)
+		}
+	}
+}
+
+// An empty data folder means: leave the folder alone; a program outside a bundle is left alone too.
+func TestMacUninstallNothing(t *testing.T) {
+	if err := macUninstall("", "/tmp/build/poecrew"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Uninstalling takes along what an update left next to the app and what macOS keeps for it in the library, and nothing
+// that only looks similar.
+func TestMacUninstallLeavesNothing(t *testing.T) {
+	const id = "io.github.nixny.poecrew.gotest" // not the app's own: "defaults" works on the real preferences
+	home := t.TempDir()
+	put := func(p ...string) string {
+		f := filepath.Join(append([]string{home}, p...)...)
+		os.MkdirAll(filepath.Dir(f), 0o755)
+		if err := os.WriteFile(f, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	gone := []string{
+		put("Library", "WebKit", id, "WebsiteData", "x"), put("Library", "Caches", id, "WebKit", "x"),
+		put("Library", "HTTPStorages", id, "x"), put("Library", "HTTPStorages", id+".binarycookies"),
+		put("Library", "HTTPStorages", id+".binarycookies_tmp_1.dat"), put("Library", "Preferences", id+".plist"),
+	}
+	stay := []string{put("Library", "WebKit", id+"2", "x"), put("Library", "Preferences", id+".other.plist"), put("Library", "Caches", "x")}
+	if out, err := macSweep(999999, home, id).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+
+	exe := put("Applications", "Crew.app", "Contents", "MacOS", "poecrew")
+	gone = append(gone, put("Applications", "Crew.app.prev", "Contents", "x"), put("Applications", "Crew.app.bad", "x"))
+	stay = append(stay, put("Applications", "Other.app", "x"))
+	var trashed []string
+	defer func() { toTrash = macTrash }()
+	toTrash = func(p string) error { trashed = append(trashed, filepath.Base(p)); return nil }
+	if err := macUninstall("", exe); err != nil { // no data folder of its own: the real library is not touched either
+		t.Fatal(err)
+	}
+	if len(trashed) != 1 || trashed[0] != "Crew.app" {
+		t.Errorf("to the Trash: %q", trashed)
+	}
+	for _, f := range gone {
+		if _, err := os.Stat(f); err == nil {
+			t.Errorf("still there: %s", f)
+		}
+	}
+	for _, f := range stay {
+		if _, err := os.Stat(f); err != nil {
+			t.Errorf("gone too: %s", f)
+		}
+	}
+}
+
+// The LaunchAgent is a valid property list with the program, -tray and the settings, special characters escaped.
+func TestLaunchAgent(t *testing.T) {
+	dir := t.TempDir()
+	p := dir + "/agent.plist"
+	os.WriteFile(p, []byte(launchAgent("/Applications/Crew.app/Contents/MacOS/poecrew", "/Users/a&b/PoE Crew/settings.json")), 0o600)
+	out, err := exec.Command("/usr/bin/plutil", "-lint", p).CombinedOutput()
+	if err != nil {
+		t.Fatalf("plutil: %v %s", err, out)
+	}
+	b, _ := os.ReadFile(p)
+	for _, want := range []string{"<string>-tray</string>", "a&amp;b/PoE Crew/settings.json", "<key>RunAtLoad</key><true/>"} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+}
+
+// Logging out sends SIGTERM: the app then writes its settings and ends cleanly. If quitting hangs, a second SIGTERM
+// ends it. Both need a process of their own, which is this test binary again (TestEndOnTermChild).
+func TestEndOnTerm(t *testing.T) {
+	for _, mode := range []string{"clean", "hangs"} {
+		t.Run(mode, func(t *testing.T) {
+			dir := t.TempDir()
+			cmd := exec.Command(os.Args[0], "-test.run=^TestEndOnTermChild$")
+			cmd.Env = append(os.Environ(), "POECREW_TEST_TERM="+mode, "POECREW_TEST_DIR="+dir)
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() { done <- cmd.Wait() }()
+			t.Cleanup(func() { cmd.Process.Kill() })
+			for i := 0; ; i++ {
+				if _, err := os.Stat(dir + "/ready"); err == nil {
+					break
+				}
+				if i > 200 {
+					t.Fatal("the other process did not start")
+				}
+				time.Sleep(50 * time.Millisecond)
+			}
+			cmd.Process.Signal(syscall.SIGTERM)
+			if mode == "hangs" {
+				select {
+				case err := <-done:
+					t.Fatalf("ended although quitting hangs: %v", err)
+				case <-time.After(500 * time.Millisecond):
+				}
+				cmd.Process.Signal(syscall.SIGTERM)
+			}
+			select {
+			case err := <-done:
+				if err != nil {
+					t.Fatalf("did not end cleanly: %v", err)
+				}
+			case <-time.After(termWait - time.Second):
+				t.Fatal("still running")
+			}
+			if _, err := os.Stat(dir + "/settings.json"); mode == "clean" && err != nil {
+				t.Errorf("settings not written: %v", err)
+			}
+		})
+	}
+}
+
+func TestEndOnTermChild(t *testing.T) {
+	mode, dir := os.Getenv("POECREW_TEST_TERM"), os.Getenv("POECREW_TEST_DIR")
+	if mode == "" {
+		t.Skip("only as the other process of TestEndOnTerm")
+	}
+	a := &app{settingsPath: dir + "/settings.json", set: &core.Settings{Lang: "de"}, wake: make(chan struct{}, 1), cards: &overlayQueue{}}
+	if mode == "hangs" {
+		a.mu.Lock()
+	}
+	a.endOnTerm()
+	os.WriteFile(dir+"/ready", nil, 0o600)
+	time.Sleep(20 * time.Second)
+	os.Exit(3)
+}

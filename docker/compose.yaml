@@ -1,0 +1,67 @@
+# Crew server with your own domain and automatic HTTPS (Caddy) – Docker Compose.
+# Without a domain use compose.tailnet.yaml (private, recommended) or compose.funnel.yaml (public address).
+#
+# Setup (on a Linux server with Docker, a domain pointing at it, ports 80 and 443 open):
+#   1. cp .env.example .env              and fill in your domain and Discord app (see docs: "Run your own server")
+#   2. put the Discord client secret into ./secrets/discord_secret   (one line, nothing else),
+#      then: chmod 700 secrets && chmod 644 secrets/*   (the folder stays private; the server in the container,
+#      user 65532, must be able to read the file, because Compose mounts it with the host's permissions)
+#   3. docker compose up -d
+# Update:  docker compose pull && docker compose up -d       (or "build" instead of "pull" when building yourself)
+# Logs:    docker compose logs -f poecrew
+#
+# Data lives in the named volume "poecrew-data". Back it up (see backup/ and docs/en/operation.md).
+
+services:
+  poecrew:
+    # Official image once releases exist; until then build it from the repository:
+    image: ${POECREW_IMAGE:-ghcr.io/nixny/poecrew:latest}
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      POECREW_LISTEN: 0.0.0.0:8080
+      POECREW_DATA: /data
+      POECREW_PUBLIC_URL: https://${POECREW_DOMAIN:?set POECREW_DOMAIN in .env}
+      POECREW_TRUSTED_PROXIES: caddy
+      POECREW_DISCORD_SECRET_FILE: /run/secrets/discord_secret
+    secrets:
+      - discord_secret
+    volumes:
+      - poecrew-data:/data
+    # Not published to the host: only Caddy talks to it.
+    expose:
+      - "8080"
+    read_only: true
+    tmpfs:
+      - /tmp          # large uploads are buffered here while they are checked
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"   # HTTP/3
+    environment:
+      POECREW_DOMAIN: ${POECREW_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data        # certificates – keep this volume, or Let's Encrypt limits may hit you
+      - caddy-config:/config
+    depends_on:
+      - poecrew
+
+secrets:
+  discord_secret:
+    file: ./secrets/discord_secret
+
+volumes:
+  poecrew-data:
+  caddy-data:
+  caddy-config:

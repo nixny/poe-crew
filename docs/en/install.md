@@ -1,0 +1,245 @@
+# Install Crew (Crew – for Path of Exile 2)
+
+Everyone in the crew installs only the app. You do not need a server.
+
+[Windows](#windows) · [Mac](#mac) · [Your own server](#your-own-server) · [Common questions](#common-questions)
+
+## Which file?
+
+All files are on the [**Releases**](https://github.com/nixny/poe-crew/releases) page, the newest version at the top.
+Open "Assets" there. You need exactly one file:
+
+| You have … | File |
+|---|---|
+| Windows 10 or 11 | `poecrew-app-windows-amd64.exe` |
+| a Mac with an Apple chip (M1 or newer) | `poecrew-app-mac.zip` |
+
+The files ending in `.minisig` and `SHA256SUMS` are checksums and signatures. You do not need them to install.
+The files with `server` in their name are for a server of your own.
+
+## Windows
+
+### 1. Put the file in its place
+
+There is no installer: the file itself is the app.
+
+1. Download `poecrew-app-windows-amd64.exe`. If your browser holds the download back because the file is not downloaded
+   often, choose "Keep" there.
+2. Put it in a folder where it can stay, for example `C:\Games\Crew`. Do not leave it in "Downloads".
+
+If you move the file later, switch "Start with Windows" off and on once in the app under **Settings**. Otherwise Windows
+keeps looking for it in the old place.
+
+### 2. Start it for the first time
+
+Double-click the file. Crew is not signed with Microsoft yet, so Windows asks the first time:
+
+- **"Windows protected your PC"** (SmartScreen): click "More info", then "Run anyway".
+- **Smart App Control blocked the file** (Windows 11 only): there is no button to allow it. If Smart App Control is on,
+  Crew does not run on that PC at the moment. Do not switch the protection off just for Crew, it covers your whole PC.
+
+Download Crew only from the Releases page above. If you want to be sure, [check the file](#how-do-i-check-the-download).
+
+### 3. The assistant
+
+It starts in English; you can choose another language on the first page. Then it leads you through everything:
+
+1. **Microsoft WebView2:** only if it is missing on your PC, the app offers to install it. The overlay, the sound and the
+   dashboard window need it.
+2. **How do you play?**
+   - *Crew without a server*: recommended for friends
+   - *Own server*: one of you runs one and gives you an address or an access code
+   - *Solo*: no crew, no internet. Good for trying the app first
+3. **Who are you?** For a crew without a server you sign in with Discord.
+4. **Your crew:** create one, or join with the invitation code you got.
+5. **Your characters:** switch on the ones that are yours. The app counts deaths, levels and maps only for them. If you
+   chose "I only watch" before, you need none.
+6. **Quick test:** you see a test card and hear a sound.
+7. **Is this right?** Nothing is set up until you click "Yes, set it up". If you created a crew, you set up the crew
+   network after that (see [Tailscale](#do-i-have-to-install-tailscale)).
+
+### 4. In the game
+
+Set Path of Exile 2 to **Windowed Fullscreen** in the graphics options. In real fullscreen no overlay can lie over the
+game.
+
+You can close the app's window. The app keeps running in the notification area at the bottom right and waits for the game.
+
+| Key | What it does |
+|---|---|
+| Shift+F8 | overlay off and on |
+| Shift+F9 | sound off and on |
+| Shift+F10 | menu: volume, size, corner, dashboard |
+
+You can set other keys in the app under "Overlay & sounds".
+
+### Update
+
+The app looks for new versions itself, downloads them in the background and checks their signature. An update is installed
+at the next start of the app, never while you play. If you want it right away: right-click the Crew icon at the bottom
+right, "Quit Crew", then start the app again.
+
+### Remove
+
+In the app: **Settings → Set up again → Uninstall**. This deletes the app, its settings and all its data on this PC and
+cannot be undone. It also signs its device out of the crew's network (Tailscale), which needs the internet. A Tailscale you
+installed yourself stays. A rule in the Windows firewall stays, too. It does no harm; only an administrator can delete it.
+
+Your crew stays for the others. If you created it, hand it over first on the **Crew** page, otherwise nobody can manage it
+afterwards.
+
+If the app does not start any more, delete the file and the folder `%APPDATA%\PoE Crew` by hand. You can paste that path
+into the address bar of the Explorer.
+
+## Mac
+
+You need macOS 13 or later and a Mac with an Apple chip. There is no download for Macs with an Intel chip.
+
+### 1. Put the app in its place
+
+1. Download `poecrew-app-mac.zip`. Safari usually unpacks it right away, otherwise double-click it.
+2. Drag **Crew** into the **Applications** folder before the first start. Otherwise macOS starts a copy in a temporary
+   place, and the app cannot update itself.
+
+### 2. Start it for the first time
+
+Crew is not checked by Apple yet ("notarized"), so macOS stops the first start:
+
+1. Double-click Crew. macOS says that it cannot check the app. Close the message, but do not move Crew to the Trash.
+2. Open **System Settings → Privacy & Security** and scroll down to "Security". There you can allow Crew with **"Open
+   Anyway"**. This works for about an hour after the attempt; later than that, begin again at 1.
+3. Confirm the question. macOS usually wants your login password for it.
+
+After that Crew starts like any other app. The buttons are named a little differently depending on the version of macOS;
+Apple describes it [here](https://support.apple.com/en-us/102445).
+
+### 3. The assistant and the game
+
+The assistant is the same as [on Windows](#3-the-assistant), only WebView2 is not needed on a Mac. After that you find Crew
+in the **menu bar** at the top: it keeps running there when you close the window, and there you quit it.
+
+| Key | What it does |
+|---|---|
+| ⌘⌥O | overlay off and on |
+| ⌘⌥M | sound off and on |
+| ⌘⌥P | menu: volume, size, corner, dashboard |
+
+⌥ is the Option key. Shift+F8, F9 and F10 work as well, as long as you have not chosen keys of your own.
+
+The app finds the game log by itself on a Mac, too. That works most reliably while Path of Exile 2 is running. If you do
+not see the overlay in fullscreen, set the game to windowed.
+
+macOS may ask whether Crew may accept incoming connections or find devices on the local network. Allow both if you play
+as a crew.
+
+### Update and remove
+
+Updates work as [on Windows](#update), only the Crew icon is in the menu bar at the top.
+
+To remove Crew: **Settings → Set up again → Uninstall**. The app and its data are in the Trash afterwards, small leftovers
+it deletes itself. Everything is gone for good only once you empty the Trash.
+
+If the app does not start any more, delete by hand:
+
+- in "Applications": `Crew` and, if it is there, `Crew.app.prev` (the version before the last update)
+- the folder `~/Library/Application Support/PoE Crew`, which also holds the app's log (`app.log`)
+- in `~/Library` under `Caches`, `HTTPStorages`, `Preferences` and `WebKit` everything that begins with
+  `io.github.nixny.poecrew`
+
+## Your own server
+
+You need this only if your crew wants a server that is always on. One person sets it up, everyone else only installs the
+app. On a Raspberry Pi, an old PC or a rented server with Debian or Ubuntu it is one line:
+
+```
+curl -fsSL https://raw.githubusercontent.com/nixny/poe-crew/main/install/install.sh | sudo bash
+```
+
+As long as there are only test versions, the command also needs the version at its end, for example
+`sudo bash -s -- --version v2.0.0-test.4` instead of `sudo bash`. The newest one is on the
+[Releases page](https://github.com/nixny/poe-crew/releases).
+
+Set up Tailscale before that, and the Discord app after it. Which way fits you and how it goes step by step is in
+[Run your own Crew server](README.md).
+
+## Common questions
+
+### The app does not find my game log
+
+Start Path of Exile 2 once and enter an area; after that the app usually finds the log itself. If not: in the app under
+**Settings → Game**, click "Choose …" next to "Game log (Client.txt)". The file is called `Client.txt` and is in the
+game's `logs` folder, with Steam on Windows for example here:
+
+```
+C:\Program Files (x86)\Steam\steamapps\common\Path of Exile 2\logs\Client.txt
+```
+
+On a Mac it is this folder with Steam. The Library is hidden in the Finder; in the file window ⌘⇧G takes you there:
+
+```
+~/Library/Application Support/Steam/steamapps/common/Path of Exile 2/logs
+```
+
+### The overlay does not appear
+
+- Is the game set to **Windowed Fullscreen** (Windows)?
+- Is the overlay just hidden? Shift+F8 brings it back, on a Mac ⌘⌥O.
+- Is the character in your profile? Only then are there cards for it. When the app finds a new character, it suggests it
+  to you. You add it yourself.
+- Cards appear for deaths, acts and special moments. Not every level-up has one.
+- If WebView2 is missing (Windows), the app says so in the settings.
+
+To test without the game: "Start overlay without the game" on the **Overview**, then show a test card under "Overlay &
+sounds", "Try it out".
+
+### I hear nothing
+
+- Shift+F9 switches the sound off and on, on a Mac ⌘⌥M.
+- Check the volume under "Overlay & sounds" and play a sound under "Try it out" there.
+- Look in the Windows volume mixer whether Crew is muted or uses another device.
+
+### Windows asks about the firewall
+
+Click "Allow". Then your friends' news arrives at once, otherwise up to half a minute later.
+
+If you already refused, the app shows "The others cannot reach you" after a few minutes in the crew. Click "Open
+firewall" there, then "Change settings", and tick `poecrew-app-windows-amd64`. The note goes away as soon as somebody
+reaches you.
+
+### Do I have to install Tailscale?
+
+No. For a crew without a server the app brings its own. It asks you before switching it on.
+
+- **You join:** you only need the invitation code and Discord.
+- **You create the crew:** you need a free Tailscale account. The app leads you through the setup once, which takes about
+  three minutes.
+
+### Friends cannot get in with the invitation code
+
+Over Tailscale somebody from the crew has to be reachable at that moment, best the one who made the code. An open app
+window is not enough: without the game the app rests and keeps no connection. So they start the game or open the dashboard,
+then you try again. Everyone in the crew should also have the same version.
+
+### The overlay is too small or too big
+
+Set the size under "Overlay & sounds". If you changed the display scale of Windows while the app was running, quit the app
+and start it again.
+
+### How do I check the download?
+
+Every file is signed with the project's key. With [minisign](https://jedisct1.github.io/minisign/) and the matching
+`.minisig` file in the same folder:
+
+```
+minisign -Vm poecrew-app-windows-amd64.exe -P RWQjKHAvr82tAIi35WSEMjfhGeRIy1Z2buRYZr94MFOBZdCODalXp25J
+```
+
+If it says "Signature and comment signature verified", the file is genuine. The app checks updates itself.
+
+### Something else does not work
+
+Click **Report a bug** in the app. You can send the app's log along with it. On Windows the log is also in `%APPDATA%\PoE Crew`
+(`app.log`, for the overlay `window-overlay.log`). The Discord server [nixnyApps](https://discord.gg/PHszYkgMQy) answers
+questions, too.
+
+*Crew is a fan project for Path of Exile 2. Not official, not affiliated with Grinding Gear Games.*

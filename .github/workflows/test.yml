@@ -1,0 +1,25 @@
+# Crew – all tests on every change of main and for pull requests. The release (release.yml) runs them once more.
+#
+# No secrets are used, and the token can only read: a pull request runs code from outside here.
+name: test
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with: { go-version-file: go.mod }
+      - run: go vet ./... && go test -timeout 25m ./... # app/desktop alone takes 7 minutes on two cores, go stops at 10
+      - name: the apps for Windows build too # their own code is left out on Linux
+        run: GOOS=windows go vet ./...

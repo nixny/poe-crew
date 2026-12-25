@@ -1,0 +1,66 @@
+package media
+
+import (
+	"encoding/binary"
+	"testing"
+)
+
+// fakeMP3 builds n MPEG-1 Layer III frames at 128 kbit/s, 44.1 kHz (each 1152 samples).
+func fakeMP3(n int) []byte {
+	const flen = 144 * 128000 / 44100
+	var b []byte
+	for range n {
+		f := make([]byte, flen)
+		binary.BigEndian.PutUint32(f, 0xFFFB9000)
+		b = append(b, f...)
+	}
+	return b
+}
+
+func TestCheck(t *testing.T) {
+	if ext, secs, code := Check("sound", fakeMP3(383), Default); ext != "mp3" || code != "" || secs < 9.9 || secs > 10.1 {
+		t.Fatalf("10 s sound: %s %.2f %s", ext, secs, code)
+	}
+	if _, _, code := Check("sound", fakeMP3(1750), Default); code != "media.too_long" { // ~46 s
+		t.Fatalf("31 s sound: %s", code)
+	}
+	if _, _, code := Check("song", fakeMP3(1200), Default); code != "" {
+		t.Fatalf("31 s song: %s", code)
+	}
+	if _, _, code := Check("sound", []byte("not audio"), Default); code != "file.type" {
+		t.Fatalf("text as sound: %s", code)
+	}
+	if _, _, code := Check("gif", []byte("GIF89a......"), Default); code != "" {
+		t.Fatalf("gif: %s", code)
+	}
+	if KindOf("song_good") != "song" || KindOf("nope") != "" || !ValidSlot("sound", "death_random") {
+		t.Fatal("slot lookup")
+	}
+}
+
+// Files of the lists until 24.12. have a place in a pool of the same kind, or none; nothing new goes into those lists.
+func TestListsBefore(t *testing.T) {
+	for id, to := range before {
+		if KindOf(id) != "" || Now(id) != to || KindThen(id) == "" || to != "" && KindOf(to) != KindThen(id) {
+			t.Errorf("%s → %q: takes %q, was %q", id, to, KindOf(id), KindThen(id))
+		}
+	}
+	for _, id := range []string{"death_random", "song_death", "song_milestone", "gif_bad", "song_good", "gif_good", "streak:CS", "mapserie:Go"} {
+		if Now(id) != id || KindThen(id) != KindOf(id) || KindOf(id) == "" {
+			t.Errorf("%s is no list of today", id)
+		}
+	}
+	if Now("nope") != "" || KindThen("nope") != "" {
+		t.Error("an unknown list is known")
+	}
+}
+
+// Songs end where the overlay stops them (45 s, as in version 1).
+func TestSongLimit(t *testing.T) {
+	if _, _, code := Check("song", fakeMP3(1700), Default); code != "" { // ~44 s
+		t.Fatalf("44 s song: %s", code)
+	}
+	if _, _, code := Check("song", fakeMP3(1750), Default); code != "media.too_long" { // ~46 s
+		t.Fatalf("46 s song: %s", code)
+	}
+}

@@ -1,0 +1,25 @@
+# Caddy in front of the Crew server: HTTPS certificates (Let's Encrypt), compression, security headers.
+# Used by compose.yaml (upstream "poecrew:8080") and by install.sh (upstream "127.0.0.1:8090", replaced on install).
+
+{$POECREW_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		?Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	reverse_proxy poecrew:8080 {
+		# Live updates are a long-lived stream (server-sent events): pass every byte on at once.
+		flush_interval -1
+		health_uri /healthz
+		health_interval 30s
+	}
+
+	log {
+		# Access logs off by default: they would hold IP addresses (privacy policy promises at most 7 days).
+		output discard
+	}
+}

@@ -1,0 +1,393 @@
+package main
+
+// Following the game log and sending what happens to the crew's server.
+//
+// The first time a log is found, the app starts at its end: old history is not replayed into the feed
+// (importing history is a later feature). After that it remembers how far it read, so nothing is lost while the
+// app was closed. Events wait in a queue while the server cannot be reached, also across a restart (sendQueued).
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"log"
+	"net/http"
+	"os"
+	"slices"
+	"time"
+
+	"poecrew/app/core"
+)
+
+// sentKinds are the events the server uses today.
+var sentKinds = map[string]bool{"level": true, "death": true, "area_gen": true, "area_name": true, "session_start": true,
+	"session_end": true, "played": true, "act": true, "map": true, "crash": true, "counters": true}
+
+const queueMax = 5000
+
+// readLine returns what a line of the game log means for the crew: itself, if it is one of sentKinds, and the acts, map
+// runs and crashes it completes. Call with a.mu held.
+func (a *app) readLine(parser *core.LogParser, line string) []*core.LogEvent {
+	e := parser.Parse(line)
+	if e != nil && e.Kind == "count" { // small things that only count (counters.go)
+		a.countLog(e)
+		e = nil
+	}
+	if e == nil {
+		// Every line tells that the game is running: without them a map in which nobody dies or levels up looks like a
+		// silent log after five minutes, and the run would end where it began.
+		if e = core.OtherLine(line); e == nil {
+			return nil
+		}
+	}
+	found := a.track(e)
+	if !sentKinds[e.Kind] {
+		return found
+	}
+	return append([]*core.LogEvent{e}, found...)
+}
+
+func (a *app) eventLoop() {
+	parser, err := core.NewLogParser(core.EnglishLogPatterns)
+	if err != nil {
+		log.Printf("log patterns: %v", err)
+		return
+	}
+	var tail *core.LogTail
+	send := sendState{max: sendMax}
+	lastSave, lastCount := time.Now(), time.Now()
+	owed := false // crew without a server: something that counts was read, and the place in the log is not written yet
+	lastRunCheck, wasRunning := time.Time{}, false
+	lastRead := time.Time{} // the last look into the log
+	for {
+		time.Sleep(time.Second)
+		a.mu.Lock()
+		if a.set.EventEpoch == "" {
+			b := make([]byte, 8)
+			rand.Read(b)
+			a.set.EventEpoch = hex.EncodeToString(b)
+			a.save()
+		}
+		userPath, watching := a.set.LogPath, a.set.Watcher
+		// The crew without a server takes a moment to start (with the built-in Tailscale several seconds). Lines
+		// read before would go nowhere, so the log waits; what happened while the app was closed still counts.
+		crewStarting := a.set.P2P && a.p2p == nil
+		a.mu.Unlock()
+		if watching || crewStarting { // a viewer does not play: nothing to read; the overlay still shows the crew
+			continue
+		}
+
+		// Find the log (again) when there is none yet, or the game moved to another file.
+		if tail == nil || time.Now().Second()%30 == 0 {
+			p := core.FindGameLog(userPath)
+			a.mu.Lock()
+			if !a.logLooked { // from now on a missing log is known to be missing (the page waits for this with its warning)
+				a.logLooked = true
+				a.bump()
+			}
+			a.mu.Unlock()
+			if p != "" && (tail == nil || p != tail.Path) {
+				a.mu.Lock()
+				off := a.set.LogOffset
+				run := a.p2p
+				if a.set.LogFile != p { // a new file: begin at its end, no history replay
+					if st, err := os.Stat(p); err == nil {
+						off = st.Size()
+					}
+					a.set.LogFile, a.set.LogOffset = p, off
+					a.save()
+				} else {
+					run = nil
+				}
+				a.logFile = p
+				a.bump() // the page's warning "your game log is missing" goes at once
+				a.mu.Unlock()
+				if run != nil { // the place the crew's copy remembered belongs to the old file
+					run.mu.Lock()
+					run.logTo = 0
+					run.mu.Unlock()
+				}
+				tail = &core.LogTail{Path: p, Offset: off}
+			}
+		}
+		urgent := false
+		if tail != nil && !a.setupDone() { // during the assistant: stay at the log's end, read and send nothing
+			if st, err := os.Stat(tail.Path); err == nil {
+				tail.Offset = st.Size()
+				a.mu.Lock()
+				a.set.LogOffset = tail.Offset
+				a.mu.Unlock()
+			}
+			continue
+		}
+		if tail != nil {
+			lines, err := tail.Read()
+			if err == nil {
+				// Lines from before the app looked (it was started after playing) count when they were written: read
+				// all at once, deaths of a whole evening would be one streak, and cards would come up for them.
+				live := time.Since(lastRead) < time.Minute
+				lastRead = time.Now()
+				var forCrew []*core.LogEvent // crew without a server: handled after the lock, in log order
+				keep := false                // the settings have something new that should not wait for the quarter minute
+				a.mu.Lock()
+				crew := a.p2p
+				var events []*core.LogEvent
+				for _, l := range lines {
+					es := a.readLine(parser, l)
+					for _, e := range es {
+						e.Line = core.LineMark(l) // a crew without a server records nothing of a line twice (p2p.Event)
+						if !live {
+							e.At = core.LineTime(l, lastRead).Unix()
+						}
+					}
+					events = append(events, es...)
+				}
+				if time.Since(lastRunCheck) > 15*time.Second { // the game closed without a clean end: a crash
+					lastRunCheck = time.Now()
+					running, known := core.GameRunning()
+					if known && wasRunning && !running {
+						events = append(events, a.trackExit()...)
+					}
+					wasRunning = known && running
+				}
+				// What the counters gathered goes out every few minutes and when a game session ends.
+				if time.Since(lastCount) > countersEvery || slices.ContainsFunc(events, func(e *core.LogEvent) bool { return e.Kind == "session_end" }) {
+					lastCount = time.Now()
+					if c := a.takeCounters(); c != nil {
+						events = append(events, c)
+					}
+				}
+				for _, e := range events {
+					if !sentKinds[e.Kind] {
+						continue
+					}
+					if e.Kind != "area_gen" && e.Kind != "counters" { // the area's name follows right after; that one is shown
+						a.lastEvent = e.Kind
+						a.bump()
+					}
+					if e.Kind == "level" && e.Character != "" && e.Level > 0 { // the profile banner shows it
+						a.set.LastChar = &core.CharSeen{Name: e.Character, Class: e.Class, Level: e.Level}
+						keep = true // written below, once the numbers and the place fit together again
+					}
+					if a.p2p != nil { // the event goes into the crew's copy instead of the server queue
+						forCrew = append(forCrew, e)
+						continue
+					}
+					a.set.EventSeq++
+					if e.At == 0 {
+						e.At = lastRead.Unix() // it may have to wait for the server
+					}
+					a.set.EventQueue, a.queueNew = append(a.set.EventQueue, core.SeqEvent{Seq: a.set.EventSeq, LogEvent: *e}), true
+					if e.Kind == "death" || e.Kind == "level" || e.Kind == "act" || e.Kind == "map" || e.Kind == "crash" {
+						urgent = true
+					}
+				}
+				if crew == nil { // with a server the place simply follows: see logRead for why that is safe there
+					a.set.LogOffset = tail.Place()
+				}
+				if n := len(a.set.EventQueue) - queueMax; n > 0 { // a server away for days: the oldest go
+					a.set.EventQueue = slices.Clone(a.set.EventQueue[n:])
+				}
+				// The settings are written only here, never in the middle of the round: there the events before a
+				// level-up had their numbers already while the place still stood at the round's beginning. Ended hard
+				// after that, the app read the same lines again and gave them higher numbers, which the server took
+				// for new (found by the Mac session: six deaths and a level-up read in one round, killed, ten deaths).
+				if keep {
+					a.save()
+				}
+				a.mu.Unlock()
+				for _, e := range forCrew {
+					a.p2pEvent(e)
+					owed = owed || countedKinds[e.Kind]
+				}
+				if crew != nil {
+					a.logPlace(crew, tail.Place(), &owed)
+				}
+			}
+		}
+		a.sendQueued(&send, urgent)
+		if time.Since(lastSave) > 15*time.Second { // remember position and numbering now and then
+			a.mu.Lock()
+			a.save()
+			a.mu.Unlock()
+			lastSave = time.Now()
+		}
+	}
+}
+
+// The queue for the crew's server.
+//
+// What the game log said waits in the settings' EventQueue until the server has it. It used to wait in memory only:
+// when the app ended while the server could not be reached, the place in the log was saved and the events were
+// gone (the place had moved past their lines). Now the queue, the numbering and the place are one file, written in
+// one go (core.Settings.Save), and the file is written before anything is sent: so after any end the lines are
+// either read again and get the same numbers, or their events are in the queue with those numbers. The server
+// counts every number once.
+const (
+	sendMax   = 500              // events in one request (the server takes 1000 and 1 MB)
+	sendEvery = 10 * time.Second // unless something urgent waits
+)
+
+// sendState is what the sending keeps from one try to the next.
+type sendState struct {
+	last time.Time // the last try
+	max  int       // how many events the next request carries: halved after a request the server refused
+}
+
+// eventOwner says whose events the queue holds: the server, the account and the crew. "" while the profile is not
+// known. The caller holds a.mu.
+func (a *app) eventOwner() string {
+	if a.me == nil {
+		return ""
+	}
+	crew := ""
+	if a.me.Crew != nil {
+		crew = a.me.Crew.ID
+	}
+	server := a.set.Server
+	if a.set.Solo { // the solo server is this app's own; its address may differ from one start to the next
+		server = "solo"
+	}
+	return server + "|" + a.me.ID + "|" + crew
+}
+
+// sendQueued sends what waits for the server: right away for deaths, level-ups and the like (urgent), else every
+// sendEvery. At rest the queue waits (live.go); what a server that did not answer left over goes out with the next
+// game, also after the app was closed in between.
+func (a *app) sendQueued(st *sendState, urgent bool) {
+	a.mu.Lock()
+	waiting := len(a.set.EventQueue)
+	a.mu.Unlock()
+	if waiting == 0 || !(urgent || time.Since(st.last) > sendEvery) || !a.online() {
+		return
+	}
+	a.mu.Lock()
+	c, epoch, known := a.client(), a.set.EventEpoch, a.me != nil
+	a.mu.Unlock()
+	if c == nil || c.Token == "" {
+		return
+	}
+	st.last = time.Now()
+	if !known { // whose queue it is; the app page fetches the profile only while it is open
+		a.fetchMe(c)
+	}
+	a.mu.Lock()
+	owner := a.eventOwner()
+	if owner == "" { // the server did not say who this is: the queue waits
+		a.mu.Unlock()
+		return
+	}
+	if a.set.EventQueueFor != owner {
+		if a.set.EventQueueFor != "" { // another server, account or crew now: those events are not theirs
+			log.Printf("events: %d waiting events belong to another server, account or crew: dropped", len(a.set.EventQueue))
+			a.set.EventQueue = nil
+		}
+		a.set.EventQueueFor, a.queueNew = owner, true
+	}
+	batch := slices.Clone(a.set.EventQueue[:min(len(a.set.EventQueue), max(st.max, 1))])
+	if a.queueNew { // on disk before it is sent: after a restart every event has the number the server saw
+		a.save()
+	}
+	a.mu.Unlock()
+	if len(batch) == 0 {
+		return
+	}
+	_, seq, err := c.SendEvents(epoch, batch)
+	var refused *core.APIError
+	switch {
+	case err == nil:
+		// The server says how far it has counted; without that (an older server), as far as this batch went.
+		seq = max(seq, batch[len(batch)-1].Seq)
+		a.mu.Lock()
+		a.set.EventQueue = slices.DeleteFunc(a.set.EventQueue, func(e core.SeqEvent) bool { return e.Seq <= seq })
+		// The server has counted further than this app has numbered: an older settings file was put back. The
+		// app goes on after the server's number, or it would take what happens next for events it knows already
+		// and drop them without a word (found by the infrastructure session, 23.12.).
+		a.set.EventSeq = max(a.set.EventSeq, seq)
+		a.queueNew = true
+		a.lastBeat = time.Now() // "last reported to the server" means any contact, not only the heartbeat
+		if slices.ContainsFunc(batch, func(e core.SeqEvent) bool { return e.Kind == "level" }) {
+			a.meAt = time.Time{} // a level changes the profile (a character's level, a newly found character): fetch it again
+		}
+		a.mu.Unlock()
+		st.max = sendMax
+		a.bump()
+	case errors.As(err, &refused) && refused.Status == http.StatusBadRequest:
+		// The server cannot read the request (too big, or one event it cannot take). It must not block what comes
+		// after it for ever: half as many next time, and an event that is refused all alone is dropped.
+		if len(batch) == 1 {
+			log.Printf("events: the server refuses event %d (%s): dropped", batch[0].Seq, batch[0].Kind)
+			a.mu.Lock()
+			a.set.EventQueue = slices.DeleteFunc(a.set.EventQueue, func(e core.SeqEvent) bool { return e.Seq == batch[0].Seq })
+			a.queueNew = true
+			a.mu.Unlock()
+			st.max = sendMax
+		} else {
+			st.max = len(batch) / 2
+		}
+		st.last = time.Time{} // try again with the next look, not in ten seconds
+	default:
+		a.mu.Lock()
+		a.lastErr = errText(err)
+		a.mu.Unlock()
+	}
+}
+
+// countedKinds are the events that change what the crew counts: read twice they count twice.
+var countedKinds = map[string]bool{"death": true, "level": true, "act": true, "map": true, "crash": true, "counters": true, "played": true}
+
+// The place in the game log, for a crew without a server.
+//
+// With a server every event gets a number that is saved together with the place: lines read again after a hard end
+// get the same numbers again and count once. A crew without a server has no such numbers. Its copy keeps an event
+// as soon as the copy is written (within a moment), while the place in the log was written only every 15 seconds:
+// ended hard in between, the app read the lines again at its next start and recorded them a second time (found by
+// the Mac session: a death four seconds before a kill counted twice, a level-up came back at every start).
+//
+// So there the place follows the copy. It moves on only once everything the log said up to it is in the copy on
+// disk, and it is written right then: by whoever writes the copy (p2pSave, p2pStop: logKept), or here when the copy
+// was written already. Events that wait for their number (p2pRecord) are in the copy too. A line that is read again all
+// the same (ended between the two files being written, or the others knew more than the copy on disk) is known by its
+// mark and recorded once: p2p.Event, Line.
+
+// logRead notes that the game log was read up to readTo and everything of it handed to the crew's copy. It tells
+// whether the place for the next start could move there (the copy on disk has it all).
+func (a *app) logRead(run *p2pRun, readTo int64) bool {
+	run.mu.Lock()
+	run.logTo = readTo
+	kept := !run.dirty && !run.saving
+	run.mu.Unlock()
+	if !kept {
+		return false // the copy is being written or about to be: the place moves with it (logKept) or with the next look
+	}
+	a.mu.Lock()
+	a.set.LogOffset = readTo
+	a.mu.Unlock()
+	return true
+}
+
+// logPlace is what the log loop does once a second for a crew without a server: note how far it read, and if the
+// place could move there while something that counts is owed, write it now instead of with the next quarter minute.
+func (a *app) logPlace(run *p2pRun, readTo int64, owed *bool) {
+	if !a.logRead(run, readTo) || !*owed {
+		return
+	}
+	a.mu.Lock()
+	a.save()
+	a.mu.Unlock()
+	*owed = false
+}
+
+// logKept: the crew's copy on disk holds everything the game log said up to "to". The place for the next start
+// follows and is written at once. 0: nothing was read for this copy yet.
+func (a *app) logKept(to int64) {
+	if to <= 0 {
+		return
+	}
+	a.mu.Lock()
+	if a.set.LogOffset != to {
+		a.set.LogOffset = to
+		a.save()
+	}
+	a.mu.Unlock()
+}

@@ -1,0 +1,35 @@
+# Build outputs and test packages
+*.exe
+*.zip
+*.iso
+/dist/
+/app/desktop/desktop
+/cmd/poecrew-server/poecrew-server
+
+# Local data: settings, keys, logs (never commit)
+settings.json
+/data/
+*.key
+*.minisign
+*.log
+.env*
+# Docker: real settings, secrets and the access code stay local; the examples are committed
+!/docker/.env.example
+!/docker/.env.funnel.example
+!/docker/.env.tailnet.example
+/docker/secrets/
+/docker/app-access.txt
+
+# Planning documents stay local for now (internal, German)
+/FRAGEN.md
+/FUNKTIONSPLAN.md
+/FUNKTIONSLISTE.md
+/P2P-PLAN.md
+/TECHNIK-PLAN.md
+/TEST-WINDOWS.md
+/TEST-WINDOWS-VM.md
+/UX-ABLAEUFE.md
+
+# OS
+.DS_Store
+/UX-INVENTAR.md

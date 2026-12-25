@@ -1,0 +1,32 @@
+{
+  "asOf": "2026-12-24",
+  "total": {
+    "hours": 68,
+    "prompts": 1501,
+    "words": 30524,
+    "corrections": 520,
+    "images": 200
+  },
+  "v1": {
+    "hours": 33,
+    "prompts": 764,
+    "words": 16676,
+    "corrections": 280,
+    "images": 75
+  },
+  "v2": {
+    "hours": 35,
+    "prompts": 737,
+    "words": 13848,
+    "corrections": 240,
+    "images": 125
+  },
+  "days": 13,
+  "night": 453,
+  "longestPrompt": 420,
+  "longestDay": {
+    "date": "2026-12-21",
+    "prompts": 275,
+    "hours": 12
+  }
+}

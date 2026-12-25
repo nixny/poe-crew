@@ -1,0 +1,300 @@
+{
+ "stand": "2026-12-21",
+ "sprache": "en",
+ "quelle": "Nachgedichtet von Design nach design/data-sprueche.json (DE, 1.0). Nicht wörtlich übersetzt. Freigegeben von nixny am 21.12.2026.",
+ "regeln": {
+  "roast_prefix": "{Name}, {Zahl} deaths.",
+  "level_generic": "Level {Zahl}! {Name}, keep it up!",
+  "streak_generic": "{Zahl} in a row! Unbelievable!",
+  "bastard": "Attention, attention! {Name} is a bastard! The evidence: {Grund}"
+ },
+ "roast": [
+  "The floor is on a first-name basis with you now.",
+  "Are you holding the controller upside down?",
+  "Even the loading screens know you by heart.",
+  "The monsters start laughing the moment you walk in.",
+  "That's not a build anymore. That's a cry for help.",
+  "Quick tip: dodging is a button. Try it sometime.",
+  "Your mom called. She's not mad, just disappointed.",
+  "Ever thought about a nice, relaxing farming game?",
+  "The crew voted: you're the reason the death chart exists.",
+  "Skill issue. Textbook skill issue.",
+  "Have you tried, you know, not dying?",
+  "The respawn point just sighed: oh, it's you again.",
+  "Bots play better than you. Kidding. Probably.",
+  "Your character has requested a transfer.",
+  "Your dodge button filed a missing person report.",
+  "We started a support group for you. You're the only member.",
+  "It'll work out eventually. Statistically. Maybe.",
+  "The gravedigger just bought a beach house. With your deaths.",
+  "The flasks are not decoration.",
+  "Wraeclast just issued you a loyalty card.",
+  "Your life insurance cancelled your policy.",
+  "Respect. Nobody else is this consistent.",
+  "Even the tutorial thinks you're a challenge.",
+  "You're not bad. You're just very thorough at dying.",
+  "The bosses are asking if you're stopping by again today.",
+  "Fun fact: Life is a stat. You can raise it.",
+  "Word of the day: resistances.",
+  "Is your armour purely cosmetic?",
+  "The checkpoint is officially your home address now.",
+  "Congrats, dying is officially your hobby.",
+  "Everyone else plays Path of Exile. You play Path of Respawn.",
+  "Even the loading bar feels sorry for you.",
+  "If dying were an Olympic sport: gold.",
+  "You collect deaths like other people collect Divines.",
+  "A monster just marked you as its favourite customer.",
+  "Did you read the boss mechanics? Ah. No.",
+  "The gravestones come with your initials pre-engraved.",
+  "The floor is lava? No, the floor is home.",
+  "You're the tutorial for everyone else.",
+  "New record. Wrong category, sadly.",
+  "Smile, the crew is taking screenshots.",
+  "The game isn't that hard. Just so you know.",
+  "Stay calm. Breathe. And please don't die again.",
+  "Your build guide just unfollowed you.",
+  "Even the death sound knows your name now.",
+  "Congrats, you just made content for the whole crew.",
+  "The monsters left a review: five stars, easy prey.",
+  "You're the reason checkpoints exist.",
+  "GGG wants your death as a loading screen tip. Filed under: please don't.",
+  "Your build is officially a glass cannon. Minus the cannon.",
+  "The doctor called. He says it's chronic.",
+  "The crew chipped in. For a new character.",
+  "Don't cry. The grave is pre-heated.",
+  "That enemy didn't even look at you. And still.",
+  "Wraeclast named you employee of the month. Graveyard department.",
+  "I'd say next time will be better. But we know you.",
+  "Don't rage. Your monitor didn't do anything.",
+  "Attention all monsters: fresh meat is back. Help yourselves.",
+  "Your Divine Orbs would rather be with someone else.",
+  "Dodging does not mean hugging the monsters.",
+  "That wasn't a death. That was a donation to the graveyard.",
+  "Respect. Only the crew's hope dies faster.",
+  "The boss cleared their whole schedule. Just for you.",
+  "Your health bar is on lunch break again.",
+  "Others farm maps. You farm gravestones."
+ ],
+ "death": {
+  "69": [
+   "Sixty-nine. Nice, {Name}. Nice.",
+   "Death number sixty-nine. {Name}, the whole crew is grinning. Nobody here is a grown-up.",
+   "Sixty-nine, {Name}. We're not saying anything. We're just thinking it. Loudly."
+  ],
+  "100": [
+   "A hundred deaths! {Name}, you're officially content for everyone else.",
+   "One hundred! {Name}, Wraeclast sends you a punch card. Every tenth death is free.",
+   "Triple digits, {Name}! They say the first hundred are the hardest. Not for you."
+  ],
+  "200": [
+   "Two hundred. {Name}, the checkpoint reserved you a parking spot.",
+   "Two hundred deaths, {Name}. The gravedigger knows your favourite colour.",
+   "Two hundred. {Name}, you've seen more floor than screen."
+  ],
+  "300": [
+   "Three hundred. {Name}, this is Sparta. Except you're the guy in the pit.",
+   "Three hundred deaths, {Name}. At least Leonidas had a plan.",
+   "Three hundred. {Name}, the monsters keep a tally. They need a second page."
+  ],
+  "400": [
+   "Four hundred. {Name}, Wraeclast lists you as a regular.",
+   "Four hundred deaths, {Name}. Error 404: will to live not found.",
+   "Four hundred. {Name}, the waypoint sighs every time you show up."
+  ],
+  "500": [
+   "Five hundred deaths! {Name}, congratulations. You beat Path of Exile. Backwards.",
+   "Five hundred. {Name}, half a thousand. The crew wants to build you a statue. Out of gravestones.",
+   "Five hundred deaths, {Name}! Others collect Uniques, you collect loading screens."
+  ],
+  "600": [
+   "Six hundred. {Name}, the monsters tell stories about you. Funny ones.",
+   "Six hundred deaths, {Name}. You're not a player anymore, you're a tourist attraction.",
+   "Six hundred. {Name}, the flasks have handed in their notice."
+  ],
+  "700": [
+   "Seven hundred. {Name}, even the loot filter hides you now.",
+   "Seven hundred deaths, {Name}. Your character has started a union.",
+   "Seven hundred. {Name}, the respawn button is showing signs of wear."
+  ],
+  "800": [
+   "Eight hundred. {Name}, you're not dying anymore, you're practising.",
+   "Eight hundred deaths, {Name}. It has to work out eventually. Statistically. Maybe.",
+   "Eight hundred. {Name}, the crew stopped pitying you. Now it's admiration."
+  ],
+  "900": [
+   "Nine hundred. {Name}, one hundred more and you get a gravestone with your name on it.",
+   "Nine hundred deaths, {Name}. The home stretch to a thousand. Walk slowly.",
+   "Nine hundred. {Name}, the graveyard is already planning the anniversary party."
+  ],
+  "1000": [
+   "One thousand deaths. {Name}, honorary citizen of the graveyard. The crew rises. Slowly.",
+   "A thousand! {Name}, four digits of dying. Not everyone pulls that off. Nobody, really.",
+   "One thousand deaths, {Name}. Wraeclast hereby awards you the golden coffin nail."
+  ]
+ },
+ "gen": [
+  "{Zahl} deaths. {Name}, the crew stopped counting. You didn't.",
+  "{Zahl} deaths! {Name}, somewhere a healer is crying.",
+  "{Zahl}. {Name}, the graveyard is building an extension just for you.",
+  "{Zahl} deaths, {Name}. That's not a playstyle anymore, that's art."
+ ],
+ "fix": {
+  "42": "Forty-two. The answer to everything. Except your playstyle, {Name}.",
+  "67": "six seven, six seven!"
+ },
+ "crew": [
+  "Congratulations, {Name}! You helped the crew break {Zahl} deaths!",
+  "{Name} made it happen: the crew is now at {Zahl} deaths. A round of applause, please!",
+  "Milestone! Thanks to {Name}, the crew hit {Zahl} deaths. Wraeclast is proud and horrified at the same time.",
+  "Thank you, {Name}! With your help the crew now stands at {Zahl} deaths. Together we can do anything."
+ ],
+ "crew_solo": [
+  "Congratulations, {Name}! You broke {Zahl} deaths. All by yourself!",
+  "{Name} made it happen: {Zahl} deaths, all handmade. A round of applause, please!",
+  "Milestone! {Name} hit {Zahl} deaths. Wraeclast is proud and horrified at the same time.",
+  "{Zahl} deaths, {Name}, and every single one is yours. Nobody can take that away from you."
+ ],
+ "level": {
+  "15": [
+   "Level 15. {Name}, congrats, you're officially not a total write-off anymore. Almost.",
+   "Level 15. {Name}, the training wheels stay on. Just in case.",
+   "Level 15. {Name}, you now know which way is forward. Mostly."
+  ],
+  "30": [
+   "Level 30. {Name}, the monsters briefly mistook you for a threat. Very briefly.",
+   "Level 30. {Name}, the vendor knows your name now. Because of all the junk.",
+   "Level 30. {Name}, your flasks are full more often than empty. Progress."
+  ],
+  "35": [
+   "Level 35. {Name}, still cannon fodder, but now with gear.",
+   "Level 35. {Name}, the rats are starting to take you seriously. The rats.",
+   "Level 35. {Name}, from victim to apprentice. Congrats. Kind of."
+  ],
+  "40": [
+   "Level 40. {Name}, you read item text now. Understanding it is the next step.",
+   "Level 40. {Name}, the respawn point almost misses you. Almost.",
+   "Level 40. {Name}, you don't run away anymore. You retreat tactically."
+  ],
+  "50": [
+   "Level 50. {Name}, golden jubilee. Still no gold, though.",
+   "Level 50. {Name}, the monsters are sending their big brothers now. And they're angry.",
+   "Level 50. {Name}, halfway. From here on the monsters have read the manual."
+  ],
+  "60": [
+   "Level 60. {Name}, the monsters aren't laughing quite as loud anymore.",
+   "Level 60. {Name}, you're dangerous now. Mostly to yourself, but still.",
+   "Level 60. {Name}, the crew stopped trash-talking for a moment. A short one."
+  ],
+  "70": [
+   "Level 70. {Name}, welcome to the Atlas. From now on you die with a view.",
+   "Level 70. {Name}, the campaign was just the tutorial. Sorry.",
+   "Level 70. {Name}, every death costs experience now. Finally, dying hurts."
+  ],
+  "75": [
+   "Level 75. {Name}, peak mediocrity reached. From here on it gets embarrassing for the monsters.",
+   "Level 75. {Name}, solid. Not impressive, but solid.",
+   "Level 75. {Name}, three quarters done. The rest is just suffering with style."
+  ],
+  "80": [
+   "Level 80. {Name}, okay, you can actually play. Who knew.",
+   "Level 80. {Name}, that's not luck anymore. That's skill. Unfortunately.",
+   "Level 80. {Name}, the monsters put you on their watch list."
+  ],
+  "82": [
+   "Level 82. {Name}, the crew is slowly running out of jokes about you.",
+   "Level 82. {Name}, you are feared. By weak monsters, but feared.",
+   "Level 82. {Name}, your build works. Nobody knows why, but it works."
+  ],
+  "84": [
+   "Level 84. {Name}, as of today you no longer count as dead weight.",
+   "Level 84. {Name}, you're carrying others now. Weird feeling, right?",
+   "Level 84. {Name}, the respect is growing. Slowly, but it's growing."
+  ],
+  "86": [
+   "Level 86. {Name}, respectable. Almost creepy.",
+   "Level 86. {Name}, the crew watches you play now. To learn.",
+   "Level 86. {Name}, the bosses check if you're online before the fight."
+  ],
+  "88": [
+   "Level 88. {Name}, the monsters tell each other horror stories about you.",
+   "Level 88. {Name}, Wraeclast whispers your name. With respect.",
+   "Level 88. {Name}, so much experience. So little sleep."
+  ],
+  "90": [
+   "Level 90. {Name}, welcome to the club of people without a social life.",
+   "Level 90. {Name}, from here every level counts double. And every death triple.",
+   "Level 90. {Name}, elite. The crew is jealous and won't admit it."
+  ],
+  "91": [
+   "Level 91. {Name}, daylight has officially been abolished.",
+   "Level 91. {Name}, your friends outside are asking if you're still alive. In-game, yes.",
+   "Level 91. {Name}, one more step towards immortality. And back pain."
+  ],
+  "92": [
+   "Level 92. {Name}, your chair has your imprint now.",
+   "Level 92. {Name}, the monsters book their holidays around your schedule.",
+   "Level 92. {Name}, dedication. Madness. Something in between."
+  ],
+  "93": [
+   "Level 93. {Name}, that's not an addiction anymore, that's devotion.",
+   "Level 93. {Name}, the XP bar barely moves anymore. You still do.",
+   "Level 93. {Name}, this is how legends are born. With a lot of coffee."
+  ],
+  "94": [
+   "Level 94. {Name}, even the bosses are asking for an autograph.",
+   "Level 94. {Name}, the final boss dreads the reunion.",
+   "Level 94. {Name}, the crew is already setting up the podium."
+  ],
+  "95": [
+   "Level 95. {Name}, demigod. The crew kneels. Reluctantly, but it kneels.",
+   "Level 95. {Name}, five to go. The gods are already making room.",
+   "Level 95. {Name}, what others never reach in a lifetime, you do on the side. At night."
+  ],
+  "96": [
+   "Level 96. {Name}, Wraeclast is about to name a street after you.",
+   "Level 96. {Name}, the monsters spawn with letters of apology now.",
+   "Level 96. {Name}, master class. The crew is taking notes."
+  ],
+  "97": [
+   "Level 97. {Name}, only three to go. Showering can wait.",
+   "Level 97. {Name}, so close. Don't get nervous now.",
+   "Level 97. {Name}, three levels to Olympus. The elevator is broken, take the stairs."
+  ],
+  "98": [
+   "Level 98. {Name}, the master title is in sight. Don't you dare die now.",
+   "Level 98. {Name}, the crew is holding its breath. Has been for days.",
+   "Level 98. {Name}, every death hurts double now. So just don't."
+  ],
+  "99": [
+   "Level 99. {Name}, one level to immortality. Don't forget to breathe.",
+   "Level 99. {Name}, the last hurdle. The monsters are praying.",
+   "Level 99. {Name}, almost there. The crew is standing by with confetti."
+  ],
+  "100": [
+   "Level 100. {Name}, master. Legend. Touching grass is now optional. The crew bows.",
+   "Level 100. {Name}, you beat the game. The whole game. The crew is speechless. Almost.",
+   "Level 100. {Name}, grandmaster of Wraeclast. From today, songs will be sung about you. Off-key songs, but songs."
+  ]
+ },
+ "streak": [
+  "Double!",
+  "Triple!",
+  "Quadruple!",
+  "Five! Total wreck!",
+  "Six in a row! Unstoppable!",
+  "Seven! That's not bad luck anymore.",
+  "Eight! Please stop!",
+  "Nine! Legendarily bad!",
+  "Ten! Rage-quit alert!",
+  "Eleven! Who can still watch this?",
+  "Twelve! Even the game is crying.",
+  "Thirteen! Unlucky number, checks out.",
+  "Fourteen! The checkpoint knows you by name.",
+  "Fifteen! This is art now.",
+  "Sixteen! Please take a break!",
+  "Seventeen! Even the monsters feel sorry for you.",
+  "Eighteen! Old enough to vote, still can't dodge.",
+  "Nineteen! One more for legend status.",
+  "Twenty! Legend of Doom!"
+ ]
+}

@@ -1,0 +1,371 @@
+{
+ "streak": [
+  {
+   "de": "Unreal Tournament: 12 Ansagen des Original-Ansagers",
+   "en": "Unreal Tournament: 12 lines of the original announcer",
+   "q": "Unreal Tournament announcer sounds"
+  },
+  {
+   "de": "Kill-Streak-Ansager: 15 Ansagen von „Headshot“ bis „Godlike“",
+   "en": "Kill streak announcer: 15 lines from \"Headshot\" to \"Godlike\"",
+   "q": "kill streak announcer headshot godlike sounds"
+  },
+  {
+   "de": "Elotrix: 11 Ausraster und Rage-Momente",
+   "en": "Elotrix: 11 rage moments",
+   "q": "Elotrix Ausraster"
+  },
+  {
+   "de": "Ansage: „Good, Great, Awesome, Outstanding, Amazing“ (5 Clips)",
+   "en": "Announcer: \"Good, Great, Awesome, Outstanding, Amazing\" (5 clips)",
+   "q": "good great awesome outstanding amazing sound effect"
+  },
+  {
+   "de": "Combo-Soundeffekte (8 Clips)",
+   "en": "Combo sound effects (8 clips)",
+   "q": "combo sound effects"
+  },
+  {
+   "de": "„Perfect Combo“, der TikTok-Effekt (6 Clips)",
+   "en": "\"Perfect Combo\", the TikTok effect (6 clips)",
+   "q": "perfect combo sound effect"
+  }
+ ],
+ "death_random": [
+  {
+   "de": "Halo-Ansager: „Goon Streak“",
+   "en": "Halo announcer: \"Goon Streak\"",
+   "q": "Halo announcer goon streak"
+  },
+  {
+   "de": "Jynxzi: Pause-Momente (9 Clips)",
+   "en": "Jynxzi: pause moments (9 clips)",
+   "q": "Jynxzi pause"
+  },
+  {
+   "de": "Manuellsen: Interview-Ausschnitte (3 Clips)",
+   "en": "Manuellsen: interview clips (3 clips)",
+   "q": "Manuellsen Interview"
+  },
+  {
+   "de": "„Bro unlocked a new level of rage“ (Fortnite)",
+   "en": "\"Bro unlocked a new level of rage\" (Fortnite)",
+   "q": "bro unlocked a new level of rage fortnite"
+  },
+  {
+   "de": "Ohnepixel: „Incidents“-Ranking",
+   "en": "Ohnepixel: \"Incidents\" ranking",
+   "q": "ohnepixel incidents ranking"
+  },
+  {
+   "de": "57 kurze Meme-Sounds aus einer Sammlung",
+   "en": "57 short meme sounds from a collection",
+   "q": "meme sound effects"
+  },
+  {
+   "de": "„Goofy“-Sounds (9 Clips)",
+   "en": "\"Goofy\" sounds (9 clips)",
+   "q": "goofy sound effects"
+  },
+  {
+   "de": "Furz-Sounds (über 100)",
+   "en": "Fart sounds (over 100)",
+   "q": "fart sound effects"
+  },
+  {
+   "de": "„Chika“",
+   "en": "„Chika“",
+   "q": "chika sound"
+  }
+ ],
+ "song_death": [
+  "AC/DC – Highway to Hell",
+  "Bee Gees – Stayin' Alive",
+  "Daniel Powter – Bad Day",
+  "Disturbed – The Sound of Silence",
+  "Green Day – Boulevard of Broken Dreams",
+  "Johnny Cash – Hurt",
+  "Maytrixx – Alles was ich hatte",
+  "NSYNC – Bye Bye Bye",
+  "Natasha Bedingfield – Unwritten",
+  "Queen – Another One Bites the Dust",
+  "Wiz Khalifa – See You Again",
+  {
+   "de": "„My Heart Will Go On“ als Flöten-Fail",
+   "en": "\"My Heart Will Go On\" as a recorder fail",
+   "q": "My Heart Will Go On recorder fail"
+  },
+  {
+   "de": "Gesangs-Fails aus Casting-Shows (9 Ausschnitte)",
+   "en": "Singing fails from talent shows (9 clips)",
+   "q": "talent show singing fails"
+  }
+ ],
+ "gif_bad": [
+  {
+   "id": "o14YPU6vooy0o",
+   "de": "Picard-Facepalm",
+   "en": "Picard facepalm"
+  },
+  {
+   "id": "1T96TRBBGYThC",
+   "de": "Michael Scott: „No“",
+   "en": "Michael Scott: \"No\""
+  },
+  {
+   "id": "xT5LMzIK1AdZJ4cYW4",
+   "de": "Homer",
+   "en": "Homer"
+  },
+  {
+   "id": "Z1BTGhofioRxK",
+   "de": "„This is fine“",
+   "en": "\"This is fine\"",
+   "big": true
+  },
+  {
+   "id": "11qCjC856PSmnm",
+   "de": "Elmo in Flammen",
+   "en": "Elmo in flames"
+  },
+  {
+   "id": "WrNfErHio7ZAc",
+   "de": "„Nothing to see here“",
+   "en": "\"Nothing to see here\""
+  },
+  {
+   "id": "6lScd4x2D5Oko",
+   "de": "Tisch umwerfen",
+   "en": "Flipping the table"
+  },
+  {
+   "id": "X6FFwR3gVK9ag",
+   "de": "Gordon Ramsay",
+   "en": "Gordon Ramsay"
+  },
+  {
+   "id": "2hwkdrLoLQrkI",
+   "de": "PC zertrümmern",
+   "en": "Smashing the PC"
+  },
+  {
+   "id": "RLi2oeVZiVkE8",
+   "de": "„Wasted“",
+   "en": "\"Wasted\""
+  },
+  {
+   "id": "LSmULmByAQHQs",
+   "de": "Vader: „Nooo“",
+   "en": "Vader: \"Nooo\""
+  },
+  {
+   "id": "h5NLPVn3rg0Rq",
+   "de": "Sensenmann",
+   "en": "Grim reaper"
+  },
+  {
+   "id": "EFgksQHxImgta",
+   "de": "Carlton",
+   "en": "Carlton"
+  },
+  {
+   "id": "DfSLII45H40RW",
+   "de": "Napoleon Dynamite",
+   "en": "Napoleon Dynamite"
+  },
+  {
+   "id": "EJMyMO22UxP68",
+   "de": "DiCaprio",
+   "en": "DiCaprio"
+  },
+  {
+   "id": "xFfjsJ3Ugaun6",
+   "de": "Sargtänzer",
+   "en": "Coffin dancers",
+   "big": true
+  },
+  {
+   "id": "3ohhwfAa9rbXaZe86c",
+   "de": "Tanzendes Skelett",
+   "en": "Dancing skeleton"
+  },
+  {
+   "id": "10tIjpzIu8fe0",
+   "de": "Sadness",
+   "en": "Sadness"
+  },
+  {
+   "id": "P53TSsopKicrm",
+   "de": "Stitch",
+   "en": "Stitch"
+  },
+  {
+   "id": "0T1tm4a0mrDXXJBO4g",
+   "de": "SpongeBob",
+   "en": "SpongeBob"
+  },
+  {
+   "id": "YqfDhuvQnJAUbnEw0n",
+   "de": "„Press F“",
+   "en": "\"Press F\""
+  },
+  {
+   "id": "i272SXwOwuGgE",
+   "de": "„Noice“",
+   "en": "\"Noice\""
+  },
+  {
+   "id": "pCO5tKdP22RC8",
+   "de": "„Noice“ (zweites)",
+   "en": "\"Noice\" (second)"
+  },
+  {
+   "id": "xUA7aKWkjTfDUREx8Y",
+   "de": "„Oh no“",
+   "en": "\"Oh no\""
+  },
+  {
+   "id": "l2QEgWxqxI2WJCXpC",
+   "de": "Ruhig staubsaugen im Chaos",
+   "en": "Calmly vacuuming in the chaos"
+  },
+  {
+   "id": "3o72FfM5HJydzafgUE",
+   "de": "Louise Belcher",
+   "en": "Louise Belcher"
+  }
+ ],
+ "mapserie": [
+  {
+   "de": "Block Blast: Combo 1 bis 10",
+   "en": "Block Blast: combo 1 to 10",
+   "q": "Block Blast combo sounds"
+  },
+  {
+   "de": "Combo-Soundeffekte (8 Clips)",
+   "en": "Combo sound effects (8 clips)",
+   "q": "combo sound effects"
+  },
+  {
+   "de": "„Perfect Combo“, der TikTok-Effekt (6 Clips)",
+   "en": "\"Perfect Combo\", the TikTok effect (6 clips)",
+   "q": "perfect combo sound effect"
+  }
+ ],
+ "song_good": [
+  "Bonnie Tyler – Holding Out for a Hero",
+  "DJ Khaled – All I Do Is Win",
+  "David Guetta ft. Kid Cudi – Memories",
+  "Eminem – Lose Yourself",
+  "Eminem – Till I Collapse",
+  "Europe – The Final Countdown",
+  "Linkin Park – Bleed It Out",
+  "Linkin Park – Heavy Is the Crown",
+  "Lucenzo & Don Omar – Danza Kuduro",
+  "Lynyrd Skynyrd – Free Bird",
+  "Michael Jackson – Beat It",
+  "Miracle of Sound ft. Peyton Parrish – Valhalla Calling",
+  "Pitbull ft. Christina Aguilera – Feel This Moment",
+  "Queen – Don't Stop Me Now",
+  "Rihanna – S&M (Hypertechno-Remix)",
+  "Sean Paul – Temperature",
+  "Sia – Unstoppable",
+  "Survivor – Eye of the Tiger",
+  "The Script – Hall of Fame",
+  "The White Stripes – Seven Nation Army"
+ ],
+ "gif_good": [
+  {
+   "id": "9yJFbNYA0NiE6Agh14",
+   "de": "„Let's go“",
+   "en": "\"Let's go\""
+  },
+  {
+   "id": "b2VxjMhx8nnjy",
+   "de": "Club",
+   "en": "Club"
+  },
+  {
+   "id": "3EfgWHj0YIDrW",
+   "de": "Minion-Disco",
+   "en": "Minion disco"
+  },
+  {
+   "id": "2aJM3TUEaY9Yz166e8",
+   "de": "Uptown Funk",
+   "en": "Uptown Funk",
+   "big": true
+  },
+  {
+   "id": "jOR2UO6KqTSEC8JfkG",
+   "de": "„Let's go dancing“",
+   "en": "\"Let's go dancing\""
+  },
+  {
+   "id": "go3X4svFhKdzi",
+   "de": "Shaq",
+   "en": "Shaq"
+  },
+  {
+   "id": "wrO7NU4frucqt5z2QR",
+   "de": "Power Rangers",
+   "en": "Power Rangers",
+   "big": true
+  },
+  {
+   "id": "YoocFDOj6n86ecblLc",
+   "de": "Mario",
+   "en": "Mario"
+  },
+  {
+   "id": "8lJwA6kNkKyfC",
+   "de": "Captain America",
+   "en": "Captain America"
+  },
+  {
+   "id": "B6SyssSlTgPXq",
+   "de": "Goku",
+   "en": "Goku"
+  },
+  {
+   "id": "T7kKcENcq6TNm",
+   "de": "Simba",
+   "en": "Simba"
+  },
+  {
+   "id": "2hzsULPVZRddeI0EI1",
+   "de": "Held mit Schwert",
+   "en": "Hero with a sword"
+  },
+  {
+   "id": "3o7qDSOvfaCO9b3MlO",
+   "de": "Obama: Mic-Drop",
+   "en": "Obama: mic drop"
+  },
+  {
+   "id": "uNvXBlop4OLwhkPQUS",
+   "de": "Jack Black: „Wow“",
+   "en": "Jack Black: \"Wow\""
+  },
+  {
+   "id": "XrBgtSNXQUFNu",
+   "de": "The Rock: Augenbraue",
+   "en": "The Rock: eyebrow"
+  },
+  {
+   "id": "12e5dX36aMp2Ba",
+   "de": "„Mission accomplished“",
+   "en": "\"Mission accomplished\""
+  },
+  {
+   "id": "dOJt6XZlQw8qQ",
+   "de": "Citizen Kane klatscht",
+   "en": "Citizen Kane clapping"
+  },
+  {
+   "id": "fcsrmKkYPtZhC",
+   "de": "Barney: Self-Five",
+   "en": "Barney: self-five"
+  }
+ ]
+}

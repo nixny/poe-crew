@@ -1,0 +1,309 @@
+{
+ "stand": "2026-12-21",
+ "quelle": "1.0: server/main.go (roastPool, deathLines, deathLine-Allgemein, crewLine, levelLines) und server/web/index.html (STREAK_SAY ab 2, ROAST 42/67). Wörtlich übernommen; %s → {Name}, %d → {Zahl}.",
+ "regeln": {
+  "roast_prefix": "{Name}, {Zahl} Tode.",
+  "level_generic": "Level {Zahl}! {Name}, weiter so!",
+  "streak_generic": "{Zahl} in Folge! Unfassbar!",
+  "bastard": "Achtung, Achtung! {Name} ist ein Bastard! Die Beweislage: {Grund}"
+ },
+ "roast": [
+  "Der Boden kennt dich inzwischen beim Vornamen.",
+  "Hältst du den Controller falsch rum?",
+  "Selbst die Ladebildschirme kennen dich auswendig.",
+  "Die Monster lachen schon, wenn du reinkommst.",
+  "Das ist kein Build mehr. Das ist ein Hilferuf.",
+  "Kleiner Tipp: Ausweichen ist die Leertaste.",
+  "Deine Mutter hat angerufen. Sie ist enttäuscht.",
+  "Schon mal über Farming Simulator nachgedacht?",
+  "Die Gruppe hat abgestimmt: Du bist der Grund für die Statistik.",
+  "Skill Issue. Ganz klarer Skill Issue.",
+  "Hast du es schon mal mit Nicht-Sterben probiert?",
+  "Der Respawn-Punkt sagt: Ach, du schon wieder.",
+  "Selbst Bots spielen besser. Das war gelogen. Oder?",
+  "Dein Charakter hat einen Antrag auf Versetzung gestellt.",
+  "Die Leertaste hat eine Vermisstenanzeige aufgegeben.",
+  "Wir haben eine Selbsthilfegruppe für dich gegründet.",
+  "Irgendwann klappt es. Statistisch. Vielleicht.",
+  "Der Totengräber hat sich ein Ferienhaus gekauft. Von deinen Toden.",
+  "Die Heiltränke sind keine Deko.",
+  "Wraeclast hat dir eine Kundenkarte ausgestellt.",
+  "Deine Lebensversicherung hat gekündigt.",
+  "Respekt. So konsequent ist sonst niemand.",
+  "Selbst das Tutorial hält dich für eine Herausforderung.",
+  "Du bist nicht schlecht. Du bist nur sehr gründlich beim Sterben.",
+  "Die Bosse fragen schon, ob du heute wieder vorbeikommst.",
+  "Leben ist übrigens ein Wert, den man erhöhen kann.",
+  "Das Wort des Tages ist: Resistenzen.",
+  "Deine Rüstung ist rein dekorativ, oder?",
+  "Der Checkpoint ist jetzt offiziell dein Wohnsitz.",
+  "Glückwunsch, Sterben ist jetzt offiziell dein Hobby.",
+  "Die anderen spielen Path of Exile. Du spielst Path of Respawn.",
+  "Selbst der Ladebalken hat Mitleid mit dir.",
+  "Wenn Sterben eine Disziplin wäre: Gold.",
+  "Du sammelst Tode wie andere Divines.",
+  "Ein Gegner hat dich gerade als Lieblingskunden markiert.",
+  "Hast du die Bossmechanik gelesen? Ach so, nein.",
+  "Die Grabsteine tragen inzwischen deine Initialen.",
+  "Der Boden ist Lava? Nein, der Boden ist dein Zuhause.",
+  "Du bist das Tutorial für die anderen.",
+  "Neuer Rekord. Leider im falschen Bereich.",
+  "Bitte lächeln, die Gruppe macht Screenshots.",
+  "Das Spiel ist gar nicht so schwer. Nur so als Info.",
+  "Ruhig bleiben. Atmen. Und dann bitte nicht wieder sterben.",
+  "Dein Build-Guide hat dir gerade entfolgt.",
+  "Selbst der Todes-Sound kennt jetzt deinen Namen.",
+  "Glückwunsch, du hast gerade Content für die Gruppe produziert.",
+  "Die Monster haben eine Bewertung hinterlassen: fünf Sterne, leichte Beute.",
+  "Du bist der Grund, warum es Checkpoints gibt.",
+  "GGG überlegt, deinen Tod als Ladebildschirm-Tipp einzubauen. Unter: So bitte nicht.",
+  "Dein Build heißt jetzt offiziell: Glaskanone. Ohne Kanone.",
+  "Der Arzt hat angerufen. Er sagt, das ist chronisch.",
+  "Die Crew hat schon gesammelt. Für einen neuen Charakter.",
+  "Nicht weinen. Das Grab ist schon vorgewärmt.",
+  "Der Gegner hat dich nicht mal angeschaut. Und trotzdem.",
+  "Wraeclast hat dich zum Mitarbeiter des Monats gewählt. Abteilung Friedhof.",
+  "Ich würde ja sagen, nächstes Mal wird es besser. Aber wir kennen dich.",
+  "Bitte nicht aufregen. Dein Bildschirm kann nichts dafür.",
+  "Durchsage an alle Monster: Frischfleisch ist wieder da. Bedient euch.",
+  "Deine Divine Orbs wären auch lieber bei jemand anderem.",
+  "Ausweichen heißt nicht, die Monster zu umarmen.",
+  "Das war kein Tod. Das war eine Spende an den Friedhof.",
+  "Respekt. So schnell stirbt sonst nur die Hoffnung der Crew.",
+  "Der Boss hat sich extra frei genommen. Nur für dich.",
+  "Deine Lebensleiste ist schon wieder in der Mittagspause.",
+  "Andere farmen Maps. Du farmst Grabsteine."
+ ],
+ "death": {
+  "69": [
+   "Neunundsechzig. Nice, {Name}. Nice.",
+   "Tod Nummer neunundsechzig. {Name}, die Crew grinst. Erwachsen ist hier keiner.",
+   "Neunundsechzig, {Name}. Wir sagen nichts. Wir denken es nur. Sehr laut."
+  ],
+  "100": [
+   "Hundert Tode! {Name}, du bist jetzt offiziell Content für die anderen.",
+   "Hundert! {Name}, Wraeclast schickt dir eine Treuekarte. Jeder zehnte Tod gratis.",
+   "Dreistellig, {Name}! Die ersten hundert sind die schwersten. Sagt man. Bei dir eher nicht."
+  ],
+  "200": [
+   "Zweihundert. {Name}, der Checkpoint hat dir einen eigenen Parkplatz reserviert.",
+   "Zweihundert Tode, {Name}. Der Totengräber kennt deine Lieblingsfarbe.",
+   "Zweihundert. {Name}, du hast den Boden öfter gesehen als den Bildschirm."
+  ],
+  "300": [
+   "Dreihundert. {Name}, this is Sparta. Nur dass du der Typ im Loch bist.",
+   "Dreihundert Tode, {Name}. Leonidas hatte wenigstens einen Plan.",
+   "Dreihundert. {Name}, die Monster haben inzwischen eine Strichliste. Sie brauchen ein zweites Blatt."
+  ],
+  "400": [
+   "Vierhundert. {Name}, Wraeclast hat dich als Stammgast eingetragen.",
+   "Vierhundert Tode, {Name}. Error 404: Überlebenswille nicht gefunden.",
+   "Vierhundert. {Name}, der Wegpunkt seufzt jedes Mal, wenn du auftauchst."
+  ],
+  "500": [
+   "Fünfhundert Tode! {Name}, herzlichen Glückwunsch. Du hast Path of Exile durchgespielt. Rückwärts.",
+   "Fünfhundert. {Name}, ein halbes Tausend. Die Crew überlegt, dir ein Denkmal zu bauen. Aus Grabsteinen.",
+   "Fünfhundert Tode, {Name}! Andere sammeln Uniques, du sammelst Ladebildschirme."
+  ],
+  "600": [
+   "Sechshundert. {Name}, die Monster erzählen sich Geschichten über dich. Lustige.",
+   "Sechshundert Tode, {Name}. Du bist kein Spieler mehr, du bist ein Ausflugsziel.",
+   "Sechshundert. {Name}, die Heiltränke haben gekündigt."
+  ],
+  "700": [
+   "Siebenhundert. {Name}, selbst der Lootfilter blendet dich inzwischen aus.",
+   "Siebenhundert Tode, {Name}. Dein Charakter hat eine Gewerkschaft gegründet.",
+   "Siebenhundert. {Name}, der Respawn-Knopf hat Abnutzungsspuren."
+  ],
+  "800": [
+   "Achthundert. {Name}, du stirbst nicht mehr, du übst nur noch.",
+   "Achthundert Tode, {Name}. Irgendwann muss es ja klappen. Statistisch. Vielleicht.",
+   "Achthundert. {Name}, die Crew hat aufgehört, Mitleid zu haben. Jetzt ist es Bewunderung."
+  ],
+  "900": [
+   "Neunhundert. {Name}, noch hundert, dann bekommst du einen Grabstein mit Namen.",
+   "Neunhundert Tode, {Name}. Die Zielgerade ins Tausend. Lauf langsam.",
+   "Neunhundert. {Name}, der Friedhof plant schon die Jubiläumsfeier."
+  ],
+  "1000": [
+   "Tausend Tode. {Name}, Ehrenbürger des Friedhofs. Die Crew erhebt sich. Langsam.",
+   "Tausend! {Name}, vierstellig gestorben. Das schafft nicht jeder. Eigentlich niemand.",
+   "Tausend Tode, {Name}. Wraeclast verleiht dir hiermit den goldenen Sargnagel."
+  ]
+ },
+ "gen": [
+  "{Zahl} Tode. {Name}, die Crew hat aufgehört zu zählen. Du nicht.",
+  "{Zahl} Tode! {Name}, irgendwo weint gerade ein Heiler.",
+  "{Zahl}. {Name}, der Friedhof baut extra einen Anbau für dich.",
+  "{Zahl} Tode, {Name}. Das ist kein Spielstil mehr, das ist Kunst."
+ ],
+ "crew": [
+  "Herzlichen Glückwunsch, {Name}! Du hast der Crew geholfen, die {Zahl} Tode zu knacken!",
+  "{Name} macht es möglich: Die Crew hat jetzt {Zahl} Tode. Applaus, bitte!",
+  "Meilenstein! Dank {Name} hat die Crew {Zahl} Tode geschafft. Wraeclast ist stolz und entsetzt zugleich.",
+  "Danke, {Name}! Mit deinem Beitrag steht die Crew jetzt bei {Zahl} Toden. Gemeinsam schaffen wir alles."
+ ],
+ "crew_solo": [
+  "Herzlichen Glückwunsch, {Name}! Du hast die {Zahl} Tode geknackt. Ganz ohne Hilfe!",
+  "{Name} macht es möglich: {Zahl} Tode, alles Handarbeit. Applaus, bitte!",
+  "Meilenstein! {Name} hat {Zahl} Tode geschafft. Wraeclast ist stolz und entsetzt zugleich.",
+  "{Zahl} Tode, {Name}, und jeder einzelne gehört dir. Das nimmt dir keiner mehr."
+ ],
+ "level": {
+  "15": [
+   "Level 15. {Name}, Glückwunsch, du bist offiziell kein Totalausfall mehr. Fast.",
+   "Level 15. {Name}, die Stützräder bleiben noch dran. Sicher ist sicher.",
+   "Level 15. {Name}, du weißt jetzt, wo vorne ist. Meistens."
+  ],
+  "30": [
+   "Level 30. {Name}, die Monster haben dich kurz für eine Bedrohung gehalten. Ganz kurz.",
+   "Level 30. {Name}, der Händler kennt dich jetzt beim Namen. Wegen dem ganzen Schrott.",
+   "Level 30. {Name}, deine Fläschchen sind öfter voll als leer. Fortschritt."
+  ],
+  "35": [
+   "Level 35. {Name}, immer noch Kanonenfutter, aber immerhin mit Ausrüstung.",
+   "Level 35. {Name}, die Ratten nehmen dich langsam ernst. Die Ratten.",
+   "Level 35. {Name}, aus Opfer wird Lehrling. Gratuliere. Ein bisschen."
+  ],
+  "40": [
+   "Level 40. {Name}, du liest jetzt die Item-Texte. Verstehen ist der nächste Schritt.",
+   "Level 40. {Name}, der Respawn-Punkt vermisst dich schon fast. Fast.",
+   "Level 40. {Name}, du läufst nicht mehr weg. Du ziehst dich taktisch zurück."
+  ],
+  "50": [
+   "Level 50. {Name}, goldenes Jubiläum. Gold hast du trotzdem keins.",
+   "Level 50. {Name}, die Monster schicken ab jetzt ihre großen Brüder. Und die sind sauer.",
+   "Level 50. {Name}, Halbzeit. Ab hier haben die Monster das Handbuch gelesen."
+  ],
+  "60": [
+   "Level 60. {Name}, die Monster lachen nicht mehr ganz so laut.",
+   "Level 60. {Name}, du bist jetzt gefährlich. Vor allem für dich selbst, aber trotzdem.",
+   "Level 60. {Name}, die Crew hat kurz aufgehört zu lästern. Ganz kurz."
+  ],
+  "70": [
+   "Level 70. {Name}, willkommen im Atlas. Ab jetzt stirbst du mit Aussicht.",
+   "Level 70. {Name}, die Kampagne war nur das Tutorial. Tut uns leid.",
+   "Level 70. {Name}, jeder Tod kostet jetzt Erfahrung. Endlich tut Sterben weh."
+  ],
+  "75": [
+   "Level 75. {Name}, Mittelmaß erreicht. Ab hier wird es peinlich für die Monster.",
+   "Level 75. {Name}, solide. Nicht beeindruckend, aber solide.",
+   "Level 75. {Name}, drei Viertel geschafft. Der Rest ist nur noch Leiden mit Stil."
+  ],
+  "80": [
+   "Level 80. {Name}, okay, du kannst tatsächlich was. Wer hätte das gedacht.",
+   "Level 80. {Name}, das ist jetzt kein Glück mehr. Das ist Können. Leider.",
+   "Level 80. {Name}, die Monster haben dich auf ihre Warnliste gesetzt."
+  ],
+  "82": [
+   "Level 82. {Name}, die Crew hört langsam auf, über dich zu lachen.",
+   "Level 82. {Name}, du wirst gefürchtet. Von schwachen Monstern, aber gefürchtet.",
+   "Level 82. {Name}, dein Build funktioniert. Niemand weiß warum, aber er funktioniert."
+  ],
+  "84": [
+   "Level 84. {Name}, ab heute zählst du nicht mehr als Ballast.",
+   "Level 84. {Name}, du trägst jetzt andere. Ungewohntes Gefühl, oder?",
+   "Level 84. {Name}, der Respekt wächst. Langsam, aber er wächst."
+  ],
+  "86": [
+   "Level 86. {Name}, respektabel. Fast schon unheimlich.",
+   "Level 86. {Name}, die Crew schaut dir inzwischen beim Spielen zu. Zum Lernen.",
+   "Level 86. {Name}, die Bosse checken vor dem Kampf, ob du online bist."
+  ],
+  "88": [
+   "Level 88. {Name}, die Monster erzählen sich Gruselgeschichten über dich.",
+   "Level 88. {Name}, Wraeclast flüstert deinen Namen. Mit Ehrfurcht.",
+   "Level 88. {Name}, so viel Erfahrung. So wenig Schlaf."
+  ],
+  "90": [
+   "Level 90. {Name}, willkommen im Club der Leute ohne Privatleben.",
+   "Level 90. {Name}, ab hier zählt jedes Level doppelt. Und jeder Tod dreifach.",
+   "Level 90. {Name}, Elite. Die Crew ist neidisch und gibt es nicht zu."
+  ],
+  "91": [
+   "Level 91. {Name}, Tageslicht ist hiermit offiziell abgeschafft.",
+   "Level 91. {Name}, deine Freunde draußen fragen, ob du noch lebst. Im Spiel ja.",
+   "Level 91. {Name}, ein weiterer Schritt Richtung Unsterblichkeit. Und Rückenschmerzen."
+  ],
+  "92": [
+   "Level 92. {Name}, dein Stuhl trägt inzwischen deinen Abdruck.",
+   "Level 92. {Name}, die Monster nehmen inzwischen Urlaub, wenn du kommst.",
+   "Level 92. {Name}, Hingabe. Wahnsinn. Irgendwas dazwischen."
+  ],
+  "93": [
+   "Level 93. {Name}, das ist keine Sucht mehr, das ist Hingabe.",
+   "Level 93. {Name}, die Erfahrungsleiste bewegt sich kaum noch. Du schon.",
+   "Level 93. {Name}, Legenden werden so geboren. Mit sehr viel Kaffee."
+  ],
+  "94": [
+   "Level 94. {Name}, selbst die Bosse fragen nach einem Autogramm.",
+   "Level 94. {Name}, der Endboss hat Angst vor dem Wiedersehen.",
+   "Level 94. {Name}, die Crew baut schon mal das Podest auf."
+  ],
+  "95": [
+   "Level 95. {Name}, Halbgott. Die Crew kniet. Widerwillig, aber sie kniet.",
+   "Level 95. {Name}, fünf noch. Die Götter rücken schon mal zusammen.",
+   "Level 95. {Name}, was andere ein Leben lang nicht schaffen, machst du nebenbei. Nachts."
+  ],
+  "96": [
+   "Level 96. {Name}, Wraeclast benennt bald eine Straße nach dir.",
+   "Level 96. {Name}, die Monster spawnen inzwischen mit Entschuldigungsschreiben.",
+   "Level 96. {Name}, Meisterklasse. Die Crew macht sich Notizen."
+  ],
+  "97": [
+   "Level 97. {Name}, nur noch drei. Duschen kann warten.",
+   "Level 97. {Name}, so nah dran. Bloß nicht jetzt nervös werden.",
+   "Level 97. {Name}, drei Level bis zum Olymp. Der Aufzug ist kaputt, du nimmst die Treppe."
+  ],
+  "98": [
+   "Level 98. {Name}, der Meistertitel ist in Sichtweite. Bloß jetzt nicht sterben.",
+   "Level 98. {Name}, die Crew hält den Atem an. Seit Tagen schon.",
+   "Level 98. {Name}, jeder Tod tut jetzt doppelt weh. Also lass es einfach."
+  ],
+  "99": [
+   "Level 99. {Name}, ein Level bis zur Unsterblichkeit. Atmen nicht vergessen.",
+   "Level 99. {Name}, die letzte Hürde. Die Monster beten.",
+   "Level 99. {Name}, gleich ist es so weit. Die Crew steht schon mit Konfetti bereit."
+  ],
+  "100": [
+   "Level 100. {Name}, Meister. Legende. Gras anfassen ist ab sofort optional. Die Crew verneigt sich.",
+   "Level 100. {Name}, du hast das Spiel durchgespielt. Das ganze Spiel. Die Crew ist sprachlos. Fast.",
+   "Level 100. {Name}, Großmeister von Wraeclast. Ab heute wirst du in Liedern besungen. Schiefen Liedern, aber Liedern."
+  ]
+ },
+ "streak": [
+  "Doppelt!",
+  "Dreifach!",
+  "Vierfach!",
+  "Fünffach! Totalschaden!",
+  "Sechs in Folge! Unaufhaltsam!",
+  "Sieben! Das ist kein Pech mehr.",
+  "Acht! Bitte aufhören!",
+  "Neun! Legendär schlecht!",
+  "Zehn! Rage-Quit-Alarm!",
+  "Elf! Wer hält das noch aus?",
+  "Zwölf! Das Spiel weint mit.",
+  "Dreizehn! Unglückszahl, passt.",
+  "Vierzehn! Der Checkpoint kennt dich beim Namen.",
+  "Fünfzehn! Das ist schon Kunst.",
+  "Sechzehn! Bitte eine Pause machen!",
+  "Siebzehn! Selbst die Monster haben Mitleid.",
+  "Achtzehn! Volljährig im Sterben.",
+  "Neunzehn! Noch einer bis zur Legende.",
+  "Zwanzig! Legende des Untergangs!"
+ ],
+ "fix": {
+  "42": "Zweiundvierzig. Die Antwort auf alles. Außer auf deine Spielweise, {Name}.",
+  "67": "six seven, six seven!"
+ },
+ "ziehregeln": {
+  "roast": "Alle 35 Tode: reihum ohne Wiederholung (crewweit), davor „{Name}, {Zahl} Tode.“",
+  "death": "Tod 69 und 100–1000: je Marke 3 Varianten, zufällig",
+  "gen": "andere Hunderter ab 1.100: reihum nach Zahl (n/100 mod 4)",
+  "fix": "feste Zahlen",
+  "crew": "Crew alle 250: reihum nach Marke ((total/250-1) mod 4)",
+  "crew_solo": "Solo-Modus alle 250, außer der Tod hat schon eine Marke: reihum nach (n/500) mod 4",
+  "level": "Song-Level: 3 Varianten, zufällig; sonst „Level {Zahl}! {Name}, weiter so!“",
+  "streak": "Todesserie Länge 2..20 fest; ab 21 „{Zahl} in Folge! Unfassbar!“"
+ }
+}

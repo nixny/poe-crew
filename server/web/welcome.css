@@ -1,0 +1,68 @@
+/* Crew · Willkommens-Animation (welcome.css), gehört zu welcome.js. Seit 23.12. von Hand gebaut (Wunsch von nixny).
+   Ablauf und Zeiten stehen in welcome.js (T_…), hier der erste Teil und die Formen. Klick oder Taste überspringt. */
+/* Vor der Animation: <html class="cw-wait"> deckt die Seite vom ersten Bild an dunkel ab, bis crewWelcome übernimmt.
+   Bleibt der Aufruf aus, verschwindet die Fläche nach 5 s von selbst, ohne JavaScript gibt es sie nicht. */
+html.cw-wait::before{content:"";position:fixed;inset:0;z-index:2147482999;background:#04061A;animation:cw-wait .3s 5s forwards}
+@keyframes cw-wait{to{opacity:0;visibility:hidden}}
+@media (scripting:none){html.cw-wait::before{display:none}}
+#cw-root{position:fixed;inset:0;z-index:2147483000;cursor:pointer}
+/* Der Vorhang: bis das Wort fällt eine geschlossene Fläche, danach zwei Hälften mit einer hellen Schnittkante. */
+#cw-veil,.cw-half{position:fixed;background:var(--bg,#04061A)}
+#cw-veil{inset:-40px}
+.cw-half{visibility:hidden}
+.cw-half i{position:absolute;left:0;right:0;height:1.5px;background:#fff;box-shadow:0 0 10px 1px var(--pop,#FF2D3D);opacity:0}
+#cw-pa i{bottom:0}#cw-pb i{top:0}
+/* Die Hiebspur: eine lange, flache Ellipse, also an beiden Enden spitz. Weißer Kern, roter Saum (die Farbe des Kreises);
+   darunter ihr breiteres rotes Nachbild. */
+#cw-slash,#cw-ghost{position:fixed;border-radius:50%;transform-origin:0 50%;opacity:0;pointer-events:none}
+#cw-slash{height:7px;background:#fff;box-shadow:0 0 2px 1px rgba(255,255,255,.95),0 0 12px 2px var(--pop,#FF2D3D)}
+#cw-ghost{height:18px;background:radial-gradient(closest-side,rgba(255,45,61,.75),rgba(255,45,61,.25) 60%,transparent)}
+/* Der Treffer: ein einziges rotes Aufleuchten vom Rand her (kein Flackern), das Wort selbst blinkt mit (#cw-hit). */
+#cw-red{position:fixed;inset:-40px;opacity:0;pointer-events:none;background:radial-gradient(ellipse at 50% 50%,rgba(255,45,61,.10) 0,rgba(255,45,61,.16) 42%,rgba(255,45,61,.62) 100%)}
+#cw-hit{opacity:0}
+#cw-hit path{fill:var(--pop,#FF2D3D)}
+/* Der Schweif des Schwungs: eine weiche Sichel hinter der Klinge, vorn weiß, hinten rot auslaufend (gezeichnet in welcome.js). */
+#cw-arc{position:fixed;opacity:0;pointer-events:none;will-change:transform,opacity}
+/* Hitmarker: vier Striche schräg um die Mitte, weiß mit dunklem Rand, damit er auch auf den weißen Buchstaben zu sehen
+   ist. --u ist die Größe des Logos auf dem Bildschirm. */
+#cw-mark{position:fixed;width:0;height:0;opacity:0;pointer-events:none}
+#cw-mark i{position:absolute;left:0;top:0;width:calc(30px*var(--u,1));height:calc(4px*var(--u,1));margin-top:calc(-2px*var(--u,1));background:#fff;box-shadow:0 0 0 calc(2px*var(--u,1)) rgba(4,6,26,.92);transform-origin:0 50%;transform:rotate(45deg) translateX(calc(30px*var(--u,1)))}
+#cw-mark i:nth-child(2){transform:rotate(135deg) translateX(calc(30px*var(--u,1)))}
+#cw-mark i:nth-child(3){transform:rotate(225deg) translateX(calc(30px*var(--u,1)))}
+#cw-mark i:nth-child(4){transform:rotate(315deg) translateX(calc(30px*var(--u,1)))}
+/* Splitter */
+.cw-pt{position:fixed;background:#fff;border-radius:1px;opacity:0;pointer-events:none}
+/* Das Aufblitzen der Klinge: ein vierstrahliger Stern aus zwei feinen Strichen. */
+#cw-glint{position:fixed;width:0;height:0;opacity:0;pointer-events:none}
+#cw-glint::before,#cw-glint::after{content:"";position:absolute;left:-24px;top:-1px;width:48px;height:2px;border-radius:50%;background:#fff;box-shadow:0 0 6px 1px rgba(255,255,255,.9)}
+#cw-glint::after{transform:rotate(90deg)}
+#cw-intro{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none}
+#cw-stage{width:min(600px,72vw);position:relative;transform-origin:0 0;will-change:transform}
+#cw-logo{display:block;width:100%;overflow:visible}
+#cw-dot{transform-box:fill-box;transform-origin:center;transform:scale(0)}
+#cw-drawp{stroke-dasharray:1;stroke-dashoffset:1}
+#cw-wiper{transform-box:fill-box;transform-origin:left center;transform:scaleX(0)}
+#cw-lo,#cw-upw,#cw-flash{opacity:0}
+#cw-flash{stroke-dasharray:1;stroke-dashoffset:1}
+/* Das Schwert dreht sich um die Hand am Griff (Einheiten des Logos, wie KAT_HAND in welcome.js). */
+#cw-kat{opacity:0;transform-origin:6px 72px}
+/* Bewegungsunschärfe der Klinge (Kopien, welcome.js) */
+.cw-kg{opacity:0;transform-origin:6px 72px}
+/* Teil 1, bis zur Stille bei 0,90 s: Punkt, Kreis, Wort (noch ohne Schwert) */
+#cw-root.go #cw-dot{animation:cw-dot .5s cubic-bezier(.3,1.5,.5,1) forwards}
+#cw-root.go #cw-drawp{animation:cw-draw .56s .07s cubic-bezier(.45,0,.15,1) forwards}
+#cw-root.go #cw-wiper{animation:cw-wipe .5s .40s cubic-bezier(.3,.55,.2,1) forwards}
+/* Teil 2, mit der Klasse cut (gesetzt, wenn das Schwert einrastet): Die Schnittkante leuchtet auf, die obere Hälfte rutscht ab. */
+#cw-root.cut #cw-whole{opacity:0}
+#cw-root.cut #cw-lo,#cw-root.cut #cw-upw{opacity:1}
+#cw-root.cut #cw-up{animation:cw-slide .42s cubic-bezier(.2,1.2,.35,1) forwards}
+#cw-root.cut #cw-flash{animation:cw-seam .38s ease-out forwards}
+@keyframes cw-dot{0%{transform:scale(0)}20%{transform:scale(.7)}55%{transform:scale(1.25)}100%{transform:scale(1.35);opacity:0}}
+@keyframes cw-draw{to{stroke-dashoffset:0}}
+@keyframes cw-wipe{to{transform:scaleX(1)}}
+@keyframes cw-slide{to{transform:translate(15px,-0.6px)}}
+@keyframes cw-seam{0%{opacity:1;stroke-dashoffset:1}18%{opacity:1;stroke-dashoffset:0}100%{opacity:0;stroke-dashoffset:0}}
+#cw-skip{position:fixed;right:20px;bottom:16px;font:600 12px Inter,system-ui;color:#9AA6C4;opacity:.7}
+/* Das echte Logo ist während der Animation verborgen, auch wenn die Seite es neu zeichnet. Andere Ziele mit data-cw-target markieren. */
+html.cw-on .brand img,html.cw-on .abrand img,html.cw-on .wizart img,html.cw-on [data-cw-target]{visibility:hidden}
+@media (prefers-reduced-motion:reduce){#cw-root{display:none}}

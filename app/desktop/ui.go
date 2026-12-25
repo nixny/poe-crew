@@ -1,0 +1,859 @@
+package main
+
+// The app's local page: a tiny HTTP server on 127.0.0.1 with a random port.
+//
+// Security: other websites must not be able to drive the app through this port. Two checks:
+//   - every API call needs the X-PoeCrew-UI header with a random secret that only the app page knows
+//     (it gets it from the URL fragment when the app opens it; fragments are never sent to servers),
+//   - the Host header must be exactly 127.0.0.1:<port>, which blocks DNS-rebinding tricks.
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"embed"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"io/fs"
+	"log"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"poecrew/app/core"
+	"poecrew/tailnet"
+
+	"poecrew/triggers"
+
+	"poecrew/gameplay"
+)
+
+//go:embed web
+var webFS embed.FS
+
+type app struct {
+	mu           sync.Mutex
+	settingsPath string
+	set          *core.Settings
+	version      string
+	secret       string
+	host         string
+
+	pageURL   string     // the app page, to open the window again from the tray icon
+	appWin    bool       // the app window is open
+	dashWin   *exec.Cmd  // the dashboard window's process while it is open (windows.go showDashWindow)
+	dashWinMu sync.Mutex // one opening of the dashboard window at a time
+	dashMu    sync.Mutex // one start of the local dashboard at a time (dash.go ensureDash)
+	me        *core.Me
+	meAt      time.Time // when me was fetched; it is fetched again after a minute (characters change in the dashboard)
+	meBusy    bool      // a background refresh of me is running
+	playing   bool
+	lastBeat  time.Time
+	lastErr   string
+	loggingIn bool
+	loginStop context.CancelFunc // stops the Discord login in progress ("Cancel" on the page)
+	wake      chan struct{}      // nudges the heartbeat loop, e.g. right after logging in
+
+	update      *core.Update // newer version found, or nil
+	updateReady string       // version downloaded and verified, installed at the next start
+	updateBusy  bool         // a download is running
+	updateDone  int64        // download progress
+	updateTotal int64
+	updateErr   string
+
+	p2p      *p2pRun           // crew without a server, when on
+	ghost    *p2pRun           // a crew this player deleted, still passing the deletion on (p2pghost.go)
+	crewFile sync.Mutex        // one writing of the crew's copy at a time (p2pSave)
+	turn     crewTurn          // one making, joining, moving or ending of that crew at a time (p2pturn.go)
+	discord  *discordLogin     // Discord login in progress or just finished (crew without a server)
+	tracker  *gameplay.Tracker // acts, map runs and crashes in the player's log (track.go)
+	afkMax   int64             // the longest pause so far, in seconds (counters.go)
+	afkSent  int64             // the longest pause reported
+	menu     overlayMenu       // the overlay menu (Shift+F10), see windows.go
+	sounds   *soundCache       // crew sounds from the server, for the overlay
+	host2    *hostTailnet      // connection to a crew server that is only in the tailnet
+	hostMu   sync.Mutex        // one start of that connection at a time (hosttailnet.go startHostTailnet)
+	gate     liveGate          // whether the app is needed now or rests (live.go)
+	dash     *dashRun          // the crew's dashboard on this PC, while it is open (dash.go)
+	mir      *mirror           // the app's copy of the crew's data on its server (mirror.go)
+	solo     *core.SoloServer  // running local server in solo mode
+	soloBusy bool
+
+	cards          *overlayQueue // cards for the overlay page
+	netw           netWatch      // since when the crew's way over Tailscale is missing (overlaynet.go)
+	queueNew       bool          // the queue for the server changed since the settings were written (events.go)
+	changes        atomic.Int64  // counts changes the app page shows (crew data, game events, cards); see handleChanges
+	perf           perfState     // the page "Performance": its readings since it was opened (perf.go)
+	overlayCmd     *exec.Cmd     // the running overlay window process, if any
+	overlayStopped bool          // the app closed the overlay itself (new look or size): restart it without a pause
+
+	logFile   string // game log being read, "" if not found yet
+	logLooked bool   // the app has looked for the game log once (only then "not found" is worth a warning)
+	lastEvent string // kind of the last recognised event, for the status line
+}
+
+// nudge makes the heartbeat loop run now instead of waiting for its timer.
+func (a *app) nudge() {
+	select {
+	case a.wake <- struct{}{}:
+	default:
+	}
+}
+
+// client returns a server client for the current settings, or nil without a server. Must hold a.mu.
+func (a *app) client() *core.Client {
+	if a.set.Server == "" {
+		return nil
+	}
+	c := core.NewClient(a.set.Server, a.set.Token, a.version)
+	if a.host2 != nil { // the server is only in the tailnet: talk through the built-in Tailscale
+		c.HTTP = a.host2.tn.HTTPClient(20 * time.Second)
+		c.HTTP.Transport = overTailscale(c.HTTP.Transport)
+		c.BrowserBase = dashURL()
+	}
+	c.HTTP.Transport = counted("server", c.HTTP.Transport) // what goes to the crew's server (netcount.go)
+	return c
+}
+
+func (a *app) save() {
+	if err := a.set.Save(a.settingsPath); err != nil {
+		a.lastErr = "settings.save"
+		return
+	}
+	a.queueNew = false // the queue for the server is part of the file (events.go)
+}
+
+func (a *app) startUI() (string, error) {
+	b := make([]byte, 16)
+	rand.Read(b)
+	a.secret = hex.EncodeToString(b)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return "", err
+	}
+	a.host = "127.0.0.1:" + strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)
+
+	mux := http.NewServeMux()
+	sub, _ := fs.Sub(webFS, "web")
+	mux.Handle("GET /", http.FileServer(http.FS(sub)))
+	mux.HandleFunc("GET /api/changes", a.api(a.handleChanges))
+	mux.HandleFunc("GET /api/perf", a.api(a.handlePerf))
+	mux.HandleFunc("GET /api/state", a.api(a.handleState))
+	mux.HandleFunc("POST /api/server", a.api(a.handleServer))
+	mux.HandleFunc("POST /api/login", a.api(a.handleLogin))
+	mux.HandleFunc("POST /api/login/cancel", a.api(a.handleLoginCancel))
+	mux.HandleFunc("POST /api/code", a.api(a.handleCode))
+	mux.HandleFunc("POST /api/logout", a.api(a.handleLogout))
+	mux.HandleFunc("POST /api/settings", a.api(a.handleSettings))
+	mux.HandleFunc("POST /api/open-dashboard", a.api(a.handleOpenDashboard))
+	mux.HandleFunc("POST /api/open-tailscale", a.api(a.handleOpenTailscale))
+	mux.HandleFunc("POST /api/open-firewall", a.api(func(w http.ResponseWriter, r *http.Request) any {
+		if err := openFirewall(); err != nil { // the page offers the button on Windows only
+			log.Printf("firewall settings: %v", err)
+			return map[string]string{"error": "input.invalid"}
+		}
+		return map[string]bool{"ok": true}
+	}))
+	mux.HandleFunc("POST /api/open-support", a.api(func(w http.ResponseWriter, r *http.Request) any {
+		openBrowser(supportURL)
+		return map[string]bool{"ok": true}
+	}))
+	mux.HandleFunc("GET /lines/{file}", func(w http.ResponseWriter, r *http.Request) { // the crew lines, per language
+		b, err := triggers.Lines.ReadFile("lines/" + r.PathValue("file"))
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.Write(b)
+	})
+	mux.HandleFunc("POST /api/discord/login", a.api(a.handleDiscordLogin))
+	mux.HandleFunc("GET /api/log/characters", a.api(a.handleLogCharacters))
+	mux.HandleFunc("POST /api/server/characters", a.api(a.handleServerCharacters))
+	mux.HandleFunc("POST /api/onboarded", a.api(a.handleOnboarded))
+	mux.HandleFunc("POST /api/chars/seen", a.api(a.handleCharSeen))
+	mux.HandleFunc("POST /api/reset", a.api(a.handleReset))
+	mux.HandleFunc("POST /api/pick-log", a.api(a.handlePickLog))
+	mux.HandleFunc("POST /api/uninstall", a.api(a.handleUninstall))
+	// "Report a bug" in the app window (wish from the Mac test, 21.12.): the dashboard's way (report.go), behind the page key.
+	mux.HandleFunc("GET /api/report", a.raw(func(w http.ResponseWriter, r *http.Request) { a.dashReportInfo(w) }))
+	mux.HandleFunc("POST /api/report", a.raw(a.dashReport))
+	mux.HandleFunc("POST /api/wizard/begin", a.api(a.handleWizardBegin))
+	mux.HandleFunc("POST /api/wizard/undo", a.api(a.handleWizardUndo))
+	mux.HandleFunc("POST /api/wizard/done", a.api(a.handleWizardDone))
+	mux.HandleFunc("POST /api/discord/logout", a.api(a.handleDiscordLogout))
+	mux.HandleFunc("POST /api/discord/cancel", a.api(a.handleDiscordCancel))
+	mux.HandleFunc("POST /api/update/seen", a.api(a.handleUpdateSeen))
+	mux.HandleFunc("POST /api/solo", a.api(a.handleSolo))
+	mux.HandleFunc("POST /api/p2p/{action}", a.api(a.handleP2PLeavingSolo))
+	mux.HandleFunc("GET /api/crew/", a.raw(a.handleCrewBridge)) // the dashboard's crew API for the app page (crewbridge.go)
+	mux.HandleFunc("POST /api/crew/", a.raw(a.handleCrewBridge))
+	mux.HandleFunc("POST /api/p2p-media", a.api(a.handleP2PMediaUpload))
+	mux.HandleFunc("GET /api/p2p-blob/{sum}", a.handleP2PBlob)
+	mux.HandleFunc("GET /api/overlay/events", a.api(a.handleOverlayEvents))
+	mux.HandleFunc("POST /api/overlay/test", a.api(a.handleOverlayTest))
+	mux.HandleFunc("POST /api/webview2/install", a.api(a.handleWebView2Install))
+	mux.HandleFunc("POST /api/update/download", a.api(a.handleUpdateDownload))
+	srv := &http.Server{Handler: a.hostCheck(mux), ReadHeaderTimeout: 5 * time.Second}
+	go srv.Serve(ln)
+	return "http://" + a.host + "/#" + a.secret, nil
+}
+
+// overlayURL is the overlay page with the page secret.
+func (a *app) overlayURL() string { return "http://" + a.host + "/overlay.html#" + a.secret }
+
+// hostCheck refuses requests that were not addressed to 127.0.0.1:<port> (DNS rebinding).
+func (a *app) hostCheck(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Host != a.host {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; media-src 'self' blob:; img-src 'self' blob: data:; frame-ancestors 'none'")
+		next.ServeHTTP(w, r)
+	})
+}
+
+// api checks the page secret and runs the handler with the app locked.
+func (a *app) api(h func(w http.ResponseWriter, r *http.Request) any) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-PoeCrew-UI") != a.secret {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		out := h(w, r)
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		json.NewEncoder(w).Encode(out)
+	}
+}
+
+// raw is api for handlers that write their own answer.
+func (a *app) raw(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-PoeCrew-UI") != a.secret {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		h(w, r)
+	}
+}
+
+func readBody(r *http.Request, v any) bool {
+	return json.NewDecoder(io.LimitReader(r.Body, 16<<10)).Decode(v) == nil
+}
+
+// fetchMe asks the server for the player's profile and tells whether it differs from the one before. A failed
+// refresh keeps the profile shown so far.
+func (a *app) fetchMe(c *core.Client) (changed bool) {
+	me, err := c.Me()
+	if err != nil && err != core.ErrAuth {
+		a.mu.Lock()
+		none := a.me == nil
+		a.mu.Unlock()
+		if none { // just started and the server is out of reach: the profile kept from last time
+			me = a.keptMe(c)
+		}
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err == nil || a.me == nil {
+		was, _ := json.Marshal(a.me)
+		now, _ := json.Marshal(me)
+		changed = !bytes.Equal(was, now)
+		a.me = me
+	}
+	a.meAt, a.meBusy, a.lastErr = time.Now(), false, errText(err)
+	if err == core.ErrAuth { // session ran out: forget the token, the wizard asks to log in again
+		a.set.Token, a.me = "", nil
+		a.save()
+		changed = true
+	}
+	return changed
+}
+
+// keptMe is the player's profile from the copy the local dashboard keeps (mirror.go), nil if there is none. Only for
+// an app that starts while its server is out of reach: it knew no profile then, and the pages said "you are in no
+// crew yet" above the members of that crew (found by the Mac session, 24.12.). The server's next answer replaces it.
+func (a *app) keptMe(c *core.Client) *core.Me {
+	m := a.mirror()
+	m.use(mirrorOwner(c.Server, c.Token))
+	it := m.get("/api/v2/me")
+	if it == nil || it.Status >= 300 {
+		return nil
+	}
+	var me core.Me
+	if json.Unmarshal(it.Body, &me) != nil || me.ID == "" {
+		return nil
+	}
+	return &me
+}
+
+// liveMe: the local dashboard just fetched the profile from the server (a page asked for it, or the kept copy was
+// refreshed). That answer is the app's profile too, without asking a second time: someone removed from their crew
+// read "Mitglied" on the crew page for a minute while its list already said there was no crew (found by the Mac
+// session, 23.12.). Only an answer that came from the server right now: a kept one may be older than what the app
+// has, and taking it brought the role from before a hand-over back (also found by the Mac session). And only for the
+// account the app has a profile of: with a server or solo; a crew without a server keeps none.
+func (a *app) liveMe(body []byte) {
+	var me core.Me
+	if json.Unmarshal(body, &me) != nil || me.ID == "" {
+		return
+	}
+	a.mu.Lock()
+	changed := false
+	if c := a.client(); c != nil && c.Token != "" && a.me != nil && a.me.ID == me.ID {
+		was, _ := json.Marshal(a.me)
+		now, _ := json.Marshal(&me)
+		if changed = !bytes.Equal(was, now); changed {
+			a.me = &me
+		}
+		a.meAt = time.Now()
+	}
+	a.mu.Unlock()
+	if changed {
+		a.bump()
+	}
+}
+
+// overlayLookView is the overlay settings for the app page.
+func (a *app) overlayLookView() map[string]any {
+	s := a.set
+	corner, size, opacity, volume := s.OverlayLook()
+	scope := s.SoundScope
+	if scope == "" {
+		scope = "all"
+	}
+	off := map[string]bool{}
+	for _, k := range core.SoundKinds {
+		off[k] = s.SoundOff[k]
+	}
+	return map[string]any{"corner": corner, "size": size, "opacity": opacity, "volume": volume, "muted": s.OverlayMuted, "hidden": s.OverlayHidden,
+		"keys": a.hotkeysNow(), "scope": scope, "off": off}
+}
+
+// handleState is everything the app page shows. The token itself never leaves the app.
+func (a *app) handleState(w http.ResponseWriter, r *http.Request) any {
+	// The profile is fetched outside the lock (a network call): the first time right here, later once a minute in
+	// the background, so a server that does not answer never holds up the page.
+	// An open window alone asks the server for nothing (live.go): the profile is refreshed only while the app is
+	// awake anyway. Without any profile the page has nothing to show, so the first one wakes the app; with a
+	// tailnet-only server it comes once the built-in Tailscale is up (the page is told then and asks again).
+	awake, ready := a.awake(), a.serverReady()
+	a.mu.Lock()
+	c := a.client()
+	in := c != nil && c.Token != ""
+	first := in && a.me == nil
+	stale := in && !first && !a.meBusy && awake && ready && time.Since(a.meAt) > time.Minute
+	a.meBusy = a.meBusy || stale
+	a.mu.Unlock()
+	if first {
+		a.gate.seen(&a.gate.asked)
+		if ready {
+			a.fetchMe(c)
+		}
+	} else if stale {
+		// Fetched beside the answer; when it brought something new the page is told, or it would show the old
+		// profile until its next look half a minute later (found by the Mac session, 23.12.: a crew renamed by
+		// someone else, the open crew page still old after a minute).
+		go func() {
+			if a.fetchMe(c) {
+				a.bump()
+			}
+		}()
+	}
+	playing, known := a.gameNow()
+	p2pState := a.p2pState()
+	_, noBegin := os.Stat(a.wizardBeginPath())
+	wizardOpen := noBegin == nil
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	beat := ""
+	if !a.lastBeat.IsZero() {
+		beat = a.lastBeat.Format(time.RFC3339)
+	}
+	// "The crew could not start" holds only while a crew is switched on and does not run. After leaving that crew, or
+	// once a crew runs again, the note stayed on the overview until the app was started anew (found by the Mac session).
+	if (a.lastErr == "p2p.start" || a.lastErr == "p2p.outdated") && (!a.set.P2P || a.p2p != nil) {
+		a.lastErr = ""
+	}
+	return map[string]any{
+		"version":       a.version,
+		"server":        a.set.Server,
+		"logged_in":     a.set.Token != "",
+		"logging_in":    a.loggingIn,
+		"me":            a.me,
+		"game":          map[string]bool{"running": playing, "known": known},
+		"resting":       !awake, // nothing is connected until the game starts (live.go)
+		"last_beat":     beat,
+		"error":         a.lastErr,
+		"p2p":           p2pState,
+		"p2p_name":      a.set.P2PName, // the player's name in a crew without a server, also while that crew does not run
+		"discord":       a.discordView(),
+		"solo":          map[string]any{"on": a.set.Solo, "running": a.solo != nil, "busy": a.soloBusy},
+		"log_file":      a.logFile,
+		"log_looked":    a.logLooked,
+		"log_path":      a.set.LogPath,
+		"last_event":    a.lastEvent,
+		"overlay":       a.set.Overlay,
+		"watcher":       a.set.Watcher,
+		"char_seen":     a.set.CharSeen, // notices of found characters the player closed (handleCharSeen)
+		"overlay_style": a.set.OverlayStyle,
+		"overlay_look":  a.overlayLookView(),
+		"any_time":      a.set.OverlayAnyTime,
+		"welcome_seen":  a.set.WelcomeSeen,
+		"support":       supportURL != "", // the developer's Discord invitation (report.go)
+		"last_char":     a.set.LastChar,
+		"dash_url":      dashURL(), // the local dashboard (OBS on this PC opens its page there)
+		"tray":          trayRunning(),
+		"quit_on_close": a.set.QuitOnClose,
+		"ui_sound":      !a.set.UISoundOff, // the app's click sounds and trackpad pulses (web/klick.js)
+		"ui_haptic":     !a.set.UIHapticOff,
+		"autostart":     autostartAvailable() && a.set.Autostart,
+		"autostart_ok":  autostartAvailable(),
+		"webview2":      webView2Version(),
+		"self_update":   assetName() != "",
+		"update_mode":   a.set.UpdateMode,
+		"lang":          a.set.Lang,
+		"onboarded":     a.set.Onboarded,
+		"wizard_open":   wizardOpen, // the assistant was begun and not finished: nothing is live until it is (wizardtx.go)
+		"platform":      runtime.GOOS,
+		"update": map[string]any{
+			"available":    updateVersion(a.update),
+			"ready":        a.updateReady,
+			"done":         a.updateDone,
+			"total":        a.updateTotal,
+			"error":        a.updateErr,
+			"just_updated": a.set.JustUpdated,
+		},
+	}
+}
+
+// handleServer checks an entered address really is a Crew server, then keeps it.
+func (a *app) handleServer(w http.ResponseWriter, r *http.Request) any {
+	var in struct {
+		Server  string `json:"server"`
+		Consent bool   `json:"consent"` // access code: the player confirmed switching on the built-in Tailscale
+	}
+	if !readBody(r, &in) {
+		return map[string]string{"error": "input.invalid"}
+	}
+	if tailnet.IsServerAccess(in.Server) { // an operator's access code for a server that is only in the tailnet
+		if !in.Consent {
+			return map[string]string{"error": "tailnet.consent"}
+		}
+		if _, err := tailnet.DecodeServerAccess(in.Server); err != nil {
+			return map[string]string{"error": "server.access_bad"}
+		}
+		if err := a.useAccessCode(in.Server); err != nil {
+			log.Printf("access code: %v", err)
+			if tailnet.IsKeyRefused(err) {
+				return map[string]string{"error": "server.access_expired"}
+			}
+			return map[string]string{"error": "server.tailnet"}
+		}
+		a.soloGivesWay(true) // the settings hold a crew server's address now (solo.go)
+		a.mu.Lock()
+		c := a.client()
+		a.mu.Unlock()
+		info, err := c.Info()
+		if err != nil {
+			return map[string]string{"error": "server.unreachable"}
+		}
+		return map[string]any{"ok": true, "discord": info.Discord, "dev_login": info.DevLogin}
+	}
+	u := strings.TrimRight(strings.TrimSpace(in.Server), "/")
+	if !strings.HasPrefix(u, "https://") && !strings.HasPrefix(u, "http://") {
+		u = "https://" + u
+	}
+	if pu, err := url.Parse(u); err != nil || pu.Host == "" || strings.ContainsAny(u, " \t\"<>") {
+		return map[string]string{"error": "server.address_bad"}
+	}
+	info, err := core.NewClient(u, "", a.version).Info()
+	if err != nil {
+		return map[string]string{"error": "server.unreachable"}
+	}
+	a.mu.Lock()
+	other := a.set.Server != u
+	if other { // another server: the old login does not apply there
+		a.set.Token, a.me = "", nil
+	}
+	a.set.Server = u
+	a.save()
+	a.mu.Unlock()
+	if other {
+		a.soloGivesWay(true) // not the solo server's address: a crew's server now (solo.go)
+	}
+	return map[string]any{"ok": true, "discord": info.Discord, "dev_login": info.DevLogin}
+}
+
+// handleLogin starts the Discord flow in the background; the page polls /api/state until it is done.
+func (a *app) handleLogin(w http.ResponseWriter, r *http.Request) any {
+	a.wakeForPage()
+	a.mu.Lock()
+	c := a.client()
+	if c == nil || a.loggingIn {
+		a.mu.Unlock()
+		return map[string]string{"error": "server.missing"}
+	}
+	a.loggingIn = true
+	a.mu.Unlock()
+	// A server without Discord (a test server) would only show an error page in the browser while the app waits:
+	// ask first and say so at once.
+	if info, err := c.Info(); err != nil || !info.Discord {
+		a.mu.Lock()
+		a.loggingIn = false
+		a.mu.Unlock()
+		if err != nil {
+			return map[string]string{"error": "server.unreachable"}
+		}
+		return map[string]string{"error": "login.no_discord"}
+	}
+	if c.BrowserBase != "" { // a tailnet-only server: Discord comes back through the dashboard's address (dash.go)
+		if err := a.ensureDash(); err != nil {
+			log.Printf("dashboard: %v", err)
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	a.mu.Lock()
+	a.loginStop = cancel
+	a.mu.Unlock()
+	go func() {
+		defer cancel()
+		tok, err := c.LoginWithDiscord(ctx, openBrowser)
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		a.loggingIn, a.loginStop = false, nil
+		if errors.Is(err, context.Canceled) { // the player pressed "Cancel": not an error
+			return
+		}
+		a.lastErr = errText(err)
+		if err == nil {
+			a.set.Token, a.me = tok, nil
+			a.save()
+			a.gate.seen(&a.gate.asked) // logged in: the profile and the first report follow (live.go)
+			a.nudge()
+		}
+	}()
+	return map[string]bool{"ok": true}
+}
+
+// handleLoginCancel stops a Discord login that is still waiting for the browser.
+func (a *app) handleLoginCancel(w http.ResponseWriter, r *http.Request) any {
+	a.mu.Lock()
+	if a.loginStop != nil {
+		a.loginStop()
+	}
+	a.mu.Unlock()
+	return map[string]bool{"ok": true}
+}
+
+// handleCode is the fallback when the browser could not hand the login back: the user types the shown code.
+// On a test server (POECREW_DEV_LOGIN=1) a name instead of a code logs in directly.
+func (a *app) handleCode(w http.ResponseWriter, r *http.Request) any {
+	a.wakeForPage()
+	var in struct {
+		Code    string `json:"code"`
+		DevName string `json:"dev_name"`
+	}
+	if !readBody(r, &in) {
+		return map[string]string{"error": "input.invalid"}
+	}
+	a.mu.Lock()
+	c := a.client()
+	a.mu.Unlock()
+	if c == nil {
+		return map[string]string{"error": "server.missing"}
+	}
+	var tok string
+	var err error
+	if in.DevName != "" {
+		tok, err = c.DevLogin(in.DevName)
+	} else {
+		tok, err = c.ExchangeCode(in.Code)
+	}
+	if err != nil {
+		return map[string]string{"error": errText(err)}
+	}
+	a.mu.Lock()
+	a.set.Token, a.me, a.lastErr = tok, nil, ""
+	a.save()
+	a.mu.Unlock()
+	a.nudge()
+	return map[string]bool{"ok": true}
+}
+
+func (a *app) handleLogout(w http.ResponseWriter, r *http.Request) any {
+	a.wakeForPage()
+	a.mu.Lock()
+	c := a.client()
+	a.set.Token, a.me = "", nil
+	a.save()
+	a.mu.Unlock()
+	if c != nil && c.Token != "" {
+		c.Logout()
+	}
+	return map[string]bool{"ok": true}
+}
+
+func (a *app) handleSettings(w http.ResponseWriter, r *http.Request) any {
+	var in struct {
+		Overlay      *bool             `json:"overlay"`
+		Watcher      *bool             `json:"watcher"`
+		UpdateMode   *string           `json:"update_mode"`
+		Lang         *string           `json:"lang"`
+		LogPath      *string           `json:"log_path"`
+		OverlayStyle *int              `json:"overlay_style"`
+		Corner       *string           `json:"overlay_corner"`
+		Size         *int              `json:"overlay_size"`
+		Opacity      *int              `json:"overlay_opacity"`
+		Volume       *int              `json:"overlay_volume"`
+		Muted        *bool             `json:"overlay_muted"`
+		Hidden       *bool             `json:"overlay_hidden"`
+		SoundScope   *string           `json:"sound_scope"`   // all, me or others
+		SoundOff     map[string]bool   `json:"sound_off"`     // kind of sound → switched off (only the kinds named change)
+		Reset        bool              `json:"overlay_reset"` // all overlay settings back to the defaults
+		Hotkeys      map[string]string `json:"hotkeys"`
+		AnyTime      *bool             `json:"overlay_any_time"`
+		QuitOnClose  *bool             `json:"quit_on_close"`
+		UISound      *bool             `json:"ui_sound"`
+		UIHaptic     *bool             `json:"ui_haptic"`
+		Autostart    *bool             `json:"autostart"`
+		WelcomeSeen  *bool             `json:"welcome_seen"`
+	}
+	if !readBody(r, &in) {
+		return map[string]string{"error": "input.invalid"}
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if in.Overlay != nil {
+		a.set.Overlay = *in.Overlay
+		if !a.set.Overlay {
+			go a.stopOverlay()
+		}
+	}
+	if in.Watcher != nil {
+		a.set.Watcher = *in.Watcher
+	}
+	if in.OverlayStyle != nil && *in.OverlayStyle >= 1 && *in.OverlayStyle <= 3 && *in.OverlayStyle != a.set.OverlayStyle {
+		a.set.OverlayStyle = *in.OverlayStyle
+		go a.stopOverlay() // the watchdog restarts it with the new variant
+	}
+	// Overlay look: the page follows at once; a new side or size moves the window (the watchdog restarts it).
+	oldCorner, oldSize, _, _ := a.set.OverlayLook()
+	if in.Reset {
+		a.set.OverlayCorner, a.set.OverlaySize, a.set.OverlayOpacity, a.set.OverlayVolume = "", 0, 0, 0
+		a.set.OverlayMuted, a.set.OverlayHidden = false, false
+		a.set.SoundScope, a.set.SoundOff = "", nil
+		if a.set.Hotkeys != nil {
+			a.set.Hotkeys = nil
+			go hotkeysChanged(a)
+		}
+	}
+	if in.AnyTime != nil {
+		a.set.OverlayAnyTime = *in.AnyTime
+	}
+	if in.WelcomeSeen != nil {
+		a.set.WelcomeSeen = *in.WelcomeSeen
+	}
+	if in.Hotkeys != nil {
+		if err := a.setHotkeys(in.Hotkeys); err != nil {
+			return map[string]string{"error": err.Error()}
+		}
+		go hotkeysChanged(a)
+	}
+	if in.Corner != nil {
+		a.set.OverlayCorner = *in.Corner
+	}
+	if in.Size != nil {
+		a.set.OverlaySize = min(max(*in.Size, 50), 200)
+	}
+	if in.Opacity != nil {
+		a.set.OverlayOpacity = min(max(*in.Opacity, 30), 100)
+	}
+	if in.Volume != nil {
+		a.set.OverlayVolume = min(max(*in.Volume, 1), 100)
+	}
+	if in.Muted != nil {
+		a.set.OverlayMuted = *in.Muted
+	}
+	if in.Hidden != nil {
+		a.set.OverlayHidden = *in.Hidden
+	}
+	if in.SoundScope != nil && slices.Contains([]string{"all", "me", "others"}, *in.SoundScope) {
+		a.set.SoundScope = strings.TrimPrefix(*in.SoundScope, "all") // everything is the default and is not written
+	}
+	for k, off := range in.SoundOff {
+		if !slices.Contains(core.SoundKinds, k) {
+			continue
+		}
+		if off {
+			if a.set.SoundOff == nil {
+				a.set.SoundOff = map[string]bool{}
+			}
+			a.set.SoundOff[k] = true
+		} else {
+			delete(a.set.SoundOff, k)
+		}
+	}
+	if newCorner, newSize, _, _ := a.set.OverlayLook(); newCorner[1] != oldCorner[1] || newSize != oldSize {
+		go a.stopOverlay()
+	}
+	if in.UpdateMode != nil && (*in.UpdateMode == "auto" || *in.UpdateMode == "notify") {
+		a.set.UpdateMode = *in.UpdateMode
+	}
+	if in.Lang != nil && len(*in.Lang) <= 10 {
+		a.set.Lang = *in.Lang
+	}
+	if in.QuitOnClose != nil {
+		a.set.QuitOnClose = *in.QuitOnClose
+	}
+	if in.UISound != nil {
+		a.set.UISoundOff = !*in.UISound
+	}
+	if in.UIHaptic != nil {
+		a.set.UIHapticOff = !*in.UIHaptic
+	}
+	if in.Autostart != nil && autostartAvailable() {
+		if err := setAutostart(*in.Autostart, a.settingsPath); err != nil {
+			log.Printf("autostart: %v", err)
+			a.save()
+			return map[string]string{"error": "settings.autostart"}
+		}
+		a.set.Autostart = *in.Autostart
+	}
+	if in.LogPath != nil && len(*in.LogPath) < 1024 {
+		p := strings.Trim(strings.TrimSpace(*in.LogPath), `"`) // "" = find automatically
+		if p != "" {
+			if st, err := os.Stat(p); err != nil || st.IsDir() { // saved as typed: say at once when it is not there
+				return map[string]string{"error": "settings.log_missing"}
+			}
+		}
+		a.set.LogPath = p
+		go a.nudge()
+	}
+	a.save()
+	return map[string]bool{"ok": true}
+}
+
+// handleOpenDashboard opens the crew's dashboard (it shows; everything that changes something is in the app).
+// soloLang hands the app's language to the solo server's profile before its dashboard opens: that dashboard is the
+// solo server's own page and takes its language from the profile. The window's page did this only on some of the
+// ways to the dashboard; after an assistant run in German its last step opened the dashboard in English (found
+// 22.12.). Here every way passes: the window's button, the assistant, the tray.
+func (a *app) soloLang() {
+	a.mu.Lock()
+	c, lang := a.client(), a.set.Lang
+	a.mu.Unlock()
+	if c == nil || c.Token == "" {
+		return
+	}
+	if lang == "" {
+		lang = "en"
+	}
+	if err := c.Do("POST", "/api/v2/me", map[string]string{"lang": lang}, nil); err != nil {
+		log.Printf("solo dashboard language: %v", err)
+	}
+}
+
+func (a *app) handleOpenDashboard(w http.ResponseWriter, r *http.Request) any {
+	var in struct {
+		Page string `json:"page"` // optional: one of dashPages, the app window's jumps into the dashboard
+	}
+	readBody(r, &in)
+	if e := a.openDashboard(in.Page); e != "" {
+		return map[string]string{"error": e}
+	}
+	return map[string]bool{"ok": true}
+}
+
+// openDashboard shows the dashboard of the crew in use in its window (page: at that page). It returns an error key,
+// or "" when the window is on its way. Also behind the overlay menu's row (windows.go menuKey).
+func (a *app) openDashboard(page string) string {
+	a.mu.Lock()
+	server, solo, crew := a.set.Server, a.solo, a.p2p != nil
+	a.mu.Unlock()
+	if !crew { // a crew without a server needs none: the same dashboard on this PC, from the app's own copy (dashp2p.go)
+		if server == "" {
+			return "server.missing"
+		}
+		if solo != nil {
+			a.soloLang()
+		}
+	}
+	// Every crew with a server: the dashboard on this PC, only the app talks to the server (dash.go). Playing solo
+	// too, although that server is the app's own: opened at the solo server itself, the dashboard knew nothing of
+	// the app (its sound switches and volume, its language while open), so it made no click sounds at all (nixny,
+	// 23.12.: "im dashboard fehlen auch sounds, generell").
+	if err := a.ensureDash(); err != nil {
+		log.Printf("dashboard: %v", err)
+		return "dash.port"
+	}
+	a.showDashWindow(a.dashOpenURL(page), page != "")
+	return ""
+}
+
+// handleOpenTailscale opens one of the Tailscale pages the setup guide needs; the page names only these.
+func (a *app) handleOpenTailscale(w http.ResponseWriter, r *http.Request) any {
+	var in struct {
+		Page string `json:"page"`
+	}
+	u := ""
+	if readBody(r, &in) {
+		u = tailnet.ConsoleURL[in.Page]
+	}
+	if u == "" {
+		return map[string]string{"error": "input.invalid"}
+	}
+	openBrowser(u)
+	return map[string]bool{"ok": true}
+}
+
+func updateVersion(u *core.Update) string {
+	if u == nil {
+		return ""
+	}
+	return u.Version
+}
+
+// handleUpdateSeen hides the "was updated" notice once the user has read it.
+func (a *app) handleUpdateSeen(w http.ResponseWriter, r *http.Request) any {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.set.JustUpdated = ""
+	a.save()
+	return map[string]bool{"ok": true}
+}
+
+// handleUpdateDownload downloads a found update in "notify" mode, when the user asks for it.
+func (a *app) handleUpdateDownload(w http.ResponseWriter, r *http.Request) any {
+	a.mu.Lock()
+	u := a.update
+	a.mu.Unlock()
+	if u == nil {
+		return map[string]string{"error": "update.none"}
+	}
+	go a.download(countedClient("other", 5*time.Minute), u)
+	return map[string]bool{"ok": true}
+}
+
+// bump tells the app page that something it shows has changed.
+func (a *app) bump() { a.changes.Add(1) }
+
+// handleChanges is what the app page asks every 2 seconds: a counter that grows with every change it shows, so the
+// page reloads its state only when there is something new (live, but without reloading everything all the time).
+func (a *app) handleChanges(w http.ResponseWriter, r *http.Request) any {
+	return map[string]int64{"n": a.changes.Load()}
+}

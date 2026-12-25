@@ -1,0 +1,191 @@
+/* Crew · Overlay-Design (overlay.css), Farben Royal-Neon (21.12.). Quelle: design/overlay.css, gepflegt von der Design-Session.
+   Nicht von Hand in v2/ ändern: Änderungen nur über die Design-Session.
+   Schlanke Teil-Datei nur für die Overlay-Seite (über dem Spiel und in OBS): nur Overlay-Bausteine, nur die zwei lokalen
+   Schriften (fonts/fonts.css), kein Blur, kein color-mix() (OBS nutzt ein älteres Chromium), nur Wisch, Blende, kurzes Pochen.
+   Regeln: design/DESIGNREGELN.md, „Overlay“ und „Farben für Seltenheit, Meldungen und Status“. */
+:root {
+  --bg: #04061A; --fg: #F2F5FF; --mut: #98A3C7; --line2: #2C3C8A; --fill2: #3D6BFF; --pop: #FF2D3D; --warn: #F7C767;
+  --disp: "Chakra Petch", "Segoe UI", system-ui, sans-serif;
+  --body: Inter, "Segoe UI", system-ui, sans-serif;
+  --t-s: .875rem; --t-xs: .8rem;
+}
+html, body { background: transparent; margin: 0; overflow: hidden; }
+body { color: var(--fg); font: 400 16px/1.35 var(--body); }
+.i { width: 20px; height: 20px; flex: none; vertical-align: middle; }
+
+/* Stack: one corner, bottom corners grow upwards. */
+.ovl { position: absolute; display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: 380px; }
+.ovl.tr { top: 16px; right: 16px; } .ovl.tl { top: 16px; left: 16px; }
+.ovl.br { bottom: 16px; right: 16px; flex-direction: column-reverse; }
+.ovl.bl { bottom: 16px; left: 16px; flex-direction: column-reverse; }
+/* Mitte (§22): das Fenster ist eine Spalte in Bildschirmmitte, der Stapel steht mittig darin. Zentriert über
+   left/right/margin statt transform, weil die Größe per zoom am Stapel hängt und die Karten selbst animieren. */
+.ovl.tc { top: 16px; left: 0; right: 0; margin: 0 auto; }
+.ovl.bc { bottom: 16px; left: 0; right: 0; margin: 0 auto; flex-direction: column-reverse; }
+
+/* Card: avatar, head with the kind's icon and the name, one sentence, at most one bold extra line, badge on the right. */
+.oc2 { position: relative; display: grid; grid-template-columns: 48px 1fr auto; align-items: center; gap: 12px;
+  padding: 12px 16px; border-radius: 12px; border: 1px solid var(--ebr, var(--line2));
+  background: radial-gradient(150% 210% at 0% 50%, var(--eb, transparent), transparent 74%),
+              linear-gradient(160deg, rgba(16,24,72,.96), rgba(4,6,26,.95) 70%);
+  box-shadow: inset 0 1px 0 rgba(242,245,255,.08); isolation: isolate; }
+/* §72: Schein und Schatten nach außen liegen auf einem eigenen Rahmen unter dem Inhalt. Das WebKit auf dem Mac zeichnet den äußeren
+   box-shadow eines Elements nicht, sobald es eine eigene Ebene hat (will-change, Animation von transform oder opacity). Darum nie
+   einen äußeren Schein an ein Teil hängen, das selbst animiert wird. */
+.oc2::before { content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: 12px; pointer-events: none;
+  box-shadow: 0 0 18px var(--eg, transparent), 0 8px 24px rgba(0,0,0,.45); }
+.av { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; font-weight: 700;
+  font-size: var(--t-s); color: #04061A; background: #9cc0f0 center/cover no-repeat;
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--ec, var(--fill2)); }
+.mk { display: inline-flex; align-items: center; justify-content: center; flex: none; border-radius: 6px;
+  width: 24px; height: 24px; background: var(--eb, #121A48); color: var(--ec, var(--fg)); }
+.mk .i { width: 14px; height: 14px; }
+/* §29: das Symbol der Kartenart sitzt voll in der Akzentfarbe, dunkles Zeichen darin (Fehler behält sein Gold). */
+.oc2:not(.err) .mk { background: var(--ec, var(--fill2)); color: #04061A; box-shadow: 0 0 10px var(--eg, transparent); }
+.ob { min-width: 0; }
+.oh { display: flex; align-items: center; gap: 8px; }
+.oh b { font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ob p { margin: 2px 0 0; font-size: var(--t-s); }
+.ob em { display: block; font-style: normal; font-weight: 700; font-size: var(--t-s); margin-top: 2px; color: var(--et, var(--ec)); }
+.obadge { font: 700 1.6rem/1 var(--disp); min-width: 40px; text-align: center; color: var(--ec); }
+.obadge.red { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--pop);
+  color: #fff; box-shadow: 0 0 14px rgba(255,45,61,.6); }
+.obadge.red .i { width: 22px; height: 22px; }
+
+/* Colour per kind: red death, green progress, blue maps, gold shining record, title in its rarity, grey technical.
+   §29 (22.12.): satter für über dem Spiel. Gleiche Farbtöne, aber kräftigerer Akzent (--ec), Fläche (--eb) etwa doppelt so
+   dicht, Rand (--ebr) fast deckend, dazu ein Schein (--eg) um die Karte. Grau (Absturz, Info, Test) bleibt bewusst ruhig. */
+.oc2.tod, .oc2.ser { --ec: #FF3B4B; --eb: rgba(255,45,61,.5); --ebr: rgba(255,59,75,.9); --eg: rgba(255,45,61,.34); }
+.oc2.lvl, .oc2.akt { --ec: #4CF29A; --eb: rgba(52,232,136,.38); --ebr: rgba(76,242,154,.85); --eg: rgba(52,232,136,.26); }
+.oc2.map { --ec: #5AAEFF; --eb: rgba(64,156,255,.42); --ebr: rgba(90,174,255,.88); --eg: rgba(64,156,255,.3); }
+/* §31: Rekord (Bestzeit, Krone) in Gold mit Glanz, damit er sich über dem Spiel klar vom roten Tod trennt. */
+.oc2.rec { --ec: #FFC23D; --eb: rgba(255,194,61,.5); --ebr: rgba(255,194,61,.95); --eg: rgba(255,194,61,.45); }
+.oc2.crash, .oc2.info { --ec: #AEB8DC; --eb: rgba(152,163,199,.24); --ebr: rgba(152,163,199,.55); }
+
+/* Weitere Kartenarten (Design, 21.12.): Aufstieg violett, Überholen gold, Crew-Meilenstein pergament, Test grau gestrichelt. */
+.oc2.ascend { --ec: #B07BFF; --eb: rgba(160,104,255,.42); --ebr: rgba(176,123,255,.88); --eg: rgba(160,104,255,.3); }
+/* §31: Überholen bleibt in der Gold-Familie (Rangliste), aber leiser als der Rekord: wärmerer Ton, weniger Fläche, kein Schein, kein Glanz. */
+.oc2.overtake { --ec: #F7C767; --eb: rgba(247,199,103,.24); --ebr: rgba(247,199,103,.6); }
+.oc2.crew { --ec: #F2F5FF; --eb: rgba(242,245,255,.22); --ebr: rgba(242,245,255,.75); --eg: rgba(242,245,255,.14); }
+.oc2.test { --ec: #AEB8DC; --eb: rgba(152,163,199,.2); --ebr: rgba(152,163,199,.6); border-style: dashed; }
+.r-G { --rc: #D3D8E2; } .r-S { --rc: #5AAEFF; } .r-E { --rc: #B07BFF; } .r-L { --rc: #FFC23D; } .r-M { --rc: #FF3B4B; }
+.oc2.tit { --ec: var(--rc, #FFC23D); }
+.oc2.tit.r-G { --eb: rgba(201,206,216,.2); --ebr: rgba(211,216,226,.65); --eg: rgba(201,206,216,.12); }
+.oc2.tit.r-S { --eb: rgba(64,156,255,.42); --ebr: rgba(90,174,255,.88); --eg: rgba(64,156,255,.3); }
+.oc2.tit.r-E { --eb: rgba(160,104,255,.42); --ebr: rgba(176,123,255,.88); --eg: rgba(160,104,255,.3); }
+.oc2.tit.r-L { --eb: rgba(255,194,61,.38); --ebr: rgba(255,194,61,.9); --eg: rgba(255,194,61,.28); }
+.oc2.tit.r-M { --eb: rgba(255,45,61,.5); --ebr: rgba(255,59,75,.92); --eg: rgba(255,45,61,.36); }
+/* §72: --et ist der Akzent als Schrift (Zusatzzeile): heller als --ec, wo der auf dem farbigen Grund der Karte unter 4,5:1 läge. */
+.oc2.tod, .oc2.ser { --et: #FF8A94; } .oc2.map, .oc2.tit.r-S { --et: #7CC0FF; } .oc2.ascend, .oc2.tit.r-E { --et: #CBABFF; }
+.rt { color: var(--rc); }
+.rt.r-E { color: #CBABFF; } .rt.r-M { color: #FF8A94; } /* heller als --rc: in normaler Schrift auf dem farbigen Grund sonst unter 4,5:1 */
+/* §69: Eine Titel-Karte liest sich wie jede andere: der Satz normal, fett nur die Zusatzzeile (hier die Seltenheit, ohne Zeichen
+   davor und ohne Zeichen am Symbol: das Wort nennt sie schon). Der Glanz bei Legendär und Mythisch läuft wie beim Rekord durch
+   diese Zeile, der Name trägt nur die Farbe. */
+.oc2.tit.r-L .ob em { background: linear-gradient(100deg, #FFC23D 0 38%, #FFF3C8 50%, #FFC23D 62% 100%) 100% 0/240% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; animation: rshine 3.6s ease-in-out 2 forwards; }
+.oc2.tit.r-M .ob em { background: linear-gradient(100deg, #FF8A94 0 34%, #FFF0EA 50%, #FF8A94 66% 100%) 100% 0/240% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; animation: rshine 2.4s ease-in-out 2 forwards;
+  text-shadow: 0 0 6px rgba(255,77,91,.45); }
+
+/* Record: the shine runs through the frame and the extra line. */
+.oc2.rec { border-color: transparent;
+  background: radial-gradient(150% 210% at 0% 50%, var(--eb), transparent 74%) padding-box,
+              linear-gradient(160deg, rgba(16,24,72,.96), rgba(4,6,26,.95) 70%) padding-box,
+              linear-gradient(120deg, #FFC23D 0 38%, #FFF6D6 50%, #FFC23D 62% 100%) 100% 0/240% 100% border-box; }
+.oc2.rec .av { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--ec), 0 0 18px rgba(255,194,61,.7); }
+.oc2.rec .obadge.red { background: #FFC23D; color: #04061A; box-shadow: 0 0 16px rgba(255,194,61,.65); }
+.oc2.rec .ob em { background: linear-gradient(100deg, #FFD163 0 34%, #FFF6D6 50%, #FFD163 66% 100%) 100% 0/240% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; animation: rshine 2.4s ease-in-out 2 forwards; }
+
+/* Info is narrow (icon and sentence), an error keeps the gold frame. */
+.oc2.info, .oc2.err { grid-template-columns: auto 1fr; padding: 8px 16px; }
+.oc2.info > .mk, .oc2.err > .mk { width: 28px; height: 28px; }
+.oc2.err { border-color: #7a6a2a; box-shadow: inset 0 0 0 1px rgba(247,199,103,.35); }
+.oc2.err > .mk { background: rgba(247,199,103,.15); color: var(--warn); }
+.oc2.err .oh b { color: var(--warn); }
+/* §62: die bleibende Warnung (Tailscale läuft nicht). Als einzige Karte ganz in Gold mit dunkler Schrift, damit sie niemand mit
+   Rekord (Gold auf Dunkel) oder Tod (Rot) verwechselt. Sie leuchtet beim Erscheinen viermal auf und steht dann ruhig: nichts
+   läuft endlos. Das Leuchten ändert nur die Deckkraft. */
+.oc2.err.fest { --eg: rgba(247,199,103,.6); gap: 14px; padding: 12px 16px; color: #04061A; border-color: #FFE2A3;
+  background: linear-gradient(160deg, #F9CF78, #E5AA3E); box-shadow: none; }
+.oc2.err.fest > .mk { width: 40px; height: 40px; border-radius: 10px; background: #04061A; color: var(--warn); }
+.oc2.err.fest > .mk .i { width: 24px; height: 24px; }
+.oc2.err.fest .oh b { color: #04061A; }
+.oc2.err.fest .ob p { font-weight: 500; }
+.oc2.err.fest::after { content: ""; position: absolute; inset: -5px; border-radius: 16px; pointer-events: none; opacity: 0;
+  border: 4px solid #FFE2A3; animation: festglow 1.3s ease-in-out .3s 4; } /* ein Rand statt eines Scheins, siehe §72 oben */
+
+/* GIF card: the message on top, the GIF below across the full width. */
+.oc2 .gifp { grid-column: 1/-1; position: relative; height: 150px; border-radius: 8px; overflow: hidden;
+  display: grid; place-items: center;
+  background: radial-gradient(70% 90% at 50% 60%, var(--eb, rgba(46,95,191,.3)), transparent 70%), linear-gradient(180deg, #141d38, #0b1020); }
+.gifp img { width: 100%; height: 100%; object-fit: contain; }
+.gifp .gtag { position: absolute; left: 8px; top: 8px; font: 700 .65rem/1 var(--body); letter-spacing: .08em; padding: 4px 6px;
+  border-radius: 4px; background: rgba(0,0,0,.55); color: var(--fg); }
+.gifp .gname { position: absolute; right: 8px; bottom: 8px; font-size: .7rem; color: rgba(242,245,255,.6); }
+.gifp .gico { width: 56px; height: 56px; color: var(--ec);
+  animation: gbounce .9s cubic-bezier(.3,0,.3,1) 8 alternate; }
+.gifp i { position: absolute; top: -12px; left: var(--x); width: 6px; height: 10px; border-radius: 1px; background: var(--c);
+  animation: gfall var(--d) linear var(--w) 4; }
+/* Rising pieces (level, title) instead of falling ones. */
+.gifp.up i { top: auto; bottom: -12px; animation-name: grise; }
+@keyframes grise { to { transform: translateY(-176px) rotate(-540deg); } }
+.gifp.load { background: #1d2a52; }
+.gifp.load::before { content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 30%, rgba(46,95,191,.7) 50%, transparent 70%);
+  transform: translateX(-100%); animation: shim 1.6s linear 10; }
+
+/* Motion: wipe in from the corner's side, fade out, older cards dimmed, a pop when a streak grows.
+   §33 (22.12., Last über dem Spiel): nichts läuft endlos. Glanz an Rekord und Seltenheit 2 Durchläufe (danach ruhig, Endstand
+   bleibt), GIF-Ersatz: Konfetti 4 Runden, Symbol 8 Hüpfer, Ladeschimmer per transform. Kein filter auf animierten Teilen. */
+/* §70: Der Schnitt der Einfahrt endet 48 px außerhalb der Karte und fällt danach weg (backwards). Bis dahin schnitt er den Schein ab:
+   Er fehlte, solange die Karte stand, und erschien erst beim Ausblenden; auf dem Mac blieb davon ein Rest auf dem Bild stehen.
+   Die eigene Ebene (will-change) sorgt dafür, dass mit der Karte auch ihr Schein verschwindet. Es sind höchstens sechs. */
+.ovl .oc2 { animation: ocin .22s ease-out backwards; will-change: transform; }
+.ovl.tl .oc2, .ovl.bl .oc2 { animation-name: ocinl; }
+.ovl .oc2.rec { animation: ocin .22s ease-out backwards, rborder 2.4s ease-in-out 2 forwards; }
+.ovl.tl .oc2.rec, .ovl.bl .oc2.rec { animation-name: ocinl, rborder; }
+/* Mitte: die Karte fährt vom Bildschirmrand her auf, oben von oben, unten von unten. Höchstens so weit wie der Abstand der
+   Karten (8 px), sonst liegt sie beim Einfahren kurz auf der vorigen. */
+.ovl.tc .oc2 { animation-name: ocint; } .ovl.bc .oc2 { animation-name: ocinb; }
+.ovl.tc .oc2.rec { animation-name: ocint, rborder; } .ovl.bc .oc2.rec { animation-name: ocinb, rborder; }
+.ovl .oc2.out { animation: ocout .45s ease-in forwards; }
+.ovl .oc2.dim { opacity: .55; transition: opacity .3s; }
+.oc2.bump .obadge { animation: pop .35s ease-out; }
+@keyframes ocin { from { clip-path: inset(-48px -48px -48px 100% round 12px); transform: translateX(12px); } to { clip-path: inset(-48px round 12px); transform: none; } }
+@keyframes ocinl { from { clip-path: inset(-48px 100% -48px -48px round 12px); transform: translateX(-12px); } to { clip-path: inset(-48px round 12px); transform: none; } }
+@keyframes ocint { from { clip-path: inset(-48px -48px 100% -48px round 12px); transform: translateY(-8px); } to { clip-path: inset(-48px round 12px); transform: none; } }
+@keyframes ocinb { from { clip-path: inset(100% -48px -48px -48px round 12px); transform: translateY(8px); } to { clip-path: inset(-48px round 12px); transform: none; } }
+@keyframes festglow { 50% { opacity: 1; } }
+@keyframes ocout { to { opacity: 0; } }
+@keyframes pop { 0% { transform: scale(.4); } 70% { transform: scale(1.15); } 100% { transform: scale(1); } }
+@keyframes rshine { 0% { background-position: 100% 0; } 50%, 100% { background-position: 0 0; } }
+@keyframes rborder { 0% { background-position: 0 0, 0 0, 100% 0; } 50%, 100% { background-position: 0 0, 0 0, 0 0; } }
+@keyframes shim { to { transform: translateX(100%); } }
+@keyframes gbounce { from { transform: translateY(8px) rotate(-6deg) scale(.96); } to { transform: translateY(-10px) rotate(6deg) scale(1.06); } }
+@keyframes gfall { to { transform: translateY(176px) rotate(540deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .ovl .oc2, .ovl .oc2.rec, .oc2.tit .ob em, .oc2.rec .ob em, .gifp .gico, .gifp i, .gifp.up i, .oc2.bump .obadge, .oc2.err.fest::after { animation: none !important; }
+  .ovl .oc2.out { opacity: 0; }
+}
+
+/* Overlay menu (Shift+F10): a card over the stack, the stack dimmed. The window is as wide as the overlay's size
+   (226 px at 50 %), the menu keeps its text size and becomes narrower with it. */
+.ovl.menuopen { opacity: .3 !important; }
+.omenu { position: absolute; z-index: 5; box-sizing: border-box; width: min(386px, 100% - 32px); padding: 12px; border-radius: 12px; border: 1px solid var(--line2);
+  background: linear-gradient(160deg, rgba(29,42,82,.98), rgba(11,16,32,.97)); box-shadow: 0 12px 32px rgba(0,0,0,.55);
+  font-size: var(--t-s); animation: ocin .22s ease-out backwards; }
+.omenu.tr { top: 16px; right: 16px; } .omenu.tl { top: 16px; left: 16px; }
+.omenu.br { bottom: 16px; right: 16px; } .omenu.bl { bottom: 16px; left: 16px; }
+.omenu.tc { top: 16px; left: 0; right: 0; margin: 0 auto; } .omenu.bc { bottom: 16px; left: 0; right: 0; margin: 0 auto; }
+.omh { font: 700 1rem/1.2 var(--disp); margin: 0 4px 8px; }
+.omr { display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 8px; }
+.omr.on { background: #16295A; box-shadow: inset 0 0 0 1px #3D6BFF; }
+.omr b { font-weight: 600; color: var(--mut); white-space: nowrap; }
+.omr.on b { color: var(--fg); }
+.omf { margin: 8px 4px 0; font-size: var(--t-xs); color: var(--mut); }
+@media (max-width: 380px) {
+  .omenu { width: calc(100% - 16px); padding: 10px 6px; }
+  .omenu.tr, .omenu.br { right: 8px; } .omenu.tl, .omenu.bl { left: 8px; }
+  .omr { padding: 8px; }
+}

@@ -1,0 +1,154 @@
+package main
+
+// The overlay's keys can be chosen by the player (wish from the Mac test, 21.12., as in version 1): "show"
+// (overlay on/off), "sound" (sound on/off), "menu" (the overlay menu). A key is written "Ctrl+Alt+Shift+Cmd+K":
+// modifiers in that order, then a letter, a digit or F1 to F24. Cmd exists on the Mac only. Not set means the
+// system's default.
+
+import (
+	"errors"
+	"runtime"
+	"strconv"
+	"strings"
+)
+
+// hotkeyNames are the overlay's keys, in the order of their ids (hotkeyShowID …).
+var hotkeyNames = []string{"show", "sound", "menu"}
+
+// hotkey is one key with its modifiers.
+type hotkey struct {
+	Ctrl, Alt, Shift, Cmd bool
+	Key                   string // "A"–"Z", "0"–"9", "F1"–"F24"
+}
+
+func (k hotkey) String() string {
+	var parts []string
+	for _, m := range []struct {
+		on   bool
+		name string
+	}{{k.Ctrl, "Ctrl"}, {k.Alt, "Alt"}, {k.Shift, "Shift"}, {k.Cmd, "Cmd"}} {
+		if m.on {
+			parts = append(parts, m.name)
+		}
+	}
+	return strings.Join(append(parts, k.Key), "+")
+}
+
+var (
+	errHotkey    = errors.New("hotkey.invalid")
+	errHotkeyCmd = errors.New("hotkey.cmd")
+)
+
+// parseHotkey reads a key as the app writes it. A letter or digit needs a modifier (else it would fire while typing
+// in the game's chat); an F-key may stand alone.
+func parseHotkey(s string) (hotkey, error) {
+	var k hotkey
+	parts := strings.Split(strings.TrimSpace(s), "+")
+	for i, p := range parts {
+		p = strings.TrimSpace(p)
+		if i < len(parts)-1 {
+			switch strings.ToLower(p) {
+			case "ctrl", "control":
+				k.Ctrl = true
+			case "alt", "option":
+				k.Alt = true
+			case "shift":
+				k.Shift = true
+			case "cmd", "command":
+				k.Cmd = true
+			default:
+				return k, errHotkey
+			}
+			continue
+		}
+		p = strings.ToUpper(p)
+		switch {
+		case len(p) == 1 && (p[0] >= 'A' && p[0] <= 'Z' || p[0] >= '0' && p[0] <= '9'):
+		case len(p) >= 2 && p[0] == 'F':
+			n, err := strconv.Atoi(p[1:])
+			if err != nil || n < 1 || n > 24 {
+				return k, errHotkey
+			}
+		default:
+			return k, errHotkey
+		}
+		k.Key = p
+	}
+	if k.Key == "" || k.Key[0] != 'F' && !(k.Ctrl || k.Alt || k.Shift || k.Cmd) {
+		return k, errHotkey
+	}
+	if k.Cmd && runtime.GOOS != "darwin" {
+		return k, errHotkey
+	}
+	if k.Cmd && !(k.Alt || k.Ctrl || k.Shift) { // ⌘ and a key alone belong to the Mac's menus (⌘C, ⌘Q …)
+		return k, errHotkeyCmd
+	}
+	return k, nil
+}
+
+// defaultHotkeys are the keys without a choice of the player: Shift+F8/F9/F10; on a Mac ⌘⌥O/M/P, because the
+// F-keys of a MacBook need fn there (the Mac version also takes Shift+F8 … while the keys are the default).
+func defaultHotkeys() map[string]string {
+	if runtime.GOOS == "darwin" {
+		return map[string]string{"show": "Alt+Cmd+O", "sound": "Alt+Cmd+M", "menu": "Alt+Cmd+P"}
+	}
+	return map[string]string{"show": "Shift+F8", "sound": "Shift+F9", "menu": "Shift+F10"}
+}
+
+// hotkeysNow are the keys in use: the player's choice, else the default. Call with a.mu held.
+func (a *app) hotkeysNow() map[string]string {
+	out := defaultHotkeys()
+	for name, v := range a.set.Hotkeys {
+		if k, err := parseHotkey(v); err == nil {
+			out[name] = k.String()
+		}
+	}
+	return out
+}
+
+// hotkeysChanged registers the keys again after the player chose new ones; set by the system's part
+// (tray_windows.go, the Mac version). Without one the keys apply at the next start.
+var hotkeysChanged = func(a *app) {}
+
+// setHotkeys checks and takes the player's choice (from the settings page): "" puts a key back to the default.
+// Two functions on one key are refused. Call with a.mu held.
+func (a *app) setHotkeys(in map[string]string) error {
+	next := map[string]string{}
+	for name, v := range a.set.Hotkeys {
+		next[name] = v
+	}
+	for name, v := range in {
+		known := false
+		for _, n := range hotkeyNames {
+			known = known || n == name
+		}
+		if !known {
+			return errHotkey
+		}
+		if v == "" {
+			delete(next, name)
+			continue
+		}
+		k, err := parseHotkey(v)
+		if err != nil {
+			return err
+		}
+		next[name] = k.String()
+	}
+	seen := map[string]bool{}
+	now := defaultHotkeys()
+	for name, v := range next {
+		now[name] = v
+	}
+	for _, v := range now {
+		if seen[v] {
+			return errors.New("hotkey.same")
+		}
+		seen[v] = true
+	}
+	if len(next) == 0 {
+		next = nil
+	}
+	a.set.Hotkeys = next
+	return nil
+}

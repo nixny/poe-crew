@@ -1,0 +1,125 @@
+# Crew – install.sh and the container on a fresh machine: GitHub's runners are thrown away after every run.
+#
+# It installs with --local only (no Tailscale, no domain, no Discord), updates, moves the port, removes everything again,
+# and starts the container as docker/compose.yaml does. No secrets are used, and pull requests do not start it.
+name: install-test
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [install/**, docker/**, backup/**, cmd/**, .github/workflows/install-test.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      ENVFILE: /etc/poecrew/poecrew.env
+      DATA: /var/lib/poecrew
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with: { go-version-file: go.mod }
+      - run: CGO_ENABLED=0 go build -trimpath -ldflags "-X poecrew/server.serverVersion=2.0.0-ci" -o poecrew ./cmd/poecrew-server
+      - name: scripts are well-formed
+        run: shellcheck -S error install/install.sh backup/backup.sh
+      - name: minisign can be installed (needed for downloads)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq minisign && command -v minisign
+      - name: install
+        run: |
+          sudo bash install/install.sh --local --binary ./poecrew
+          systemctl is-active poecrew
+          curl -fsS http://127.0.0.1:8090/healthz
+          test "$(sudo stat -c '%U %a' $DATA)" = "poecrew 750"
+          sudo systemd-analyze security poecrew --no-pager | tail -1
+      - name: the service gets its secrets
+        run: |
+          echo not-a-real-secret | sudo tee /etc/poecrew/discord_secret >/dev/null
+          sudo sed -i 's/^POECREW_DISCORD_ID=.*/POECREW_DISCORD_ID=123456789012345678/' $ENVFILE
+          since="$(date '+%F %T')"; sleep 1
+          sudo systemctl restart poecrew; sleep 3
+          curl -fsS http://127.0.0.1:8090/healthz
+          if sudo journalctl -u poecrew --since "$since" --no-pager | grep -F "Discord login is off"; then exit 1; fi
+          if sudo journalctl -u poecrew --no-pager | grep -F not-a-real-secret; then exit 1; fi
+      - name: only the right file, signed and not older, is installed
+        if: matrix.os != 'ubuntu-22.04' # its minisign checks signatures, but cannot make a key without a password
+        run: |
+          mkdir -p web/latest web/v9.9.8 && cd web && minisign -G -W -p test.pub -s test.key >/dev/null
+          arch="$(dpkg --print-architecture)"; f="poecrew-server-linux-$arch"
+          # the installer with this key, and this folder in place of GitHub
+          sed -e "s#^MINISIGN_PUBKEY=.*#MINISIGN_PUBKEY=\"$(sed -n 2p test.pub)\"#" -e 's#https://github.com/$REPO/releases/download#http://127.0.0.1:8093#' \
+            -e 's#https://github.com/$REPO/releases/latest/download#http://127.0.0.1:8093/latest#' ../install/install.sh > install.sh
+          grep -q 8093/latest install.sh
+          python3 -m http.server 8093 --bind 127.0.0.1 >/dev/null 2>&1 & sleep 1
+          put() { cp ../poecrew "$1/$f"; minisign -S -l -s test.key -m "$1/$f" -t "$2" >/dev/null; }
+          no() { if sudo bash install.sh --local "$@"; then echo "must be refused"; exit 1; fi; }
+          put latest "poecrew 2.0.0 $f";            sudo bash install.sh --local
+          put latest "poecrew 1.9.0 $f";            no
+          put latest "poecrew 2.1.0 poecrew-app-mac.zip"; no
+          put latest "poecrew 2.1.0 $f"; echo x >> "latest/$f"; no
+          put v9.9.8 "poecrew 9.9.7 $f";            no --version v9.9.8
+          put v9.9.8 "poecrew 9.9.8 $f";            sudo bash install.sh --local --version v9.9.8
+          kill %1
+      - name: run again is an update, settings stay
+        run: |
+          sudo bash install/install.sh --local --binary ./poecrew --port 8091
+          curl -fsS http://127.0.0.1:8091/healthz
+          sudo grep -qx POECREW_DISCORD_ID=123456789012345678 $ENVFILE
+          sudo bash install/install.sh --local --binary ./poecrew
+          curl -fsS http://127.0.0.1:8091/healthz
+      - name: a taken port is refused
+        run: |
+          sudo systemctl stop poecrew
+          python3 -m http.server 8092 --bind 127.0.0.1 & sleep 1
+          if sudo bash install/install.sh --local --binary ./poecrew --port 8092; then exit 1; fi
+          kill %1
+      - name: remove, first with the data kept
+        run: |
+          sudo bash install/install.sh --uninstall
+          if systemctl is-active poecrew; then exit 1; fi
+          test ! -e /opt/poecrew
+          test ! -e /etc/poecrew
+          sudo test -d $DATA
+          sudo bash install/install.sh --local --binary ./poecrew
+          curl -fsS http://127.0.0.1:8090/healthz
+          sudo bash install/install.sh --uninstall --purge-data
+          sudo test ! -e $DATA
+          test ! -e /etc/systemd/system/poecrew.service
+          if id poecrew; then exit 1; fi
+      - if: failure()
+        run: sudo journalctl -u poecrew -n 60 --no-pager
+
+  container:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: docker build -f docker/Dockerfile -t poecrew .
+      - name: start it as compose.yaml does
+        run: |
+          mkdir -m 700 secrets && echo not-a-real-secret > secrets/discord_secret && chmod 644 secrets/discord_secret
+          run() { docker run -d --name crew --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
+            -e POECREW_PUBLIC_URL=https://crew.example.org -e POECREW_DISCORD_ID=123456789012345678 \
+            -e POECREW_DISCORD_SECRET_FILE=/run/secrets/discord_secret -v "$PWD/secrets:/run/secrets:ro" \
+            -v crew-data:/data -p 127.0.0.1:8080:8080 poecrew; }
+          up() { for _ in $(seq 1 20); do curl -fsS http://127.0.0.1:8080/healthz && return; sleep 1; done; docker logs crew; return 1; }
+          run; up
+          if docker logs crew 2>&1 | grep -F "Discord login is off"; then exit 1; fi
+          docker stop crew && docker rm crew
+          run; up
+          docker rm -f crew
+      - name: the compose files are valid
+        working-directory: docker
+        run: |
+          mkdir -p secrets && touch secrets/discord_secret secrets/tailnet_key
+          for x in "compose.yaml .env.example" "compose.tailnet.yaml .env.tailnet.example" "compose.funnel.yaml .env.funnel.example"; do
+            set -- $x; cp "$2" .env; TS_AUTHKEY=x docker compose -f "$1" config -q
+          done

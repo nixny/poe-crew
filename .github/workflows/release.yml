@@ -1,0 +1,178 @@
+# Crew – release: build everything, sign it, publish it as a GitHub release.
+#
+# Trigger: push a tag like v2.0.0 (stable) or v2.1.0-test.1 (test channel = GitHub "pre-release").
+#
+# Published files (names are a contract with the apps and install/install.sh – do not rename):
+#   poecrew-server-linux-amd64, poecrew-server-linux-arm64      server program (install.sh)
+#   (no server files for Windows/macOS: the app contains the server and runs it with --server)
+#   poecrew-server-install.sh                                   install/install.sh of this version
+#   poecrew-app-windows-amd64.exe                               the app for Windows, one file, nothing to install
+#   poecrew-app-mac.zip                                         the app for the Mac (Apple silicon)
+#   SHA256SUMS
+#   <every file above>.minisig                                  Ed25519 signature (minisign)
+# plus the container image ghcr.io/<owner>/poecrew:<version> (and :latest for stable releases).
+#
+# Secret needed: MINISIGN_SECRET_KEY – the content of the minisign secret key file (created without a password). In a
+# public repository it belongs into the environment "release", which only a v* tag and a confirmation by the owner open
+# (.github/SIGNING.md, also for the time while the repository is private): a secret of the whole repository can be read
+# by every workflow somebody with write access pushes.
+# Only the job "publish" has it. It runs nothing but GitHub's own actions and .github/sign-release.sh, and signs only the
+# files that are expected. Actions are fixed to a commit, since a tag like v4 can be moved to other code.
+# Optional, for "Report a problem" in the apps (app/desktop/report.go): the secret DISCORD_REPORT_WEBHOOK (the
+# developer's Discord channel webhook); without it the apps send reports as a prepared GitHub issue. The invitation to
+# the developer's Discord server is built in (app/desktop/report.go); the variable DISCORD_INVITE can replace it.
+#
+# Each app folder plugs in through a small build script, so this file does not change when the apps appear:
+#   app/windows/build.sh <version> <out-dir>   must create <out-dir>/poecrew-app-windows-amd64.exe
+#   app/mac/build.sh     <version> <out-dir>   must create <out-dir>/poecrew-app-mac.zip
+
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  meta:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+      has_windows: ${{ steps.v.outputs.has_windows }}
+      has_mac: ${{ steps.v.outputs.has_mac }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - id: v
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          case "$v" in *-*) echo "prerelease=true" ;; *) echo "prerelease=false" ;; esac >> "$GITHUB_OUTPUT"
+          [ -x app/windows/build.sh ] && echo "has_windows=true" >> "$GITHUB_OUTPUT" || echo "has_windows=false" >> "$GITHUB_OUTPUT"
+          [ -x app/mac/build.sh ] && echo "has_mac=true" >> "$GITHUB_OUTPUT" || echo "has_mac=false" >> "$GITHUB_OUTPUT"
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with: { go-version-file: go.mod }
+      - run: go vet ./... && go test -timeout 25m ./... # app/desktop alone takes 7 minutes on two cores, go stops at 10
+
+  server:
+    needs: [meta, test]
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        # install.sh. Windows/macOS need none: the app contains the server (--server); Docker builds its own.
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with: { go-version-file: go.mod }
+      - name: build
+        env: { CGO_ENABLED: "0", GOOS: linux, GOARCH: "${{ matrix.arch }}" }
+        run: |
+          mkdir -p out
+          go build -trimpath -ldflags "-s -w -X poecrew/server.serverVersion=${{ needs.meta.outputs.version }}" \
+            -o "out/poecrew-server-linux-$GOARCH" ./cmd/poecrew-server
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: "dist-server-${{ matrix.arch }}", path: out/ }
+
+  app-windows:
+    needs: [meta, test]
+    if: needs.meta.outputs.has_windows == 'true'
+    runs-on: ubuntu-latest # needs nothing of Windows, and this way it is the same file as built by hand
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with: { go-version-file: go.mod }
+      - env:
+          POECREW_REPORT_WEBHOOK: ${{ secrets.DISCORD_REPORT_WEBHOOK }}
+          POECREW_SUPPORT_URL: ${{ vars.DISCORD_INVITE }}
+        run: app/windows/build.sh "${{ needs.meta.outputs.version }}" out && test -f out/poecrew-app-windows-amd64.exe
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: dist-app-windows, path: out/poecrew-app-windows-amd64.exe }
+
+  app-mac:
+    needs: [meta, test]
+    if: needs.meta.outputs.has_mac == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with: { go-version-file: go.mod }
+      - env:
+          POECREW_REPORT_WEBHOOK: ${{ secrets.DISCORD_REPORT_WEBHOOK }}
+          POECREW_SUPPORT_URL: ${{ vars.DISCORD_INVITE }}
+        run: app/mac/build.sh "${{ needs.meta.outputs.version }}" out && test -f out/poecrew-app-mac.zip
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: dist-app-mac, path: out/poecrew-app-mac.zip }
+
+  publish:
+    needs: [meta, server, app-windows, app-mac]
+    # run even when an optional app job was skipped, but never when something failed
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.server.result == 'success' }}
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        # each artifact in a folder of its own; anything else that is there ends the release (sign-release.sh)
+        with: { path: built, pattern: "dist-*" }
+      - name: sign
+        env:
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+          VERSION: ${{ needs.meta.outputs.version }}
+          WINDOWS: ${{ needs.meta.outputs.has_windows == 'true' && 'windows' || '' }}
+          MAC: ${{ needs.meta.outputs.has_mac == 'true' && 'mac' || '' }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y minisign >/dev/null
+          .github/sign-release.sh "$VERSION" built dist $WINDOWS $MAC
+      - name: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          flags=""
+          [ "${{ needs.meta.outputs.prerelease }}" = "true" ] && flags="--prerelease"
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes $flags
+
+  image:
+    # after the signing: it runs actions from elsewhere. "if": a skipped app job before publish would skip this one too
+    needs: [meta, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: tags
+        id: t
+        run: |
+          img="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/poecrew"
+          tags="$img:${{ needs.meta.outputs.version }}"
+          [ "${{ needs.meta.outputs.prerelease }}" = "false" ] && tags="$tags,$img:latest"
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        # no build record artifact: it is no release file, and download-artifact failed on it (v2.0.0-test.1)
+        env: { DOCKER_BUILD_RECORD_UPLOAD: "false" }
+        with:
+          context: .
+          file: docker/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          build-args: VERSION=${{ needs.meta.outputs.version }}
+          push: true
+          tags: ${{ steps.t.outputs.tags }}

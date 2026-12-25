@@ -1,0 +1,56 @@
+# Crew server, reachable from the internet through Tailscale Funnel – for a NAS, a home PC or any Docker host.
+# Without a public address (recommended for a private crew): compose.tailnet.yaml.
+# No domain, no router port forwarding, HTTPS included.
+#
+# Setup (details: docs "Server at home"):
+#   1. Tailscale admin console → Settings → Keys → "Generate auth key" (reusable: off). Copy it.
+#   2. cp .env.funnel.example .env   and fill it in (auth key, Discord client ID, your Discord ID)
+#   3. mkdir -p secrets && put the Discord client secret into secrets/discord_secret,
+#      then: chmod 700 secrets && chmod 644 secrets/*   (the container user must be able to read the file)
+#   4. docker compose -f compose.funnel.yaml up -d
+#   5. Your address: https://poecrew.<your-tailnet>.ts.net  (tailnet name: admin console → DNS)
+#
+# Update:  docker compose -f compose.funnel.yaml pull && docker compose -f compose.funnel.yaml up -d
+
+services:
+  tailscale:
+    image: tailscale/tailscale:stable
+    hostname: poecrew
+    restart: unless-stopped
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:?set TS_AUTHKEY in .env}
+      TS_HOSTNAME: poecrew
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/serve.json
+      TS_USERSPACE: "true"       # no special kernel rights needed (works on most NAS)
+    volumes:
+      - tailscale-state:/var/lib/tailscale
+      - ./serve.json:/config/serve.json:ro
+
+  poecrew:
+    image: ${POECREW_IMAGE:-ghcr.io/nixny/poecrew:latest}
+    restart: unless-stopped
+    # Shares the network of the tailscale container: only reachable through Funnel, no port on the host.
+    network_mode: service:tailscale
+    depends_on: [tailscale]
+    env_file: .env
+    environment:
+      POECREW_LISTEN: 127.0.0.1:8080
+      POECREW_DATA: /data
+      POECREW_TRUSTED_PROXIES: proxy
+      POECREW_DISCORD_SECRET_FILE: /run/secrets/discord_secret
+    secrets: [discord_secret]
+    volumes:
+      - poecrew-data:/data
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+
+secrets:
+  discord_secret:
+    file: ./secrets/discord_secret
+
+volumes:
+  tailscale-state:
+  poecrew-data:

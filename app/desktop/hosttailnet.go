@@ -1,0 +1,162 @@
+package main
+
+// A crew server that is only in the tailnet (TECHNIK-PLAN.md §7). The player pastes the operator's access code
+// (POECREWSRV1.…) instead of a web address; the app joins the tailnet with Tailscale built in, talks to the server
+// through it. The dashboard is the app's own at http://127.0.0.1:47822 (dash.go), so the browser needs no
+// Tailscale. The server's POECREW_PUBLIC_URL is that local address, so the app's Discord login comes back to it
+// and dash.go passes it on.
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"log"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"time"
+
+	"poecrew/tailnet"
+)
+
+// dashPort is the fixed local port of the dashboard for a tailnet-only server; Discord's redirect is registered
+// for it, so it is the same on every PC (tailnet.LocalDashboard, which the server uses as its address).
+const dashPort = 47822
+
+func dashURL() string { return tailnet.LocalDashboard }
+
+func itoa(n int) string { return (&net.TCPAddr{Port: n}).String()[1:] }
+
+// hostTailnet is the running connection to a tailnet-only server.
+type hostTailnet struct {
+	tn *tailnet.Node
+}
+
+// startHostTailnet joins the server's tailnet. Safe to call again. The dashboard is the app's own on this PC
+// (dash.go), as for every crew with a server.
+func (a *app) startHostTailnet() error {
+	a.hostMu.Lock() // one at a time: the assistant and netLoop (live.go) may both ask
+	defer a.hostMu.Unlock()
+	a.mu.Lock()
+	if a.host2 != nil {
+		a.mu.Unlock()
+		return nil
+	}
+	key, control, server, name := a.set.ServerTSKey, a.set.ServerTSControl, a.set.Server, a.set.P2PName
+	a.mu.Unlock()
+	dir := filepath.Join(filepath.Dir(a.settingsPath), "tailnet-server")
+	if key == "" && !dirExists(dir) {
+		return nil
+	}
+	// Only now, for an app that has such a server: before, every app wrote its settings here once, also beside
+	// other work (after the assistant's undo, where a test's folder was sometimes written to after its end).
+	a.mu.Lock()
+	if a.set.ServerTSDevice == "" { // kept: the app connects anew after every rest and must stay one name in the device list
+		a.set.ServerTSDevice = randHex(3)
+		a.save()
+	}
+	device := deviceName(name, a.set.ServerTSDevice)
+	a.mu.Unlock()
+	if target, err := url.Parse(server); err != nil || target.Scheme != "http" {
+		return errors.New("tailnet: server address")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	tn, err := tailnet.Start(ctx, tailnet.Options{Dir: dir, Hostname: device, AuthKey: key, ControlURL: control, Logf: tailnetLog()})
+	if err != nil {
+		return err
+	}
+	a.mu.Lock()
+	a.host2 = &hostTailnet{tn: tn}
+	a.mu.Unlock()
+	log.Printf("tailnet server: connected")
+	if err := a.ensureDash(); err != nil { // its OBS links and the app's Discord login point to this address
+		log.Printf("dashboard: %v", err)
+	}
+	a.nudge()
+	return nil
+}
+
+// localOnly refuses requests that were not addressed to the local dashboard (DNS rebinding from websites).
+func localOnly(next http.Handler) http.Handler {
+	ok := map[string]bool{"127.0.0.1:" + itoa(dashPort): true, "localhost:" + itoa(dashPort): true}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !ok[r.Host] {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (a *app) stopHostTailnet() {
+	a.mu.Lock()
+	h := a.host2
+	a.host2 = nil
+	a.mu.Unlock()
+	if h != nil {
+		h.tn.Close()
+	}
+}
+
+// quitHostTailnet logs the app's device out of the tailnet of a server reached only through Tailscale (uninstalling):
+// it cannot get in any more. It stays in the operator's list of machines until they remove it, since the access keys
+// are not ephemeral on purpose (docs: "Wenn jemand aufhört"). At rest the connection is closed, so it is opened once
+// more for that. The caller limits the time (uninstall.go) and closes afterwards (stopHostTailnet).
+func (a *app) quitHostTailnet() {
+	if err := a.startHostTailnet(); err != nil {
+		log.Printf("tailnet server: %v", err)
+	}
+	a.mu.Lock()
+	h := a.host2
+	a.mu.Unlock()
+	if h == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if err := h.tn.Logout(ctx); err != nil {
+		log.Printf("tailnet server: logout: %v", err)
+	}
+}
+
+// resumeHostTailnet connects if the app uses a tailnet-only server: whenever the app wakes (live.go netLoop).
+func (a *app) resumeHostTailnet() {
+	if err := a.startHostTailnet(); err != nil {
+		log.Printf("tailnet server: %v", err)
+		a.mu.Lock()
+		a.lastErr = "server.tailnet"
+		if tailnet.IsKeyRefused(err) {
+			a.lastErr = "server.access_expired"
+		}
+		a.mu.Unlock()
+	}
+}
+
+// useAccessCode takes an operator's access code: remembers server and key and connects.
+func (a *app) useAccessCode(code string) error {
+	acc, err := tailnet.DecodeServerAccess(code)
+	if err != nil {
+		return err
+	}
+	a.stopHostTailnet()
+	os.RemoveAll(filepath.Join(filepath.Dir(a.settingsPath), "tailnet-server")) // a new code is a fresh start
+	a.mu.Lock()
+	if a.set.Server != acc.Server {
+		a.set.Token, a.me = "", nil
+	}
+	a.set.Server, a.set.ServerTSKey, a.set.ServerTSControl = acc.Server, acc.Key, acc.Control
+	a.save()
+	a.mu.Unlock()
+	return a.startHostTailnet()
+}
+
+// randHex returns n random bytes as hex text (for device names).
+func randHex(n int) string {
+	b := make([]byte, n)
+	rand.Read(b)
+	return hex.EncodeToString(b)
+}

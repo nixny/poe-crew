@@ -1,0 +1,13 @@
+# Runs backup/backup.sh once (started daily by poecrew-backup.timer).
+# Install: copy backup.sh to /opt/poecrew/backup.sh, this file and the timer to /etc/systemd/system/,
+# then: systemctl daemon-reload && systemctl enable --now poecrew-backup.timer
+[Unit]
+Description=Crew backup
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/poecrew/backup.sh backup
+Nice=10
+IOSchedulingClass=idle
