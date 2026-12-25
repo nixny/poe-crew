@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -162,6 +163,133 @@ func TestMacUninstallLeavesNothing(t *testing.T) {
 		if _, err := os.Stat(f); err != nil {
 			t.Errorf("gone too: %s", f)
 		}
+	}
+}
+
+// An app that macOS runs from a read-only copy (downloaded, started where it was unpacked): what goes to the Trash is the
+// bundle it comes from. If that is not possible the data goes all the same, no error is given (the app has to end), and
+// a message says what is left once it has.
+func TestMacUninstallFromCopy(t *testing.T) {
+	defer func(s [2]string) {
+		toTrash, originalOf, libraryID, macSay = macTrash, macOriginal, macBundleID, s
+	}(macSay)
+	libraryID = "io.github.nixny.poecrew.gotest"
+	const exe = "/private/var/folders/x/T/AppTranslocation/1-2/d/Crew.app/Contents/MacOS/poecrew"
+	const from = "/Users/x/Downloads/Crew 2.app"
+	for _, c := range []struct {
+		name, from string
+		no         string // what cannot go to the Trash
+		data, fail bool
+		want       string
+	}{
+		{"the bundle it comes from", from, "", true, false, from + " data"},
+		{"macOS does not let the app", from, from, true, false, "data"},
+		{"unknown where it comes from", "", "", true, false, "data"},
+		{"the data stays", from, "data", true, true, from},
+		{"settings elsewhere, nothing gone", from, from, false, true, ""},
+	} {
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		data := ""
+		if c.data {
+			data = filepath.Join(home, "PoE Crew")
+			os.Mkdir(data, 0o755)
+		}
+		macSay = [2]string{"/usr/bin/true", "/usr/bin/true"}
+		originalOf = func(string) string { return c.from }
+		var trashed []string
+		toTrash = func(p string) error {
+			if p == data {
+				p = "data"
+			}
+			if p == c.no {
+				return errors.New("not allowed")
+			}
+			trashed = append(trashed, p)
+			return nil
+		}
+		if err := macUninstall(data, exe); (err != nil) != c.fail {
+			t.Errorf("%s: error %v", c.name, err)
+		}
+		if got := strings.Join(trashed, " "); got != c.want {
+			t.Errorf("%s: to the Trash %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// The message about a bundle that stays: shown in the Finder if it is known where it is, then said in the player's
+// language, and only once the app has ended.
+func TestMacSayLeft(t *testing.T) {
+	defer func(s [2]string) { macSay = s }(macSay)
+	dir := t.TempDir()
+	out := filepath.Join(dir, "out")
+	for i, n := range []string{"open", "osascript"} {
+		macSay[i] = filepath.Join(dir, n)
+		os.WriteFile(macSay[i], []byte("#!/bin/sh\nfor a; do printf '%s|' \""+n+":$a\" >> '"+out+"'; done\n"), 0o755)
+	}
+	for _, c := range []struct {
+		bundle     string
+		de         bool
+		has, hasnt string
+	}{
+		{"/Users/x/Down loads/Crew.app", true, "open:-R|open:/Users/x/Down loads/Crew.app|osascript:-e|", "Meist"},
+		{"", true, "Meist liegt sie unter „Downloads“.", "open:"},
+		{"/Users/x/Crew.app", false, "The Finder shows it to you.", "Finder zeigt"},
+		{"", false, "It is usually in “Downloads”.", "open:"},
+	} {
+		os.Remove(out)
+		if b, err := macSayLeft(999999, c.bundle, c.de).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, b)
+		}
+		b, _ := os.ReadFile(out)
+		if s := string(b); !strings.Contains(s, c.has) || strings.Contains(s, c.hasnt) {
+			t.Errorf("%q %v: %s", c.bundle, c.de, s)
+		}
+	}
+
+	alive := exec.Command("/bin/sleep", "0.6")
+	alive.Start()
+	os.Remove(out)
+	cmd := macSayLeft(alive.Process.Pid, "", false)
+	cmd.Start()
+	time.Sleep(200 * time.Millisecond)
+	if _, err := os.Stat(out); err == nil {
+		t.Error("said while the app still runs")
+	}
+	alive.Wait()
+	cmd.Wait()
+	if _, err := os.Stat(out); err != nil {
+		t.Error("not said after the app ended")
+	}
+}
+
+// At login the app starts from where it is, never from the copy macOS made of it.
+func TestAutostartProgram(t *testing.T) {
+	defer func() { originalOf = macOriginal }()
+	for _, c := range [][3]string{
+		{"/Applications/Crew.app/Contents/MacOS/poecrew", "", "/Applications/Crew.app/Contents/MacOS/poecrew"},
+		{"/private/var/T/AppTranslocation/1-2/d/Crew.app/Contents/MacOS/poecrew", "/Users/x/Downloads/Crew 2.app", "/Users/x/Downloads/Crew 2.app/Contents/MacOS/poecrew"},
+		{"/private/var/T/AppTranslocation/1-2/d/Crew.app/Contents/MacOS/poecrew", "", ""},
+	} {
+		originalOf = func(string) string { return c[1] }
+		if got, err := autostartProgram(c[0]); got != c[2] || (err != nil) != (c[2] == "") {
+			t.Errorf("%s: %q, %v", c[0], got, err)
+		}
+	}
+}
+
+// The system's function is there, and names a bundle that is no copy as its own original.
+func TestMacOriginal(t *testing.T) {
+	b, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b = filepath.Join(b, "Crew ü.app")
+	os.Mkdir(b, 0o755)
+	got := macOriginal(b)
+	want, _ := os.Stat(b)
+	if is, err := os.Stat(got); err != nil || !os.SameFile(is, want) { // the system may spell an umlaut in another way
+		t.Errorf("%q, want %q", got, b)
 	}
 }
 

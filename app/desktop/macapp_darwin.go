@@ -158,11 +158,28 @@ func setAutostart(on bool, settingsPath string) error {
 	if err != nil {
 		return err
 	}
-	if r, err := filepath.EvalSymlinks(exe); err == nil {
-		exe = r
+	if exe, err = autostartProgram(exe); err != nil {
+		return err
 	}
 	os.MkdirAll(filepath.Dir(p), 0o755)
 	return os.WriteFile(p, []byte(launchAgent(exe, settingsPath)), 0o644)
+}
+
+// autostartProgram is the program to start at login: this one or, if macOS runs it from a read-only copy that is gone by
+// then, the one it comes from.
+func autostartProgram(exe string) (string, error) {
+	if r, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = r
+	}
+	b := appBundle(exe)
+	if !isCopy(b) {
+		return exe, nil
+	}
+	o := originalOf(b)
+	if o == "" {
+		return "", errors.New("the app runs from a temporary copy; move Crew to Applications")
+	}
+	return o + strings.TrimPrefix(exe, b), nil
 }
 
 // launchAgent is the LaunchAgent's file: start once at login, in the user's graphical session.
@@ -386,11 +403,17 @@ func goMacHotkey(id C.int) {
 	}
 }
 
-// macUninstall (uninstallApp) puts the app's data folder and its app bundle in the Trash (the player can still get them
+// macUninstall (uninstallApp) puts the app bundle and the app's data folder in the Trash (the player can still get them
 // back from there) and deletes for good what is left of the app elsewhere: the versions an update set aside next to it
 // and what macOS keeps for it in the library (nixny, 25.12.: "das diese mit weg sind"). The bundle is derived from the
 // running program (…/Crew.app/Contents/MacOS/poecrew); a program outside a bundle (a build for tests) is left alone.
 // Folders that are not plainly the app's own are refused.
+//
+// A downloaded app that was started right where it was unpacked runs from a read-only copy, which cannot go to the Trash.
+// The data was gone by then, and the app said that removing had not worked and that it kept running (nixny's Mac,
+// 26.12.). So the bundle the copy comes from goes, and where that is not possible (macOS asks before an app may touch
+// "Downloads", and the answer can be no) everything else still does: the app ends, and a message says what is left. An
+// error means that the data is still there.
 func macUninstall(dataDir, exe string) error {
 	home, _ := os.UserHomeDir()
 	if dataDir != "" { // "" = leave the folder alone (uninstall.go hands over only a folder named "PoE Crew")
@@ -399,32 +422,84 @@ func macUninstall(dataDir, exe string) error {
 			return errors.New("uninstall: unexpected data folder " + dataDir)
 		}
 	}
+	running := appBundle(exe)
+	b, stays := running, error(nil)
+	if isCopy(running) {
+		if b = originalOf(running); b == "" {
+			stays = errors.New("the app runs from a temporary copy, and where it comes from is not known")
+		}
+	}
+	if b != "" {
+		// First, while the data is still there: macOS may ask the player, and until they answer the app goes on.
+		if stays = toTrash(b); stays == nil {
+			for _, old := range []string{b + ".prev", b + ".bad", b + ".new"} { // update_darwin.go, core.StartGuard
+				if err := os.RemoveAll(old); err != nil {
+					log.Printf("uninstall: %v", err) // an old version that stays is no reason to stop here
+				}
+			}
+		}
+	}
+	if stays != nil && dataDir == "" {
+		return stays // nothing is gone
+	}
 	if dataDir != "" && dirExists(dataDir) {
 		if err := toTrash(dataDir); err != nil {
 			return err
 		}
 	}
-	b := appBundle(exe)
-	if b == "" {
+	if running == "" {
 		return nil
 	}
-	for _, old := range []string{b + ".prev", b + ".bad", b + ".new"} { // update_darwin.go, core.StartGuard
-		if err := os.RemoveAll(old); err != nil {
-			log.Printf("uninstall: %v", err) // an old version that stays is no reason to stop here
+	if dataDir != "" { // with other settings the library's part may belong to another app on this Mac
+		if err := macSweep(os.Getpid(), home, libraryID).Start(); err != nil {
+			log.Printf("uninstall: library: %v", err)
 		}
 	}
-	if err := toTrash(b); err != nil {
-		return err
-	}
-	if dataDir != "" { // with other settings the library's part may belong to another app on this Mac
-		if err := macSweep(os.Getpid(), home, macBundleID).Start(); err != nil {
-			log.Printf("uninstall: library: %v", err)
+	if stays != nil {
+		log.Printf("uninstall: the program stays: %v", stays)
+		if err := macSayLeft(os.Getpid(), b, macApp != nil && macApp.set.Lang == "de").Start(); err != nil {
+			log.Printf("uninstall: message: %v", err)
 		}
 	}
 	return nil
 }
 
-var toTrash = macTrash // the tests replace it: nothing of theirs in the player's Trash
+// isCopy tells whether macOS runs the app from a read-only copy in a temporary folder (App Translocation). It does so
+// with a downloaded app until the player moves it in the Finder, e.g. to Applications.
+func isCopy(bundle string) bool { return strings.Contains(bundle, "/AppTranslocation/") }
+
+var originalOf = macOriginal // where such a copy comes from, "" = not known (a variable for the tests)
+
+// macSay are the system's programs that show a file in the Finder and a message (a variable for the tests).
+var macSay = [2]string{"/usr/bin/open", "/usr/bin/osascript"}
+
+// macSayLeft waits for the app (pid) to end, shows the bundle that is left in the Finder ("" = where it is is not
+// known) and says that the player has to remove it.
+func macSayLeft(pid int, bundle string, de bool) *exec.Cmd {
+	say := "Crew is removed. Only the app file could not be deleted: "
+	if de {
+		say = "Crew ist entfernt. Nur die App-Datei ließ sich nicht löschen: "
+	}
+	switch {
+	case de && bundle != "":
+		say += "Zieh sie bitte selbst in den Papierkorb. Der Finder zeigt sie dir."
+	case de:
+		say += "Zieh sie bitte selbst in den Papierkorb. Meist liegt sie unter „Downloads“."
+	case bundle != "":
+		say += "please drag it to the Trash yourself. The Finder shows it to you."
+	default:
+		say += "please drag it to the Trash yourself. It is usually in “Downloads”."
+	}
+	const dialog = "on run a\ntell me to activate\ndisplay dialog (item 1 of a) with title \"Crew\" buttons {\"OK\"} default button 1 with icon note\nend run"
+	cmd := exec.Command("/bin/sh", "-c", `while kill -0 "$1" 2>/dev/null; do sleep 0.2; done; [ -z "$2" ] || "$5" -R "$2"; exec "$6" -e "$4" "$3"`,
+		"uninstall", strconv.Itoa(pid), bundle, say, dialog, macSay[0], macSay[1])
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} // not ended with this process group
+	return cmd
+}
+
+// The tests replace both: nothing of theirs in the player's Trash, and "defaults" works on the real preferences.
+var toTrash = macTrash
+var libraryID = macBundleID
 
 // macLibrary lists what macOS and the web view keep for the app with this bundle id: the pages' storage, caches,
 // cookies, preferences.

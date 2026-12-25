@@ -19,6 +19,7 @@ package main
 #cgo LDFLAGS: -framework Cocoa -framework WebKit -framework Carbon -mmacosx-version-min=13.0
 #include <stdlib.h>
 #include <string.h>
+#include <dlfcn.h>
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
 #import <Carbon/Carbon.h>
@@ -409,6 +410,18 @@ static char *crewTrash(const char *path) {
 	}
 }
 
+// crewOriginal returns where a bundle really is that macOS runs from a read-only copy (App Translocation), NULL if the
+// system does not say (malloc'd, for Go to free). The function has no public header, so it is looked up; without it the
+// app knows no more than before.
+static char *crewOriginal(const char *path) {
+	@autoreleasepool {
+		CFURLRef (*original)(CFURLRef, CFErrorRef *) = dlsym(RTLD_DEFAULT, "SecTranslocateCreateOriginalPathForURL");
+		if (!original) return NULL;
+		NSURL *u = CFBridgingRelease(original((__bridge CFURLRef)[NSURL fileURLWithPath:nsstr(path)], NULL));
+		return u.path ? strdup(u.path.fileSystemRepresentation) : NULL;
+	}
+}
+
 // crewOnMain runs the queued Go work on the main thread (macOnMain).
 static void crewOnMain(void) { dispatch_async(dispatch_get_main_queue(), ^{ goMacOnMain(); }); }
 
@@ -471,6 +484,18 @@ func macTrash(path string) error {
 		return errors.New(C.GoString(e))
 	}
 	return nil
+}
+
+// macOriginal is where the bundle at path, a read-only copy, comes from; "" if the system does not say.
+func macOriginal(path string) string {
+	cp := C.CString(path)
+	defer C.free(unsafe.Pointer(cp))
+	p := C.crewOriginal(cp)
+	if p == nil {
+		return ""
+	}
+	defer C.free(unsafe.Pointer(p))
+	return C.GoString(p)
 }
 
 // macPickFile must run on the main thread (macOnMain).

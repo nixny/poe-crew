@@ -52,7 +52,7 @@ func macUpdateTarget() (string, error) {
 	if b == "" {
 		return "", errors.New("not started from an app bundle")
 	}
-	if strings.Contains(b, "/AppTranslocation/") {
+	if isCopy(b) {
 		// macOS runs a downloaded app from a read-only copy until it is moved, e.g. to Applications.
 		return "", errors.New("the app runs from a temporary copy; move Crew to Applications")
 	}
