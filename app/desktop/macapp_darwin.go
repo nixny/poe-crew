@@ -93,6 +93,9 @@ func (a *app) mainLoop() {
 		}
 	}()
 	a.endOnTerm()
+	if exe, err := os.Executable(); err == nil && autostartAvailable() {
+		followAutostart(exe, a.settingsPath)
+	}
 	macMainInit(menuBarIcon)
 	macTray = true
 	registerMacKeys(a)
@@ -180,6 +183,28 @@ func autostartProgram(exe string) (string, error) {
 		return "", errors.New("the app runs from a temporary copy; move Crew to Applications")
 	}
 	return o + strings.TrimPrefix(exe, b), nil
+}
+
+// followAutostart points an autostart that is switched on to where the app is now. The player may have moved the app
+// (from "Downloads" to "Applications", as the page asks for), and the next login found nothing at the old place. Only
+// this app's own entry with these settings; none is made where there is none, the player may have removed it.
+func followAutostart(exe, settingsPath string) {
+	p := launchAgentPath()
+	old, err := os.ReadFile(p)
+	if err != nil {
+		return
+	}
+	var set strings.Builder
+	xml.EscapeText(&set, []byte(settingsPath))
+	if !strings.Contains(string(old), "<string>"+set.String()+"</string>") {
+		return
+	}
+	if exe, err = autostartProgram(exe); err != nil || string(old) == launchAgent(exe, settingsPath) {
+		return
+	}
+	if err := os.WriteFile(p, []byte(launchAgent(exe, settingsPath)), 0o644); err != nil {
+		log.Printf("autostart: %v", err)
+	}
 }
 
 // launchAgent is the LaunchAgent's file: start once at login, in the user's graphical session.

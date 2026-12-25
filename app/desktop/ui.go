@@ -425,6 +425,7 @@ func (a *app) handleState(w http.ResponseWriter, r *http.Request) any {
 		"autostart_ok":  autostartAvailable(),
 		"webview2":      webView2Version(),
 		"self_update":   assetName() != "",
+		"app_copy":      appCopy(), // macOS runs a read-only copy: no updates until the player moves the app
 		"update_mode":   a.set.UpdateMode,
 		"lang":          a.set.Lang,
 		"onboarded":     a.set.Onboarded,

@@ -38,6 +38,9 @@ func init() {
 		return macUpdateAsset
 	}
 	updateTarget = macUpdateTarget
+	exe, err := os.Executable()
+	inCopy := err == nil && isCopy(appBundle(exe)) // stays so while the app runs
+	appCopy = func() bool { return inCopy }
 	applyStaged = macApplyStaged
 	restartSelf = macRestartSelf
 }

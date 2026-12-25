@@ -278,6 +278,27 @@ func TestAutostartProgram(t *testing.T) {
 	}
 }
 
+// An app that was moved takes its autostart along; an entry with other settings and one that is not there stay so.
+func TestFollowAutostart(t *testing.T) {
+	const was, is, set = "/Users/a/Downloads/Crew.app/Contents/MacOS/poecrew", "/Applications/Crew.app/Contents/MacOS/poecrew", "/Users/a&b/PoE Crew/settings.json"
+	for _, c := range []struct{ name, before, want string }{
+		{"moved", launchAgent(was, set), launchAgent(is, set)},
+		{"still there", launchAgent(is, set), launchAgent(is, set)},
+		{"other settings", launchAgent(was, "/x/settings.json"), launchAgent(was, "/x/settings.json")},
+		{"switched off", "", ""},
+	} {
+		t.Setenv("HOME", t.TempDir())
+		if c.before != "" {
+			os.MkdirAll(filepath.Dir(launchAgentPath()), 0o755)
+			os.WriteFile(launchAgentPath(), []byte(c.before), 0o644)
+		}
+		followAutostart(is, set)
+		if got, _ := os.ReadFile(launchAgentPath()); string(got) != c.want {
+			t.Errorf("%s: %s", c.name, got)
+		}
+	}
+}
+
 // The system's function is there, and names a bundle that is no copy as its own original.
 func TestMacOriginal(t *testing.T) {
 	b, err := filepath.EvalSymlinks(t.TempDir())

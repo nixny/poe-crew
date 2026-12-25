@@ -31,6 +31,9 @@ var (
 	// applyStaged installs a downloaded update (stagingDir/<asset>.new) over target and returns its version, or ""
 	// if none is waiting. It checks the file once more before (core.Staged); running is this program's version.
 	applyStaged = core.ApplyStaged
+	// appCopy tells whether the system runs the app from a temporary copy (macOS, a downloaded app that was never moved,
+	// update_darwin.go): it cannot update itself there, and the page says what to do.
+	appCopy = func() bool { return false }
 	// restartSelf starts the (now new) app again; the caller ends the current one when it returns nil.
 	restartSelf = func() error {
 		exe, err := os.Executable()
