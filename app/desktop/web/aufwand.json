@@ -5,21 +5,27 @@
     "prompts": 1501,
     "words": 30524,
     "corrections": 520,
-    "images": 200
+    "images": 200,
+    "wishes": 265,
+    "decisions": 470
   },
   "v1": {
     "hours": 33,
     "prompts": 764,
     "words": 16676,
     "corrections": 280,
-    "images": 75
+    "images": 75,
+    "wishes": 155,
+    "decisions": 190
   },
   "v2": {
     "hours": 35,
     "prompts": 737,
     "words": 13848,
     "corrections": 240,
-    "images": 125
+    "images": 125,
+    "wishes": 110,
+    "decisions": 280
   },
   "days": 13,
   "night": 453,

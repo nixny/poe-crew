@@ -992,8 +992,10 @@ async function bugDialog() {
   requestAnimationFrame(() => { dlg.classList.add('on'); text.focus(); });
 }
 
-// numbersDialog shows how much work is in the app: hours, prompts, words, corrections and pictures, each with its share
-// of 1.0 and 2.0 (nixny, 25.12.; design §100). The numbers are counted elsewhere and come with the app (aufwand.json).
+// numbersDialog shows who is behind the app and how much work is in it (design §100, §114). On the left nixny's part,
+// said large (nixny, 25.12.: "habe ideen, strukturelle planung, ux design etc gemacht ... denke das geht unter"); on
+// the right the numbers, the hours first, each with its share of 1.0 and 2.0. They are counted elsewhere and come with
+// the app (aufwand.json); a number the file does not have yet has no row.
 async function numbersDialog() {
   if (document.querySelector('.azl')) return;
   const opener = document.activeElement;
@@ -1004,26 +1006,36 @@ async function numbersDialog() {
   }
   const n = (x) => Number(x).toLocaleString(S.lang);
   const day = (iso, o) => new Date(iso + 'T12:00:00').toLocaleDateString(S.lang, { day: 'numeric', month: 'long', ...o });
-  const box = (icon, key, about, unit) => {
-    const val = (x) => (about ? t('num.about', { n: n(x) }) : n(x)), a = d.v1[key], b = d.v2[key];
-    const bar = [a, b].map((x, i) => { const el = h('i', { class: 'z' + (i + 1) }); el.style.setProperty('flex-grow', x); return el; });
-    return h('div', {}, h('span', { class: 'l' }, ic(icon, 's'), t('num.' + key)),
-      h('span', { class: 'v' }, about ? h('small', {}, t('num.ca') + ' ') : '', n(d.total[key]), unit ? h('small', {}, ' ' + unit) : ''),
-      h('span', { class: 'stk', 'aria-hidden': 'true' }, ...bar),
-      h('span', { class: 'p' }, h('span', {}, h('b', {}, '1.0'), val(a)), h('span', {}, h('b', {}, '2.0'), val(b))));
-  };
-  const fact = (icon, val, text) => h('div', {}, h('span', { class: 'mk' }, ic(icon)), h('b', {}, val), h('small', {}, text));
+  const about = ['hours', 'wishes', 'decisions', 'corrections']; // estimates or sorted by hand: said as such
+  const val = (key, x) => (about.includes(key) ? t('num.about', { n: n(x) }) : n(x));
+  const share = (key) => h('span', { class: 'stk', 'aria-hidden': 'true' }, ...[d.v1[key], d.v2[key]].map((x, i) => {
+    const el = h('i', { class: 'z' + (i + 1) });
+    el.style.setProperty('flex-grow', x);
+    return el;
+  }));
+  const part = (icon, key) => h('li', {}, h('span', { class: 'mk' }, ic(icon)), h('b', {}, t('num.r_' + key)), h('small', {}, t('num.r_' + key + '_sub')));
+  const row = ([icon, key]) => h('tr', {}, h('th', { scope: 'row' }, ic(icon), t('num.' + key)), h('td', { class: 'e' }, val(key, d.v1[key])),
+    h('td', { 'aria-hidden': 'true' }, share(key)), h('td', {}, val(key, d.v2[key])),
+    h('td', { class: 'g' }, about.includes(key) ? h('small', {}, t('num.ca')) : '', n(d.total[key])));
+  const fact = (v, text) => h('div', {}, h('b', {}, v), h('small', {}, text));
+  const rows = [['idee', 'wishes'], ['check', 'decisions'], ['hammer', 'corrections'], ['chat', 'prompts'], ['text', 'words'], ['bild', 'images']].filter(([, key]) => d.total[key] != null);
   const scrim = h('div', { class: 'scrim on' });
   const close = () => { dlg.classList.remove('on'); scrim.classList.remove('on'); pageStill(); setTimeout(() => { dlg.remove(); scrim.remove(); }, 250); focusBack(opener); };
   const dlg = h('div', { class: 'dlg azl', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('num.title'), tabindex: '-1' },
+    h('div', { class: 'azp' }, h('span', { class: 'azv' }, t('num.by')), h('b', { class: 'azn' }, 'nixny'),
+      h('ul', { class: 'azu' }, part('idee', 'ideas'), part('plan', 'plan'), part('stift', 'ux'), part('controller', 'test'), part('check', 'decide')),
+      h('p', { class: 'azc' }, t('num.code'))),
     h('div', { class: 'dh' }, h('div', {}, h('h3', {}, t('num.title')), h('p', {}, t('num.intro'))),
       h('button', { class: 'close', 'data-klick': 'back', 'aria-label': t('ui.close'), title: t('ui.close'), onclick: close }, ic('x'))),
     h('div', { class: 'db' },
-      h('div', { class: 'az5' }, box('zeit', 'hours', true, t('num.h')), box('chat', 'prompts'), box('text', 'words'), box('hammer', 'corrections', true), box('bild', 'images')),
-      h('div', { class: 'az3' }, fact('mond', t('num.prompts_n', { n: n(d.night) }), t('num.night')),
-        fact('kalender', t('num.prompts_n', { n: n(d.longestDay.prompts) }), t('num.day', { day: day(d.longestDay.date), h: n(d.longestDay.hours) })),
-        fact('chat', t('num.words_n', { n: n(d.longestPrompt) }), t('num.longest'))),
-      h('p', { class: 'hlp' }, t('num.how', { day: day(d.asOf, { year: 'numeric' }), n: n(d.days) }))));
+      h('div', { class: 'azs' }, h('b', {}, h('small', {}, t('num.ca')), n(d.total.hours), h('small', {}, t('num.h'))), share('hours'),
+        h('small', {}, t('num.days', { n: n(d.days) })), h('span', { class: 'p' }, h('span', {}, h('b', {}, '1.0'), val('hours', d.v1.hours)), h('span', {}, h('b', {}, '2.0'), val('hours', d.v2.hours)))),
+      h('table', { class: 'azt' }, h('thead', {}, h('tr', {}, h('th', {}), h('th', { class: 'e', scope: 'col' }, '1.0'), h('th', { 'aria-hidden': 'true' }), h('th', { scope: 'col' }, '2.0'), h('th', { class: 'g', scope: 'col' }, t('num.all')))),
+        h('tbody', {}, ...rows.map(row))),
+      h('div', { class: 'az3' }, fact(t('num.prompts_n', { n: n(d.night) }), t('num.night')),
+        fact(t('num.prompts_n', { n: n(d.longestDay.prompts) }), t('num.day', { day: day(d.longestDay.date), h: n(d.longestDay.hours) })),
+        fact(t('num.words_n', { n: n(d.longestPrompt) }), t('num.longest')))),
+    h('p', { class: 'hlp' }, t('num.how', { day: day(d.asOf, { year: 'numeric' }) })));
   scrim.onclick = close;
   dlg.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); else tabInside(dlg, e); });
   document.body.append(scrim, dlg);
