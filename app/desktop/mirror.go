@@ -221,6 +221,7 @@ func (a *app) syncMirror(c *core.Client) {
 		if sc.blobs.Has(sum) {
 			continue
 		}
+		c.HTTP.Timeout = p2p.FileTime(it.Size) // over a slow line a large one took longer than an answer may
 		data, err := c.Fetch(it.URL, p2p.MaxBlob)
 		if err != nil {
 			log.Printf("mirror: %v", err)

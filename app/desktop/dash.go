@@ -349,7 +349,11 @@ func (a *app) dashData(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	req.Header.Set("Authorization", "Bearer "+c.Token)
-	resp, err := dashHTTP(c).Do(req)
+	hc := dashHTTP(c)
+	if len(body) > 256<<10 { // a file for the crew: it has to get there first
+		hc.Timeout = p2p.FileTime(int64(len(body)))
+	}
+	resp, err := hc.Do(req)
 	if err != nil {
 		writeJSONStatus(w, http.StatusBadGateway, map[string]string{"error": "server.unreachable"})
 		return
