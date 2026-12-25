@@ -917,8 +917,9 @@ function wizard(st) {
     refresh();
   } }, t('wiz.back'));
   // No way around the first setup (nixny, 26.12.: "in der einrichtung skip möglichkeit. rausmachen!"). Who runs the
-  // assistant again later can cancel: what this run made is undone and the app is as it was before (w.again).
-  const cancel = w.again ? h('a', { class: 'lnk wcancel', href: '#', onclick: (e) => { e.preventDefault(); return finish(false, true); } }, t('ui.cancel')) : '';
+  // assistant again later can cancel: what this run made is undone and the app is as it was before (w.again). The
+  // button stands first in every step: away from "Next", and never where "Back" was a moment ago.
+  const cancel = w.again ? h('button', { type: 'button', class: 'btn ter wcancel', 'data-klick': 'back', onclick: () => finish(false, true) }, ic('x', 's'), t('ui.cancel')) : '';
   // The step slides in when it changes, not each time the window is drawn again (every change, every 30 s).
   const pane = h('div', { class: 'wpane' }, ...body);
   if (S.wizDrawn === step) pane.style.animation = 'none';
@@ -930,7 +931,7 @@ function wizard(st) {
     h('div', { class: 'wtop' }, h('span', {}, net ? netTitle : t('wiz.step', { n: shownStep, of: total })), net ? net.path : prog),
     pane,
     net ? h('div', { class: 'wfoot' }, ...net.acts, h('button', { type: 'button', class: 'lnk wcancel', onclick: netLeave[1] }, netLeave[0]))
-    : h('div', { class: 'wfoot' }, back, why, next, cancel)))];
+    : h('div', { class: 'wfoot' }, cancel, back, why, next)))];
 }
 
 // unhint takes the markings of what is missing away again.

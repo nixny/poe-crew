@@ -544,7 +544,7 @@ kbd{font:600 var(--t-xs) var(--ui);background:var(--card2);border:1px solid var(
 .donemk{width:88px;height:88px;border-radius:50%;display:grid;place-items:center;background:var(--ok);color:#04061A;margin-bottom:18px}
 .donemk .i{width:44px;height:44px}
 .wfoot{display:flex;align-items:center;gap:12px;padding-top:18px;border-top:1px solid var(--line)}
-.wwhy{margin-left:auto;font-size:var(--t-xs);color:var(--mut);transition:color .15s}
+.wwhy{margin-left:auto;text-align:right;font-size:var(--t-xs);color:var(--mut);transition:color .15s}
 .wwhy.on{color:var(--pop-t)}
 /* Gesperrtes „Weiter“ bleibt ansprechbar: Überfahren zeigt, was fehlt; Klick lässt es pulsieren */
 .btn[aria-disabled=true]{opacity:.45;cursor:not-allowed}
@@ -554,7 +554,10 @@ kbd{font:600 var(--t-xs) var(--ui);background:var(--card2);border:1px solid var(
 .tconf:has(input:checked){border-color:rgba(126,224,168,.55)}
 .tconf .tgl b{display:block;font-size:var(--t-m)}.tconf .tgl small{display:block;font-size:var(--t-xs);color:var(--mut);margin-top:2px}
 .thelp{margin:10px 0 0;font-size:var(--t-xs);color:var(--mut)}
-.wcancel{margin-left:24px;font-size:var(--t-s);color:var(--mut)}
+.wcancel:not(.btn){margin-left:24px;font-size:var(--t-s);color:var(--mut)}
+/* „Abbrechen“ beim erneuten Durchlauf (nixny, 26.12.): ein Knopf ganz links, in jedem Schritt an derselben Stelle. Nicht neben „Weiter“
+   und nicht dort, wo „Zurück“ steht: Er macht den ganzen Durchlauf rückgängig. */
+.wfoot>.btn{flex:none}
 @media (max-width:900px){.wiz{grid-template-columns:1fr}.wizart{min-height:160px}.wizart.me{min-height:250px}.choices.two{grid-template-columns:1fr}
  .choices:not(.two){grid-auto-flow:row}.choices:not(.two) .choice{grid-template-columns:auto 1fr;column-gap:14px;align-items:center}.choices:not(.two) .choice .mk{grid-row:span 2}.choices:not(.two) .choice b{margin-top:0}}
 
