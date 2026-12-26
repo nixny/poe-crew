@@ -531,6 +531,8 @@
   "ap.n_log_text": "Start PoE2 once or enter the path.",
   "ap.n_copy": "The app cannot update itself yet",
   "ap.n_copy_text": "Quit it from the icon in the menu bar, move “Crew” to your Applications folder and start it there. It is still where you unpacked it, usually in Downloads.",
+  "ap.n_copy_btn": "Move to Applications",
+  "ap.n_copy_busy": "Moving the app and starting it again …",
   "ap.f_played": "Time played",
   "ap.f_per_level": "{time} per level",
   "ap.f_deaths": "Deaths",
@@ -1368,5 +1370,7 @@
   "num.r_trailer_sub": "idea and direction",
   "num.f_night": "Night shift",
   "num.f_day": "Longest day",
-  "num.f_long": "Longest prompt"
+  "num.f_long": "Longest prompt",
+  "err.app.move_failed": "Moving did not work. Quit the app and move “Crew” to your Applications folder by hand.",
+  "err.app.move_exists": "There is an app “Crew” in Applications already. Quit this one and start that one, or replace it by hand."
 }

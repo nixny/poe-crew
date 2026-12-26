@@ -1531,7 +1531,13 @@ function apOverview(st) {
   if (noLog && fault && fault !== 'unreachable') notes.push(note(t('ap.n_log'), t('ap.n_log_text'), h('button', { class: 'btn ter', onclick: () => { S.ap = 'ein'; refresh(); } }, t('ap.set'))));
   // A Mac app still where it was unpacked runs from a read-only copy macOS makes (app_copy, macapp_darwin.go): it
   // cannot update itself, and said nothing about it. Most start it exactly so (found by the Mac session, 26.12.).
-  if (st.app_copy) notes.push(note(t('ap.n_copy'), t('ap.n_copy_text')));
+  // One press moves it there and starts it anew (nixny, 26.12.: "beides, knopf direkt in test.6 mit rein"); the text
+  // names the way by hand for when that does not work.
+  if (st.app_copy) notes.push(note(t('ap.n_copy'), t('ap.n_copy_text'), h('button', { class: 'btn ter', onclick: async () => {
+    msg(t('ap.n_copy_busy'), 'busy');
+    const r = await api('POST', '/api/app-move', {});
+    if (r.error) msg(errText(r.error), true);
+  } }, t('ap.n_copy_btn'))));
   if (st.platform === 'windows' && !st.webview2) {
     notes.push(note('WebView2', t('webview2.missing'), h('button', { class: 'btn ter', onclick: async () => {
       const r = await api('POST', '/api/webview2/install', {}); msg(r.error ? errText(r.error) : t('webview2.started'), !!r.error);
