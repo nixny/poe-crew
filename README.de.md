@@ -6,10 +6,10 @@
 
 <!-- Die zwei Download-Links und die Zeile darunter nennen die Version (auf dieser Seite danach suchen): bei jeder Veröffentlichung alle ändern. -->
 <p align="center">
-  <a href="https://github.com/nixny/poe-crew/releases/download/v2.0.0-test.7/poecrew-app-windows-amd64.exe"><img src="docs/img/dl-windows.de.png" alt="Download für Windows 10 und 11" width="350"></a>
-  <a href="https://github.com/nixny/poe-crew/releases/download/v2.0.0-test.7/poecrew-app-mac.dmg"><img src="docs/img/dl-mac.de.png" alt="Download für Mac: ab macOS 13, Apple-Chip" width="350"></a>
+  <a href="https://github.com/nixny/poe-crew/releases/download/v2.0.0-test.8/poecrew-app-windows-amd64.exe"><img src="docs/img/dl-windows.de.png" alt="Download für Windows 10 und 11" width="350"></a>
+  <a href="https://github.com/nixny/poe-crew/releases/download/v2.0.0-test.8/poecrew-app-mac.dmg"><img src="docs/img/dl-mac.de.png" alt="Download für Mac: ab macOS 13, Apple-Chip" width="350"></a>
 </p>
-<p align="center">Version 2.0.0-test.7 · <a href="#installieren">So installierst du Crew</a> · <a href="https://github.com/nixny/poe-crew/releases">Alle Dateien und ältere Versionen</a></p>
+<p align="center">Version 2.0.0-test.8 · <a href="#installieren">So installierst du Crew</a> · <a href="https://github.com/nixny/poe-crew/releases">Alle Dateien und ältere Versionen</a></p>
 
 <p align="center"><a href="https://youtu.be/ClTa8K4Riq4"><img src="docs/img/crew-trailer.jpg" alt="Trailer auf YouTube ansehen" width="640"></a></p>
 
@@ -75,7 +75,7 @@ Version davor zurück, wenn die neue nicht startet.
 Nur, wenn eure Crew einen will. Unter Debian, Ubuntu oder Raspberry Pi OS:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/nixny/poe-crew/main/install/install.sh | sudo bash -s -- --version v2.0.0-test.7
+curl -fsSL https://raw.githubusercontent.com/nixny/poe-crew/main/install/install.sh | sudo bash -s -- --version v2.0.0-test.8
 ```
 
 Solange es nur Testversionen gibt, nennt der Befehl die Version; die neueste steht auf der Seite
