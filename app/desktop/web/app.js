@@ -1577,7 +1577,8 @@ function apOverview(st) {
   notes.push(...crewOutRow(st)); // why the crew is gone; the way to a new one stands below (ap.alone)
   // The player's own server does not answer: said as the crew pages say it ("under this address no crew server answers"
   // fits typing an address in); alone with the local server not running, that is the reason (found by the Mac session).
-  if (st.error && !(fault === 'stopped' && ['p2p.start', 'p2p.outdated'].includes(st.error))) notes.push(note(t('ap.problem'), (st.solo || {}).on && !(st.solo || {}).running ? t('solo.stopped') : st.error === 'server.unreachable' ? t('crew.load_server') : errText(st.error)));
+  // A sign-in that ended at Discord is no standing problem: the page said it once (loginEnded), and "not signed in" is below.
+  if (st.error && !/^auth\.(cancelled|discord)$/.test(st.error) && !(fault === 'stopped' && ['p2p.start', 'p2p.outdated'].includes(st.error))) notes.push(note(t('ap.problem'), (st.solo || {}).on && !(st.solo || {}).running ? t('solo.stopped') : st.error === 'server.unreachable' ? t('crew.load_server') : errText(st.error)));
   if (noLog && fault && fault !== 'unreachable') notes.push(note(t('ap.n_log'), t('ap.n_log_text'), h('button', { class: 'btn ter', onclick: () => { S.ap = 'ein'; refresh(); } }, t('ap.set'))));
   // A Mac app still where it was unpacked runs from a read-only copy macOS makes (app_copy, macapp_darwin.go): it
   // cannot update itself, and said nothing about it. Most start it exactly so (found by the Mac session, 26.12.).
