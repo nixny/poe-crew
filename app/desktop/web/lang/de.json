@@ -459,6 +459,11 @@
   "wiz.welcome": "Willkommen bei Crew",
   "wiz.server_hint": "Den Zugangscode bekommst du vom Betreiber eures Servers.",
   "wiz.or_name": "Oder ohne Discord: dein Name",
+  "wiz.pic_btn": "Profilbild wählen",
+  "wiz.pic_other": "Anderes Bild wählen",
+  "wiz.pic_remove": "Bild entfernen",
+  "wiz.pic_hint": "Freiwillig. PNG, JPG oder WebP bis 512 KB. Im Profil lässt es sich später ändern.",
+  "wiz.pic_big": "Das Bild ist zu groß. Höchstens 512 KB.",
   "wiz.crew_new_sub": "Du lädst danach deine Leute ein.",
   "wiz.crew_join": "Crew beitreten",
   "wiz.crew_join_sub": "Mit dem Einladungscode, den du bekommen hast.",
@@ -1372,5 +1377,6 @@
   "num.f_day": "Längster Tag",
   "num.f_long": "Längster Prompt",
   "err.app.move_failed": "Das hat nicht geklappt. Beende die App in der Menüleiste und zieh „Crew“ selbst in den Ordner „Programme“.",
-  "err.app.move_exists": "In „Programme“ liegt schon eine neuere oder fremde App „Crew“. Beende diese in der Menüleiste und sieh dort nach."
+  "err.app.move_exists": "In „Programme“ liegt schon eine neuere oder fremde App „Crew“. Beende diese in der Menüleiste und sieh dort nach.",
+  "err.dash.port": "Das Dashboard lässt sich nicht öffnen: Sein Anschluss auf diesem {pc} ist belegt. Läuft die App zweimal? Beende die andere und versuch es noch einmal."
 }

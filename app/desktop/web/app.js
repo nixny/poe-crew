@@ -421,19 +421,20 @@ function wizard(st) {
     body.push(h('div', { class: 'choices', id: 'wtarget' }, choice(t('wiz.mode_p2p'), t('wiz.mode_p2p_sub'), w.mode === 'p2p', () => pick('p2p'), 'crew'),
       choice(t('wiz.mode_server'), t('wiz.mode_server_sub'), w.mode === 'server', () => pick('server'), 'verteilen'),
       choice(t('wiz.mode_solo'), t('wiz.mode_solo_sub'), w.mode === 'solo', () => pick('solo'), 'spieler')));
-    if (w.mode === 'server') {
-      body.push(fld('wserver', t('wiz.server_addr'), h('input', { id: 'wserver', class: 'inp', value: w.server || srvKnown || '', placeholder: 'https://… / POECREWSRV1.…', oninput: live('server') }),
-        h('small', { class: 'hlp' }, t('wiz.server_hint'))));
-      if (!(w.server || srvKnown)) { missing = t('wiz.need_server'); target = 'wserver'; }
-    }
     // Only watching (wish from the Mac test, 21.12.): right here, not hidden in the settings. Not for solo. Two buttons
     // instead of a switch (nixny, 25.12.: "schöner und sichtbarer"): what is chosen and what else there is, at a
-    // glance. After the address, which is needed to go on.
+    // glance. Before the server's address (nixny, 26.12.: "zuschauer modus auch das erste bei server und darunter
+    // die adresse").
     if (w.mode && w.mode !== 'solo') {
       const you = (watch) => { w.watcher = watch; refresh(); };
       body.push(h('h3', { class: 'youh' }, t('wiz.you')), h('div', { class: 'choices two you', role: 'group', 'aria-label': t('wiz.you') },
         choice(t('wiz.play'), t('wiz.play_sub'), !w.watcher, () => you(false), 'schwerter'),
         choice(t('wiz.watch'), t('wiz.watch_sub'), !!w.watcher, () => you(true), 'auge')));
+    }
+    if (w.mode === 'server') {
+      body.push(fld('wserver', t('wiz.server_addr'), h('input', { id: 'wserver', class: 'inp', value: w.server || srvKnown || '', placeholder: 'https://… / POECREWSRV1.…', oninput: live('server') }),
+        h('small', { class: 'hlp' }, t('wiz.server_hint'))));
+      if (!(w.server || srvKnown)) { missing = t('wiz.need_server'); target = 'wserver'; }
     }
     if (!w.mode) { missing = t('wiz.need_mode'); target = 'wtarget'; }
   } else if (step === 3) {
@@ -456,6 +457,22 @@ function wizard(st) {
         // A crew without a server needs Discord (wish from the Mac test, 22.12.): the crew knows each other by it, and
         // the name comes from there by itself. Playing solo, a name is enough.
         if (w.mode === 'solo') box.append(fld('wname', t('wiz.or_name'), h('input', { id: 'wname', class: 'inp', maxlength: 32, value: w.name || '', placeholder: t('p2p.your_name'), oninput: live('name') })));
+        // Without Discord there is no picture: one of the player's own, if they like (nixny, 26.12.: "wenn man sich solo
+        // ohne dc anmeldet, sollte man die möglichkeit haben profilbild hochzuladen"). It waits in the page and goes
+        // to the solo server when that runs (apply); the profile page changes it later.
+        if (w.mode === 'solo') {
+          const pick = h('input', { type: 'file', hidden: true, accept: 'image/png,image/jpeg,image/webp', onchange: () => {
+            const f = pick.files[0];
+            if (!f) return;
+            if (!/^image\/(png|jpeg|webp)$/.test(f.type)) return msg(errText('file.type'), true);
+            if (f.size > 512 * 1024) return msg(t('wiz.pic_big'), true); // the server's limit for a profile picture
+            wizPic(w, f);
+            refresh();
+          } });
+          box.append(h('div', { class: 'arow' }, pick, h('button', { type: 'button', class: 'btn ter', onclick: () => pick.click() }, ic('upload', 's'), t(w.picFile ? 'wiz.pic_other' : 'wiz.pic_btn')),
+            w.picFile ? h('button', { type: 'button', class: 'lnk', 'data-klick': 'back', onclick: () => { wizPic(w, null); refresh(); } }, t('wiz.pic_remove')) : '',
+            h('small', { class: 'hlp' }, t('wiz.pic_hint'))));
+        }
         else box.append(h('p', { class: 'hlp' }, t('wiz.discord_needed')));
       }
       body.push(box);
@@ -703,7 +720,7 @@ function wizard(st) {
   const meName = disc.name || (st.me || {}).name || ((st.p2p || {}).profile || {}).name || (w.name || '').trim();
   const art = h('div', { class: 'wizart' + (meName ? ' me' : ''), 'aria-hidden': 'true' }, h('img', { src: 'logo.svg', alt: '' }));
   if (meName) {
-    art.append(h('div', { class: 'wizme' }, h('span', { class: 'wzav' }, disc.pic ? picImg(disc.pic) : initialsAv(meName)),
+    art.append(h('div', { class: 'wizme' }, h('span', { class: 'wzav' }, disc.pic ? picImg(disc.pic) : w.picURL && w.mode === 'solo' ? h('img', { class: 'av', alt: '', src: w.picURL }) : initialsAv(meName)),
       h('b', {}, meName), h('small', {}, t(disc.id || (w.mode === 'server' && st.logged_in && (st.me ? !!st.me.discord : (w.info || {}).discord !== false)) ? 'wiz.me_discord'
         : w.mode === 'server' && st.logged_in ? 'wiz.me_server' : w.mode === 'solo' ? 'wiz.me_solo' : 'wiz.me_name'))));
   }
@@ -744,6 +761,12 @@ function wizard(st) {
       if (r.error) return msg(errText(r.error), true);
       if (!(await waitFor((s) => (s.solo || {}).running && s.logged_in, 30000))) return msg(errText((S.state || {}).error || 'solo.start'), true);
       await kept();
+      if (w.picFile && !disc.id) { // the picture chosen in the assistant; without it the profile keeps the initials
+        const r = await crewApi('POST', '/api/v2/me/avatar', undefined, w.picFile, w.picFile.type);
+        if (!r.ok) lateErr = crewErr(r);
+        else { S.pics = {}; S.bannerAt = 0; }
+        wizPic(w, null);
+      }
     }
     if (w.mode === 'p2p' && !p2p.on) {
       // The question before: Tailscale switches the app's built-in one on; Discord only is a makeshift and says so.
@@ -896,7 +919,7 @@ function wizard(st) {
   const leave = {
     2: () => { w.mode = ''; w.server = ''; w.watcher = undefined; }, // watcher: back to what the app holds (wizard)
     3: async () => {
-      w.name = ''; w.devName = undefined; w.info = null;
+      w.name = ''; w.devName = undefined; w.info = null; wizPic(w, null);
       w.charsLoad = null; w.charsLoaded = false; w.chars = undefined; w.have = undefined; // they come from the profile of who is signed in
       msg(t('wiz.undoing'), 'busy');
       if (disc.state === 'waiting') await api('POST', '/api/discord/cancel', {});
@@ -1133,6 +1156,14 @@ function apPages(st) {
 // resumeWizard is the assistant's place after the window was closed in the middle of it. What is set up already
 // (a crew without a server, the solo server) was made by "Yes" on the last step: the assistant goes on behind it,
 // with the network guide if that is still owed. Signed in to a server and no more: at the sign-in step.
+// wizPic keeps the picture chosen in the assistant (or none): the file for the upload, and an address of it for the
+// preview, which is given back when the picture changes or goes.
+function wizPic(w, file) {
+  if (w.picURL) URL.revokeObjectURL(w.picURL);
+  w.picFile = file || null;
+  w.picURL = file ? URL.createObjectURL(file) : '';
+}
+
 function resumeWizard(st) {
   const p2p = st.p2p || {}, solo = st.solo || {};
   const mode = p2p.on ? 'p2p' : solo.on ? 'solo' : st.logged_in ? 'server' : '';

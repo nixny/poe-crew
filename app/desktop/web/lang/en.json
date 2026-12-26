@@ -459,6 +459,11 @@
   "wiz.welcome": "Welcome to Crew",
   "wiz.server_hint": "You get the access code from your server's operator.",
   "wiz.or_name": "Or without Discord: your name",
+  "wiz.pic_btn": "Choose a profile picture",
+  "wiz.pic_other": "Choose another picture",
+  "wiz.pic_remove": "Remove picture",
+  "wiz.pic_hint": "Optional. PNG, JPG or WebP up to 512 KB. You can change it later in the profile.",
+  "wiz.pic_big": "The picture is too large. 512 KB at most.",
   "wiz.crew_new_sub": "You invite your people afterwards.",
   "wiz.crew_join": "Join a crew",
   "wiz.crew_join_sub": "With the invitation code you got.",
@@ -1372,5 +1377,6 @@
   "num.f_day": "Longest day",
   "num.f_long": "Longest prompt",
   "err.app.move_failed": "That did not work. Quit the app in the menu bar and move “Crew” to your Applications folder yourself.",
-  "err.app.move_exists": "Applications already has a newer Crew or another app called “Crew”. Quit this one in the menu bar and have a look there."
+  "err.app.move_exists": "Applications already has a newer Crew or another app called “Crew”. Quit this one in the menu bar and have a look there.",
+  "err.dash.port": "The dashboard cannot be opened: its port on this {pc} is taken. Is the app running twice? Quit the other one and try again."
 }
