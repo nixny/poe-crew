@@ -176,9 +176,12 @@ jobs:
           echo "tags=$tags" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         # no build record artifact: it is no release file, and download-artifact failed on it (v2.0.0-test.1)
-        env: { DOCKER_BUILD_RECORD_UPLOAD: "false" }
+        # no provenance: it holds the whole push event, and with it the private mail address of whoever pushed the tag, in
+        # the image and in the log of this step
+        env: { DOCKER_BUILD_RECORD_UPLOAD: "false", BUILDX_METADATA_PROVENANCE: disabled }
         with:
           context: .
+          provenance: false
           file: docker/Dockerfile
           platforms: linux/amd64,linux/arm64
           build-args: VERSION=${{ needs.meta.outputs.version }}
