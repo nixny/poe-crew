@@ -4,8 +4,9 @@
 # (.github/website.sh puts it in). It is published anew after every release, when website/ changes on main, and by hand.
 # "workflow_run" and not a job in release.yml: only main may publish to Pages, and a release runs on its tag.
 #
-# Once, by the owner: Settings → Pages → Source: "GitHub Actions". While the repository is private nothing runs here;
-# GitHub has Pages for public ones only (free plan).
+# Once, by the owner: Settings → Pages → Source: "GitHub Actions", then start this workflow by hand (Actions → pages →
+# Run workflow). Until Pages is on, nothing runs here by itself, and nothing while the repository is private: GitHub has
+# Pages for public ones only (free plan).
 name: pages
 
 on:
@@ -25,7 +26,9 @@ concurrency:
 
 jobs:
   pages:
-    if: ${{ !github.event.repository.private && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') }}
+    if: >-
+      ${{ !github.event.repository.private && (github.event_name == 'workflow_dispatch' || github.event.repository.has_pages
+      && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
