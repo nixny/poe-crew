@@ -499,13 +499,18 @@ var originalOf = macOriginal // where such a copy comes from, "" = not known (a 
 var macSay = [2]string{"/usr/bin/open", "/usr/bin/osascript"}
 
 // macSayLeft waits for the app (pid) to end, shows the bundle that is left in the Finder ("" = where it is is not
-// known) and says that the player has to remove it.
+// known) and says that the player has to remove it. Out of a disk image nothing goes to the Trash; the image goes as a
+// whole.
 func macSayLeft(pid int, bundle string, de bool) *exec.Cmd {
 	say := "Crew is removed. Only the app file could not be deleted: "
 	if de {
 		say = "Crew ist entfernt. Nur die App-Datei ließ sich nicht löschen: "
 	}
-	switch {
+	switch image := bundle != "" && onReadOnly(bundle); {
+	case de && image:
+		say = "Crew ist entfernt. Die App-Datei liegt noch in der geöffneten DMG: Wirf „Crew“ im Finder aus und lösch die DMG. Meist liegt sie unter „Downloads“."
+	case image:
+		say = "Crew is removed. The app file is still in the open disk image: eject “Crew” in the Finder and delete the .dmg file. It is usually in “Downloads”."
 	case de && bundle != "":
 		say += "Zieh sie bitte selbst in den Papierkorb. Der Finder zeigt sie dir."
 	case de:

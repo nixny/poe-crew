@@ -236,6 +236,8 @@ func TestMacSayLeft(t *testing.T) {
 		{"", true, "Meist liegt sie unter „Downloads“.", "open:"},
 		{"/Users/x/Crew.app", false, "The Finder shows it to you.", "Finder zeigt"},
 		{"", false, "It is usually in “Downloads”.", "open:"},
+		{"/System/Library/CoreServices/Finder.app", true, "lösch die DMG", "Papierkorb"}, // a volume nobody can write to, like a disk image
+		{"/System/Library/CoreServices/Finder.app", false, "delete the .dmg file", "Trash"},
 	} {
 		os.Remove(out)
 		if b, err := macSayLeft(999999, c.bundle, c.de).CombinedOutput(); err != nil {
