@@ -576,9 +576,13 @@ func (a *app) feedOnce(st *feedState) {
 	show := a.cardsNow() && a.setupDone()
 	var fresh []core.FeedItem
 	keys := feedKeys(len(items))
+	// The first look only sets the starting point. It used to be "first" for the feed's first entry alone: that one
+	// set st.last, and every entry after it of the last 150 seconds came up as a card again after a restart (found
+	// by the Mac session, 26.12.).
+	first := st.last < 0
 	for _, it := range items {
 		key := keys(strconv.FormatInt(it.At, 10) + "|" + it.Kind + "|" + it.Account + "|" + it.Character + "|" + strconv.Itoa(it.Level))
-		if show && st.last >= 0 && it.At >= st.last && !st.seen[key] && it.At >= time.Now().Unix()-cardMaxAge {
+		if show && !first && it.At >= st.last && !st.seen[key] && it.At >= time.Now().Unix()-cardMaxAge {
 			fresh = append(fresh, it)
 		}
 		st.seen[key] = true

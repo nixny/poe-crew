@@ -183,3 +183,51 @@ func TestFeedNoticesTheCrewChanged(t *testing.T) {
 		t.Fatalf("after being removed the profile is %+v", me)
 	}
 }
+
+// After a restart nothing of the feed is shown again: the first look only sets the starting point, also when the feed
+// holds several entries of the last minutes. All but the first of them used to come up as cards once more (found by
+// the Mac session, 26.12.). What happens after that look is shown as before.
+func TestFirstLookAtTheFeedShowsNothing(t *testing.T) {
+	var mu sync.Mutex
+	var feed []core.FeedItem
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch r.URL.Path {
+		case "/api/v2/me":
+			json.NewEncoder(w).Encode(map[string]any{"id": "acc-me", "name": "nixny", "crew": map[string]any{"id": "crew-1", "name": "Testcrew"}})
+		case "/api/v2/crew/feed":
+			json.NewEncoder(w).Encode(map[string]any{"feed": feed})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	a := testApp(t)
+	a.set.Server, a.set.Token, a.set.Onboarded = srv.URL, "token", true
+	a.set.Overlay, a.set.OverlayAnyTime = true, true // awake without the game (live.go)
+	now := time.Now().Unix()
+	entry := func(at int64, name string) core.FeedItem {
+		return core.FeedItem{At: at, Kind: "act", Account: "acc-" + name, Name: name, Character: name + "Char", Level: 30, Cards: []triggers.Card{{Kind: "act"}}}
+	}
+	before := []core.FeedItem{entry(now-90, "Tim"), entry(now-60, "Kai"), entry(now-30, "Tim"), entry(now-5, "Kai")}
+	mu.Lock()
+	feed = before
+	mu.Unlock()
+	st := feedState{last: -1, seen: map[string]bool{}}
+	a.feedOnce(&st)
+	if got := a.cards.after(0); len(got) != 0 || st.last != now-5 {
+		t.Fatalf("the first look shows %d cards of before the start (last %d): %+v", len(got), st.last, got)
+	}
+	a.feedOnce(&st) // and the same feed again changes nothing
+	if got := a.cards.after(0); len(got) != 0 {
+		t.Fatalf("the second look at the same feed shows %d cards", len(got))
+	}
+	mu.Lock()
+	feed = append(before, entry(now, "Tim"))
+	mu.Unlock()
+	a.feedOnce(&st)
+	if got := a.cards.after(0); len(got) != 1 || got[0].Name != "Tim" {
+		t.Fatalf("what happens after the start: %+v", got)
+	}
+}
