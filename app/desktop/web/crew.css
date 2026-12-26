@@ -1483,6 +1483,8 @@ html:not(.app),html:not(.app) body{overflow-x:clip} /* auch body: sonst zoomt ei
 /* Hover-Farben aus der alten Palette (Creme, Signalrot) auf Royal-Neon. */
 .btn.sec:hover{background:#DCE4FF}.btn.pri{background:#E5202F}.btn.pri:hover{background:#CC1826} /* Weiß darauf 4,6:1 statt 3,7:1 */
 .keys .btn.sec:hover{background:var(--card2)}
+/* Handy: Im Profil-Banner steht das Schild der Seltenheit unter dem Titel, daneben wurde es abgeschnitten (§130). Lange Namen brechen um. */
+@media (max-width:600px){.banner .nm{flex:1 1 100%;min-width:0}.banner h1,.banner .meta{overflow-wrap:anywhere}.banner .tt{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px}.banner .rlab{grid-column:2;justify-self:start;margin-left:0}}
 /* Handy: Titel-Kopf bricht um, der Filter lässt sich schieben. */
 @media (max-width:600px){.ptitle{flex-wrap:wrap}.ptitle .search{flex:1 1 100%;margin-left:0}.ptitle .search input{width:100%}.ptitle .seg{max-width:100%;overflow-x:auto}
  .prog{flex-wrap:wrap}.prog b{white-space:nowrap}.prog .phint{flex-basis:100%}}
