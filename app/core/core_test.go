@@ -111,7 +111,7 @@ func TestDiscordLoginThatFails(t *testing.T) {
 		if ae, ok := err.(*APIError); !ok || ae.Code != want || tok != "" || c.Token != "" {
 			t.Fatalf("%q: token %q, error %v, want %s", back, tok, err, want)
 		}
-		if p := <-page; !strings.Contains(p, "not logged in") {
+		if p := <-page; !strings.Contains(p, "Not signed in") {
 			t.Fatalf("%q: the browser page says %q", back, p)
 		}
 	}

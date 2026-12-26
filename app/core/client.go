@@ -42,6 +42,9 @@ type Client struct {
 	// BrowserBase, if set, is the address a browser uses instead of Server (the app's local dashboard for a
 	// server that is only in the tailnet).
 	BrowserBase string
+	// LoginPage, if set, writes what the browser shows when it comes back from the login (ok: signed in or not).
+	// Without it the answer is one plain line, which is all a test needs.
+	LoginPage func(w http.ResponseWriter, ok bool)
 }
 
 // NewClient prepares a client with sensible timeouts.

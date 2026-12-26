@@ -324,8 +324,9 @@ var discordTemplate = sync.OnceValue(func() string {
 	return page
 })
 
-// discordPage is what the browser shows after coming back: signed in, big and with the player's name, or not signed
-// in, and in both cases to go back to the app. It looked like nothing else of the app (nixny, 24.12.: "Dc
+// discordPage is what the browser shows after coming back: signed in, big and with the player's name (without one
+// where the app does not know it yet, the login at a crew's server), or not signed in, and in both cases to go back
+// to the app. It looked like nothing else of the app (nixny, 24.12.: "Dc
 // erfolgreiche Anmeldung hat noch das veraltete Design").
 func discordPage(w http.ResponseWriter, lang string, ok bool, name string) {
 	de := lang == "de"
@@ -340,6 +341,11 @@ func discordPage(w http.ResponseWriter, lang string, ok bool, name string) {
 		title, text, tab = "Signed in as "+name, "Back to the Crew app! You can close this tab.", "Signed in · Crew"
 		if de {
 			title, text, tab = "Angemeldet als "+name, "Zurück zur Crew-App! Diesen Tab kannst du schließen.", "Angemeldet · Crew"
+		}
+		if name == "" {
+			if title = "Signed in"; de {
+				title = "Angemeldet"
+			}
 		}
 	}
 	logo, _ := webFS.ReadFile("web/logo.svg")

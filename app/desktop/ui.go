@@ -532,7 +532,10 @@ func (a *app) handleLogin(w http.ResponseWriter, r *http.Request) any {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	a.mu.Lock()
 	a.loginStop = cancel
+	lang := a.set.Lang
 	a.mu.Unlock()
+	// The browser gets the same page as after the login without a server, in the app's language (Design, 26.12.).
+	c.LoginPage = func(w http.ResponseWriter, ok bool) { discordPage(w, lang, ok, "") }
 	go func() {
 		defer cancel()
 		tok, err := c.LoginWithDiscord(ctx, openBrowser)

@@ -61,12 +61,17 @@ func (c *Client) LoginWithDiscord(ctx context.Context, openBrowser func(string) 
 					res.fail = "auth.cancelled"
 				}
 			}
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			// Deliberately plain: the user only needs to know whether it worked and that they can go back to the app.
-			if res.fail == "" {
+			// The app brings its own page, the one of the login without a server (LoginPage); the plain lines are for
+			// everything else. Either way the user learns whether it worked and that they can go back to the app.
+			switch {
+			case c.LoginPage != nil:
+				c.LoginPage(w, res.fail == "")
+			case res.fail == "":
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
 				fmt.Fprint(w, "<!doctype html><meta charset=utf-8><title>Crew</title><p>OK – Crew is logged in. You can close this tab.</p>")
-			} else {
-				fmt.Fprint(w, "<!doctype html><meta charset=utf-8><title>Crew</title><p>Crew is not logged in. Go back to the app and try again. You can close this tab.</p>")
+			default:
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				fmt.Fprint(w, "<!doctype html><meta charset=utf-8><title>Crew</title><p>Not signed in. Nothing was changed. Close this tab and try again in the Crew app.</p>")
 			}
 			select {
 			case results <- res:
@@ -75,7 +80,15 @@ func (c *Client) LoginWithDiscord(ctx context.Context, openBrowser func(string) 
 		}),
 	}
 	go srv.Serve(ln)
-	defer srv.Close()
+	// Shut down, not closed: closing can cut the connection before the page is out, and the browser then shows an
+	// error instead of it (seen at the login without a server, app/desktop/discord.go).
+	defer func() {
+		end, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		if srv.Shutdown(end) != nil {
+			srv.Close()
+		}
+	}()
 
 	u := c.browserBase() + "/auth/discord?" + url.Values{"for": {"app"}, "port": {fmt.Sprint(port)}, "state": {state}}.Encode()
 	if err := openBrowser(u); err != nil {
