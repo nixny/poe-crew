@@ -63,12 +63,19 @@ function song(ctx){
 }
 // music spielt den Song zum Bild und gibt den Regler zurück (zum Ausblenden beim Überspringen). Ist der Klang beim Start
 // des Bildes noch nicht fertig, setzt er an der Stelle ein, an der er jetzt wäre: Der Schlag bleibt auf dem Hieb.
+// LEAD: Der Klang kann erst kurz nach dem Aufruf beginnen. Er setzt dann nicht am Anfang der Datei ein, sondern so weit
+// darin, wie das Bild schon läuft: Sonst käme der Schlag um genau diese Zeit nach dem Hieb (gemessen: rund 70 ms).
+// Die ersten Millisekunden blendet er ein, damit der Einsatz mitten im Klang nicht knackt.
+const LEAD=0.06;
 function music(volume,ctx,ready){
-  const t0=ctx.currentTime+0.06, out=ctx.createGain(); out.gain.value=volume*SONG_LEVEL; out.connect(ctx.destination);
+  const t0=ctx.currentTime+LEAD, level=volume*SONG_LEVEL, out=ctx.createGain(); out.gain.value=level; out.connect(ctx.destination);
   ready.then(buf=>{
     if(!buf||ctx.state==='closed') return;
     const s=ctx.createBufferSource(), late=ctx.currentTime-t0; s.buffer=buf; s.connect(out);
-    if(late<=0) s.start(t0); else if(late<buf.duration) s.start(0,late);
+    const at=Math.max(t0,ctx.currentTime), from=LEAD+Math.max(0,late);
+    if(from>=buf.duration) return;
+    out.gain.setValueAtTime(0,at); out.gain.linearRampToValueAtTime(level,at+0.012);
+    s.start(at,from);
   });
   return out;
 }
