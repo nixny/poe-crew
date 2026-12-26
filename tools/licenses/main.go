@@ -30,7 +30,7 @@ var programs = []struct{ goos, goarch, cgo, pkg string }{
 	{"linux", "arm64", "0", "./cmd/poecrew-server"},
 }
 
-const head = `Crew for Path of Exile 2: licences of the software by others inside its programs
+const head = `Crew uses these open-source components. Their licence notices are below.
 
 Crew itself is under the GNU Affero General Public License 3.0. The fonts Inter and Chakra Petch are under the SIL Open
 Font License 1.1 (fonts/OFL-Inter.txt and fonts/OFL-ChakraPetch.txt next to this file).
