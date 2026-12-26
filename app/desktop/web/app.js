@@ -965,14 +965,14 @@ function unhint() {
   if (why) why.classList.remove('on');
 }
 
-// stopBtn is the "Cancel" next to every wait for the browser (Discord), so the app never hangs on it.
 // loginBtn signs in at the crew's server that is set. While the browser is open for it, it is the way to stop waiting.
-const loginBtn = (st, cls) => (st.logging_in ? stopBtn('/api/login/cancel') : h('button', { type: 'button', class: cls, onclick: async () => {
+const loginBtn = (st) => (st.logging_in ? stopBtn('/api/login/cancel') : h('button', { type: 'button', class: 'btn pri', onclick: async () => {
   const r = await api('POST', '/api/login', {});
   if (r.error) return msg(errText(r.error), true);
   refresh();
 } }, t('ap.login_btn')));
 
+// stopBtn is the "Cancel" next to every wait for the browser (Discord), so the app never hangs on it.
 function stopBtn(path) {
   return h('button', { type: 'button', class: 'lnk', 'data-klick': 'back', onclick: async () => { await api('POST', path, {}); refresh(); } }, t('ui.cancel'));
 }
@@ -1587,7 +1587,9 @@ function apOverview(st) {
   // The player's own server does not answer: said as the crew pages say it ("under this address no crew server answers"
   // fits typing an address in); alone with the local server not running, that is the reason (found by the Mac session).
   // A sign-in that ended at Discord is no standing problem: the page said it once (loginEnded), and "not signed in" is below.
-  if (st.error && !/^auth\.(cancelled|discord)$/.test(st.error) && !(fault === 'stopped' && ['p2p.start', 'p2p.outdated'].includes(st.error))) notes.push(note(t('ap.problem'), (st.solo || {}).on && !(st.solo || {}).running ? t('solo.stopped') : st.error === 'server.unreachable' ? t('crew.load_server') : errText(st.error), st.error === 'auth.required' ? loginBtn(st, 'btn ter') : ''));
+  // Nor is a sign-in that ran out: the app has forgotten it by then, and the card below says so with its button.
+  const signedOut = !!st.server && !st.logged_in && !p2p.on && !solo.on && !solo.busy;
+  if (st.error && !/^auth\.(cancelled|discord)$/.test(st.error) && !(signedOut && st.error === 'auth.required') && !(fault === 'stopped' && ['p2p.start', 'p2p.outdated'].includes(st.error))) notes.push(note(t('ap.problem'), (st.solo || {}).on && !(st.solo || {}).running ? t('solo.stopped') : st.error === 'server.unreachable' ? t('crew.load_server') : errText(st.error)));
   if (noLog && fault && fault !== 'unreachable') notes.push(note(t('ap.n_log'), t('ap.n_log_text'), h('button', { class: 'btn ter', onclick: () => { S.ap = 'ein'; refresh(); } }, t('ap.set'))));
   // A Mac app still where it was unpacked runs from a read-only copy macOS makes (app_copy, macapp_darwin.go): it
   // cannot update itself, and said nothing about it. Most start it exactly so (found by the Mac session, 26.12.).
@@ -1660,9 +1662,9 @@ function apOverview(st) {
   if (blind) return out;
   // Signed out at the crew's server: neither "you watch the crew" nor "you play alone" is true then. What is missing
   // is the sign-in, so it stands here, with its button.
-  if (st.server && !st.logged_in && !p2p.on && !solo.on && !solo.busy) {
+  if (signedOut) {
     out.push(h('section', { class: 'card einl' }, h('span', { class: 'mk' }, ic('spieler')),
-      h('div', {}, h('b', {}, t('ap.login')), h('span', {}, t(st.logging_in ? 'login.waiting' : 'ap.login_text'))), loginBtn(st, 'btn pri')));
+      h('div', {}, h('b', {}, t('ap.login')), h('span', {}, t(st.logging_in ? 'login.waiting' : 'ap.login_text'))), loginBtn(st)));
     return out;
   }
   if (st.watcher) { if (!ch) out.push(invite('auge', 'ap.view', 'crew')); }
