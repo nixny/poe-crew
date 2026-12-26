@@ -73,7 +73,11 @@ func (n *Node) meetSettle(ctx context.Context, m *Meet) (off bool, err error) {
 		return v > m.DocV && m.Cfg.Board != "", nil
 	case doc.Meet.Board == "":
 		if doc.Creator == n.ID.ID() {
-			return false, n.MeetOpen(ctx, m, doc.Meet.Hook)
+			err := n.MeetOpen(ctx, m, doc.Meet.Hook)
+			if doc, _ := n.Store.Doc(); err == nil && doc.Meet == nil { // switched off meanwhile
+				return m.Cfg.Board != "", nil
+			}
+			return false, err
 		}
 	case *doc.Meet == m.Cfg:
 		m.DocV = v
@@ -84,9 +88,10 @@ func (n *Node) meetSettle(ctx context.Context, m *Meet) (off bool, err error) {
 }
 
 // MeetOpen opens a new board behind a webhook ("<id>/<token>", ParseHook) and writes it into the crew document. An
-// earlier board gets the note. Only the creator can.
+// earlier board gets the note. Only the creator can. Switched off while Discord was still answering, it stays off.
 func (n *Node) MeetOpen(ctx context.Context, m *Meet, hook string) error {
-	if doc, _ := n.Store.Doc(); doc.Creator != n.ID.ID() {
+	was, _ := n.Store.Doc()
+	if was.Creator != n.ID.ID() {
 		return errNotCreatr
 	}
 	if m.Crew != n.Store.CrewID() {
@@ -111,7 +116,16 @@ func (n *Node) MeetOpen(ctx context.Context, m *Meet, hook string) error {
 		return err
 	}
 	at.Cfg.Board = msg.ID
-	if _, err := n.UpdateCrew(func(d *CrewDoc) error { d.Meet = &at.Cfg; return nil }); err != nil {
+	if _, err := n.UpdateCrew(func(d *CrewDoc) error {
+		if was.Meet != nil && d.Meet == nil {
+			return errMeetOff
+		}
+		d.Meet = &at.Cfg
+		return nil
+	}); errors.Is(err, errMeetOff) {
+		at.delete(ctx, n.now(), msg.ID)
+		return nil
+	} else if err != nil {
 		return err
 	}
 	_, v := n.Store.Doc()
@@ -121,6 +135,8 @@ func (n *Node) MeetOpen(ctx context.Context, m *Meet, hook string) error {
 	m.goTo(at.Cfg, v)
 	return nil
 }
+
+var errMeetOff = errors.New("p2p: the meeting point was switched off")
 
 // MeetAt points this app at the meeting point in a new join code of its own crew: the way back after the old one was
 // deleted in Discord. If the code comes from someone else than the creator this app knows, the board there has to tell
