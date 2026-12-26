@@ -51,7 +51,7 @@ function h(tag, attrs, ...kids) {
     else el.setAttribute(k, v === true ? '' : v);
   }
   // Text fields hold names, codes and addresses: no suggestions, corrections or capitals from the system (macOS showed
-  // an old name under the test login, Mac test 22.12.).
+  // an old name under one, Mac test 22.12.).
   if (tag === 'input' && (!attrs || !attrs.type || attrs.type === 'text')) {
     if (!(attrs && attrs.autocomplete)) el.setAttribute('autocomplete', 'off');
     el.setAttribute('autocorrect', 'off');
@@ -477,21 +477,18 @@ function wizard(st) {
       body.push(box);
       if (!(disc.id || (w.mode === 'solo' && (w.name || '').trim()))) { missing = t(w.mode === 'solo' ? 'wiz.need_discord' : 'wiz.need_discord_only'); target = 'wtarget'; }
     } else {
-      // A server without Discord has no way to sign in: the page says so and offers nothing.
-      const info = w.info || {};
-      const noDiscord = info.discord === false;
-      if (!st.logged_in) body.push(h('p', { class: 'lead' }, t(noDiscord ? 'wiz.server_no_login' : 'wiz.server_login'))); // signed in: nothing left to say about how
+      // A server without Discord never gets here: its address does not pass step 2, and the button asks once more.
+      if (!st.logged_in) body.push(h('p', { class: 'lead' }, t('wiz.server_login'))); // signed in: nothing left to say about how
       if (!st.logged_in) S.wizOk = 0;
       const myCrew = ((st.me || {}).crew || {}).name;
       body.push(h('div', { id: 'wtarget' }, st.logged_in ? bigOk(t('wiz.logged_in'), myCrew ? h('p', { class: 'alt' }, t('wiz.in_crew', { crew: myCrew })) : '')
         : st.logging_in ? h('div', { class: 'wait' }, h('span', { class: 'spin' }), h('span', {}, t('login.waiting')), stopBtn('/api/login/cancel'))
-          : noDiscord ? ''
-            : h('button', { type: 'button', class: 'btn sec big', onclick: async () => {
-              if (w.server && w.server !== st.server && !(await useServer(w.server))) return;
-              const r = await api('POST', '/api/login', {});
-              if (r.error) msg(errText(r.error), true);
-              refresh();
-            } }, ic('spieler'), t('discord.login'))));
+          : h('button', { type: 'button', class: 'btn sec big', onclick: async () => {
+            if (w.server && w.server !== st.server && !(await useServer(w.server))) return;
+            const r = await api('POST', '/api/login', {});
+            if (r.error) msg(errText(r.error), true);
+            refresh();
+          } }, ic('spieler'), t('discord.login'))));
       if (!st.logged_in) { missing = t('wiz.need_login'); target = 'wtarget'; }
     }
   } else if (step === 4) {
@@ -713,7 +710,7 @@ function wizard(st) {
   const art = h('div', { class: 'wizart' + (meName ? ' me' : ''), 'aria-hidden': 'true' }, h('img', { src: 'logo.svg', alt: '' }));
   if (meName) {
     art.append(h('div', { class: 'wizme' }, h('span', { class: 'wzav' }, disc.pic ? picImg(disc.pic) : w.picURL && w.mode === 'solo' ? h('img', { class: 'av', alt: '', src: w.picURL }) : initialsAv(meName)),
-      h('b', {}, meName), h('small', {}, t(disc.id || (w.mode === 'server' && st.logged_in && (st.me ? !!st.me.discord : (w.info || {}).discord !== false)) ? 'wiz.me_discord'
+      h('b', {}, meName), h('small', {}, t(disc.id || (w.mode === 'server' && st.logged_in && (!st.me || !!st.me.discord)) ? 'wiz.me_discord'
         : w.mode === 'server' && st.logged_in ? 'wiz.me_server' : w.mode === 'solo' ? 'wiz.me_solo' : 'wiz.me_name'))));
   }
 
@@ -868,9 +865,9 @@ function wizard(st) {
         w.applied = w.mode;
       }
       if (step === 2 && w.mode === 'server' && !/^POECREW/i.test((w.server || srvKnown || '').trim())) {
-        const r = await useServer(w.server || srvKnown); // also says whether the server has Discord or a test login
+        const r = await useServer(w.server || srvKnown);
         if (!r) return;
-        w.info = r;
+        if (r.discord === false) return msg(errText('login.no_discord'), true); // nobody can sign in there: said here, where the address can be changed
       }
       if (step === 4 && w.mode === 'p2p' && !p2p.on && w.crewPick === 'new') {
         if (!w.wayPage) { w.wayPage = true; if (!w.way) w.way = 'both'; return refresh(); } // the recommended way is preselected
@@ -911,7 +908,7 @@ function wizard(st) {
   const leave = {
     2: () => { w.mode = ''; w.server = ''; w.watcher = undefined; }, // watcher: back to what the app holds (wizard)
     3: async () => {
-      w.name = ''; w.info = null; wizPic(w, null);
+      w.name = ''; wizPic(w, null);
       w.charsLoad = null; w.charsLoaded = false; w.chars = undefined; w.have = undefined; // they come from the profile of who is signed in
       msg(t('wiz.undoing'), 'busy');
       if (disc.state === 'waiting') await api('POST', '/api/discord/cancel', {});
@@ -1105,7 +1102,7 @@ document.addEventListener('keydown', async (e) => {
 
 // useServer saves a server's address or access code (an access code first asks about Tailscale) and returns what
 // the server offers ({discord}), or null after showing the error. Every way to sign in calls it first,
-// so the test login and the login code work with a newly typed address too.
+// so the login code works with a newly typed address too.
 async function useServer(v) {
   v = (v || '').trim();
   if (!v) { msg(t('wiz.need_server'), true); return null; }
