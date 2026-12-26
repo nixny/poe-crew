@@ -896,7 +896,8 @@ async function pageLogin(args, params) {
   if (S.me) { location.hash = '#/profile'; return []; }
   // The app's own dashboard has no login of its own: the app is logged in, or it is not.
   if (S.info.local) return [wizCard(h('h2', {}, t('login.title')), h('p', { class: 'lead' }, t('login.local')))];
-  const kids = [h('h2', {}, t('login.title')), h('p', { class: 'lead' }, t('login.intro'))];
+  const kids = [h('h2', {}, t('login.title'))];
+  if (S.info.discord) kids.push(h('p', { class: 'lead' }, t('login.intro'))); // without Discord the line below says all there is
   if (S.expired) kids.push(h('p', { class: 'hlp err' }, ic('warn', 's'), ' ', t('login.expired')));
   if (params.get('error')) kids.push(h('p', { class: 'hlp err' }, ic('warn', 's'), ' ', t('err.' + params.get('error'))));
   if (S.info.discord) kids.push(h('a', { class: 'btn pri big', href: '/auth/discord' }, ic('spieler'), t('login.discord_button')));
