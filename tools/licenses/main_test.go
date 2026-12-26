@@ -25,6 +25,18 @@ func TestLicenses(t *testing.T) {
 			t.Errorf("missing: %q", s)
 		}
 	}
+	// the dashboard's page of licences cuts the file at these lines: names, then their text (server/web/app.js)
+	parts := strings.Split(string(want), "\n"+strings.Repeat("=", 80)+"\n")
+	if len(parts) < 2 || parts[0] != head {
+		t.Fatalf("%d parts, the first one: %q", len(parts), parts[0])
+	}
+	line := "\n" + strings.Repeat("-", 80) + "\n"
+	for _, part := range parts[1:] {
+		names, text, ok := strings.Cut(part, line+"\n")
+		if !ok || names == "" || strings.Contains(names, "\n\n") || strings.TrimSpace(text) == "" || strings.Contains(text, line) {
+			t.Errorf("not names, line, text: %.200q", part)
+		}
+	}
 	// the list is only right for programs built like this
 	for _, f := range []string{"app/mac/build.sh", "app/windows/build.sh", "docker/Dockerfile", ".github/workflows/release.yml", ".github/workflows/install-test.yml"} {
 		b, err := os.ReadFile(filepath.Join(root, f))
