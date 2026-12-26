@@ -696,7 +696,18 @@ async function pageLicenses() {
     const r = await fetch('/licenses.txt');
     if (r.ok) text = await r.text();
   } catch (e) { /* said below */ }
-  return [h('h2', {}, t('footer.licenses')), text ? h('pre', { class: 'lizenz' }, text) : h('p', { class: 'hlp err' }, ic('warn', 's'), ' ', t('err.network'))];
+  // Each part begins with a line of "=", its names and a line of "-": a row to open for each, because the whole text is
+  // some fifty screens long. The first name stands in the row, further ones above their text.
+  const [intro, ...parts] = text.split(/^={80}\n/m);
+  const row = (part) => {
+    const at = part.search(/^-{80}\n/m), names = part.slice(0, at).trim().split('\n');
+    return h('details', {}, h('summary', {}, h('b', {}, names[0]), names.length > 1 ? h('em', {}, '+' + (names.length - 1)) : ''),
+      h('pre', {}, names.length > 1 ? names.slice(1).join('\n') + '\n\n' : '', part.slice(at + 81).trim()));
+  };
+  return [h('div', { class: 'phead' }, h('div', {}, h('h1', {}, t('footer.licenses')), h('p', {}, t('licenses.lead')))),
+    ...(text ? [h('section', { class: 'card' }, h('div', { class: 'lizenz' }, ...parts.map(row))),
+      h('p', { class: 'hlp' }, (intro.split('\n\n')[1] || '').replace(/\n/g, ' '))] // Crew's own licence and the fonts', as the file says it
+      : [h('p', { class: 'hlp err' }, ic('warn', 's'), ' ', t('err.network'))])];
 }
 
 // ── Router ────────────────────────────────────────────────────────────────────

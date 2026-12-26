@@ -2268,12 +2268,13 @@ function medFold(id, icon, title, count, rule, kids) {
   const open = !!S.fold[id];
   return h('section', { class: 'card pool' },
     h('details', { class: 'adv', open: open || null, ontoggle: (e) => { if (e.target.open !== open) { S.fold[id] = e.target.open; refresh(); } } },
-      h('summary', {}, ic(icon, 's'), title, count ? h('em', {}, count) : '')),
-    medRule(rule),
+      h('summary', {}, ic(icon, 's'), title, count ? h('em', {}, count) : '', medRule(rule))),
     ...(open ? kids() : []));
 }
 
-// medRule says in two short rows when a pool plays and how likely (texts <key>.when and <key>.odds).
+// medRule says in two short rows when a pool plays and how likely (texts <key>.when and <key>.odds). It is part of the
+// card's head, so the light under the mouse covers it too and a press on it opens the card (nixny, 26.12.: "hier das
+// hover sieht bugged aus").
 const medRule = (key) => h('dl', { class: 'wann' }, h('dt', {}, t('media.when')), h('dd', {}, t(key + '.when')), h('dt', {}, t('media.odds')), h('dd', {}, t(key + '.odds')));
 
 // medPlaylists is the pool of a half's playlists ("streak:<name>", "mapserie:<name>"): each with its clips in the
@@ -2420,8 +2421,7 @@ function medLines(st, half, groups, adm) {
   const id = 'med-lines-' + half, shown = !!S.fold[id];
   const card = h('section', { class: 'card pool' },
     h('details', { class: 'adv', open: shown || null, ontoggle: (e) => { if (e.target.open !== shown) { S.fold[id] = e.target.open; refresh(); } } },
-      h('summary', {}, ic('meldung', 's'), t('lines.title'), h('em', {}, t('lines.count', { std: n0, own: n1 })))),
-    medRule('lines.' + half));
+      h('summary', {}, ic('meldung', 's'), t('lines.title'), h('em', {}, t('lines.count', { std: n0, own: n1 })), medRule('lines.' + half))));
   if (!shown) return card;
   const sec = h('section', { class: 'plst sprs' });
   card.append(h('p', { class: 'leer' }, ...phText(t('lines.intro')), adm ? ' ' + t('lines.intro_adm') : ''), sec);

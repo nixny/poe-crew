@@ -9,6 +9,7 @@
   "footer.notice": "Nicht offiziell, nicht mit Grinding Gear Games verbunden.",
   "footer.source": "Quellcode (AGPL)",
   "footer.licenses": "Lizenzen",
+  "licenses.lead": "Diese quelloffenen Bausteine stecken in Crew. Ihre Lizenztexte gibt es nur auf Englisch.",
   "footer.version": "Server {v}",
   "footer.support": "Fragen? Discord",
   "role.creator": "Ersteller",

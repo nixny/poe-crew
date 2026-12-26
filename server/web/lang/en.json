@@ -9,6 +9,7 @@
   "footer.notice": "Unofficial. Not affiliated with Grinding Gear Games.",
   "footer.source": "Source code (AGPL)",
   "footer.licenses": "Licences",
+  "licenses.lead": "These open-source parts are inside Crew, each with its licence.",
   "footer.version": "Server {v}",
   "footer.support": "Questions? Discord",
   "role.creator": "Creator",
