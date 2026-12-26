@@ -1,10 +1,10 @@
 // Command crewsim plays a whole crew against a test server, to see the system under everyday use and under stress:
-// ten fellow players (dev login, no Discord) join a crew, play the campaign and the endgame through the same API the
+// ten fellow players join a crew, play the campaign and the endgame through the same API the
 // app uses, spam it in bursts and try edge cases. The overlay of an app logged in to the same crew shows their cards,
 // the server's dashboard their stats.
 //
-// Only for a test server started with POECREW_DEV_LOGIN=1 (and, for the blocked-crew check, POECREW_OPERATORS=
-// dev:<viewer>). Never against a real crew's server.
+// Only for a server started with tools/testserver (and, for the blocked-crew check, POECREW_OPERATORS=dev:<viewer>).
+// With a real one the first login stops it.
 //
 //	crewsim -server http://127.0.0.1:8097 [-viewer nixny] [-phases setup,cover,day,stress,edge] [-day 8m]
 //	        [-speed 1] [-app-settings dir/settings.json] [-report report.md]
@@ -36,6 +36,7 @@ import (
 	"sync"
 	"time"
 
+	"poecrew/server/discordtest"
 	"poecrew/triggers"
 )
 
@@ -50,7 +51,7 @@ var (
 )
 
 func main() {
-	flag.StringVar(&base, "server", "http://127.0.0.1:8097", "test server (dev login on)")
+	flag.StringVar(&base, "server", "http://127.0.0.1:8097", "test server (tools/testserver)")
 	viewer := flag.String("viewer", "nixny", "the watching account: creates the crew, logs the test app in")
 	phases := flag.String("phases", "setup,cover,day,stress,edge", "phases to run, in this order")
 	day := flag.Duration("day", 8*time.Minute, "length of the everyday phase")
@@ -63,8 +64,8 @@ func main() {
 	base = strings.TrimRight(base, "/")
 
 	info, err := get(nil, "/api/v2/info")
-	if err != nil || info.status != 200 || info.body["dev_login"] != true {
-		log.Fatalf("%s is not a test server with dev login (POECREW_DEV_LOGIN=1): %v", base, err)
+	if err != nil || info.status != 200 {
+		log.Fatalf("no server at %s: %v", base, err)
 	}
 	c := &Crew{}
 	c.viewer = login(*viewer)
@@ -702,11 +703,10 @@ func (c *Crew) edge() {
 	// Names.
 	for _, n := range []struct {
 		name string
-		ok   bool
-	}{{"Ünïcødé🎮", true}, {"<script>", false}, {"x", false}, {strings.Repeat("n", 33), false}, {"  Leer  zeichen  ", true}} {
-		r := (&Player{}).postAnon("/auth/dev", map[string]any{"name": n.name, "for": "app"})
-		report.check("edge", fmt.Sprintf("login name %q %s", clipStr(n.name, 20), map[bool]string{true: "accepted", false: "refused"}[n.ok]),
-			(r.status == 200) == n.ok, fmt.Sprintf("%d %s", r.status, r.code()))
+		want string
+	}{{"Ünïcødé🎮", "Ünïcødé🎮"}, {"<script>", "Player"}, {"x", "Player"}, {strings.Repeat("n", 33), "Player"}, {"  Leer  zeichen  ", "Leer zeichen"}} {
+		got := str(login(n.name).get("/api/v2/me").body["name"])
+		report.check("edge", fmt.Sprintf("name at Discord %q", clipStr(n.name, 20)), got == n.want, got)
 	}
 
 	// Characters.
@@ -976,10 +976,9 @@ type resp struct {
 func (r resp) code() string { return str(r.body["error"]) }
 
 func login(name string) *Player {
-	r := (&Player{}).postAnon("/auth/dev", map[string]any{"name": name, "for": "app"})
-	tok := str(r.body["token"])
-	if r.status != 200 || tok == "" {
-		log.Fatalf("dev login %s: %d %s", name, r.status, r.code())
+	tok, err := discordtest.Token(hc, base, name)
+	if err != nil {
+		log.Fatalf("login %s: %v", name, err)
 	}
 	return &Player{Name: name, token: tok, epoch: fmt.Sprintf("sim-%s-%d", name, time.Now().UnixNano())}
 }
@@ -999,10 +998,6 @@ func (p *Player) get(path string) resp { return p.do("GET", path, nil, true, app
 
 func (p *Player) post(path string, body any) resp {
 	return p.do("POST", path, jsonb(body), true, appVersion)
-}
-
-func (p *Player) postAnon(path string, body any) resp {
-	return (&Player{}).do("POST", path, jsonb(body), true, appVersion)
 }
 
 // events numbers and sends events like the app does.

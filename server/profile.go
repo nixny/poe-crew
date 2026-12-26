@@ -495,7 +495,7 @@ func nonNil(c []*Character) []*Character {
 // POECREW_OPERATORS). Empty for dev and solo accounts.
 func discordIDOf(a *Account) string {
 	if a.DiscordID == "" || strings.Trim(a.DiscordID, "0123456789") != "" {
-		return "" // Discord IDs are numbers; test logins ("dev:…"), "solo" and players of version 1 ("v1:…") are not
+		return "" // Discord IDs are numbers; "solo" and players of version 1 ("v1:…") are none
 	}
 	return a.DiscordID
 }

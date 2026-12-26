@@ -187,7 +187,6 @@ func TestMadeUpEvents(t *testing.T) {
 // account.
 func TestLoginStaysInItsBrowser(t *testing.T) {
 	ts := newTestServer(t)
-	ts.s.cfg.DiscordID, ts.s.cfg.DiscordSecret = "1", "2"
 	h := ts.s.routes()
 	get := func(h http.Handler, path, cookie string) *http.Response {
 		r := httptest.NewRequest("GET", ts.ts.URL+path, nil)
@@ -201,8 +200,8 @@ func TestLoginStaysInItsBrowser(t *testing.T) {
 	start := func(h http.Handler, cookie string) (state, browser string) {
 		r := get(h, "/auth/discord", cookie)
 		u, err := url.Parse(r.Header.Get("Location"))
-		if err != nil || u.Host != "discord.com" {
-			t.Fatalf("sent to %v", r.Header.Get("Location"))
+		if err != nil || !strings.HasPrefix(u.String(), DiscordURL+"/oauth2/authorize?") || realDiscord != "https://discord.com" {
+			t.Fatalf("sent to %v, without a stand-in to %s", r.Header.Get("Location"), realDiscord)
 		}
 		for _, c := range r.Cookies() {
 			if c.Name == loginCookie {
@@ -250,7 +249,7 @@ func TestLoginStaysInItsBrowser(t *testing.T) {
 	if loc != "https://crew.example/auth/discord?for=app&moved=1&port=5000" {
 		t.Errorf("begun at another address: %s", loc)
 	}
-	if loc = get(h, "/auth/discord?moved=1", "").Header.Get("Location"); !strings.HasPrefix(loc, discordAuthorize) {
+	if loc = get(h, "/auth/discord?moved=1", "").Header.Get("Location"); !strings.HasPrefix(loc, DiscordURL) {
 		t.Errorf("moved twice: %s", loc)
 	}
 }

@@ -14,9 +14,11 @@ import (
 	"poecrew/tailnet"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"poecrew/server/discordtest"
 	"poecrew/triggers"
 )
 
@@ -29,9 +31,15 @@ type tserver struct {
 	now time.Time
 }
 
+var realDiscord = DiscordURL
+
+// discordStandIn is there for all tests.
+var discordStandIn = sync.OnceFunc(func() { DiscordURL = httptest.NewServer(discordtest.Handler()).URL })
+
 func newTestServer(t *testing.T) *tserver {
 	t.Helper()
-	cfg := Config{Addr: "127.0.0.1:0", DataDir: t.TempDir(), Operators: map[string]bool{}, DevLogin: true,
+	discordStandIn()
+	cfg := Config{Addr: "127.0.0.1:0", DataDir: t.TempDir(), Operators: map[string]bool{}, DiscordID: "1", DiscordSecret: "2",
 		InactiveDays: 90, MaxCrews: 1000, MinApp: "2.0.0", SourceURL: "https://example.org/src", OpenCrews: true}
 	s, err := newServer(cfg)
 	if err != nil {
@@ -62,12 +70,17 @@ type user struct {
 func (ts *tserver) login(name string) *user {
 	jar, _ := cookiejar.New(nil)
 	u := &user{t: ts.t, ts: ts, c: &http.Client{Jar: jar}, name: name}
-	if st, body := u.post("/auth/dev", map[string]any{"name": name}); st != 200 {
-		ts.t.Fatalf("login %s: %d %v", name, st, body)
-	}
+	u.login()
 	_, me := u.get("/api/v2/me")
 	u.id = me["id"].(string)
 	return u
+}
+
+func (u *user) login() {
+	u.t.Helper()
+	if err := discordtest.Browser(u.c, u.ts.ts.URL, u.name); err != nil {
+		u.t.Fatalf("login %s: %v", u.name, err)
+	}
 }
 
 func (u *user) do(method, path string, body io.Reader, hdr map[string]string) (int, map[string]any) {
@@ -266,7 +279,7 @@ func TestInactiveCleanup(t *testing.T) {
 	lonely := ts.login("Lonely")
 	// Looking at the dashboard does not count, only playing does.
 	ts.now = ts.now.Add(80 * 24 * time.Hour)
-	us[0].must("/auth/dev", map[string]any{"name": "Anna"}) // the 60-day session ran out meanwhile
+	us[0].login() // the 60-day session ran out meanwhile
 	if crewOf(us[0])["inactive_delete_at"] == nil {
 		t.Fatal("no warning after 80 days without playing")
 	}
@@ -347,32 +360,37 @@ func TestClosedServer(t *testing.T) {
 
 func TestCrewCreateConfig(t *testing.T) {
 	for _, tc := range []struct {
-		create, dev string
-		open        bool
+		create string
+		open   bool
 	}{
-		{"", "", false}, {"", "1", true}, {"anyone", "", true}, {"operators", "1", false}, {"bogus", "", false},
+		{"", false}, {"anyone", true}, {"operators", false}, {"bogus", false},
 	} {
 		t.Setenv("POECREW_CREW_CREATE", tc.create)
-		t.Setenv("POECREW_DEV_LOGIN", tc.dev)
 		if got := loadConfig().OpenCrews; got != tc.open {
-			t.Errorf("create=%q dev=%q: open=%v, want %v", tc.create, tc.dev, got, tc.open)
+			t.Errorf("create=%q: open=%v, want %v", tc.create, got, tc.open)
 		}
 	}
 }
 
-// A release never lets anybody in by name, whatever its settings say.
-func TestReleaseHasNoTestLogin(t *testing.T) {
-	t.Setenv("POECREW_DEV_LOGIN", "1")
-	t.Setenv("POECREW_CREW_CREATE", "")
-	if !loadConfig().DevLogin {
-		t.Fatal("a test server needs it")
+// The way of an app: Discord, a code shown in the browser, a token for it. Once.
+func TestAppLogin(t *testing.T) {
+	ts := newTestServer(t)
+	tok, err := discordtest.Token(http.DefaultClient, ts.ts.URL, "Anna")
+	if err != nil {
+		t.Fatal(err)
 	}
-	defer func(v string) { serverVersion = v }(serverVersion)
-	for _, v := range []string{"2.0.0", "2.0.0-test.8", "dev", ""} {
-		serverVersion = v
-		if c := loadConfig(); c.DevLogin || c.OpenCrews {
-			t.Errorf("%q: test login %v, open to anyone %v", v, c.DevLogin, c.OpenCrews)
-		}
+	app := &user{t: t, ts: ts, c: &http.Client{}}
+	if st, me := app.do("GET", "/api/v2/me", nil, map[string]string{"Authorization": "Bearer " + tok}); st != 200 || me["name"] != "Anna" || me["discord"] != false {
+		t.Fatalf("%d %v", st, me)
+	}
+	code, err := discordtest.Code(http.DefaultClient, ts.ts.URL, " anna ") // the same person
+	if err != nil || len(ts.s.st.Accounts) != 1 {
+		t.Fatalf("%v, %d accounts", err, len(ts.s.st.Accounts))
+	}
+	app.must("/api/v2/app/exchange", map[string]any{"code": code})
+	app.wantErr("/api/v2/app/exchange", map[string]any{"code": code}, "code.invalid")
+	if st, m := app.post("/auth/dev", map[string]any{"name": "Anna", "for": "app"}); st != 405 || m != nil { // by name alone: once, for tests
+		t.Fatalf("%d %v", st, m)
 	}
 }
 

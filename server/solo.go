@@ -27,7 +27,6 @@ func (s *Server) soloSetup() error {
 	if err != nil || !(host == "127.0.0.1" || host == "::1" || host == "localhost") {
 		return errSoloAddr
 	}
-	s.cfg.DevLogin = false // there is exactly one local person
 	s.cfg.InactiveDays = 0 // never clean up the player's own data
 	s.cfg.MaxCrews = 1     // the solo crew
 	s.cfg.Operators = map[string]bool{}

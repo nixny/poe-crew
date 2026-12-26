@@ -1,4 +1,4 @@
-// Logging in: with Discord, or (testing only) by name. Discord is the only real way in (decision 18.12.):
+// Logging in: with Discord. It is the only way in (decision 18.12.):
 // it keeps accounts simple and means the server stores no passwords and no e-mail addresses.
 //
 // Browser: a session cookie (HttpOnly, SameSite=Lax, Secure on HTTPS).
@@ -29,12 +29,9 @@ import (
 
 const cookieName = "pc_session"
 
-// Discord endpoints. Only the "identify" scope is requested: ID, name and avatar. No e-mail address.
-const (
-	discordAuthorize = "https://discord.com/oauth2/authorize"
-	discordToken     = "https://discord.com/api/oauth2/token"
-	discordMe        = "https://discord.com/api/users/@me"
-)
+// DiscordURL is where Discord is. Only the "identify" scope is requested: ID, name and avatar. No e-mail address.
+// No setting changes it. Tests put a stand-in there before a server starts (server/discordtest).
+var DiscordURL = "https://discord.com"
 
 // oauthStates remembers login attempts in progress (state parameter → where to return), for 10 minutes.
 type oauthStates struct {
@@ -113,7 +110,6 @@ func (h *handoffs) take(code string) (string, bool) {
 func (s *Server) authRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /auth/discord", s.handleDiscordStart)
 	mux.HandleFunc("GET /auth/callback", s.handleDiscordCallback)
-	mux.HandleFunc("POST /auth/dev", s.wrap(open, s.handleDevLogin))
 	mux.HandleFunc("POST /auth/logout", s.wrap(auth, s.handleLogout))
 	mux.HandleFunc("POST /api/v2/app/exchange", s.wrap(open, s.handleExchange))
 }
@@ -235,7 +231,7 @@ func (s *Server) handleDiscordStart(w http.ResponseWriter, r *http.Request) {
 		"state":         {s.oauth.put(st)},
 		"prompt":        {"none"},
 	}
-	http.Redirect(w, r, discordAuthorize+"?"+q.Encode(), http.StatusFound)
+	http.Redirect(w, r, DiscordURL+"/oauth2/authorize?"+q.Encode(), http.StatusFound)
 }
 
 func (s *Server) handleDiscordCallback(w http.ResponseWriter, r *http.Request) {
@@ -294,7 +290,7 @@ func (s *Server) discordUser(code string) (*discordUser, error) {
 		"code":          {code},
 		"redirect_uri":  {s.cfg.PublicURL + "/auth/callback"},
 	}
-	resp, err := cl.PostForm(discordToken, form)
+	resp, err := cl.PostForm(DiscordURL+"/api/oauth2/token", form)
 	if err != nil {
 		return nil, err
 	}
@@ -305,7 +301,7 @@ func (s *Server) discordUser(code string) (*discordUser, error) {
 	if resp.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&tok) != nil || tok.AccessToken == "" {
 		return nil, errBadInput
 	}
-	req, _ := http.NewRequest("GET", discordMe, nil)
+	req, _ := http.NewRequest("GET", DiscordURL+"/api/users/@me", nil)
 	req.Header.Set("Authorization", "Bearer "+tok.AccessToken)
 	resp2, err := cl.Do(req)
 	if err != nil {
@@ -336,41 +332,6 @@ func (s *Server) accountForDiscord(u *discordUser) *Account {
 	a := &Account{ID: newID(), DiscordID: u.ID, Name: name, DiscordPic: clip(u.Avatar, 64), Created: now, LastSeen: now}
 	s.st.Accounts[a.ID] = a
 	return a
-}
-
-// ── Testing login ────────────────────────────────────────────────────────────
-
-// handleDevLogin logs in by name without any check. Only when POECREW_DEV_LOGIN=1.
-// The same name always gives the same account, so testers can switch between people.
-func (s *Server) handleDevLogin(w http.ResponseWriter, r *http.Request, c *reqCtx) error {
-	if !s.cfg.DevLogin {
-		return errNotFound
-	}
-	var in struct {
-		Name string `json:"name"`
-		For  string `json:"for"`
-	}
-	if err := readJSON(r, &in); err != nil {
-		return err
-	}
-	name, ok := cleanName(in.Name, 32)
-	if !ok {
-		return fail(http.StatusBadRequest, "name.invalid")
-	}
-	devID := "dev:" + strings.ToLower(name)
-	var a *Account
-	for _, x := range s.st.Accounts {
-		if x.DiscordID == devID {
-			a = x
-		}
-	}
-	if a == nil {
-		now := s.now().Unix()
-		a = &Account{ID: newID(), DiscordID: devID, Name: name, Created: now, LastSeen: now}
-		s.st.Accounts[a.ID] = a
-	}
-	writeJSON(w, http.StatusOK, s.finishLogin(w, a, in.For == "app"))
-	return nil
 }
 
 // ── App token handoff and logout ─────────────────────────────────────────────

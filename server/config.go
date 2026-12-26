@@ -14,12 +14,11 @@
 //	POECREW_DISCORD_ID      Discord OAuth client ID     } both needed for "Log in with Discord"
 //	POECREW_DISCORD_SECRET  Discord OAuth client secret } or POECREW_DISCORD_SECRET_FILE (Docker secrets)
 //	POECREW_OPERATORS       comma-separated Discord IDs (or account IDs) that may use the operator backend
-//	POECREW_DEV_LOGIN       "1" enables login by name without Discord. For local testing only: a release ignores it.
 //	POECREW_TRUSTED_PROXIES set (any value) if a proxy such as Caddy sets X-Forwarded-For; otherwise the
 //	                        connection's address is used. POECREW_TRUST_PROXY=1 is accepted as an older name
 //	POECREW_INACTIVE_DAYS   days in which nobody of a crew played before it is deleted, default 90 (0 = never)
 //	POECREW_CREW_CREATE     who may create crews: "operators" (default, a closed server for one's own crew) or
-//	                        "anyone" (an open server). With dev login on, the default is "anyone"
+//	                        "anyone" (an open server)
 //	POECREW_MAX_CREWS       most crews this server accepts, default 5000 (set it to what the machine can carry)
 //	POECREW_MIN_APP         oldest app version the server still accepts, default 2.0.0
 //	POECREW_SOLO            "1": solo mode for one player on their own PC (started by the app, see solo.go)
@@ -49,7 +48,6 @@ type Config struct {
 	DiscordID     string
 	DiscordSecret string
 	Operators     map[string]bool
-	DevLogin      bool
 	TrustProxy    bool
 	InactiveDays  int
 	MaxCrews      int
@@ -109,15 +107,10 @@ func loadConfig() Config {
 		// The secret is read once and never logged or sent to a browser.
 		DiscordSecret: secretEnv("POECREW_DISCORD_SECRET"),
 		Operators:     map[string]bool{},
-		DevLogin:      env("POECREW_DEV_LOGIN", "") == "1",
 		TrustProxy:    env("POECREW_TRUST_PROXY", "") == "1" || env("POECREW_TRUSTED_PROXIES", "") != "",
 		InactiveDays:  90,
 		MinApp:        env("POECREW_MIN_APP", "2.0.0"),
 		SourceURL:     env("POECREW_SOURCE_URL", "https://github.com/nixny/poe-crew"),
-	}
-	if c.DevLogin && serverVersion != devVersion {
-		c.DevLogin = false
-		log.Printf("POECREW_DEV_LOGIN is ignored: only a server built from the source code for testing has the test login.")
 	}
 	c.IssuesURL = env("POECREW_ISSUES_URL", c.SourceURL+"/issues")
 	c.SupportURL = env("POECREW_SUPPORT_URL", "")
@@ -137,13 +130,9 @@ func loadConfig() Config {
 	switch v := env("POECREW_CREW_CREATE", ""); v {
 	case "anyone":
 		c.OpenCrews = true
-	case "operators":
-		c.OpenCrews = false
+	case "", "operators":
 	default:
-		if v != "" {
-			log.Printf("POECREW_CREW_CREATE=%q is unknown (use anyone or operators); using the default", v)
-		}
-		c.OpenCrews = c.DevLogin // a test server is open, a real one closed unless chosen
+		log.Printf("POECREW_CREW_CREATE=%q is unknown (use anyone or operators); using operators", v)
 	}
 	c.MaxCrews = 5000
 	if n, err := strconv.Atoi(env("POECREW_MAX_CREWS", "5000")); err == nil && n > 0 {

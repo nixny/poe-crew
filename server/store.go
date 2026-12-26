@@ -46,7 +46,7 @@ type State struct {
 // Account is one person, logged in with Discord (or, for local testing only, by name).
 type Account struct {
 	ID          string `json:"id"`
-	DiscordID   string `json:"discord_id"` // "dev:<name>" for test logins
+	DiscordID   string `json:"discord_id"` // "solo" in solo mode, "v1:<name>" for who came from version 1
 	Name        string `json:"name"`
 	NameChanged int64  `json:"name_changed,omitempty"`
 	NameCustom  bool   `json:"name_custom,omitempty"` // set in the profile; otherwise the name follows Discord

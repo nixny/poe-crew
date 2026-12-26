@@ -23,8 +23,8 @@ func TestSoloMode(t *testing.T) {
 	}
 	b, _ := os.ReadFile(filepath.Join(ts.s.cfg.DataDir, "solo.key"))
 	key := strings.TrimSpace(string(b))
-	if len(key) < 32 || ts.s.cfg.DevLogin || ts.s.cfg.InactiveDays != 0 {
-		t.Fatalf("solo setup: key %d, dev %v, inactive %d", len(key), ts.s.cfg.DevLogin, ts.s.cfg.InactiveDays)
+	if len(key) < 32 || ts.s.cfg.InactiveDays != 0 {
+		t.Fatalf("solo setup: key %d, inactive %d", len(key), ts.s.cfg.InactiveDays)
 	}
 	anon := &user{t: t, ts: ts, c: &http.Client{}}
 	anon.wantErr("/auth/solo", map[string]any{"key": "wrong", "for": "app"}, "auth.forbidden")
