@@ -247,7 +247,7 @@ func dashP2PInfo() map[string]any {
 	lim := server.DefaultLimits
 	return map[string]any{
 		"name": "Crew", "version": version, "api": 2, "local": true, "p2p": true,
-		"discord": false, "dev_login": false, "solo": false, "open_crews": false,
+		"discord": false, "solo": false, "open_crews": false,
 		"source_url": "https://github.com/nixny/poe-crew", "issues_url": "https://github.com/nixny/poe-crew/issues",
 		"notice": "Not affiliated with or endorsed by Grinding Gear Games.",
 		"limits": map[string]any{

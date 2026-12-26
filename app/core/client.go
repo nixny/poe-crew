@@ -142,7 +142,6 @@ type Info struct {
 	API       int    `json:"api"`
 	MinApp    string `json:"min_app"`
 	Discord   bool   `json:"discord"`
-	DevLogin  bool   `json:"dev_login"`
 	SourceURL string `json:"source_url"`
 }
 

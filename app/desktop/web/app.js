@@ -477,22 +477,15 @@ function wizard(st) {
       body.push(box);
       if (!(disc.id || (w.mode === 'solo' && (w.name || '').trim()))) { missing = t(w.mode === 'solo' ? 'wiz.need_discord' : 'wiz.need_discord_only'); target = 'wtarget'; }
     } else {
-      // A server without Discord (a test server) signs in by name instead, if it allows that.
+      // A server without Discord has no way to sign in: the page says so and offers nothing.
       const info = w.info || {};
       const noDiscord = info.discord === false;
-      if (!st.logged_in) body.push(h('p', { class: 'lead' }, t(noDiscord ? (info.dev_login ? 'wiz.server_test_login' : 'wiz.server_no_login') : 'wiz.server_login'))); // signed in: nothing left to say about how
-      if (w.devName === undefined && disc.name) w.devName = disc.name; // connected to Discord: its name by itself
-      const devIn = h('input', { id: 'wdev', class: 'inp', maxlength: 32, value: w.devName || '', placeholder: t('p2p.your_name'), oninput: live('devName') });
+      if (!st.logged_in) body.push(h('p', { class: 'lead' }, t(noDiscord ? 'wiz.server_no_login' : 'wiz.server_login'))); // signed in: nothing left to say about how
       if (!st.logged_in) S.wizOk = 0;
       const myCrew = ((st.me || {}).crew || {}).name;
       body.push(h('div', { id: 'wtarget' }, st.logged_in ? bigOk(t('wiz.logged_in'), myCrew ? h('p', { class: 'alt' }, t('wiz.in_crew', { crew: myCrew })) : '')
         : st.logging_in ? h('div', { class: 'wait' }, h('span', { class: 'spin' }), h('span', {}, t('login.waiting')), stopBtn('/api/login/cancel'))
-          : noDiscord ? (info.dev_login ? [fld('wdev', t('login.dev_label'), devIn), h('button', { type: 'button', class: 'btn sec big', onclick: async () => {
-            if (!(w.devName || '').trim()) return devIn.focus();
-            const r = await api('POST', '/api/code', { dev_name: w.devName.trim() });
-            if (r.error) msg(errText(r.error), true);
-            refresh();
-          } }, ic('spieler'), t('login.dev_button'))] : '')
+          : noDiscord ? ''
             : h('button', { type: 'button', class: 'btn sec big', onclick: async () => {
               if (w.server && w.server !== st.server && !(await useServer(w.server))) return;
               const r = await api('POST', '/api/login', {});
@@ -918,7 +911,7 @@ function wizard(st) {
   const leave = {
     2: () => { w.mode = ''; w.server = ''; w.watcher = undefined; }, // watcher: back to what the app holds (wizard)
     3: async () => {
-      w.name = ''; w.devName = undefined; w.info = null; wizPic(w, null);
+      w.name = ''; w.info = null; wizPic(w, null);
       w.charsLoad = null; w.charsLoaded = false; w.chars = undefined; w.have = undefined; // they come from the profile of who is signed in
       msg(t('wiz.undoing'), 'busy');
       if (disc.state === 'waiting') await api('POST', '/api/discord/cancel', {});
@@ -1111,7 +1104,7 @@ document.addEventListener('keydown', async (e) => {
 }, true);
 
 // useServer saves a server's address or access code (an access code first asks about Tailscale) and returns what
-// the server offers ({discord, dev_login}), or null after showing the error. Every way to sign in calls it first,
+// the server offers ({discord}), or null after showing the error. Every way to sign in calls it first,
 // so the test login and the login code work with a newly typed address too.
 async function useServer(v) {
   v = (v || '').trim();
@@ -2664,15 +2657,7 @@ function crewChoose(st) {
           if (r.error) return msg(errText(r.error), true);
           refresh();
         }, h('div', { class: 'fld' }, h('label', { for: 'lcode' }, t('login.code_label')), h('input', { id: 'lcode', class: 'inp', name: 'code', required: true, autocomplete: 'off' })),
-        h('button', { class: 'btn sec' }, t('login.code_button'))),
-        // Test login by name: only servers started with POECREW_DEV_LOGIN take it.
-        form(async (v) => {
-          if (!(await useServer(addr.value))) return;
-          const r = await api('POST', '/api/code', { dev_name: v.name });
-          if (r.error) return msg(errText(r.error), true);
-          refresh();
-        }, h('div', { class: 'fld' }, h('label', { for: 'ldev' }, t('login.dev_label')), h('input', { id: 'ldev', class: 'inp', name: 'name', required: true }), h('small', { class: 'hlp' }, t('login.dev_title'))),
-        h('button', { class: 'btn ter' }, t('login.dev_button')))));
+        h('button', { class: 'btn sec' }, t('login.code_button')))));
   }
   return out;
 }

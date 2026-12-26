@@ -16,7 +16,7 @@ func TestLoginRefusedWithoutDiscordAndCancellable(t *testing.T) {
 		if discord {
 			w.Write([]byte(`{"api":2,"discord":true}`))
 		} else {
-			w.Write([]byte(`{"api":2,"discord":false,"dev_login":true}`))
+			w.Write([]byte(`{"api":2,"discord":false}`))
 		}
 	}))
 	defer srv.Close()

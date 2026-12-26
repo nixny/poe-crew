@@ -901,14 +901,6 @@ async function pageLogin(args, params) {
   if (params.get('error')) kids.push(h('p', { class: 'hlp err' }, ic('warn', 's'), ' ', t('err.' + params.get('error'))));
   if (S.info.discord) kids.push(h('a', { class: 'btn pri big', href: '/auth/discord' }, ic('spieler'), t('login.discord_button')));
   else kids.push(h('p', {}, t('login.discord_off')));
-  if (S.info.dev_login) {
-    kids.push(form(async (v) => {
-      const r = await api('POST', '/auth/dev', { name: v.name });
-      if (!r.ok) return msg(errText(r), true);
-      await afterLogin();
-    }, h('div', { class: 'fld' }, h('label', { for: 'devname' }, t('login.dev_label')), h('input', { id: 'devname', class: 'inp', name: 'name', required: true }),
-      h('small', { class: 'hlp' }, t('login.dev_intro'))), h('button', { class: 'btn ter' }, t('login.dev_button'))));
-  }
   return [wizCard(...kids)];
 }
 

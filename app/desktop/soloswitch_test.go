@@ -23,7 +23,7 @@ func soloApp(t *testing.T) *app {
 func crewServer(t *testing.T) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(map[string]any{"api": 2, "dev_login": true})
+		json.NewEncoder(w).Encode(map[string]any{"api": 2})
 	}))
 	t.Cleanup(srv.Close)
 	return srv

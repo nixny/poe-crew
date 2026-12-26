@@ -475,7 +475,7 @@ func (a *app) handleServer(w http.ResponseWriter, r *http.Request) any {
 		if err != nil {
 			return map[string]string{"error": "server.unreachable"}
 		}
-		return map[string]any{"ok": true, "discord": info.Discord, "dev_login": info.DevLogin}
+		return map[string]any{"ok": true, "discord": info.Discord}
 	}
 	u := strings.TrimRight(strings.TrimSpace(in.Server), "/")
 	if !strings.HasPrefix(u, "https://") && !strings.HasPrefix(u, "http://") {
@@ -499,7 +499,7 @@ func (a *app) handleServer(w http.ResponseWriter, r *http.Request) any {
 	if other {
 		a.soloGivesWay(true) // not the solo server's address: a crew's server now (solo.go)
 	}
-	return map[string]any{"ok": true, "discord": info.Discord, "dev_login": info.DevLogin}
+	return map[string]any{"ok": true, "discord": info.Discord}
 }
 
 // handleLogin starts the Discord flow in the background; the page polls /api/state until it is done.
@@ -564,12 +564,10 @@ func (a *app) handleLoginCancel(w http.ResponseWriter, r *http.Request) any {
 }
 
 // handleCode is the fallback when the browser could not hand the login back: the user types the shown code.
-// On a test server (POECREW_DEV_LOGIN=1) a name instead of a code logs in directly.
 func (a *app) handleCode(w http.ResponseWriter, r *http.Request) any {
 	a.wakeForPage()
 	var in struct {
-		Code    string `json:"code"`
-		DevName string `json:"dev_name"`
+		Code string `json:"code"`
 	}
 	if !readBody(r, &in) {
 		return map[string]string{"error": "input.invalid"}
@@ -580,13 +578,7 @@ func (a *app) handleCode(w http.ResponseWriter, r *http.Request) any {
 	if c == nil {
 		return map[string]string{"error": "server.missing"}
 	}
-	var tok string
-	var err error
-	if in.DevName != "" {
-		tok, err = c.DevLogin(in.DevName)
-	} else {
-		tok, err = c.ExchangeCode(in.Code)
-	}
+	tok, err := c.ExchangeCode(in.Code)
 	if err != nil {
 		return map[string]string{"error": errText(err)}
 	}
