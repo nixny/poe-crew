@@ -32,7 +32,9 @@ var sentKinds = map[string]bool{"level": true, "death": true, "area_gen": true, 
 // The answer names no character. Whose number it is, the crew's rules decide (package crewstate): the last of the
 // player's characters a line named. That is only sure while the player has not been back at the choice of
 // characters, so the app also tells when the game reached its login server ("login"); it does so many times in a
-// row, and once is enough until a line names a character again.
+// row, and once is enough until something else was told. Until a line names a character again the crew keeps the
+// number, and a wrong character could not be given its deaths back: so the app says "login" by itself before a
+// number whenever it cannot be sure that the crew heard every line since a character was named (withLogins).
 
 const queueMax = 5000
 
@@ -70,7 +72,6 @@ func (a *app) eventLoop() {
 	owed := false // crew without a server: something that counts was read, and the place in the log is not written yet
 	lastRunCheck, wasRunning := time.Time{}, false
 	lastRead := time.Time{} // the last look into the log
-	atLogin := false        // the crew knows that the game was at its login server and no character was named since
 	for {
 		time.Sleep(time.Second)
 		a.mu.Lock()
@@ -103,6 +104,7 @@ func (a *app) eventLoop() {
 				off := a.set.LogOffset
 				run := a.p2p
 				if a.set.LogFile != p { // a new file: begin at its end, no history replay
+					a.charTold, a.loginTold = false, false // what its lines said before, the crew never heard
 					if st, err := os.Stat(p); err == nil {
 						off = st.Size()
 					}
@@ -136,6 +138,7 @@ func (a *app) eventLoop() {
 				tail.Offset = st.Size()
 				a.mu.Lock()
 				a.set.LogOffset = tail.Offset
+				a.charTold, a.loginTold = false, false
 				a.mu.Unlock()
 			}
 			continue
@@ -177,18 +180,9 @@ func (a *app) eventLoop() {
 						events = append(events, c)
 					}
 				}
-				for _, e := range events {
+				for _, e := range a.withLogins(events) {
 					if !sentKinds[e.Kind] {
 						continue
-					}
-					switch e.Kind {
-					case "login":
-						if atLogin {
-							continue
-						}
-						atLogin = true
-					case "level", "death":
-						atLogin = false
 					}
 					if e.Kind != "area_gen" && e.Kind != "counters" && e.Kind != "login" { // the area's name follows right after; that one is shown
 						a.lastEvent = e.Kind
@@ -216,6 +210,7 @@ func (a *app) eventLoop() {
 				}
 				if n := len(a.set.EventQueue) - queueMax; n > 0 { // a server away for days: the oldest go
 					a.set.EventQueue = slices.Clone(a.set.EventQueue[n:])
+					a.charTold, a.loginTold = false, false
 				}
 				// The settings are written only here, never in the middle of the round: there the events before a
 				// level-up had their numbers already while the place still stood at the round's beginning. Ended hard
@@ -242,6 +237,47 @@ func (a *app) eventLoop() {
 			lastSave = time.Now()
 		}
 	}
+}
+
+// withLogins is what the crew is told of a round's events, as far as the game's count of deaths goes: a "login" only
+// once in a row, none of the game's numbers that lifts nothing, and a "login" of the app's own in front of a number
+// when the crew may still be sure of a character it should not be sure of. That is the case whenever the crew did
+// not hear everything since a line named one: the app was started, lines were skipped (a new log file, the first
+// setup), waiting events were dropped, the crew, server or account is another one, or the app was updated from a
+// version that told no "login" (found by the infrastructure session reading this file, 26.12.). The number then
+// waits for the next line that names a character. The caller holds a.mu.
+func (a *app) withLogins(events []*core.LogEvent) []*core.LogEvent {
+	if len(events) == 0 {
+		return nil
+	}
+	owner := a.eventOwner()
+	if a.toldRun != a.p2p || a.p2p == nil && (owner == "" || owner != a.toldOwner) {
+		a.charTold, a.loginTold = false, false
+	}
+	a.toldRun, a.toldOwner = a.p2p, owner
+	out := make([]*core.LogEvent, 0, len(events)+1)
+	for _, e := range events {
+		switch e.Kind {
+		case "login":
+			if a.loginTold {
+				continue
+			}
+			a.charTold, a.loginTold = false, true
+		case "level", "death":
+			a.charTold, a.loginTold = true, false
+		case "deaths":
+			if e.Value <= 0 {
+				continue
+			}
+			if !a.charTold && !a.loginTold {
+				// Its own mark: a crew without a server takes one event of a kind per line (p2p.Event, Line).
+				out = append(out, &core.LogEvent{Kind: "login", Time: e.Time, At: e.At, Line: e.Line + "+"})
+			}
+			a.loginTold = false // a "login" after it has to be told: it takes the number back
+		}
+		out = append(out, e)
+	}
+	return out
 }
 
 // The queue for the crew's server.
@@ -295,6 +331,7 @@ func (a *app) queueAdd(e core.SeqEvent) {
 	case owner != "" && a.set.EventQueueFor != "" && a.set.EventQueueFor != owner:
 		log.Printf("events: %d waiting events belong to another server, account or crew: dropped", len(a.set.EventQueue))
 		a.set.EventQueue, a.set.EventQueueFor = nil, owner
+		a.charTold, a.loginTold = false, false
 	}
 	a.set.EventQueue, a.queueNew = append(a.set.EventQueue, e), true
 }
@@ -329,6 +366,7 @@ func (a *app) sendQueued(st *sendState, urgent bool) {
 		if a.set.EventQueueFor != "" { // another server, account or crew now: those events are not theirs
 			log.Printf("events: %d waiting events belong to another server, account or crew: dropped", len(a.set.EventQueue))
 			a.set.EventQueue = nil
+			a.charTold, a.loginTold = false, false
 		}
 		a.set.EventQueueFor, a.queueNew = owner, true
 	}

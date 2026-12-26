@@ -101,6 +101,12 @@ type app struct {
 	logFile   string // game log being read, "" if not found yet
 	logLooked bool   // the app has looked for the game log once (only then "not found" is worth a warning)
 	lastEvent string // kind of the last recognised event, for the status line
+	// What the crew was told last, for the game's count of deaths (withLogins in events.go): a line that names a
+	// character with nothing skipped or dropped since (charTold), or that the game is at its login server (loginTold);
+	// and whom it was told, the crew without a server or the owner of the queue.
+	charTold, loginTold bool
+	toldRun             *p2pRun
+	toldOwner           string
 }
 
 // nudge makes the heartbeat loop run now instead of waiting for its timer.

@@ -797,6 +797,13 @@ func (a *app) p2pEvent(e *core.LogEvent) {
 			return
 		}
 		pe.Type, pe.Stat, pe.Value = "stat", "played", e.Value
+	case "deaths": // the game's answer to /deaths lifts the character's count (crewstate: raise)
+		if e.Value <= 0 {
+			return
+		}
+		pe.Type, pe.Stat, pe.Value = "stat", "deaths", e.Value
+	case "login": // the game is at its login server: which character plays is open again
+		pe.Type, pe.Stat = "stat", "login"
 	default:
 		return
 	}
