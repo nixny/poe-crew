@@ -23,6 +23,6 @@ if [ -n "${POECREW_SUPPORT_URL:-}" ]; then extra="$extra -X main.supportURL=${PO
 # The server inside the app (solo, and the dashboard on this PC) carries the app's version: without it the dashboard's
 # footer said "2.0.0-dev" in every release.
 # -H windowsgui: no console window. The app writes its log to app.log next to its settings (%APPDATA%\PoE Crew\).
-CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=${version} -X poecrew/server.serverVersion=${version}${extra}" \
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -tags ts_omit_webclient -trimpath -ldflags "-s -w -H windowsgui -X main.version=${version} -X poecrew/server.serverVersion=${version}${extra}" \
   -o "$out/poecrew-app-windows-amd64.exe" ./app/desktop
 echo "built $out/poecrew-app-windows-amd64.exe"

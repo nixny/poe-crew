@@ -27,7 +27,7 @@ COPY crewstate ./crewstate
 COPY titles ./titles
 ARG VERSION=dev
 # CGO off: a fully static binary that runs on any Linux, including the distroless base below.
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w -X poecrew/server.serverVersion=${VERSION}" \
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -tags ts_omit_webclient -trimpath -ldflags "-s -w -X poecrew/server.serverVersion=${VERSION}" \
       -o /out/poecrew ./cmd/poecrew-server
 # Empty data folder owned by the run user: a new named volume copies this ownership, so the server can write to it.
 RUN mkdir -p /out/data

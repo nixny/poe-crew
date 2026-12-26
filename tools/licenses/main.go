@@ -30,6 +30,10 @@ var programs = []struct{ goos, goarch, cgo, pkg string }{
 	{"linux", "arm64", "0", "./cmd/poecrew-server"},
 }
 
+// buildTags is what the programs are built with: Tailscale's own web page, which nothing here uses, stays out. It has
+// parts by many others whose licence texts are in no module.
+const buildTags = "ts_omit_webclient"
+
 const head = `Crew uses these open-source components. Their licence notices are below.
 
 Crew itself is under the GNU Affero General Public License 3.0. The fonts Inter and Chakra Petch are under the SIL Open
@@ -153,7 +157,7 @@ func read(by map[string][]string, dir, name string) error {
 func deps(root, goos, goarch, cgo, pkg string) ([]listed, error) {
 	cmd := exec.Command("go", "list", "-deps", "-json=Dir,EmbedFiles,Module", pkg)
 	cmd.Dir = root
-	cmd.Env = append(os.Environ(), "GOOS="+goos, "GOARCH="+goarch, "CGO_ENABLED="+cgo, "GOFLAGS=")
+	cmd.Env = append(os.Environ(), "GOOS="+goos, "GOARCH="+goarch, "CGO_ENABLED="+cgo, "GOFLAGS=-tags="+buildTags)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()

@@ -25,4 +25,11 @@ func TestLicenses(t *testing.T) {
 			t.Errorf("missing: %q", s)
 		}
 	}
+	// the list is only right for programs built like this
+	for _, f := range []string{"app/mac/build.sh", "app/windows/build.sh", "docker/Dockerfile", ".github/workflows/release.yml", ".github/workflows/install-test.yml"} {
+		b, err := os.ReadFile(filepath.Join(root, f))
+		if n := strings.Count(string(b), "go build "); err != nil || n == 0 || n != strings.Count(string(b), "go build -tags "+buildTags+" ") {
+			t.Errorf("%s: %d times go build, not each with -tags %s (%v)", f, n, buildTags, err)
+		}
+	}
 }

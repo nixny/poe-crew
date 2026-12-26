@@ -57,6 +57,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    env: { GOFLAGS: -tags=ts_omit_webclient } # tested as it is built
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
@@ -78,7 +79,7 @@ jobs:
         env: { CGO_ENABLED: "0", GOOS: linux, GOARCH: "${{ matrix.arch }}" }
         run: |
           mkdir -p out
-          go build -trimpath -ldflags "-s -w -X poecrew/server.serverVersion=${{ needs.meta.outputs.version }}" \
+          go build -tags ts_omit_webclient -trimpath -ldflags "-s -w -X poecrew/server.serverVersion=${{ needs.meta.outputs.version }}" \
             -o "out/poecrew-server-linux-$GOARCH" ./cmd/poecrew-server
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with: { name: "dist-server-${{ matrix.arch }}", path: out/ }

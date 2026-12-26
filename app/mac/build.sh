@@ -36,7 +36,7 @@ if [ -n "${POECREW_REPORT_WEBHOOK:-}" ]; then extra="$extra -X main.reportWebhoo
 if [ -n "${POECREW_SUPPORT_URL:-}" ]; then extra="$extra -X main.supportURL=${POECREW_SUPPORT_URL}"; fi
 export MACOSX_DEPLOYMENT_TARGET=13.0
 # The server inside the app (solo, and the dashboard on this Mac) carries the app's version, as in app/windows/build.sh.
-CGO_ENABLED=1 GOOS=darwin GOARCH="$arch" go build -trimpath -ldflags "-s -w -X main.version=${version} -X poecrew/server.serverVersion=${version}${extra}" \
+CGO_ENABLED=1 GOOS=darwin GOARCH="$arch" go build -tags ts_omit_webclient -trimpath -ldflags "-s -w -X main.version=${version} -X poecrew/server.serverVersion=${version}${extra}" \
   -o "$app/Contents/MacOS/poecrew" ./app/desktop
 
 # The app icon from the design's logo (app/mac/appicon-512.png, rights held by nixny, see CREDITS.md).
