@@ -81,7 +81,7 @@ func ImportV1Files(src, builtin, dataDir string, st *State, res V1Result, lim Li
 		if !ok {
 			continue // no picture
 		}
-		ext := imageExt(b)
+		b, ext := media.CleanPicture(b)
 		if ext == "" {
 			out.Skipped = append(out.Skipped, "avatars/"+filepath.Base(p)+" ("+a.V1.Name+"): file.type")
 			continue

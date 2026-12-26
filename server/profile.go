@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"poecrew/crewstate"
+	"poecrew/media"
 	"poecrew/titles"
 )
 
@@ -316,28 +317,11 @@ func (s *Server) dropSuggestions(a *Account) {
 
 // ── Profile picture ──────────────────────────────────────────────────────────
 
-// imageExt recognises the image formats accepted for pictures by their content, not by a file name.
-// ImageExt is the extension of a picture a player may use (png, jpg, webp), or "" (also for the app's own copy of
-// a crew without a server).
-func ImageExt(b []byte) string { return imageExt(b) }
-
-func imageExt(b []byte) string {
-	switch http.DetectContentType(b) {
-	case "image/png":
-		return "png"
-	case "image/jpeg":
-		return "jpg"
-	case "image/webp":
-		return "webp"
-	}
-	return ""
-}
-
 func (s *Server) handleAvatar(w http.ResponseWriter, r *http.Request, c *reqCtx, body []byte) error {
 	if err := s.strict(r, c, "avatar"); err != nil {
 		return err
 	}
-	ext := imageExt(body)
+	body, ext := media.CleanPicture(body) // a photo says where it was taken, and the crew gets the file
 	if ext == "" {
 		return fail(http.StatusUnsupportedMediaType, "file.type")
 	}

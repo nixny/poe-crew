@@ -58,8 +58,8 @@ func TestLocalDashboardP2PSameAsServer(t *testing.T) {
 	}
 
 	// Own picture, then none again.
-	png := "\x89PNG\r\n\x1a\n" + strings.Repeat("x", 40)
-	if w := do("POST", "/api/v2/me/avatar", png); w.Code != 200 {
+	note := "\x00\x00\x00\x07tEXtGPS\x0048\x00\x00\x00\x00\x00"
+	if w := do("POST", "/api/v2/me/avatar", string(pngPixel[:33])+note[:19]+string(pngPixel[33:])); w.Code != 200 {
 		t.Fatalf("picture: %d %s", w.Code, w.Body)
 	}
 	if w := do("POST", "/api/v2/me/avatar", "not a picture"); w.Code != http.StatusUnsupportedMediaType {
@@ -69,6 +69,9 @@ func TestLocalDashboardP2PSameAsServer(t *testing.T) {
 	get("/api/v2/me", &me)
 	if !me.OwnAvatar || !strings.HasPrefix(me.Avatar, "/media/p2p/") {
 		t.Fatalf("own picture: %+v", me)
+	}
+	if w := do("GET", me.Avatar, ""); w.Body.String() != string(pngPixel) { // without the note
+		t.Fatalf("the crew gets: %d %q", w.Code, w.Body)
 	}
 	do("POST", "/api/v2/me/avatar/delete", `{}`)
 	get("/api/v2/me", &me)

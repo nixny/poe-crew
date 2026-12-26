@@ -1,9 +1,12 @@
 package server
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"image"
+	"image/jpeg"
 	"os"
 	"path/filepath"
 	"slices"
@@ -268,8 +271,9 @@ func TestImportV1Files(t *testing.T) {
 		}
 	}
 	h := sha256.Sum256([]byte("anna"))
-	jpeg := append([]byte("\xFF\xD8\xFF\xE0\x00\x10JFIF\x00"), make([]byte, 200)...)
-	write("avatars/"+hex.EncodeToString(h[:8])+".jpg", jpeg)
+	var pic bytes.Buffer
+	jpeg.Encode(&pic, image.NewGray(image.Rect(0, 0, 8, 8)), nil)
+	write("avatars/"+hex.EncodeToString(h[:8])+".jpg", pic.Bytes())
 	hb := sha256.Sum256([]byte("ben"))
 	write("avatars/"+hex.EncodeToString(hb[:8])+".jpg", []byte("not a picture"))
 	write("sounds/fun/furz1.mp3", fakeMP3(20))

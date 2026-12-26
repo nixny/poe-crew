@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"poecrew/media"
 	"poecrew/p2p"
 	"poecrew/server"
 	"poecrew/triggers"
@@ -74,7 +75,8 @@ func (a *app) dashP2PAvatar(w http.ResponseWriter, r *http.Request, run *p2pRun,
 			writeJSONStatus(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "file.too_big"})
 			return
 		}
-		if server.ImageExt(data) == "" {
+		data, ext := media.CleanPicture(data) // as on a server
+		if ext == "" {
 			writeJSONStatus(w, http.StatusUnsupportedMediaType, map[string]string{"error": "file.type"})
 			return
 		}
