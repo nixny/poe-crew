@@ -457,11 +457,7 @@ func macUninstall(dataDir, exe string) error {
 	if b != "" {
 		// First, while the data is still there: macOS may ask the player, and until they answer the app goes on.
 		if stays = toTrash(b); stays == nil {
-			for _, old := range []string{b + ".prev", b + ".bad", b + ".new"} { // update_darwin.go, core.StartGuard
-				if err := os.RemoveAll(old); err != nil {
-					log.Printf("uninstall: %v", err) // an old version that stays is no reason to stop here
-				}
-			}
+			macRemoveOld(b)
 		}
 	}
 	if stays != nil && dataDir == "" {
@@ -487,6 +483,15 @@ func macUninstall(dataDir, exe string) error {
 		}
 	}
 	return nil
+}
+
+// macRemoveOld deletes what updates left next to the bundle (update_darwin.go, core.StartGuard).
+func macRemoveOld(bundle string) {
+	for _, old := range []string{bundle + ".prev", bundle + ".bad", bundle + ".new"} {
+		if err := os.RemoveAll(old); err != nil {
+			log.Printf("old version: %v", err) // one that stays is no reason to stop
+		}
+	}
 }
 
 // isCopy tells whether macOS runs the app from a read-only copy in a temporary folder (App Translocation). It does so

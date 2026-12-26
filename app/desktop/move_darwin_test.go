@@ -32,10 +32,11 @@ func newMoveCase(t *testing.T) *moveCase {
 	c := &moveCase{apps: mk("Applications")}
 	c.running = versionBundle(t, mk("AppTranslocation", "1-2", "d"), macBundleID, "2.0.0")
 	c.from = versionBundle(t, mk("Downloads"), macBundleID, "2.0.0")
-	dirs, start, orig, wait := macAppDirs, startMoved, originalOf, trashMovedWait
+	dirs, start, orig, wait, loose := macAppDirs, startMoved, originalOf, trashMovedWait, macLooseDirs
 	t.Cleanup(func() {
-		macAppDirs, startMoved, originalOf, trashMovedWait, toTrash = dirs, start, orig, wait, macTrash
+		macAppDirs, startMoved, originalOf, trashMovedWait, toTrash, macLooseDirs = dirs, start, orig, wait, macTrash, loose
 	})
+	macLooseDirs = func() map[string]string { return map[string]string{"downloads": filepath.Join(d, "Downloads")} }
 	macAppDirs = func() []string { return []string{c.apps} }
 	startMoved = func(b string, args []string) error { c.started = append(c.started, b); return nil }
 	originalOf = func(string) string { return c.from }
@@ -196,6 +197,7 @@ func TestMacMoveEdges(t *testing.T) {
 	})
 	t.Run("not in a temporary place", func(t *testing.T) {
 		c := newMoveCase(t)
+		macLooseDirs = func() map[string]string { return nil }
 		if err := macMoveBundle(c.from, "2.0.0"); !errors.Is(err, errMoveFailed) || listDir(t, c.apps) != "" {
 			t.Errorf("error %v, folder %q", err, listDir(t, c.apps))
 		}
@@ -218,6 +220,61 @@ func TestMacMoveEdges(t *testing.T) {
 			t.Errorf("error %v", err)
 		}
 	})
+}
+
+// Dragged from the disk image to "Downloads" in the Finder: macOS runs it right there, and it can move just the same.
+func TestMacMoveFromDownloads(t *testing.T) {
+	c := newMoveCase(t)
+	originalOf = func(string) string { t.Error("asked macOS for the original of an app that is no copy"); return "" }
+	os.Mkdir(c.from+".prev", 0o755) // left by an update
+	os.WriteFile(filepath.Join(filepath.Dir(c.from), "notes.txt"), nil, 0o644)
+	if err := macMoveBundle(c.from, "2.0.0"); err != nil {
+		t.Fatal(err)
+	}
+	if listDir(t, c.apps) != "Crew.app" || len(c.started) != 1 || len(c.trashed) != 1 || c.trashed[0] != c.from {
+		t.Errorf("folder %s, started %q, Trash %q", listDir(t, c.apps), c.started, c.trashed)
+	}
+	if got := listDir(t, filepath.Dir(c.from)); got != "notes.txt" {
+		t.Errorf("left in Downloads: %s", got)
+	}
+}
+
+func TestMacLoose(t *testing.T) {
+	t.Setenv("HOME", "/Users/x")
+	for p, want := range map[string]string{
+		"/Users/x/Downloads/Crew.app": "downloads", "/Users/x/Downloads/a/Crew 2.app": "downloads", "/Users/x/Desktop/Crew.app": "desktop",
+		"/Users/x/Downloads2/Crew.app": "", "/Users/x/Applications/Crew.app": "", "/Applications/Crew.app": "", "/Users/x/Games/Crew.app": "", "": "",
+		"/private/var/folders/x/T/AppTranslocation/1-2/d/Crew.app": "",
+	} {
+		if got := macLoose(p); got != want {
+			t.Errorf("macLoose(%q) = %q, want %q", p, got, want)
+		}
+	}
+}
+
+// Only one app per settings, wherever the second bundle lies; the first is asked to show its window.
+func TestMacSingleInstance(t *testing.T) {
+	if s := os.Getenv("POECREW_TEST_INSTANCE"); s != "" { // the second app, a process of its own
+		if singleInstance(s) {
+			os.Exit(3)
+		}
+		os.Exit(0)
+	}
+	s := filepath.Join(t.TempDir(), "settings.json")
+	if !singleInstance(s) {
+		t.Fatal("the first app does not start")
+	}
+	defer func() { instanceLock.Close(); instanceLock = nil }()
+	cmd := exec.Command(os.Args[0], "-test.run", "^TestMacSingleInstance$")
+	cmd.Env = append(os.Environ(), "POECREW_TEST_INSTANCE="+s)
+	if err := cmd.Run(); err != nil {
+		t.Errorf("a second app starts next to the first: %v", err)
+	}
+	select {
+	case <-showReq:
+	case <-time.After(3 * time.Second):
+		t.Error("the first app was not asked to show its window")
+	}
 }
 
 // The disk image is a place an app cannot stay in either.

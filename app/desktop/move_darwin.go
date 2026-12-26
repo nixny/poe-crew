@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io/fs"
 	"log"
@@ -26,6 +27,10 @@ var (
 		home, _ := os.UserHomeDir()
 		return []string{"/Applications", filepath.Join(home, "Applications")}
 	}
+	macLooseDirs = func() map[string]string {
+		home, _ := os.UserHomeDir()
+		return map[string]string{"downloads": filepath.Join(home, "Downloads"), "desktop": filepath.Join(home, "Desktop")}
+	}
 	startMoved     = macStartWhenGone
 	trashMovedWait = 30 * time.Second
 	unpackedID     = func(bundle string) string { return macPlist(bundle, "CFBundleIdentifier") }
@@ -38,6 +43,20 @@ func inPassing(bundle string) bool { return bundle != "" && (isCopy(bundle) || o
 func onReadOnly(path string) bool {
 	var st unix.Statfs_t
 	return unix.Statfs(path, &st) == nil && st.Flags&unix.MNT_RDONLY != 0
+}
+
+// macLoose names the folder if the bundle lies in one that people tidy up ("" = it does not). Nobody is told to move an
+// app from any other place, they may have put it there on purpose.
+func macLoose(bundle string) string {
+	if inPassing(bundle) {
+		return ""
+	}
+	for name, dir := range macLooseDirs() {
+		if strings.HasPrefix(bundle, dir+"/") {
+			return name
+		}
+	}
+	return ""
 }
 
 func macMoveApp(version string) error {
@@ -57,8 +76,14 @@ func macMoveApp(version string) error {
 // A Crew of the same or an older version that is there already is replaced as by an update, the old one stays next to it
 // as "Crew.app.prev" (core.StartGuard). Another app of that name, or a newer Crew, is not touched.
 func macMoveBundle(running, version string) error {
-	if !inPassing(running) {
-		return fmt.Errorf("%w: it is not in a temporary place", errMoveFailed)
+	from := "" // where the player put it
+	switch {
+	case isCopy(running):
+		from = originalOf(running)
+	case macLoose(running) != "":
+		from = running
+	case !inPassing(running):
+		return fmt.Errorf("%w: it does not lie in a temporary place", errMoveFailed)
 	}
 	dir := macAppDir()
 	if dir == "" {
@@ -81,7 +106,9 @@ func macMoveBundle(running, version string) error {
 	if err := os.Mkdir(fresh, 0o755); err != nil {
 		return err
 	}
-	if out, err := exec.Command("/usr/bin/ditto", running, filepath.Join(fresh, "Crew.app")).CombinedOutput(); err != nil {
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second) // macOS may ask about "Downloads" here too
+	defer cancel()
+	if out, err := exec.CommandContext(ctx, "/usr/bin/ditto", running, filepath.Join(fresh, "Crew.app")).CombinedOutput(); err != nil {
 		return fmt.Errorf("copy: %v: %s", err, strings.TrimSpace(string(out)))
 	}
 	if err := unquarantine(fresh); err != nil {
@@ -109,10 +136,8 @@ func macMoveBundle(running, version string) error {
 	if err := startMoved(target, args); err != nil {
 		return err
 	}
-	if isCopy(running) {
-		if from := originalOf(running); from != "" { // where the player unpacked it
-			macTrashMoved(from, target)
-		}
+	if from != "" {
+		macTrashMoved(from, target)
 	}
 	return nil
 }
@@ -150,7 +175,11 @@ func macTrashMoved(from, target string) {
 			done <- fmt.Errorf("it cannot be read or is another app (bundle id %q)", id)
 			return
 		}
-		done <- trash(from)
+		err = trash(from)
+		if err == nil {
+			macRemoveOld(from)
+		}
+		done <- err
 	}()
 	select {
 	case err := <-done:

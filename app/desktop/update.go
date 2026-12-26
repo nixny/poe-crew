@@ -34,6 +34,9 @@ var (
 	// appCopy tells whether the system runs the app from a temporary copy (macOS, a downloaded app that was never moved,
 	// update_darwin.go): it cannot update itself there, and the page says what to do.
 	appCopy = func() bool { return false }
+	// appLoose names the folder the app runs from if that is one people tidy up, "downloads" or "desktop" (macOS, a
+	// bundle dragged there from the disk image, move_darwin.go): everything works there, until somebody clears it.
+	appLoose = func() string { return "" }
 	// restartSelf starts the (now new) app again; the caller ends the current one when it returns nil.
 	restartSelf = func() error {
 		exe, err := os.Executable()

@@ -39,8 +39,11 @@ func init() {
 	}
 	updateTarget = macUpdateTarget
 	exe, err := os.Executable()
-	passing := err == nil && inPassing(appBundle(exe)) // stays so while the app runs
-	appCopy = func() bool { return passing }
+	if err == nil { // both stay so while the app runs
+		passing, loose := inPassing(appBundle(exe)), macLoose(appBundle(exe))
+		appCopy = func() bool { return passing }
+		appLoose = func() string { return loose }
+	}
 	applyStaged = macApplyStaged
 	restartSelf = macRestartSelf
 }
