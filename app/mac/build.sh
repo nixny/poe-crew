@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Builds the Crew app for the Mac (Apple silicon) as an app bundle, ad-hoc signed:
-#   app/mac/build.sh <version> <out-dir>  →  <out-dir>/Crew.app and <out-dir>/poecrew-app-mac.zip (the name .github/workflows/release.yml expects)
+#   app/mac/build.sh <version> <out-dir>  →  <out-dir>/Crew.app and, both holding it (the names .github/workflows/release.yml expects),
+#     <out-dir>/poecrew-app-mac.zip   what the app updates itself from
+#     <out-dir>/poecrew-app-mac.dmg   to download: a window with the app and "Applications" to drag it to
 # Runs on a Mac with Go and the Xcode command line tools (the windows use Cocoa and WebKit through cgo).
 # GOARCH=amd64 builds for Intel Macs instead.
 set -euo pipefail
@@ -76,5 +78,20 @@ PLIST
 codesign --force --deep --sign - "$app"
 rm -f "$out/poecrew-app-mac.zip"
 ditto -c -k --keepParent "$app" "$out/poecrew-app-mac.zip"
-echo "built $app and $out/poecrew-app-mac.zip"
+
+# The disk image. The window's look comes from app/mac/dsstore.py.
+img="$out/dmg"
+rm -rf "$img" "$out/poecrew-app-mac.dmg"
+mkdir "$img"
+ditto "$app" "$img/Crew.app"
+ln -s /Applications "$img/Applications"
+python3 -I "$root/app/mac/dsstore.py" "$img/.DS_Store"
+for try in 1 2 3 4 5; do # now and then the system still holds the image it is filling ("Resource busy")
+  if hdiutil create -quiet -ov -volname Crew -srcfolder "$img" -fs HFS+ -format UDZO -imagekey zlib-level=9 "$out/poecrew-app-mac.dmg"; then break; fi
+  [ "$try" -lt 5 ] || { echo "the disk image could not be made" >&2; exit 1; }
+  sleep $((try * 2))
+done
+rm -rf "$img"
+hdiutil verify -quiet "$out/poecrew-app-mac.dmg"
+echo "built $app, $out/poecrew-app-mac.zip and $out/poecrew-app-mac.dmg"
 if [ -n "${POECREW_REPORT_WEBHOOK:-}" ]; then echo "  bug reports: to Discord"; else echo "  bug reports: GitHub only (no webhook)"; fi
