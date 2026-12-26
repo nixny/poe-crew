@@ -14,7 +14,7 @@ import (
 
 // Event is one line the app recognised in the player's game log (app/core/gamelog.go).
 type Event struct {
-	Kind      string         // area_gen, area_name, played, level, death, act, map, crash, session_start, session_end
+	Kind      string         // area_gen, area_name, played, deaths, login, level, death, act, map, crash, session_start, session_end
 	Character string         // level, death
 	Class     string         // level
 	Level     int            // level
@@ -23,7 +23,7 @@ type Event struct {
 	AreaLevel int            // map
 	CharLevel int            // map: the character's level, if the event knows it (else that of the one last seen)
 	Area      string         // area_name, map; death: where it happened, if the event knows (else the last area)
-	Value     int64          // played: seconds; map: the run's seconds
+	Value     int64          // played: seconds; deaths: the game's number; map: the run's seconds
 	Part      string         // act (found by the app, package gameplay)
 	N         int            // act
 	Deaths    int            // map: the player's own deaths, when the event knows them (version 1's runs)
@@ -49,7 +49,7 @@ func (g *Game) Apply(m *Member, e Event, at int64, roll bool, cards []triggers.C
 	it := g.apply(m, e, at, roll, cards)
 	m.P.Seen = max(m.P.Seen, at)
 	switch e.Kind {
-	case "level", "death", "map", "crash", "played", "counters":
+	case "level", "death", "map", "crash", "played", "deaths", "counters":
 		g.settle(m, at)
 		got := m.Award(at)
 		if roll && it != nil && len(got) > 0 { // live only: one card for the rarest new title
@@ -91,6 +91,10 @@ func (g *Game) apply(m *Member, e Event, at int64, roll bool, cards []triggers.C
 		return nil
 	case "session_start", "session_end":
 		g.leave(m, at)
+		p.CharSure, p.DeathsTold = false, 0
+		return nil
+	case "login": // back at the choice of characters: whoever plays next, no line has named them yet
+		p.CharSure, p.DeathsTold = false, 0
 		return nil
 	case "area_name":
 		p.LastArea = clip(e.Area, 60)
@@ -98,6 +102,11 @@ func (g *Game) apply(m *Member, e Event, at int64, roll bool, cards []triggers.C
 	case "played": // /played names no character: it is the one last seen
 		if ch := m.Char(p.LastChar); ch != nil && e.Value > 0 && e.Value < 100*365*86400 {
 			ch.Played = e.Value
+		}
+	case "deaths":
+		if e.Value > 0 && e.Value <= maxDeathsTold {
+			p.DeathsTold = int(e.Value)
+			m.raise()
 		}
 	case "counters":
 		p.count(e.Add, e.Max)
@@ -146,7 +155,8 @@ func (g *Game) own(m *Member, e Event, at int64, roll bool, cards []triggers.Car
 		m.suggest(name, e, at, areaID)
 		return nil
 	}
-	p.LastChar = ch.Name
+	p.LastChar, p.CharSure = ch.Name, true
+	m.raise() // what the game told before this line counts before it
 	oldClass := ch.Class
 	ch.note(e, at, areaID)
 	if e.Kind == "death" {
@@ -599,6 +609,25 @@ func (g *Game) names(ids []string) string {
 		}
 	}
 	return strings.Join(n, ", ")
+}
+
+// maxDeathsTold is the most deaths taken from /deaths: far above what anybody reaches.
+const maxDeathsTold = 1_000_000
+
+// raise lifts a character's deaths to the number the game gave for /deaths: those the app missed are made up for. When
+// and where they happened nobody knows, so they are in no list, streak or part of the game, and bring no card. Never
+// down: a name can have been another character's before.
+//
+// The game does not say whose number it is, and a wrong one could not be taken back. So it waits until a line names one
+// of the player's characters and is forgotten when they go back to choose one.
+func (m *Member) raise() {
+	p := m.P
+	ch := m.Char(p.LastChar)
+	if p.DeathsTold == 0 || !p.CharSure || ch == nil {
+		return
+	}
+	ch.Deaths, ch.DeathsWhole = max(ch.Deaths, p.DeathsTold), true
+	p.DeathsTold = 0
 }
 
 // note takes over what a level-up or death says about the character.

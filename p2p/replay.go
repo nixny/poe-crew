@@ -195,8 +195,9 @@ func gameEvents(e Event) []crewstate.Event {
 		}
 		return append(out, crewstate.Event{Kind: "area_name", Area: e.Area})
 	case "stat":
-		if e.Stat == "played" {
-			return []crewstate.Event{{Kind: "played", Value: e.Value}}
+		switch e.Stat {
+		case "played", "deaths", "login":
+			return []crewstate.Event{{Kind: e.Stat, Value: e.Value}}
 		}
 	case "act":
 		return []crewstate.Event{{Kind: "act", AreaID: e.AreaID, Area: e.Area, Part: e.Part, N: e.N}}

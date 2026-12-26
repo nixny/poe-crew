@@ -78,7 +78,7 @@ type appEvent struct {
 	AreaID    string         `json:"area_id"`
 	AreaLevel int            `json:"area_level"`
 	Area      string         `json:"area"`
-	Value     int64          `json:"value"` // played: seconds; map: the run's seconds
+	Value     int64          `json:"value"` // played: seconds; deaths: the game's number; map: the run's seconds
 	Part      string         `json:"part"`  // act (found by the app, package gameplay)
 	N         int            `json:"n"`
 	Seed      string         `json:"seed"`
@@ -134,7 +134,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request, c *reqCtx)
 		a.EventSeq = e.Seq
 		accepted++
 		switch e.Kind {
-		case "death", "level", "act", "map", "crash":
+		case "death", "level", "act", "map", "crash", "deaths", "login":
 			keep = true
 		}
 		at := now

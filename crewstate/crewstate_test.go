@@ -71,6 +71,10 @@ func history(seed uint64) []step {
 				Continued: r.IntN(15) == 0, Boss: []string{"", "", "The Bodach"}[r.IntN(3)], BossDied: []string{"", ch}[r.IntN(2):][:1]}
 		case k < 96:
 			e = Event{Kind: "crash", Reason: "desync"}
+		case k < 97:
+			e = Event{Kind: "deaths", Value: int64(r.IntN(2000) + 1)}
+		case k < 98:
+			e = Event{Kind: "login"}
 		default:
 			e = Event{Kind: "played", Value: int64(r.IntN(100000) + 1)}
 		}
@@ -274,6 +278,61 @@ func TestSuggested(t *testing.T) {
 	if len(anna.Suggested) != maxSuggested || anna.Suggested[maxSuggested-1].Name != fmt.Sprint("Other", 2*maxSuggested-1) {
 		t.Fatalf("the latest ones only: %d", len(anna.Suggested))
 	}
+}
+
+// The game's own count (/deaths) lifts the character that is played, never another one and never down, and says nothing
+// about when, where or in what streak.
+func TestDeathsTold(t *testing.T) {
+	g := &Game{Crew: &Crew{}, Members: []*Member{{ID: "anna", Name: "Anna", P: &Player{},
+		Chars: []*Character{{Name: "Hero"}, {Name: "Alt"}}}}}
+	m := g.Members[0]
+	at := int64(1_700_000_000)
+	line := func(kind, name string, told int64) *FeedItem {
+		at += 3600
+		return g.Apply(m, Event{Kind: kind, Character: name, Level: 20, Value: told}, at, true, nil)
+	}
+	want := func(when string, hero, alt int) {
+		t.Helper()
+		if m.Chars[0].Deaths != hero || m.Chars[1].Deaths != alt {
+			t.Fatalf("%s: %d and %d deaths, want %d and %d", when, m.Chars[0].Deaths, m.Chars[1].Deaths, hero, alt)
+		}
+	}
+	line("deaths", "", 5)
+	want("nobody named yet", 0, 0)
+	line("death", "Hero", 0)
+	want("what waited comes before the death", 6, 0)
+	if it := line("deaths", "", 9); it != nil {
+		t.Fatalf("an entry for it: %+v", it)
+	}
+	want("while the hero plays", 9, 0)
+	if it := line("deaths", "", 12); it == nil || it.Kind != "title" || len(it.Cards) > 0 {
+		t.Fatalf("the title for ten deaths comes without a card: %+v", it)
+	}
+	for _, n := range []int64{3, 0, -4, maxDeathsTold + 1, 1 << 40} {
+		line("deaths", "", n)
+		want(fmt.Sprint("told ", n), 12, 0)
+	}
+	if h := g.Crew.History.Deaths; len(h) != 1 || m.Chars[0].DeathsBy["other"] != 1 || m.P.StreakBest != 1 {
+		t.Fatalf("more than the one death that was seen: %v %v, streak %d", h, m.Chars[0].DeathsBy, m.P.StreakBest)
+	}
+	for _, back := range []string{"login", "session_start", "session_end"} {
+		alt := m.Chars[1].Deaths
+		line(back, "", 0)
+		line("deaths", "", 500)
+		want(back+": it is not sure who plays", 12, alt)
+		line(back, "", 0) // and somebody else is chosen
+		line("level", "Hero", 0)
+		want(back+": the number was not the hero's", 12, alt)
+		line(back, "", 0)
+		line("deaths", "", int64(alt+30))
+		line("level", "Friend", 0) // somebody in the same group: not one of the player's
+		want(back+": a friend's level-up", 12, alt)
+		line("level", "Alt", 0)
+		want(back+": the other one plays", 12, alt+30)
+	}
+	g.Crew = nil
+	line("deaths", "", 200)
+	want("in no crew", 12, 200)
 }
 
 // The stored types keep the server's data file names: an old file loads into them.

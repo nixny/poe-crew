@@ -2,6 +2,7 @@ package p2p
 
 import (
 	"encoding/json"
+	"maps"
 	"poecrew/crewstate"
 	"reflect"
 	"testing"
@@ -115,6 +116,33 @@ func TestSuggestedCharacters(t *testing.T) {
 		if len(f) != 2 || len(f[0].Cards)+len(f[1].Cards) != 0 {
 			t.Fatalf("feed: %+v", f)
 		}
+	}
+}
+
+// The game's own count of deaths (/deaths) counts the same in everybody's copy, also for a character that is listed only
+// later.
+func TestDeathsToldP2P(t *testing.T) {
+	a, b, _ := crewOfThree(t)
+	lists(b.n, "Hero")
+	for _, e := range []Event{{Type: "level", Character: "Hero", Level: 20}, {Type: "stat", Stat: "deaths", Value: 37},
+		{Type: "death", Character: "Hero"}, {Type: "stat", Stat: "login"}, {Type: "stat", Stat: "deaths", Value: 80},
+		{Type: "level", Character: "Alt", Level: 5}, {Type: "stat", Stat: "login"}, {Type: "level", Character: "Hero", Level: 21}} {
+		if _, err := b.n.AddEvent(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, want := range []map[string]int{{"Hero": 38}, {"Hero": 38, "Alt": 80}} {
+		mustSync(t, a, b)
+		for _, p := range a.n.Store.Players() {
+			got := map[string]int{}
+			for name, ch := range p.Characters {
+				got[name] = ch.Deaths
+			}
+			if p.ID == b.n.ID.ID() && !maps.Equal(got, want) {
+				t.Fatalf("Anna sees %v, want %v", got, want)
+			}
+		}
+		lists(b.n, "Alt")
 	}
 }
 

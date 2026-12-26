@@ -81,9 +81,12 @@ func convergeOnce(t *testing.T, seed uint64) {
 		switch x := rng.IntN(100); {
 		case x < 45: // play
 			if !removed[p] {
-				typ := []string{"death", "level", "area"}[rng.IntN(3)]
 				lists(p.n, "C"+p.n.ID.ID()[:3])
-				p.n.AddEvent(Event{Type: typ, Character: "C" + p.n.ID.ID()[:3], Level: rng.IntN(100) + 1})
+				e := Event{Type: []string{"death", "level", "area", "stat"}[rng.IntN(4)], Character: "C" + p.n.ID.ID()[:3], Level: rng.IntN(100) + 1}
+				if e.Type == "stat" {
+					e = Event{Type: "stat", Stat: []string{"deaths", "login"}[rng.IntN(2)], Value: int64(rng.IntN(200))}
+				}
+				p.n.AddEvent(e)
 			}
 		case x < 55: // come or go
 			p.down.Store(!p.down.Load())
@@ -222,6 +225,9 @@ func TestFullCrewAtOnce(t *testing.T) {
 				if rand.IntN(10) < 7 {
 					e = Event{Type: "death", Character: "Hero", AreaID: "MapCrypt", Area: "Crypt"}
 					want[i]++
+				} else if k > 0 && rand.IntN(10) == 0 { // the game says there were two more
+					want[i] += 2
+					e = Event{Type: "stat", Stat: "deaths", Value: int64(want[i])}
 				}
 				rec, err := p.n.AddEvent(e)
 				if err != nil {

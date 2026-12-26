@@ -219,7 +219,7 @@ type Event struct {
 	Class     string `json:"class,omitempty"`
 	Level     int    `json:"level,omitempty"`
 	Area      string `json:"area,omitempty"`
-	Stat      string `json:"stat,omitempty"`
+	Stat      string `json:"stat,omitempty"`  // played, deaths; login (no value): crewstate.Event has them as kinds
 	Value     int64  `json:"value,omitempty"` // stat: its value; map: the run's seconds
 	// act, map, crash (found in the player's log, package gameplay)
 	AreaID    string         `json:"area_id,omitempty"`
