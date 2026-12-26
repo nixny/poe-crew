@@ -24,9 +24,10 @@ import (
 type Player struct {
 	LastArea       string   `json:"last_area,omitempty"`        // where the player last was in the game
 	LastAreaID     string   `json:"last_area_id,omitempty"`     // the game's id of that area (says which act)
-	LastChar       string   `json:"last_char,omitempty"`        // own character last seen in the log (for /played)
+	LastChar       string   `json:"last_char,omitempty"`        // own character last seen in the log
 	CharSure       bool     `json:"char_sure,omitempty"`        // it plays right now: not back at the choice of characters since
-	DeathsTold     int      `json:"deaths_told,omitempty"`      // the game's answer to /deaths, until it is sure whose it is (raise)
+	DeathsTold     int      `json:"deaths_told,omitempty"`      // the game's answer to /deaths, until it is sure whose it is (told)
+	PlayedTold     int64    `json:"played_told,omitempty"`      // likewise to /played, in seconds
 	StreakN        int      `json:"streak_n,omitempty"`         // current death streak (package triggers)
 	StreakAt       int64    `json:"streak_at,omitempty"`        // time of its last death
 	StreakList     bool     `json:"streak_list,omitempty"`      // its announcer playlist came up (rolled at its 2nd death)

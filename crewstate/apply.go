@@ -89,24 +89,25 @@ func (g *Game) apply(m *Member, e Event, at int64, roll bool, cards []triggers.C
 		g.enter(m, area, clip(e.Seed, 24), at) // ends the stay before, where the player still is until the next line
 		p.LastAreaID = area
 		return nil
-	case "session_start", "session_end":
-		g.leave(m, at)
-		p.CharSure, p.DeathsTold = false, 0
-		return nil
-	case "login": // back at the choice of characters: whoever plays next, no line has named them yet
-		p.CharSure, p.DeathsTold = false, 0
+	case "session_start", "session_end", "login":
+		if e.Kind != "login" {
+			g.leave(m, at)
+		}
+		// Back at the choice of characters: whoever plays next, no line has named them yet.
+		p.CharSure, p.DeathsTold, p.PlayedTold = false, 0, 0
 		return nil
 	case "area_name":
 		p.LastArea = clip(e.Area, 60)
 		return nil
-	case "played": // /played names no character: it is the one last seen
-		if ch := m.Char(p.LastChar); ch != nil && e.Value > 0 && e.Value < 100*365*86400 {
-			ch.Played = e.Value
+	case "played":
+		if e.Value > 0 && e.Value < 100*365*86400 {
+			p.PlayedTold = e.Value
+			m.told()
 		}
 	case "deaths":
 		if e.Value > 0 && e.Value <= maxDeathsTold {
 			p.DeathsTold = int(e.Value)
-			m.raise()
+			m.told()
 		}
 	case "counters":
 		p.count(e.Add, e.Max)
@@ -156,7 +157,7 @@ func (g *Game) own(m *Member, e Event, at int64, roll bool, cards []triggers.Car
 		return nil
 	}
 	p.LastChar, p.CharSure = ch.Name, true
-	m.raise() // what the game told before this line counts before it
+	m.told() // what the game told before this line counts before it
 	oldClass := ch.Class
 	ch.note(e, at, areaID)
 	if e.Kind == "death" {
@@ -614,20 +615,27 @@ func (g *Game) names(ids []string) string {
 // maxDeathsTold is the most deaths taken from /deaths: far above what anybody reaches.
 const maxDeathsTold = 1_000_000
 
-// raise lifts a character's deaths to the number the game gave for /deaths: those the app missed are made up for. When
-// and where they happened nobody knows, so they are in no list, streak or part of the game, and bring no card. Never
-// down: a name can have been another character's before.
+// told gives the character that is played what the game answered to /deaths and /played.
 //
-// The game does not say whose number it is, and a wrong one could not be taken back. So it waits until a line names one
-// of the player's characters and is forgotten when they go back to choose one.
-func (m *Member) raise() {
+// The game does not say whose numbers these are, and a wrong one would spoil another character's. So they wait until a
+// line names one of the player's characters and are forgotten when they go back to choose one.
+//
+// The deaths go up to the game's number: those the app missed are made up for. When and where they happened nobody
+// knows, so they are in no list, streak or part of the game, and bring no card. Never down: a name can have been another
+// character's before. The play time is simply the game's.
+func (m *Member) told() {
 	p := m.P
 	ch := m.Char(p.LastChar)
-	if p.DeathsTold == 0 || !p.CharSure || ch == nil {
+	if !p.CharSure || ch == nil {
 		return
 	}
-	ch.Deaths, ch.DeathsWhole = max(ch.Deaths, p.DeathsTold), true
-	p.DeathsTold = 0
+	if p.DeathsTold > 0 {
+		ch.Deaths, ch.DeathsWhole = max(ch.Deaths, p.DeathsTold), true
+	}
+	if p.PlayedTold > 0 {
+		ch.Played = p.PlayedTold
+	}
+	p.DeathsTold, p.PlayedTold = 0, 0
 }
 
 // note takes over what a level-up or death says about the character.

@@ -401,7 +401,7 @@ func TestClaimV1AfterAssistant(t *testing.T) {
 	}
 }
 
-// The game's own number (/deaths) has 1.x's deaths in it already: taking over after it does not count them twice.
+// The game's own numbers (/deaths, /played) have 1.x's in them already: taking over after them does not count twice.
 func TestClaimV1AfterDeathsTold(t *testing.T) {
 	ts := newTestServer(t)
 	if _, err := ImportV1(v1Fixture(t), ts.s.st, "Alte Crew", "Anna", ts.now); err != nil {
@@ -410,10 +410,10 @@ func TestClaimV1AfterDeathsTold(t *testing.T) {
 	nora := ts.login("Nora")
 	nora.must("/api/v2/me/characters", map[string]any{"characters": []map[string]any{{"name": "IceAnna", "main": true}}})
 	nora.must("/api/v2/app/events", map[string]any{"epoch": "e", "events": []map[string]any{{"seq": 1, "kind": "deaths", "value": 12},
-		{"seq": 2, "kind": "death", "character": "IceAnna"}, {"seq": 3, "kind": "login"}, {"seq": 4, "kind": "deaths", "value": 99}}})
+		{"seq": 2, "kind": "played", "value": 40000}, {"seq": 3, "kind": "death", "character": "IceAnna"}, {"seq": 4, "kind": "login"}, {"seq": 5, "kind": "deaths", "value": 99}}})
 	nora.must("/api/v2/me/claim-v1", map[string]any{"name": "Anna", "pin": "4711"})
 	_, me := nora.get("/api/v2/me")
-	if ch := me["characters"].([]any)[0].(map[string]any); ch["name"] != "IceAnna" || ch["deaths"].(float64) != 13 {
+	if ch := me["characters"].([]any)[0].(map[string]any); ch["name"] != "IceAnna" || ch["deaths"].(float64) != 13 || ch["played"].(float64) != 40000 {
 		t.Fatalf("merged: %v", ch)
 	}
 }

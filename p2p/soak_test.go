@@ -84,7 +84,7 @@ func convergeOnce(t *testing.T, seed uint64) {
 				lists(p.n, "C"+p.n.ID.ID()[:3])
 				e := Event{Type: []string{"death", "level", "area", "stat"}[rng.IntN(4)], Character: "C" + p.n.ID.ID()[:3], Level: rng.IntN(100) + 1}
 				if e.Type == "stat" {
-					e = Event{Type: "stat", Stat: []string{"deaths", "login"}[rng.IntN(2)], Value: int64(rng.IntN(200))}
+					e = Event{Type: "stat", Stat: []string{"deaths", "played", "login"}[rng.IntN(3)], Value: int64(rng.IntN(200))}
 				}
 				p.n.AddEvent(e)
 			}

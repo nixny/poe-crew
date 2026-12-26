@@ -335,6 +335,46 @@ func TestDeathsTold(t *testing.T) {
 	want("in no crew", 12, 200)
 }
 
+// The game's play time (/played) goes to the character that is played like its deaths, and is taken as it is.
+func TestPlayedTold(t *testing.T) {
+	g := &Game{Crew: &Crew{}, Members: []*Member{{ID: "anna", Name: "Anna", P: &Player{LastChar: "Hero"},
+		Chars: []*Character{{Name: "Hero", Char: Char{Played: 90}}, {Name: "Alt"}}}}}
+	m := g.Members[0]
+	for i, s := range []struct {
+		kind, name string
+		told       int64
+		hero, alt  int64
+	}{
+		{"played", "", 7200, 90, 0}, // the hero was seen last, but not since the game was started
+		{"level", "Friend", 0, 90, 0},
+		{"level", "Hero", 0, 7200, 0},
+		{"played", "", 9000, 9000, 0},
+		{"played", "", 8000, 8000, 0},
+		{"played", "", 0, 8000, 0},
+		{"played", "", 100 * 365 * 86400, 8000, 0},
+		{"level", "Alt", 0, 8000, 0}, // the hero has it, it does not go on to the next one
+		{"login", "", 0, 8000, 0},
+		{"played", "", 60, 8000, 0},
+		{"played", "", 70, 8000, 0},
+		{"deaths", "", 3, 8000, 0},
+		{"level", "Alt", 0, 8000, 70},
+		{"session_end", "", 0, 8000, 70},
+		{"played", "", 500, 8000, 70},
+		{"login", "", 0, 8000, 70},
+		{"death", "Hero", 0, 8000, 70}, // it was not the hero's
+	} {
+		if it := g.Apply(m, Event{Kind: s.kind, Character: s.name, Level: 20, Value: s.told}, 1_700_000_000+int64(i)*3600, true, nil); it != nil && s.kind == "played" {
+			t.Fatalf("%d: an entry for it: %+v", i, it)
+		}
+		if m.Chars[0].Played != s.hero || m.Chars[1].Played != s.alt {
+			t.Fatalf("%d, %s %s %d: %d and %d seconds, want %d and %d", i, s.kind, s.name, s.told, m.Chars[0].Played, m.Chars[1].Played, s.hero, s.alt)
+		}
+	}
+	if m.Chars[0].Deaths != 1 || m.Chars[1].Deaths != 3 {
+		t.Fatalf("both numbers wait at the same time: %d and %d deaths", m.Chars[0].Deaths, m.Chars[1].Deaths)
+	}
+}
+
 // The stored types keep the server's data file names: an old file loads into them.
 func TestStoredNames(t *testing.T) {
 	var x struct {

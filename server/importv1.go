@@ -903,8 +903,8 @@ func (s *Server) handleClaimV1(w http.ResponseWriter, r *http.Request, c *reqCtx
 }
 
 // mergeV1Char adds a 1.x character's numbers to the account's character of the same name: 1.x ended where 2.0
-// began, so deaths, deaths per part and play time add up, the level is the higher one, and each level keeps the
-// time it was first reached. Deaths that went by the game's own number (/deaths) have 1.x's in them already.
+// began, so deaths and deaths per part add up, the level is the higher one, and each level keeps the time it was
+// first reached. The game's own numbers (/deaths, /played) have 1.x's in them already.
 func mergeV1Char(own, old *Character) {
 	own.Level = max(own.Level, old.Level)
 	if own.DeathsWhole {
@@ -912,7 +912,9 @@ func mergeV1Char(own, old *Character) {
 	} else {
 		own.Deaths += old.Deaths
 	}
-	own.Played += old.Played
+	if own.Played == 0 {
+		own.Played = old.Played
+	}
 	if own.Class == "" {
 		own.Class = old.Class
 	}

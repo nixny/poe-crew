@@ -792,12 +792,12 @@ func (a *app) p2pEvent(e *core.LogEvent) {
 		pe.Type, pe.Add, pe.Max = "counters", e.Add, e.Max
 	case "afk": // away from the keyboard (Value 1) or back (0): only when it changes, the crew bar shows it
 		pe.Type, pe.Value = "afk", min(max(e.Value, 0), 1)
-	case "played": // the player typed /played; the app never types anything into the game
+	case "played": // the player typed /played (crewstate: told); the app never types anything into the game
 		if e.Value <= 0 {
 			return
 		}
 		pe.Type, pe.Stat, pe.Value = "stat", "played", e.Value
-	case "deaths": // the game's answer to /deaths lifts the character's count (crewstate: raise)
+	case "deaths": // the game's answer to /deaths lifts the character's count (crewstate: told)
 		if e.Value <= 0 {
 			return
 		}

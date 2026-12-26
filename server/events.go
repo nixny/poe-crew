@@ -134,7 +134,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request, c *reqCtx)
 		a.EventSeq = e.Seq
 		accepted++
 		switch e.Kind {
-		case "death", "level", "act", "map", "crash", "deaths", "login":
+		case "death", "level", "act", "map", "crash", "deaths", "played", "login":
 			keep = true
 		}
 		at := now
