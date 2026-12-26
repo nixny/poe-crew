@@ -42,7 +42,10 @@ func (c *Client) LoginWithDiscord(ctx context.Context, openBrowser func(string) 
 		return "", err
 	}
 	state := hex.EncodeToString(mark)
-	codes := make(chan string, 1)
+	// What the browser brings back: a code to swap for the token, or why there is none (the server sends the browser
+	// here in both cases, so the app does not wait for a login nobody will finish any more).
+	type result struct{ code, fail string }
+	results := make(chan result, 1)
 	srv := &http.Server{
 		ReadHeaderTimeout: 5 * time.Second,
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -51,12 +54,22 @@ func (c *Client) LoginWithDiscord(ctx context.Context, openBrowser func(string) 
 				http.NotFound(w, r)
 				return
 			}
-			code := r.URL.Query().Get("code")
+			res := result{code: r.URL.Query().Get("code")}
+			if res.code == "" {
+				// Only the two reasons the server knows become a text of the app; anything else reads as the first.
+				if res.fail = r.URL.Query().Get("error"); res.fail != "auth.discord" {
+					res.fail = "auth.cancelled"
+				}
+			}
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			// Deliberately plain: the user only needs to know they can go back to the app.
-			fmt.Fprint(w, "<!doctype html><meta charset=utf-8><title>Crew</title><p>OK – Crew is logged in. You can close this tab.</p>")
+			// Deliberately plain: the user only needs to know whether it worked and that they can go back to the app.
+			if res.fail == "" {
+				fmt.Fprint(w, "<!doctype html><meta charset=utf-8><title>Crew</title><p>OK – Crew is logged in. You can close this tab.</p>")
+			} else {
+				fmt.Fprint(w, "<!doctype html><meta charset=utf-8><title>Crew</title><p>Crew is not logged in. Go back to the app and try again. You can close this tab.</p>")
+			}
 			select {
-			case codes <- code:
+			case results <- res:
 			default:
 			}
 		}),
@@ -71,11 +84,11 @@ func (c *Client) LoginWithDiscord(ctx context.Context, openBrowser func(string) 
 	select {
 	case <-ctx.Done():
 		return "", ctx.Err()
-	case code := <-codes:
-		if code == "" {
-			return "", errors.New("login cancelled")
+	case res := <-results:
+		if res.fail != "" {
+			return "", &APIError{Code: res.fail}
 		}
-		return c.ExchangeCode(code)
+		return c.ExchangeCode(res.code)
 	}
 }
 

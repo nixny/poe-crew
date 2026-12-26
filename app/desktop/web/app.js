@@ -479,6 +479,7 @@ function wizard(st) {
     } else {
       // A server without Discord never gets here: its address does not pass step 2, and the button asks once more.
       if (!st.logged_in) body.push(h('p', { class: 'lead' }, t('wiz.server_login'))); // signed in: nothing left to say about how
+      loginEnded(st);
       if (!st.logged_in) S.wizOk = 0;
       const myCrew = ((st.me || {}).crew || {}).name;
       body.push(h('div', { id: 'wtarget' }, st.logged_in ? bigOk(t('wiz.logged_in'), myCrew ? h('p', { class: 'alt' }, t('wiz.in_crew', { crew: myCrew })) : '')
@@ -2617,10 +2618,21 @@ function dashBtn(label, page, cls) {
     ic('pfeil', 's'), label);
 }
 
+// loginEnded says once why a sign-in that waited for the browser ended without one: the server sends the browser back
+// to the app with the reason (cancelled at Discord, or Discord did not confirm), and the button is simply there again
+// (found by the Mac session, 26.12.). "Cancel" in the app itself leaves no reason and says nothing.
+function loginEnded(st) {
+  if (st.logging_in) { S.loginRan = true; return; }
+  if (!S.loginRan) return;
+  S.loginRan = false;
+  if (!st.logged_in && /^auth\./.test(st.error || '')) msg(errText(st.error), true);
+}
+
 // crewChoose: no way to play yet. Alone and the crew without a server go through the assistant's steps; a crew
 // server is set here: address or access code, then the Discord sign-in.
 function crewChoose(st) {
   const out = [h('h2', {}, t('ap.crew')), h('p', { class: 'lead' }, t('crew.choose_lead'))];
+  loginEnded(st);
   const pick = S.crewPick || '';
   const choice = (id, icon, title, sub) => h('button', { type: 'button', class: 'choice' + (pick === id ? ' on' : ''), 'aria-pressed': String(pick === id), onclick: () => { S.crewPick = id; refresh(); } },
     h('span', { class: 'mk big' }, ic(icon)), h('b', {}, title), h('span', {}, sub));

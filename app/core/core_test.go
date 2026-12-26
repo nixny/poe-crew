@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -77,6 +78,42 @@ func TestDiscordLoginFlow(t *testing.T) {
 	}
 	if err := c.Heartbeat(true, false); err != nil {
 		t.Fatalf("heartbeat: %v", err)
+	}
+}
+
+// A login that Discord did not confirm comes back to the app with its reason: the app stops waiting and can say why,
+// and the browser does not claim that it worked. A call with another mark ends nothing.
+func TestDiscordLoginThatFails(t *testing.T) {
+	for back, want := range map[string]string{"error=auth.cancelled": "auth.cancelled", "error=auth.discord": "auth.discord", "error=whatever": "auth.cancelled", "": "auth.cancelled"} {
+		c := NewClient("http://127.0.0.1:1", "", "2.0.0")
+		page := make(chan string, 1)
+		browser := func(u string) error {
+			q, _ := url.Parse(u)
+			to := "http://127.0.0.1:" + q.Query().Get("port") + "/callback?"
+			go func() {
+				if resp, err := http.Get(to + back + "&state=someoneelse"); err == nil {
+					resp.Body.Close()
+				}
+				resp, err := http.Get(to + back + "&state=" + q.Query().Get("state"))
+				if err != nil {
+					page <- err.Error()
+					return
+				}
+				b, _ := io.ReadAll(resp.Body)
+				resp.Body.Close()
+				page <- string(b)
+			}()
+			return nil
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		tok, err := c.LoginWithDiscord(ctx, browser)
+		cancel()
+		if ae, ok := err.(*APIError); !ok || ae.Code != want || tok != "" || c.Token != "" {
+			t.Fatalf("%q: token %q, error %v, want %s", back, tok, err, want)
+		}
+		if p := <-page; !strings.Contains(p, "not logged in") {
+			t.Fatalf("%q: the browser page says %q", back, p)
+		}
 	}
 }
 
