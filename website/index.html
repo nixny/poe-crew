@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Crew for Path of Exile 2 – overlay and dashboard for your group</title>
+<meta name="description" content="Overlay and dashboard for friends who play Path of Exile 2 together. Free for Windows and Mac.">
+<meta name="theme-color" content="#04061A">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Crew for Path of Exile 2 – overlay and dashboard for your group">
+<meta property="og:description" content="Overlay and dashboard for friends who play Path of Exile 2 together. Free for Windows and Mac.">
+<meta property="og:locale" content="en_GB">
+<meta property="og:url" content="https://nixny.github.io/poe-crew/"><meta property="og:image" content="https://nixny.github.io/poe-crew/bilder/vorschau.png"><meta name="twitter:card" content="summary_large_image"><link rel="canonical" href="https://nixny.github.io/poe-crew/">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="alternate" hreflang="en" href="index.html"><link rel="alternate" hreflang="de" href="de/index.html">
+<link rel="preload" href="fonts/ChakraPetch-700-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="seite.css">
+<script src="seite.js"></script>
+</head>
+<body>
+<header class="kopf">
+  <a class="marke" href="index.html" aria-label="Crew"><img src="bilder/crew-wort.svg" alt="" width="132" height="36"></a>
+  <nav aria-label="Page">
+    <a class="weit" href="#install">Install</a>
+    <a class="weit" href="https://discord.gg/PHszYkgMQy">Discord</a>
+    <a href="https://github.com/nixny/poe-crew">GitHub</a>
+    <a href="de/index.html" hreflang="de" lang="de">Deutsch</a>
+  </nav>
+</header>
+
+<main>
+<section class="held">
+  <div class="szene" aria-hidden="true"></div>
+  <div class="mitte">
+    <div class="wort">
+      <h1>Never fight alone.</h1>
+      <p class="lead">When one of you dies, levels up or breaks a record, everybody sees it at once as a card over the game. For friends who play Path of Exile 2 together.</p>
+      <div class="laden">
+        <a class="btn win" href="https://github.com/nixny/poe-crew/releases/download/{VERSION}/poecrew-app-windows-amd64.exe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M4.5 20h15"/></svg><span><b>Download for Windows</b><small>Windows 10 and 11</small></span></a>
+        <a class="btn mac" href="https://github.com/nixny/poe-crew/releases/download/{VERSION}/poecrew-app-mac.dmg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M4.5 20h15"/></svg><span><b>Download for Mac</b><small>macOS 13 or later, Apple chip</small></span></a>
+      </div>
+      <p class="fein">Free and open source. Version {NUMBER}.</p>
+      <p class="fein handy">Crew runs on Windows and Mac. Best open this page on your computer.</p>
+    </div>
+    <ul class="karten" aria-label="What the cards look like in the game">
+      <li><img src="bilder/karte-1.en.webp" alt="Card: Tim died, for the third time in Keth" width="380" height="92"></li>
+      <li><img src="bilder/karte-2.en.webp" alt="Card: Tobi set a new crew record, 12 maps without dying, before: Mara with 11" width="380" height="110"></li>
+      <li><img src="bilder/karte-3.en.webp" alt="Card: Lena reached level 95" width="380" height="74"></li>
+    </ul>
+  </div>
+</section>
+
+<section class="block trailer">
+  <a href="https://youtu.be/ClTa8K4Riq4" class="film">
+    <img src="bilder/trailer.webp" alt="" width="1280" height="720" loading="lazy">
+    <span class="play" aria-hidden="true"><svg viewBox="0 0 52 60"><path d="M4 3 49 30 4 57Z"/></svg></span>
+    <span class="unten"><b>Watch the trailer</b><small>45 seconds, opens YouTube</small></span>
+  </a>
+</section>
+
+<section class="block">
+  <div class="satz"><h2>After the fight, the dashboard keeps score</h2><p>Campaign and endgame for each of you: times, deaths, maps per hour. Plus crowns for the best and over a hundred titles to collect.</p></div>
+  <picture class="bild">
+    <source media="(max-width:640px)" srcset="bilder/dash-handy.en.webp" width="772" height="1240">
+    <img src="bilder/dash-breit.en.webp" alt="The dashboard of a crew: longest map streak without a death, maps in total, maps per hour and a table of all players" width="2240" height="1543" loading="lazy">
+  </picture>
+</section>
+
+<section class="block">
+  <h2>Good to know</h2>
+  <dl class="fakten">
+    <div><dt>All you need is the app</dt><dd>One of you creates the crew and sends out an invitation code. For the connection only that player needs a free Tailscale account. A server of your own is possible, but not required.</dd></div>
+    <div><dt>Crew does not change the game</dt><dd>The app only reads the log file the game writes itself. It does not touch the game’s memory.</dd></div>
+    <div><dt>Your numbers stay in the crew</dt><dd>The app sends them to nobody else. While the game is not running, it rests.</dd></div>
+    <div><dt>Your own sounds, songs and GIFs</dt><dd>Every death and every record sounds the way you want it to.</dd></div>
+    <div><dt>For streams and for playing alone, too</dt><dd>There is a view for OBS, a link for viewers and a mode just for you.</dd></div>
+  </dl>
+</section>
+
+<section class="block" id="install">
+  <h2>Install</h2>
+  <div class="wege">
+    <div class="weg win"><h3>Windows</h3><ol><li><b><a href="https://github.com/nixny/poe-crew/releases/download/{VERSION}/poecrew-app-windows-amd64.exe">Download for Windows</a></b>Put the file into a folder where it can stay, for example <code>C:\Games\Crew</code>, not in “Downloads”.</li><li><b>Double-click it</b>If Windows says “Windows protected your PC”, choose “More info”, then “Run anyway”. The app has no paid certificate.</li><li><b>Follow the assistant</b>It asks for language, crew and characters and tests the overlay.</li><li><b>Set the game to “Windowed Fullscreen”</b>Otherwise the overlay cannot lie over the game.</li></ol></div>
+    <div class="weg mac"><h3>Mac</h3><ol><li><b><a href="https://github.com/nixny/poe-crew/releases/download/{VERSION}/poecrew-app-mac.dmg">Download for Mac</a></b>Open the file and drag “Crew” onto “Applications”.</li><li><b>Double-click Crew in “Applications”</b>The first time macOS stops the app, because it is not notarised by Apple. Close the message.</li><li><b>Allow the app</b>Open System Settings → Privacy &amp; Security and choose “Open Anyway” there.</li><li><b>Follow the assistant</b>After that you find Crew in the menu bar.</li></ol></div>
+  </div>
+  <p class="hilfe">Something does not work? The <a href="https://github.com/nixny/poe-crew/blob/main/docs/en/install.md">install guide</a> has the common questions, or ask on <a href="https://discord.gg/PHszYkgMQy">Discord</a>.</p>
+</section>
+</main>
+
+<footer>
+  <p>A project by nixny. Unofficial fan project, not affiliated with or endorsed by Grinding Gear Games.</p>
+  <p class="links"><a href="https://github.com/nixny/poe-crew">GitHub</a><a href="https://discord.gg/PHszYkgMQy">Discord</a><a href="https://github.com/nixny/poe-crew/releases">All files and versions</a><a href="https://github.com/nixny/poe-crew/blob/main/LICENSE">Licence (AGPL-3.0)</a><a href="licenses.txt">Licence notices</a></p>
+</footer>
+</body>
+</html>
