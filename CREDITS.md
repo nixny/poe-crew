@@ -9,3 +9,4 @@ Crew (for Path of Exile 2) is not affiliated with or endorsed by Grinding Gear G
 | Font Inter | Rasmus Andersson, [rsms.me/inter](https://rsms.me/inter/) | SIL Open Font License 1.1 (`fonts/OFL-Inter.txt`) |
 | Font Chakra Petch | Cadson Demak | SIL Open Font License 1.1 (`fonts/OFL-ChakraPetch.txt`) |
 | Icons (sprite in `index.html`, overlay pages) | made for Crew | as the code (see `LICENSE`) |
+| Software by others inside the programs (Go modules, Go itself, Microsoft's WebView2 loader) | their authors | BSD, MIT, ISC and Apache licences, all texts in [`server/web/licenses.txt`](server/web/licenses.txt), which every program carries (written by `tools/licenses`) |
