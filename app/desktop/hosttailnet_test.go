@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"poecrew/server/discordtest"
 	"poecrew/tailnet"
 	"strings"
 	"testing"
@@ -39,12 +40,12 @@ func TestServerOnlyInTailnet(t *testing.T) {
 
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "poecrew-server")
-	if out, err := exec.Command("go", "build", "-o", bin, "../../cmd/poecrew-server").CombinedOutput(); err != nil {
+	if out, err := exec.Command("go", "build", "-o", bin, "../../tools/testserver").CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
 	data := filepath.Join(dir, "data")
 	srv := exec.Command(bin)
-	srv.Env = append(os.Environ(), "POECREW_LISTEN=127.0.0.1:0", "POECREW_DATA="+data, "POECREW_DEV_LOGIN=1",
+	srv.Env = append(os.Environ(), "POECREW_LISTEN=127.0.0.1:0", "POECREW_DATA="+data,
 		"POECREW_TAILNET_KEY=tskey-auth-test", "POECREW_TAILNET_CONTROL="+control.HTTPTestServer.URL,
 		"POECREW_PUBLIC_URL="+dashURL())
 	srv.Stdout, srv.Stderr = os.Stderr, os.Stderr
@@ -80,7 +81,7 @@ func TestServerOnlyInTailnet(t *testing.T) {
 	if _, err := c.Info(); err != nil {
 		t.Fatalf("server info through the tailnet: %v", err)
 	}
-	tok, err := c.DevLogin("Anna")
+	tok, err := discordtest.Token(c.HTTP, c.Server, "Anna")
 	if err != nil {
 		t.Fatalf("login through the tailnet: %v", err)
 	}

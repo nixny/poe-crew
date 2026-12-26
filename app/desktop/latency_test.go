@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"poecrew/server/discordtest"
 	"tailscale.com/tstest/integration"
 	"tailscale.com/tstest/integration/testcontrol"
 )
@@ -415,7 +416,7 @@ func startServer(t *testing.T) *ownServer {
 	s := &ownServer{t: t, data: t.TempDir(), addr: l.Addr().String()}
 	l.Close()
 	s.url, s.exe = "http://"+s.addr, filepath.Join(t.TempDir(), "poecrew-server")
-	if out, err := exec.Command("go", "build", "-o", s.exe, "poecrew/cmd/poecrew-server").CombinedOutput(); err != nil {
+	if out, err := exec.Command("go", "build", "-o", s.exe, "poecrew/tools/testserver").CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	s.start()
@@ -425,7 +426,7 @@ func startServer(t *testing.T) *ownServer {
 
 func (s *ownServer) start() {
 	s.cmd = exec.Command(s.exe)
-	s.cmd.Env = append(os.Environ(), "POECREW_DEV_LOGIN=1", "POECREW_DATA="+s.data, "POECREW_LISTEN="+s.addr)
+	s.cmd.Env = append(os.Environ(), "POECREW_DATA="+s.data, "POECREW_LISTEN="+s.addr)
 	if err := s.cmd.Start(); err != nil {
 		s.t.Fatal(err)
 	}
@@ -474,5 +475,10 @@ func (s *ownServer) get(token, path string) map[string]any {
 }
 
 func (s *ownServer) login(name string) string {
-	return s.post("", "/auth/dev", map[string]any{"name": name, "for": "app"})["token"].(string)
+	s.t.Helper()
+	tok, err := discordtest.Token(http.DefaultClient, s.url, name)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	return tok
 }
