@@ -115,6 +115,8 @@ Crew is not checked by Apple yet ("notarized"), so macOS stops the first start:
    Anyway"**. This works for about an hour after the attempt; later than that, begin again at 1.
 3. Confirm the question. macOS usually wants your login password for it.
 
+If macOS already stops the downloaded disk image, allow it in the same way.
+
 After that Crew starts like any other app. The buttons are named a little differently depending on the version of macOS;
 Apple describes it [here](https://support.apple.com/en-us/102445).
 

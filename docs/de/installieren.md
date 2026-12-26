@@ -118,6 +118,8 @@ Crew ist noch nicht von Apple geprüft („notarisiert“), deshalb hält macOS 
    mit **„Dennoch öffnen“** freigeben. Das geht etwa eine Stunde lang nach dem Versuch, danach fängst du bei 1 neu an.
 3. Die Nachfrage bestätigen. macOS will dafür meist dein Anmeldepasswort.
 
+Hält macOS schon die geladene DMG an, gib sie auf demselben Weg frei.
+
 Danach startet Crew ganz normal. Je nach Version von macOS heißen die Knöpfe etwas anders, Apple beschreibt es
 [hier](https://support.apple.com/de-de/guide/mac-help/mh40617/mac).
 
