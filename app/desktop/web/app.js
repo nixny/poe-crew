@@ -1564,11 +1564,17 @@ function apOverview(st) {
   // cannot update itself, and said nothing about it. Most start it exactly so (found by the Mac session, 26.12.).
   // One press moves it there and starts it anew (nixny, 26.12.: "beides, knopf direkt in test.6 mit rein"); the way
   // by hand is named only when that did not work, in the error's text.
-  if (st.app_copy) notes.push(note(t('ap.n_copy'), t('ap.n_copy_text'), h('button', { class: 'btn ter', onclick: async () => {
+  const moveBtn = () => h('button', { type: 'button', class: 'btn ter', onclick: async () => {
     msg(t('ap.n_copy_busy'), 'busy');
     const r = await api('POST', '/api/app-move', {});
     if (r.error) msg(errText(r.error), true);
-  } }, t('ap.n_copy_btn'))));
+  } }, t('ap.n_copy_btn'));
+  if (st.app_copy) notes.push(note(t('ap.n_copy'), t('ap.n_copy_text'), moveBtn()));
+  // Dragged from the disk image into "Downloads" or onto the desktop it works there (app_loose names the folder), but
+  // who tidies up that folder deletes the app with it. nixny expected a word there (26.12.: "ich bekomme keine
+  // meldung das ich es unter downloads gestartet habe"). No warning, a calm row with the same button.
+  else if (st.app_loose) notes.push(h('div', { class: 'modrow neu' }, h('span', { class: 'mk' }, ic('haus')),
+    h('div', {}, h('b', {}, t('ap.n_loose_' + (st.app_loose === 'desktop' ? 'desktop' : 'downloads'))), h('span', {}, t('ap.n_loose_text'))), moveBtn()));
   if (st.platform === 'windows' && !st.webview2) {
     notes.push(note('WebView2', t('webview2.missing'), h('button', { class: 'btn ter', onclick: async () => {
       const r = await api('POST', '/api/webview2/install', {}); msg(r.error ? errText(r.error) : t('webview2.started'), !!r.error);
