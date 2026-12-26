@@ -39,8 +39,8 @@ func init() {
 	}
 	updateTarget = macUpdateTarget
 	exe, err := os.Executable()
-	inCopy := err == nil && isCopy(appBundle(exe)) // stays so while the app runs
-	appCopy = func() bool { return inCopy }
+	passing := err == nil && inPassing(appBundle(exe)) // stays so while the app runs
+	appCopy = func() bool { return passing }
 	applyStaged = macApplyStaged
 	restartSelf = macRestartSelf
 }
@@ -55,9 +55,9 @@ func macUpdateTarget() (string, error) {
 	if b == "" {
 		return "", errors.New("not started from an app bundle")
 	}
-	if isCopy(b) {
+	if inPassing(b) {
 		// macOS runs a downloaded app from a read-only copy until it is moved, e.g. to Applications.
-		return "", errors.New("the app runs from a temporary copy; move Crew to Applications")
+		return "", errors.New("the app runs from a temporary place; move Crew to Applications")
 	}
 	return b, nil
 }
@@ -117,10 +117,8 @@ func macCheckBundle(dir string) (string, error) {
 		return "", fmt.Errorf("the update holds %d app bundles, want 1", len(apps))
 	}
 	app := apps[0]
-	out, err := exec.Command("/usr/bin/plutil", "-extract", "CFBundleIdentifier", "raw", "-o", "-",
-		filepath.Join(app, "Contents", "Info.plist")).Output()
-	if err != nil || strings.TrimSpace(string(out)) != macBundleID {
-		return "", fmt.Errorf("the update is not the Crew app (bundle id %q)", strings.TrimSpace(string(out)))
+	if id := macPlist(app, "CFBundleIdentifier"); id != macBundleID {
+		return "", fmt.Errorf("the update is not the Crew app (bundle id %q)", id)
 	}
 	if fi, err := os.Stat(filepath.Join(app, "Contents", "MacOS", "poecrew")); err != nil || fi.Mode()&0o111 == 0 {
 		return "", errors.New("the update has no program file")
@@ -131,15 +129,19 @@ func macCheckBundle(dir string) (string, error) {
 	return app, nil
 }
 
-// macRestartSelf starts the bundle again once this process has ended: the new app would otherwise find the app
-// lock still held, hand over to this one and quit.
 func macRestartSelf() error {
 	bundle, err := macUpdateTarget()
 	if err != nil {
 		return err
 	}
-	args := append([]string{"-c", `while kill -0 "$1" 2>/dev/null; do sleep 0.2; done; b="$2"; shift 2; exec /usr/bin/open -n "$b" --args "$@"`,
-		"restart", strconv.Itoa(os.Getpid()), bundle}, os.Args[1:]...)
+	return macStartWhenGone(bundle, os.Args[1:])
+}
+
+// macStartWhenGone starts the bundle once this process has ended: the new app would otherwise find the app lock still
+// held, hand over to this one and quit.
+func macStartWhenGone(bundle string, args []string) error {
+	args = append([]string{"-c", `while kill -0 "$1" 2>/dev/null; do sleep 0.2; done; b="$2"; shift 2; exec /usr/bin/open -n "$b" --args "$@"`,
+		"restart", strconv.Itoa(os.Getpid()), bundle}, args...)
 	cmd := exec.Command("/bin/sh", args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} // not ended with this process group
 	return cmd.Start()

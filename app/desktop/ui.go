@@ -186,6 +186,7 @@ func (a *app) startUI() (string, error) {
 	mux.HandleFunc("POST /api/reset", a.api(a.handleReset))
 	mux.HandleFunc("POST /api/pick-log", a.api(a.handlePickLog))
 	mux.HandleFunc("POST /api/uninstall", a.api(a.handleUninstall))
+	mux.HandleFunc("POST /api/app-move", a.api(a.handleAppMove)) // move.go
 	// "Report a bug" in the app window (wish from the Mac test, 21.12.): the dashboard's way (report.go), behind the page key.
 	mux.HandleFunc("GET /api/report", a.raw(func(w http.ResponseWriter, r *http.Request) { a.dashReportInfo(w) }))
 	mux.HandleFunc("POST /api/report", a.raw(a.dashReport))

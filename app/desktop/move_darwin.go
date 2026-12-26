@@ -1,0 +1,175 @@
+//go:build darwin && cgo
+
+package main
+
+import (
+	"fmt"
+	"io/fs"
+	"log"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"golang.org/x/sys/unix"
+
+	"poecrew/app/core"
+)
+
+func init() { moveApp = macMoveApp }
+
+// Variables for the tests: nothing of theirs in the real folders, and no app started.
+var (
+	macAppDirs = func() []string {
+		home, _ := os.UserHomeDir()
+		return []string{"/Applications", filepath.Join(home, "Applications")}
+	}
+	startMoved     = macStartWhenGone
+	trashMovedWait = 30 * time.Second
+)
+
+// inPassing tells whether the bundle is somewhere it cannot stay: macOS runs a read-only copy of it (isCopy), or it was
+// started right from the disk image (.dmg).
+func inPassing(bundle string) bool { return bundle != "" && (isCopy(bundle) || onReadOnly(bundle)) }
+
+func onReadOnly(path string) bool {
+	var st unix.Statfs_t
+	return unix.Statfs(path, &st) == nil && st.Flags&unix.MNT_RDONLY != 0
+}
+
+func macMoveApp(version string) error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	return macMoveBundle(appBundle(exe), version)
+}
+
+// macMoveBundle copies the running bundle to "Applications", takes the unpacked one away and has the new one started.
+//
+// It copies what is running, not the file it comes from: macOS has checked exactly this and the player has let it run,
+// and reading it needs no question about the "Downloads" folder. The new copy loses the mark of a downloaded file
+// (quarantine), like an update the app installs itself: with it macOS would run it from a read-only copy again.
+//
+// A Crew of the same or an older version that is there already is replaced as by an update, the old one stays next to it
+// as "Crew.app.prev" (core.StartGuard). Another app of that name, or a newer Crew, is not touched.
+func macMoveBundle(running, version string) error {
+	if !inPassing(running) {
+		return fmt.Errorf("%w: it is not in a temporary place", errMoveFailed)
+	}
+	dir := macAppDir()
+	if dir == "" {
+		return fmt.Errorf("%w: no folder for apps that can be written to", errMoveFailed)
+	}
+	target := filepath.Join(dir, "Crew.app")
+	there, thereErr := os.Lstat(target)
+	if thereErr == nil {
+		if id := macPlist(target, "CFBundleIdentifier"); id != macBundleID {
+			return fmt.Errorf("%w (bundle id %q)", errMoveExists, id)
+		}
+		if v := macPlist(target, "CFBundleShortVersionString"); core.VersionNewer(v, version) {
+			return fmt.Errorf("%w: a newer Crew, %s", errMoveExists, v)
+		}
+	}
+
+	fresh := target + ".new"
+	os.RemoveAll(fresh)
+	defer os.RemoveAll(fresh)
+	if err := os.Mkdir(fresh, 0o755); err != nil {
+		return err
+	}
+	if out, err := exec.Command("/usr/bin/ditto", running, filepath.Join(fresh, "Crew.app")).CombinedOutput(); err != nil {
+		return fmt.Errorf("copy: %v: %s", err, strings.TrimSpace(string(out)))
+	}
+	if err := unquarantine(fresh); err != nil {
+		return fmt.Errorf("copy: %w", err)
+	}
+	app, err := macCheckBundle(fresh)
+	if err != nil {
+		return err
+	}
+
+	// Where the player unpacked it. It may be the very place it goes to: unpacked right in "Applications".
+	from := ""
+	if isCopy(running) {
+		from = originalOf(running)
+	}
+	if fi, err := os.Lstat(from); err != nil || thereErr == nil && os.SameFile(fi, there) {
+		from = ""
+	}
+
+	prev := target + ".prev"
+	if thereErr == nil {
+		os.RemoveAll(prev)
+		if err := os.Rename(target, prev); err != nil {
+			return err
+		}
+	}
+	if err := os.Rename(app, target); err != nil {
+		if thereErr == nil {
+			os.Rename(prev, target)
+		}
+		return err
+	}
+	args := slices.DeleteFunc(slices.Clone(os.Args[1:]), func(s string) bool { return s == "-tray" || s == "--tray" }) // its window opens
+	if err := startMoved(target, args); err != nil {
+		return err
+	}
+	if from != "" && macPlist(from, "CFBundleIdentifier") == macBundleID {
+		macTrashMoved(from)
+	}
+	return nil
+}
+
+// unquarantine takes the mark of a downloaded file off everything in dir (ditto keeps it, --noqtn or not).
+func unquarantine(dir string) error {
+	return filepath.WalkDir(dir, func(p string, _ fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if err := unix.Lremovexattr(p, "com.apple.quarantine"); err != nil && err != unix.ENOATTR {
+			return fmt.Errorf("%s: %w", filepath.Base(p), err)
+		}
+		return nil
+	})
+}
+
+// macTrashMoved takes away the unpacked bundle, so nobody starts the old one again. macOS may ask before an app touches
+// "Downloads"; a "no", or no answer for a while, leaves the file there, and the app has moved all the same.
+func macTrashMoved(from string) {
+	done := make(chan error, 1)
+	go func() { done <- toTrash(from) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			log.Printf("move: the unpacked app stays: %v", err)
+		}
+	case <-time.After(trashMovedWait):
+		log.Printf("move: the unpacked app stays, macOS got no answer")
+	}
+}
+
+// macAppDir is the folder for apps: "Applications", or the player's own one in their home folder where they may not
+// write to the common one (no administrator).
+func macAppDir() string {
+	for i, d := range macAppDirs() {
+		if i > 0 {
+			os.Mkdir(d, 0o700)
+		}
+		if dirExists(d) && unix.Access(d, unix.W_OK) == nil {
+			return d
+		}
+	}
+	return ""
+}
+
+// macPlist reads one value of a bundle's Info.plist, "" if it is not there.
+func macPlist(bundle, key string) string {
+	out, err := exec.Command("/usr/bin/plutil", "-extract", key, "raw", "-o", "-", filepath.Join(bundle, "Contents", "Info.plist")).Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}

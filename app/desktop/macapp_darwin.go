@@ -175,12 +175,12 @@ func autostartProgram(exe string) (string, error) {
 		exe = r
 	}
 	b := appBundle(exe)
-	if !isCopy(b) {
+	if !inPassing(b) {
 		return exe, nil
 	}
 	o := originalOf(b)
-	if o == "" {
-		return "", errors.New("the app runs from a temporary copy; move Crew to Applications")
+	if o == "" || onReadOnly(o) { // on a disk image, not there at the next login either
+		return "", errors.New("the app runs from a temporary place; move Crew to Applications")
 	}
 	return o + strings.TrimPrefix(exe, b), nil
 }
