@@ -111,8 +111,16 @@ func (a *app) eventLoop() {
 			}
 		}
 		urgent := false
-		if tail != nil && !a.setupDone() { // during the assistant: stay at the log's end, read and send nothing
-			if st, err := os.Stat(tail.Path); err == nil {
+		if tail != nil && !a.setupDone() {
+			a.mu.Lock()
+			first := !a.set.Onboarded
+			a.mu.Unlock()
+			// The first setup: stay at the log's end, read and send nothing; what happened before it does not count.
+			// The assistant run again by somebody who is set up: the log waits where it is. What happens meanwhile
+			// is read when the assistant ends and counts where the player is then, the new place after "Finish",
+			// the old one after "Cancel". It used to be skipped too, and a death in that time was counted nowhere
+			// (found by the Windows session, 26.12.; nixny: "das müssen wir fixen").
+			if st, err := os.Stat(tail.Path); err == nil && first {
 				tail.Offset = st.Size()
 				a.mu.Lock()
 				a.set.LogOffset = tail.Offset

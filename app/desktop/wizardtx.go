@@ -190,6 +190,11 @@ func (a *app) wizardUndo(keep string, running bool) {
 		old.P2PName = a.set.P2PName
 	}
 	old.Onboarded, old.WelcomeSeen = a.set.Onboarded, a.set.WelcomeSeen
+	// The place in the game log and the numbering of the events are no steps of the assistant. Put back to where
+	// they stood when it began, an event read in between would be read again or the next one get a number that is
+	// counted already.
+	old.LogFile, old.LogOffset = a.set.LogFile, a.set.LogOffset
+	old.EventEpoch, old.EventSeq, old.EventQueue, old.EventQueueFor = a.set.EventEpoch, a.set.EventSeq, a.set.EventQueue, a.set.EventQueueFor
 	*a.set = old
 	a.me, a.lastErr = nil, ""
 	a.save()
