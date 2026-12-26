@@ -18,7 +18,8 @@ import (
 var page = template.Must(template.New("").Parse(`<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>Stand-in for Discord</title>
 <body style="font:16px system-ui;margin:15vh auto;max-width:22em"><h1>Stand-in for Discord</h1><p>For tests only. Who are you?</p>
 <form><input type="hidden" name="state" value="{{.Get "state"}}"><input type="hidden" name="redirect_uri" value="{{.Get "redirect_uri"}}">
-<input name="name" aria-label="Name" required autofocus> <button>Continue</button></form>`))
+<input name="name" aria-label="Name" required autofocus> <button>Continue</button>
+<p>Or see what happens when it goes wrong: <button name="end" value="cancelled" formnovalidate>Cancel</button> <button name="end" value="broken" formnovalidate>Discord fails</button></form>`))
 
 // ID is what the stand-in calls somebody. It is no number like Discord's own, so nobody real is ever meant by it.
 func ID(name string) string { return "dev:" + strings.ToLower(strings.TrimSpace(name)) }
@@ -28,11 +29,17 @@ func Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /oauth2/authorize", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
-		if strings.TrimSpace(q.Get("name")) == "" {
+		to := back(q.Get("name"), q.Get("state"))
+		switch {
+		case q.Get("end") == "cancelled":
+			to = url.Values{"error": {"access_denied"}, "state": q["state"]}.Encode()
+		case q.Get("end") == "broken":
+			to = url.Values{"code": {"?"}, "state": q["state"]}.Encode() // it knows nobody by this one
+		case strings.TrimSpace(q.Get("name")) == "":
 			page.Execute(w, q)
 			return
 		}
-		http.Redirect(w, r, q.Get("redirect_uri")+"?"+back(q.Get("name"), q.Get("state")), http.StatusFound)
+		http.Redirect(w, r, q.Get("redirect_uri")+"?"+to, http.StatusFound)
 	})
 	mux.HandleFunc("POST /api/oauth2/token", func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]string{"access_token": r.PostFormValue("code")})

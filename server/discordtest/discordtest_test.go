@@ -32,7 +32,9 @@ func TestPage(t *testing.T) {
 	if r.StatusCode != 200 || !strings.Contains(string(b), `name="state" value="s1"`) {
 		t.Errorf("asks for a name: %d %s", r.StatusCode, b)
 	}
-	if to := get("&name=Anna").Header.Get("Location"); to != "http://127.0.0.1:1/auth/callback?code=QW5uYQ&state=s1" {
-		t.Errorf("back with it: %s", to)
+	for q, want := range map[string]string{"&name=Anna": "code=QW5uYQ&state=s1", "&name=&end=cancelled": "error=access_denied&state=s1", "&name=&end=broken": "code=%3F&state=s1"} {
+		if to := get(q).Header.Get("Location"); to != "http://127.0.0.1:1/auth/callback?"+want {
+			t.Errorf("%s: %s", q, to)
+		}
 	}
 }
