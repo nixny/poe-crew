@@ -139,6 +139,7 @@ nav.tabs a[aria-current=page]::after{content:"";position:absolute;left:14px;righ
 .chip small{color:var(--mut);font-size:var(--t-xs);margin-left:2px}
 .chip.off{padding:3px;background:none;border-color:transparent}
 .av{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:var(--t-xs);color:#04061A;position:relative;flex:none;border:0;background-size:cover;background-position:center;background-repeat:no-repeat}
+.av.blank{background:var(--sel);color:var(--mut)}.av.blank>.i{width:56%;height:56%} /* niemand bekannt: Zeichen statt leerem Kreis (§125) */
 .av.live::after,.av.afk::after{content:"";position:absolute;right:-2px;bottom:-2px;width:10px;height:10px;border-radius:50%;border:2px solid var(--bg);background:var(--ok)}
 .av.afk::after{background:var(--warn)}
 .chip.off .av{filter:grayscale(1) brightness(.55)}

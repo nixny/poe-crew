@@ -186,10 +186,11 @@ const lvTier = (l) => (l >= 100 ? 100 : l >= 95 ? 95 : l >= 90 ? 90 : l >= 85 ? 
 function avatar(m, status) {
   const a = h('span', { class: 'av' + (status && status !== 'off' ? ' ' + status : '') + (m.level ? ' lf' + lvTier(m.level) : '') });
   if (m.avatar) a.style.backgroundImage = 'url("' + m.avatar.replace(/["\\]/g, '') + '")'; // data; .av covers the circle with it (design §27)
+  else if (!/[\p{L}\p{N}]/u.test(m.name || '')) { a.classList.add('blank'); a.append(ic('spieler')); } // no letter to show: the player sign, not an empty circle
   else {
-    a.textContent = (m.name || '?').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 2).toUpperCase();
+    a.textContent = m.name.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 2).toUpperCase();
     let hue = 0;
-    for (const c of m.name || '') hue = (hue * 31 + c.codePointAt(0)) % 360;
+    for (const c of m.name) hue = (hue * 31 + c.codePointAt(0)) % 360;
     a.style.background = 'hsl(' + hue + ' 55% 72%)'; // data: the player's own colour (allowed exception)
   }
   return a;

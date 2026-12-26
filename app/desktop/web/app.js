@@ -283,8 +283,11 @@ function form(fn, ...kids) {
 // lvTier is the level tier of a frame (design §12/§13), as in the dashboard.
 const lvTier = (l) => (l >= 100 ? 100 : l >= 95 ? 95 : l >= 90 ? 90 : l >= 85 ? 85 : l >= 80 ? 80 : l >= 75 ? 75 : l >= 70 ? 70 : l >= 65 ? 65 : l >= 60 ? 60 : l >= 50 ? 50 : l >= 40 ? 40 : l >= 30 ? 30 : l >= 20 ? 20 : l >= 10 ? 10 : 0);
 
+// Nobody known yet, or a name without a letter: the player sign on a quiet ground, not an empty circle.
 function initialsAv(name) {
-  const a = h('span', { class: 'av' }, (name || '?').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 2).toUpperCase());
+  const two = (name || '').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 2).toUpperCase();
+  if (!two) return h('span', { class: 'av blank' }, ic('spieler'));
+  const a = h('span', { class: 'av' }, two);
   let hue = 0;
   for (const c of name || '') hue = (hue * 31 + c.codePointAt(0)) % 360;
   a.style.background = 'hsl(' + hue + ' 55% 72%)'; // data: the player's own colour (allowed exception)
@@ -479,7 +482,6 @@ function wizard(st) {
     } else {
       // A server without Discord never gets here: its address does not pass step 2, and the button asks once more.
       if (!st.logged_in) body.push(h('p', { class: 'lead' }, t('wiz.server_login'))); // signed in: nothing left to say about how
-      loginEnded(st);
       if (!st.logged_in) S.wizOk = 0;
       const myCrew = ((st.me || {}).crew || {}).name;
       body.push(h('div', { id: 'wtarget' }, st.logged_in ? bigOk(t('wiz.logged_in'), myCrew ? h('p', { class: 'alt' }, t('wiz.in_crew', { crew: myCrew })) : '')
@@ -964,6 +966,13 @@ function unhint() {
 }
 
 // stopBtn is the "Cancel" next to every wait for the browser (Discord), so the app never hangs on it.
+// loginBtn signs in at the crew's server that is set. While the browser is open for it, it is the way to stop waiting.
+const loginBtn = (st, cls) => (st.logging_in ? stopBtn('/api/login/cancel') : h('button', { type: 'button', class: cls, onclick: async () => {
+  const r = await api('POST', '/api/login', {});
+  if (r.error) return msg(errText(r.error), true);
+  refresh();
+} }, t('ap.login_btn')));
+
 function stopBtn(path) {
   return h('button', { type: 'button', class: 'lnk', 'data-klick': 'back', onclick: async () => { await api('POST', path, {}); refresh(); } }, t('ui.cancel'));
 }
@@ -1578,7 +1587,7 @@ function apOverview(st) {
   // The player's own server does not answer: said as the crew pages say it ("under this address no crew server answers"
   // fits typing an address in); alone with the local server not running, that is the reason (found by the Mac session).
   // A sign-in that ended at Discord is no standing problem: the page said it once (loginEnded), and "not signed in" is below.
-  if (st.error && !/^auth\.(cancelled|discord)$/.test(st.error) && !(fault === 'stopped' && ['p2p.start', 'p2p.outdated'].includes(st.error))) notes.push(note(t('ap.problem'), (st.solo || {}).on && !(st.solo || {}).running ? t('solo.stopped') : st.error === 'server.unreachable' ? t('crew.load_server') : errText(st.error)));
+  if (st.error && !/^auth\.(cancelled|discord)$/.test(st.error) && !(fault === 'stopped' && ['p2p.start', 'p2p.outdated'].includes(st.error))) notes.push(note(t('ap.problem'), (st.solo || {}).on && !(st.solo || {}).running ? t('solo.stopped') : st.error === 'server.unreachable' ? t('crew.load_server') : errText(st.error), st.error === 'auth.required' ? loginBtn(st, 'btn ter') : ''));
   if (noLog && fault && fault !== 'unreachable') notes.push(note(t('ap.n_log'), t('ap.n_log_text'), h('button', { class: 'btn ter', onclick: () => { S.ap = 'ein'; refresh(); } }, t('ap.set'))));
   // A Mac app still where it was unpacked runs from a read-only copy macOS makes (app_copy, macapp_darwin.go): it
   // cannot update itself, and said nothing about it. Most start it exactly so (found by the Mac session, 26.12.).
@@ -1649,6 +1658,13 @@ function apOverview(st) {
   const invite = (icon, key, page) => h('section', { class: 'card einl' }, h('span', { class: 'mk' }, ic(icon)), h('div', {}, h('b', {}, t(key)), h('span', {}, t(key + '_text'))),
     h('button', { class: 'btn sec', onclick: () => { S.ap = page; refresh(); } }, t(key + '_btn')));
   if (blind) return out;
+  // Signed out at the crew's server: neither "you watch the crew" nor "you play alone" is true then. What is missing
+  // is the sign-in, so it stands here, with its button.
+  if (st.server && !st.logged_in && !p2p.on && !solo.on && !solo.busy) {
+    out.push(h('section', { class: 'card einl' }, h('span', { class: 'mk' }, ic('spieler')),
+      h('div', {}, h('b', {}, t('ap.login')), h('span', {}, t(st.logging_in ? 'login.waiting' : 'ap.login_text'))), loginBtn(st, 'btn pri')));
+    return out;
+  }
   if (st.watcher) { if (!ch) out.push(invite('auge', 'ap.view', 'crew')); }
   // No character is added by itself any more, with a server, without one or solo: a found one is suggested in the
   // profile (nixny, 23.12.), and the card says so.
@@ -2633,7 +2649,6 @@ function loginEnded(st) {
 // server is set here: address or access code, then the Discord sign-in.
 function crewChoose(st) {
   const out = [h('h2', {}, t('ap.crew')), h('p', { class: 'lead' }, t('crew.choose_lead'))];
-  loginEnded(st);
   const pick = S.crewPick || '';
   const choice = (id, icon, title, sub) => h('button', { type: 'button', class: 'choice' + (pick === id ? ' on' : ''), 'aria-pressed': String(pick === id), onclick: () => { S.crewPick = id; refresh(); } },
     h('span', { class: 'mk big' }, ic(icon)), h('b', {}, title), h('span', {}, sub));
@@ -3515,6 +3530,7 @@ async function refresh(quietly) {
   drawn = n;
   const was = S.state;
   S.state = st;
+  loginEnded(st); // wherever the sign-in was started: the setup, the crew page, the overview
   // The click sounds and trackpad pulses (klick.js) follow their own switches, the overlay's sound switch and its volume.
   if (window.crewKlick && st.overlay_look) {
     crewKlick.set({ sound: !!st.ui_sound && !st.overlay_look.muted, haptic: !!st.ui_haptic, volume: (st.overlay_look.volume || 80) / 100 });
