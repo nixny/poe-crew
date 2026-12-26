@@ -2,79 +2,53 @@
 
 <p align="center"><b>English</b> · <a href="README.de.md">Deutsch</a></p>
 
-<!-- The download links and the line under them name the version (search for it on this page): change all of them at every release. -->
-<h2 align="center">
-  <a href="https://github.com/nixny/poe-crew/releases/download/v2.0.0-test.6/poecrew-app-windows-amd64.exe">⬇ Download for Windows</a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/nixny/poe-crew/releases/download/v2.0.0-test.6/poecrew-app-mac.dmg">⬇ Download for Mac</a>
-</h2>
-<p align="center">Version 2.0.0-test.6 · <a href="docs/en/install.md">Help with installing</a> · <a href="https://github.com/nixny/poe-crew/releases">All files and older versions</a></p>
+<p align="center"><b>Overlay and dashboard for friends who play Path of Exile 2 together.</b></p>
 
-# Crew – for Path of Exile 2
-
-A companion for friends who play Path of Exile 2 together: when one of you dies, levels up, finishes an act or a map,
-everybody sees a card in an overlay over the game and hears it. A dashboard keeps the numbers: campaign, endgame,
-curiosities, crowns, titles.
-
-**Unofficial fan project, not affiliated with or endorsed by Grinding Gear Games.** Licence: AGPL-3.0, see
-[`LICENSE`](LICENSE). The app speaks English and German.
+<!-- The two download links and the line under them name the version (search for it on this page): change all of them at every release. -->
+<p align="center">
+  <a href="https://github.com/nixny/poe-crew/releases/download/v2.0.0-test.6/poecrew-app-windows-amd64.exe"><img src="docs/img/dl-windows.png" alt="Download for Windows 10 and 11" width="350"></a>
+  <a href="https://github.com/nixny/poe-crew/releases/download/v2.0.0-test.6/poecrew-app-mac.dmg"><img src="docs/img/dl-mac.png" alt="Download for Mac: macOS 13 or later, Apple chip" width="350"></a>
+</p>
+<p align="center">Version 2.0.0-test.6 · <a href="#install">How to install it</a> · <a href="https://github.com/nixny/poe-crew/releases">All files and older versions</a></p>
 
 <p align="center"><a href="https://youtu.be/ClTa8K4Riq4"><img src="docs/img/crew-trailer.jpg" alt="Watch the trailer on YouTube" width="640"></a></p>
-<p align="center"><a href="https://youtu.be/ClTa8K4Riq4">Watch the trailer on YouTube</a></p>
 
-## Download
+When one of you dies, levels up, finishes an act or a map, everybody sees a card over the game and hears it. A dashboard
+keeps the numbers: campaign, endgame, curiosities, crowns, titles. The app speaks English and German.
 
-Click the file for your computer, it downloads right away. All files of every version are on the
-**[Releases](https://github.com/nixny/poe-crew/releases)** page.
+**Unofficial fan project, not affiliated with or endorsed by Grinding Gear Games.**
 
-| For | Download | Help |
-|---|---|---|
-| **Windows 10 / 11** | [`poecrew-app-windows-amd64.exe`](https://github.com/nixny/poe-crew/releases/download/v2.0.0-test.6/poecrew-app-windows-amd64.exe) | [Install on Windows](docs/en/install.md#windows) |
-| **macOS 13 or later**, Apple chip (M1 or newer) | [`poecrew-app-mac.dmg`](https://github.com/nixny/poe-crew/releases/download/v2.0.0-test.6/poecrew-app-mac.dmg) | [Install on a Mac](docs/en/install.md#mac) |
-| **A crew server of your own** (Linux, Raspberry Pi, NAS) | one command, see below | [Server guides](docs/en/README.md) |
+## Install
 
-Most crews need **only the app**. A server is an option, not a requirement.
+Each of you installs only the app. You do not need a server.
 
-### Windows in five steps
+### Windows
 
-1. Download `poecrew-app-windows-amd64.exe` with the link at the top of this page and put it into a folder where it can stay, for
-   example `C:\Games\Crew`. Do not leave it in "Downloads".
-2. Double-click it. If Windows says "Windows protected your PC", choose **More info**, then **Run anyway**. The app is
-   not signed with a paid certificate, so this message can appear once.
-3. An assistant leads through the rest: language, how you play (a crew, a server, alone), your characters, a test of
-   the overlay.
-4. Set Path of Exile 2 to **Windowed Fullscreen**, otherwise the overlay cannot lie over the game.
-5. Play. The app sits in the notification area and rests while the game is not running.
+1. **Download:** Click "Download for Windows" at the top and put the file into a folder where it can stay, for example
+   `C:\Games\Crew`. Do not leave it in "Downloads".
+2. **Start:** Double-click it. If Windows says "Windows protected your PC", choose **More info**, then **Run anyway**.
+   The app is not signed with a paid certificate, so this message can appear once.
+3. **Set up:** An assistant leads through the rest.
+4. **Play:** Set Path of Exile 2 to **Windowed Fullscreen**, otherwise the overlay cannot lie over the game. The app sits
+   in the notification area and rests while the game is not running.
 
-Keys in the game: `Shift+F8` overlay off and on, `Shift+F9` sound off and on, `Shift+F10` menu (volume, size, corner,
-open the dashboard). All three can be changed in the app.
-
-Something does not work? The [install guide](docs/en/install.md) has the common questions: game log not found, no
-sound, no overlay, the firewall question.
+Keys in the game: `Shift+F8` overlay, `Shift+F9` sound, `Shift+F10` menu. All three can be changed in the app.
 
 ### Mac
 
-Download `poecrew-app-mac.dmg`, open it and drag **Crew** onto "Applications". If the app is started from somewhere
-else, its overview offers "Move now". The first start needs one extra
-step because the app is not notarised by Apple: [Install on a Mac](docs/en/install.md#mac).
+1. **Download:** Click "Download for Mac" at the top, open the file and drag **Crew** onto "Applications".
+2. **Start:** Double-click Crew in "Applications". The first time macOS stops the app, because it is not notarised by
+   Apple. Close the message and allow Crew under **System Settings → Privacy & Security** with **Open Anyway**
+   ([step by step](docs/en/install.md#mac)).
+3. **Set up and play:** An assistant leads through the rest. After that you find Crew in the menu bar.
 
-### A crew server of your own
+### Something does not work?
 
-Only if your crew wants one. On Debian, Ubuntu or Raspberry Pi OS:
+The [install guide](docs/en/install.md) has the common questions: game log not found, no sound, no overlay, the firewall
+question.
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/nixny/poe-crew/main/install/install.sh | sudo bash -s -- --version v2.0.0-test.4
-```
-
-While there are only test versions the command names the version; the newest one is on the
-[Releases](https://github.com/nixny/poe-crew/releases) page. The server joins a private Tailscale network for your crew and has no public address. Which way fits (a rented
-server, a device at home, a NAS with Docker) and what comes before and after: [`docs/en`](docs/en/README.md),
-[`docs/de`](docs/de/README.md).
-
-### Updates
-
-The app updates itself. It installs an update only after checking its signature, and goes back to the version before
-if the new one does not start.
+The app updates itself. It installs an update only after checking its signature, and goes back to the version before if
+the new one does not start.
 
 ## What it does
 
@@ -87,11 +61,24 @@ if the new one does not start.
 
 ## Three ways to play
 
-| Way | What you need |
-|---|---|
-| **A crew without a server** | Only the app. The apps keep a copy of the crew each and sync directly. One player creates the crew and hands out an invitation code. The connection runs through a private Tailscale network built into the app (one free Tailscale account, the creator's), or as a slower stopgap through a webhook in a Discord channel. |
-| **A crew server of your own** | One of you runs a small server (a rented one, a Raspberry Pi, a NAS). Guides: [`docs/en`](docs/en/README.md), [`docs/de`](docs/de/README.md). |
-| **Alone** | Only the app. It runs a private server on your own computer. |
+- **A crew without a server**, the simplest way: one player creates the crew and hands out an invitation code. The apps
+  sync directly and keep a copy each. The connection runs through a private Tailscale network built into the app (one
+  free Tailscale account, the creator's), or as a slower stopgap through a webhook in a Discord channel.
+- **A crew server of your own:** one of you runs a small server, see [below](#a-crew-server-of-your-own).
+- **Alone:** the app runs a private server on your own computer.
+
+## A crew server of your own
+
+Only if your crew wants one. On Debian, Ubuntu or Raspberry Pi OS:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/nixny/poe-crew/main/install/install.sh | sudo bash -s -- --version v2.0.0-test.6
+```
+
+While there are only test versions the command names the version; the newest one is on the
+[Releases](https://github.com/nixny/poe-crew/releases) page. The server joins a private Tailscale network for your
+crew and has no public address. Which way fits (a rented server, a device at home, a NAS with Docker) and what comes
+before and after: [`docs/en`](docs/en/README.md).
 
 ## How it gets its data
 
@@ -113,7 +100,7 @@ numbers; the app shows them as well when you click its logo.
 - Something does not work: the app has "Report a bug"; or open an issue here.
 - Talk to the developer: Discord server [nixnyApps](https://discord.gg/PHszYkgMQy).
 - A security problem: see [`SECURITY.md`](SECURITY.md).
-- Fonts, icons and libraries: see [`CREDITS.md`](CREDITS.md).
+- Licence: AGPL-3.0, see [`LICENSE`](LICENSE). Fonts, icons and libraries: see [`CREDITS.md`](CREDITS.md).
 
 ---
 
