@@ -2017,13 +2017,13 @@ table,.ktab,.pod{-webkit-backdrop-filter:none;backdrop-filter:none}
 .choices.way .empf.on .txt{color:#E3EAFF}.choices.way .empf.on small{color:#C9D6FF}
 .choices.way .choice .wtag{padding:5px 10px;border-radius:999px;font:600 var(--t-xs)/1 var(--ui);white-space:nowrap;color:#04061A;background:#C9D6FF}
 .choices.way .choice .wtag.not{position:absolute;right:14px;top:14px;color:var(--warn);background:rgba(247,199,103,.16);box-shadow:inset 0 0 0 1px rgba(247,199,103,.5)}
-/* Zuschauen (§105): zwei flache Knöpfe unter den Karten, „Und du?“ steht da, wo die Höhe reicht (nicht unter dem Adressfeld) */
+/* Zuschauen (§105): zwei flache Knöpfe unter den Karten, „Und du?“ steht da, wo die Höhe reicht (nicht über dem Adressfeld, das seit §121 darunter kommt) */
 .wpane>.youh{margin:18px 0 8px;font:600 1.05rem/1.25 var(--disp)}
 .choices.two.you{gap:10px;margin:0}
 .choices.two.you .choice{grid-template-columns:auto minmax(0,1fr);gap:0 12px;align-items:center;align-content:center;padding:10px 14px}
 .choices.two.you .mk{grid-row:1/3;width:36px;height:36px;border-radius:10px}.choices.two.you .mk .i{width:20px;height:20px}
 .choices.two.you .choice b{margin:0;font-size:1.05rem;line-height:1.25}.choices.two.you .choice span:not(.mk){font-size:var(--t-xs);line-height:1.4}
-.wpane>.fld+.youh{display:none}.wpane>.fld:has(+.youh){margin:10px 0 8px}.wpane>.fld+.youh+.you .choice{padding:7px 14px}
+.wpane>.youh:has(+.you+.fld){display:none}.wpane>.youh+.you:has(+.fld){margin-top:12px}.wpane>.you:has(+.fld) .choice{padding:7px 14px}.wpane>.you+.fld{margin:12px 0 0;gap:6px}
 @media (max-height:599px){.wpane>.youh{display:none}.wpane>.youh+.choices.two.you{margin-top:8px}.choices.two.you .choice{padding:7px 14px}
  .wpane>.choices:has(~.you){margin-top:12px}.wpane>.choices:has(~.you) .choice{padding:12px 14px}.wpane>.choices:has(~.you) .mk.big{width:34px;height:34px}}
 /* Rückfragen im App-Fenster (25.12.): Punkte mit Abstand statt als ein Textblock. Eine Warnzeile ganz oben (dialog first)
@@ -2064,9 +2064,15 @@ html .dlg.endgueltig{border-color:rgba(255,77,91,.75);background:linear-gradient
 /* Niedriges Fenster (Fund der Mac-Session, 25.12.): weniger Rand um den Assistenten, kleinere Überschrift. Braucht die Adresse
    Platz, werden die drei Karten flach (Zeichen und Name), damit die Knöpfe darunter ohne Rollen zu sehen sind. */
 @media (min-width:901px) and (max-height:719px){html.app main.wrap:has(>.wiz){padding-top:20px;padding-bottom:20px}html.app .wiz{height:min(640px,calc(100vh - 40px))}html.app .wizmain{padding:24px 32px}}
-@media (max-height:659px){html.app .wpane>.choices:has(~.fld~.you) .choice{grid-template-columns:auto minmax(0,1fr);align-items:center;align-content:center;column-gap:10px;padding:8px 12px}
- html.app .wpane>.choices:has(~.fld~.you) .choice>span:not(.mk){display:none}html.app .wpane>.choices:has(~.fld~.you) .choice b{margin:0;font-size:1rem}
- html.app .wpane>.choices:has(~.fld~.you) .mk.big{width:32px;height:32px}html.app .wpane>.choices:has(~.fld~.you) .mk.big .i{width:18px;height:18px}}
+@media (min-width:901px) and (max-height:599px){html.app .wizmain{padding:18px 32px}}
+@media (max-height:699px){.wpane>.youh+.you:has(+.fld){margin-top:14px}html.app .wpane>.choices:has(~.you~.fld) .choice{grid-template-columns:auto minmax(0,1fr);align-items:center;align-content:center;column-gap:10px;padding:8px 12px}
+ html.app .wpane>.choices:has(~.you~.fld) .choice>span:not(.mk){display:none}html.app .wpane>.choices:has(~.you~.fld) .choice b{margin:0;font-size:1rem}
+ html.app .wpane>.choices:has(~.you~.fld) .mk.big{width:32px;height:32px}html.app .wpane>.choices:has(~.you~.fld) .mk.big .i{width:18px;height:18px}}
+/* Allein ohne Discord (§121): Name und Profilbild in einer Zeile. Das gewählte Bild steht klein im Knopf, so sieht man es auch
+   im schmalen Fenster, wo der große Kreis links fehlt. */
+.fld:has(>.npic){margin-bottom:0}.npic{display:flex;gap:10px;align-items:stretch}.npic>.inp{flex:1;min-width:0}.npic>.btn{flex:none;white-space:nowrap}
+.npic>.btn img{width:28px;height:28px;margin:-4px 0;border-radius:50%;object-fit:cover}
+.npic+.hlp .lnk{margin-left:6px;font-size:inherit}
 @media (max-height:599px){html.app .wpane>h2{font-size:2rem;margin-bottom:4px}}
 .choices.way+.hlp{margin-top:12px}.choices.way+.hlp.da{color:var(--fg)}.choices.way+.hlp.da>.i{width:16px;height:16px;margin-right:6px;vertical-align:-3px;color:var(--ok)}.choices.way+.hlp.da .lnk{margin-left:8px;font-size:inherit}
 /* §64 Assistent, Zusammenfassung (nixny, 23.12.: „noch nicht ganz sexy“): die Crew groß auf einer Karte, die den freien Platz

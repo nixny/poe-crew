@@ -456,22 +456,21 @@ function wizard(st) {
         if (disc.state === 'error' && disc.error) box.append(h('p', { class: 'hlp err' }, errText(disc.error)));
         // A crew without a server needs Discord (wish from the Mac test, 22.12.): the crew knows each other by it, and
         // the name comes from there by itself. Playing solo, a name is enough.
-        if (w.mode === 'solo') box.append(fld('wname', t('wiz.or_name'), h('input', { id: 'wname', class: 'inp', maxlength: 32, value: w.name || '', placeholder: t('p2p.your_name'), oninput: live('name') })));
         // Without Discord there is no picture: one of the player's own, if they like (nixny, 26.12.: "wenn man sich solo
         // ohne dc anmeldet, sollte man die möglichkeit haben profilbild hochzuladen"). It waits in the page and goes
-        // to the solo server when that runs (apply); the profile page changes it later.
+        // to the solo server when that runs (apply); the profile page changes it later. Name and picture share a row; the
+        // chosen picture shows in the button too, because a small window has no room for the big circle.
         if (w.mode === 'solo') {
-          const pick = h('input', { type: 'file', hidden: true, accept: 'image/png,image/jpeg,image/webp', onchange: () => {
-            const f = pick.files[0];
-            if (!f) return;
-            if (!/^image\/(png|jpeg|webp)$/.test(f.type)) return msg(errText('file.type'), true);
-            if (f.size > 512 * 1024) return msg(t('wiz.pic_big'), true); // the server's limit for a profile picture
+          const pick = h('input', { type: 'file', hidden: true, accept: 'image/png,image/jpeg,image/webp', onchange: async () => {
+            const f = pick.files[0] && await fitPic(pick.files[0]);
+            if (!pick.files[0]) return;
+            if (!f) return msg(errText('file.type'), true);
             wizPic(w, f);
             refresh();
           } });
-          box.append(h('div', { class: 'arow' }, pick, h('button', { type: 'button', class: 'btn ter', onclick: () => pick.click() }, ic('upload', 's'), t(w.picFile ? 'wiz.pic_other' : 'wiz.pic_btn')),
-            w.picFile ? h('button', { type: 'button', class: 'lnk', 'data-klick': 'back', onclick: () => { wizPic(w, null); refresh(); } }, t('wiz.pic_remove')) : '',
-            h('small', { class: 'hlp' }, t('wiz.pic_hint'))));
+          box.append(fld('wname', t('wiz.or_name'), h('div', { class: 'npic' }, h('input', { id: 'wname', class: 'inp', maxlength: 32, value: w.name || '', placeholder: t('p2p.your_name'), oninput: live('name') }),
+            pick, h('button', { type: 'button', class: 'btn ter', onclick: () => pick.click() }, w.picURL ? h('img', { alt: '', src: w.picURL }) : ic('upload', 's'), t(w.picFile ? 'wiz.pic_other' : 'wiz.pic_btn'))),
+          h('small', { class: 'hlp' }, t('wiz.pic_hint'), w.picFile ? h('button', { type: 'button', class: 'lnk', 'data-klick': 'back', onclick: () => { wizPic(w, null); refresh(); } }, t('wiz.pic_remove')) : '')));
         }
         else box.append(h('p', { class: 'hlp' }, t('wiz.discord_needed')));
       }
@@ -1156,6 +1155,26 @@ function apPages(st) {
 // resumeWizard is the assistant's place after the window was closed in the middle of it. What is set up already
 // (a crew without a server, the solo server) was made by "Yes" on the last step: the assistant goes on behind it,
 // with the network guide if that is still owed. Signed in to a server and no more: at the sign-in step.
+// fitPic makes a picture fit for a profile: the servers take 512 KB, a photo from a phone has several MB. A small one stays
+// as it is, a larger one becomes a square of at most 512 pixels, cut from its middle. null: not a picture this can read.
+async function fitPic(file) {
+  if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return null;
+  const url = URL.createObjectURL(file), img = new Image();
+  try {
+    img.src = url;
+    await img.decode();
+    if (file.size <= 512 * 1024) return file;
+    const side = Math.min(img.naturalWidth, img.naturalHeight), out = Math.min(side, 512), c = h('canvas', { width: out, height: out }), x = c.getContext('2d');
+    x.fillStyle = '#04061A'; // behind a transparent picture: JPEG knows no transparency
+    x.fillRect(0, 0, out, out);
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, out, out);
+    const b = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.9));
+    if (b) b.name = file.name; // the profile page shows it
+    return b;
+  } catch (e) { return null; } finally { URL.revokeObjectURL(url); }
+}
+
 // wizPic keeps the picture chosen in the assistant (or none): the file for the upload, and an address of it for the
 // preview, which is given back when the picture changes or goes.
 function wizPic(w, file) {
@@ -1765,9 +1784,14 @@ function crewProfile(st) {
   }
   const me = P.me;
   const field = (obj, key, attrs) => h('input', { class: 'inp', value: obj[key] || '', oninput: (e) => { obj[key] = e.target.value; profDirty(); }, ...attrs });
-  const pic = h('input', { type: 'file', hidden: true, accept: 'image/png,image/jpeg,image/webp', onchange: () => { P.picFile = pic.files[0] || null; P.dirty = true; refresh(); } });
-  const maxPic = ((P.limits || {}).avatar_bytes || 0);
-  const kb = maxPic ? Math.round(maxPic / 1024) + ' KB' : '';
+  const pic = h('input', { type: 'file', hidden: true, accept: 'image/png,image/jpeg,image/webp', onchange: async () => {
+    if (!pic.files[0]) return;
+    const f = await fitPic(pic.files[0]);
+    if (!f) return msg(errText('file.type'), true);
+    P.picFile = f;
+    P.dirty = true;
+    refresh();
+  } });
   const out = [h('div', { class: 'cards' },
     ...myTitle(P), // first on the page (nixny, 23.12.)
     h('section', { class: 'card' }, h('p', { class: 'ch' }, ic('spieler', 's'), t('profile.name_title')),
@@ -1783,7 +1807,7 @@ function crewProfile(st) {
           S.pics = {};
           loadProfile(st);
         } }, t('profile.picture_remove')) : '',
-        h('small', { class: 'hlp' }, P.picFile ? t('profile.picture_chosen', { name: P.picFile.name }) : t(kb ? 'profile.picture_label' : 'profile.picture_label_any', { max: kb })))))];
+        h('small', { class: 'hlp' }, P.picFile ? t('profile.picture_chosen', { name: P.picFile.name }) : t('profile.picture_label_any')))))];
 
   // Characters: main and hidden are switches; the suggestions come from the game log.
   const chars = h('section', { class: 'card', id: 'prof-chars' }, h('p', { class: 'ch' }, ic('schwerter', 's'), t('profile.chars_title')), h('p', {}, t('profile.chars_intro')));
