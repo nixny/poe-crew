@@ -134,8 +134,8 @@ Everything is Go and plain JavaScript, no framework and no build step for the pa
 ## Run locally
 
 ```sh
-POECREW_DEV_LOGIN=1 POECREW_DATA=/tmp/poecrew-data go run ./cmd/poecrew-server
-# open http://127.0.0.1:8090 and use "Test login"
+POECREW_DATA=/tmp/poecrew-data go run ./tools/testserver
+# open http://127.0.0.1:8090: a name on the page is enough
 ```
 
 All settings are environment variables, listed at the top of `server/config.go`. Nothing is hard-coded, so the same

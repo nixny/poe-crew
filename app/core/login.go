@@ -95,18 +95,6 @@ func (c *Client) ExchangeCode(code string) (string, error) {
 	return out.Token, nil
 }
 
-// DevLogin logs in by name on a server started with POECREW_DEV_LOGIN=1. For local testing only.
-func (c *Client) DevLogin(name string) (string, error) {
-	var out struct {
-		Token string `json:"token"`
-	}
-	if err := c.Do("POST", "/auth/dev", map[string]string{"name": name, "for": "app"}, &out); err != nil {
-		return "", err
-	}
-	c.Token = out.Token
-	return out.Token, nil
-}
-
 // Logout ends this app's session on the server and forgets the token.
 func (c *Client) Logout() error {
 	err := c.Do("POST", "/auth/logout", map[string]string{}, nil)
