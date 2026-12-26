@@ -26,7 +26,11 @@ import (
 )
 
 // serverVersion is the server's version. Release builds set it: go build -ldflags "-X poecrew/server.serverVersion=2.0.1".
-var serverVersion = "2.0.0-dev"
+var serverVersion = devVersion
+
+// devVersion is what a server calls itself that somebody built for trying things out. Only such a one can switch the test
+// login on (loadConfig): in a release anybody could log in as anybody with it.
+const devVersion = "2.0.0-dev"
 
 // apiVersion is the version of the HTTP API the apps talk to.
 // Apps send their version in X-PoeCrew-App; the server answers with X-PoeCrew-Api.
@@ -113,8 +117,8 @@ func Main() {
 	if s.cfg.DevLogin {
 		log.Printf("WARNING: POECREW_DEV_LOGIN is on. Anyone who reaches this server can log in by name. Testing only.")
 	}
-	if !cfg.discordEnabled() && !cfg.Solo {
-		log.Printf("Discord login is off (POECREW_DISCORD_ID / POECREW_DISCORD_SECRET not set): nobody can log in except with dev login.")
+	if !cfg.discordEnabled() && !cfg.Solo && !cfg.DevLogin {
+		log.Printf("Discord login is off (POECREW_DISCORD_ID / POECREW_DISCORD_SECRET not set): nobody can log in yet.")
 	}
 	if !cfg.Solo && !cfg.OpenCrews && len(cfg.Operators) == 0 {
 		log.Printf("Closed server (POECREW_CREW_CREATE=operators) without POECREW_OPERATORS: nobody can create a crew yet. " +

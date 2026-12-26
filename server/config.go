@@ -14,7 +14,7 @@
 //	POECREW_DISCORD_ID      Discord OAuth client ID     } both needed for "Log in with Discord"
 //	POECREW_DISCORD_SECRET  Discord OAuth client secret } or POECREW_DISCORD_SECRET_FILE (Docker secrets)
 //	POECREW_OPERATORS       comma-separated Discord IDs (or account IDs) that may use the operator backend
-//	POECREW_DEV_LOGIN       "1" enables login by name without Discord. For local testing only, never in production.
+//	POECREW_DEV_LOGIN       "1" enables login by name without Discord. For local testing only: a release ignores it.
 //	POECREW_TRUSTED_PROXIES set (any value) if a proxy such as Caddy sets X-Forwarded-For; otherwise the
 //	                        connection's address is used. POECREW_TRUST_PROXY=1 is accepted as an older name
 //	POECREW_INACTIVE_DAYS   days in which nobody of a crew played before it is deleted, default 90 (0 = never)
@@ -114,6 +114,10 @@ func loadConfig() Config {
 		InactiveDays:  90,
 		MinApp:        env("POECREW_MIN_APP", "2.0.0"),
 		SourceURL:     env("POECREW_SOURCE_URL", "https://github.com/nixny/poe-crew"),
+	}
+	if c.DevLogin && serverVersion != devVersion {
+		c.DevLogin = false
+		log.Printf("POECREW_DEV_LOGIN is ignored: only a server built from the source code for testing has the test login.")
 	}
 	c.IssuesURL = env("POECREW_ISSUES_URL", c.SourceURL+"/issues")
 	c.SupportURL = env("POECREW_SUPPORT_URL", "")

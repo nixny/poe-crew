@@ -360,6 +360,22 @@ func TestCrewCreateConfig(t *testing.T) {
 	}
 }
 
+// A release never lets anybody in by name, whatever its settings say.
+func TestReleaseHasNoTestLogin(t *testing.T) {
+	t.Setenv("POECREW_DEV_LOGIN", "1")
+	t.Setenv("POECREW_CREW_CREATE", "")
+	if !loadConfig().DevLogin {
+		t.Fatal("a test server needs it")
+	}
+	defer func(v string) { serverVersion = v }(serverVersion)
+	for _, v := range []string{"2.0.0", "2.0.0-test.8", "dev", ""} {
+		serverVersion = v
+		if c := loadConfig(); c.DevLogin || c.OpenCrews {
+			t.Errorf("%q: test login %v, open to anyone %v", v, c.DevLogin, c.OpenCrews)
+		}
+	}
+}
+
 func TestDiscordIDOf(t *testing.T) {
 	for id, want := range map[string]string{"123456789012345678": "123456789012345678", "dev:anna": "", "solo": "", "": ""} {
 		if got := discordIDOf(&Account{DiscordID: id}); got != want {
