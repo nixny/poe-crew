@@ -640,7 +640,7 @@ function wizard(st) {
     const change = (k) => {
       const to = k === 'you' ? 3 : k === 'chars' ? (gone(5) ? 0 : 5) : gone(4) ? 2 : 4;
       if (!to) return null;
-      return () => { w.backTo = to > 2 ? WIZ_STEPS : 0; w.step = to; w.wayPage = false; w.dcGuide = false; refresh(); };
+      return () => { if (w.applying) return; w.backTo = to > 2 ? WIZ_STEPS : 0; w.step = to; w.wayPage = false; w.dcGuide = false; refresh(); };
     };
     // The characters the profile has already stay (the list only ever grows here), so they count as well: with
     // none switched on from the log the row said "Später im Profil" although there were some (seen by the design).
@@ -873,7 +873,7 @@ function wizard(st) {
       }
       if (step === WIZ_STEPS) { // "Yes, set it up". Meanwhile there is no cancelling: what is half made cannot be told
         // apart from what is done, and the message of the setup stood on after it (found by the Mac session, 26.12.).
-        const locked = (on) => { w.applying = on; document.querySelectorAll('.wfoot .wcancel').forEach((x) => { x.disabled = on; }); };
+        const locked = (on) => { w.applying = on; document.querySelectorAll('.wfoot .wcancel, #wback, .wpane button.lnk').forEach((x) => { x.disabled = on; }); };
         locked(true);
         try { return await apply(); } finally { locked(false); }
       }
@@ -911,7 +911,8 @@ function wizard(st) {
     5: () => { (w.chars || []).forEach((c, i) => { c.on = i === 0 && !(w.have || []).length; c.build = ''; }); },
     6: () => { w.testRun = false; w.testDone = false; w.ok = w.okShown = false; },
   };
-  const back = h('button', { type: 'button', class: 'btn ter', id: 'wback', hidden: step === 1 || !!w.setupDone, onclick: async (e) => {
+  const back = h('button', { type: 'button', class: 'btn ter', id: 'wback', hidden: step === 1 || !!w.setupDone, disabled: w.applying || null, onclick: async (e) => {
+    if (w.applying) return; // "Yes" is being carried out: no way back into a step meanwhile (the Mac session, 26.12.)
     if (step === 4 && w.dcJoin) { w.dcJoin = false; return refresh(); }
     if (step === 4 && w.wayPage) { w.wayPage = false; return refresh(); } // from the choice back to the crew's name
     const b = e.currentTarget;
