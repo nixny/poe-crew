@@ -513,7 +513,7 @@ func (a *app) handleLogin(w http.ResponseWriter, r *http.Request) any {
 	}
 	a.loggingIn = true
 	a.mu.Unlock()
-	// A server without Discord (a test server) would only show an error page in the browser while the app waits:
+	// A server without Discord would only show an error page in the browser while the app waits:
 	// ask first and say so at once.
 	if info, err := c.Info(); err != nil || !info.Discord {
 		a.mu.Lock()
