@@ -1,6 +1,7 @@
 package crewstate
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 	"sort"
@@ -301,8 +302,8 @@ func (g *Game) StatsFor(q StatsQuery) Stats {
 		sort.Slice(l, func(i, j int) bool { return l[i].N > l[j].N || l[i].N == l[j].N && l[i].Area < l[j].Area })
 		pg.AreaDeaths[part] = l[:min(len(l), 10)]
 	}
-	sort.Slice(streaks, func(i, j int) bool {
-		return streaks[i].N > streaks[j].N || streaks[i].N == streaks[j].N && streaks[i].At < streaks[j].At
+	slices.SortFunc(streaks, func(a, b Streak) int { // the same for everybody, also when two began in the same second
+		return cmp.Or(cmp.Compare(b.N, a.N), cmp.Compare(a.At, b.At), cmp.Compare(a.Account, b.Account))
 	})
 	left := map[string]int{"campaign": 20, "endgame": 20}
 	for _, s := range streaks {

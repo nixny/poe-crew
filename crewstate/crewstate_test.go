@@ -565,6 +565,19 @@ func TestStreakTotals(t *testing.T) {
 	}
 }
 
+// Two streaks of the same length that began in the same second stand in the same order for everybody, at every look.
+func TestStreakOrder(t *testing.T) {
+	g := newGame(nil)
+	for i := range 9 {
+		g.Crew.History.death(DeathRec{At: int64(1000 + i/3), Acc: []string{"cleo", "anna", "ben"}[i%3], Part: "campaign", Area: "Clearfell"})
+	}
+	for range 50 {
+		if s := g.StatsFor(StatsQuery{Now: 99000}).Pages.DeathStreaks; len(s) != 3 || s[0].Account != "anna" || s[1].Account != "ben" || s[2].Account != "cleo" {
+			t.Fatalf("%+v", s)
+		}
+	}
+}
+
 // A stream link for one player: only they and their entries, also far back among the others', and also before they
 // ever played.
 func TestObsOnlyMe(t *testing.T) {
