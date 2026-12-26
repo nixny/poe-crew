@@ -177,7 +177,7 @@ func (a *app) eventLoop() {
 					if e.At == 0 {
 						e.At = lastRead.Unix() // it may have to wait for the server
 					}
-					a.set.EventQueue, a.queueNew = append(a.set.EventQueue, core.SeqEvent{Seq: a.set.EventSeq, LogEvent: *e}), true
+					a.queueAdd(core.SeqEvent{Seq: a.set.EventSeq, LogEvent: *e})
 					if e.Kind == "death" || e.Kind == "level" || e.Kind == "act" || e.Kind == "map" || e.Kind == "crash" {
 						urgent = true
 					}
@@ -249,6 +249,25 @@ func (a *app) eventOwner() string {
 		server = "solo"
 	}
 	return server + "|" + a.me.ID + "|" + crew
+}
+
+// queueAdd puts an event into the queue. An empty queue belongs to nobody: its first event makes it the queue of who
+// plays right now. The mark used to be set only when sending, so after a change of crew or server, with nothing
+// waiting, it still named the old one: the first new event came in, the sending saw a queue of "someone else" and
+// dropped it with the event (found by the Windows session, 26.12.: the first death after changing from solo to a
+// server, and after a new crew on the same server, was not counted). What still waits for another owner goes at
+// this moment, not together with the new event when it is sent. "" while the profile is not known: then the sending
+// decides, as before. The caller holds a.mu.
+func (a *app) queueAdd(e core.SeqEvent) {
+	owner := a.eventOwner()
+	switch {
+	case len(a.set.EventQueue) == 0:
+		a.set.EventQueueFor = owner
+	case owner != "" && a.set.EventQueueFor != "" && a.set.EventQueueFor != owner:
+		log.Printf("events: %d waiting events belong to another server, account or crew: dropped", len(a.set.EventQueue))
+		a.set.EventQueue, a.set.EventQueueFor = nil, owner
+	}
+	a.set.EventQueue, a.queueNew = append(a.set.EventQueue, e), true
 }
 
 // sendQueued sends what waits for the server: right away for deaths, level-ups and the like (urgent), else every

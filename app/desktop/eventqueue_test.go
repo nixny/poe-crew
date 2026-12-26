@@ -242,3 +242,48 @@ func TestQueueNumbersGoOnAfterTheServers(t *testing.T) {
 		t.Fatalf("still waiting: %v", got)
 	}
 }
+
+// After a change of crew or account with nothing waiting, the first new event is counted. The queue's mark still
+// named the old owner then, and the event was dropped as "not theirs".
+func TestQueueAfterAChangeTakesTheNewEvents(t *testing.T) {
+	add := func(a *app, kind string) {
+		a.mu.Lock()
+		a.set.EventSeq++
+		a.queueAdd(core.SeqEvent{Seq: a.set.EventSeq, LogEvent: core.LogEvent{Kind: kind, At: 1000 + a.set.EventSeq}})
+		a.mu.Unlock()
+	}
+	for _, known := range []bool{true, false} { // the profile already fetched after the change, or not yet
+		e := newEventServer(t)
+		a := queueApp(t, e) // nothing waits
+		a.set.EventQueueFor = e.srv.URL + "|acc-1|crew-1"
+		e.set(func() { e.crew = "crew-2" }) // the player is in another crew now
+		if known {
+			a.mu.Lock()
+			c := a.client()
+			a.mu.Unlock()
+			a.fetchMe(c)
+		}
+		add(a, "death")
+		st := sendState{max: sendMax}
+		a.sendQueued(&st, true)
+		if !slices.Equal(e.got, []int64{1}) || len(waiting(a)) != 0 || a.set.EventQueueFor != e.srv.URL+"|acc-1|crew-2" {
+			t.Fatalf("profile known %v: server counted %v, waiting %v, owner %q", known, e.got, waiting(a), a.set.EventQueueFor)
+		}
+	}
+
+	// What waited for the old crew is not the new one's, but the new event is: the old ones go when it comes in.
+	e := newEventServer(t)
+	a := queueApp(t, e, "death")
+	a.set.EventQueueFor = e.srv.URL + "|acc-1|crew-1"
+	e.set(func() { e.crew = "crew-2" })
+	a.mu.Lock()
+	c := a.client()
+	a.mu.Unlock()
+	a.fetchMe(c)
+	add(a, "level")
+	st := sendState{max: sendMax}
+	a.sendQueued(&st, true)
+	if !slices.Equal(e.got, []int64{2}) || len(waiting(a)) != 0 {
+		t.Fatalf("a queue of the old crew: server counted %v, waiting %v", e.got, waiting(a))
+	}
+}
