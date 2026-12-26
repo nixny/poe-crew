@@ -28,6 +28,7 @@ var (
 	}
 	startMoved     = macStartWhenGone
 	trashMovedWait = 30 * time.Second
+	unpackedID     = func(bundle string) string { return macPlist(bundle, "CFBundleIdentifier") }
 )
 
 // inPassing tells whether the bundle is somewhere it cannot stay: macOS runs a read-only copy of it (isCopy), or it was
@@ -64,7 +65,7 @@ func macMoveBundle(running, version string) error {
 		return fmt.Errorf("%w: no folder for apps that can be written to", errMoveFailed)
 	}
 	target := filepath.Join(dir, "Crew.app")
-	there, thereErr := os.Lstat(target)
+	_, thereErr := os.Lstat(target)
 	if thereErr == nil {
 		if id := macPlist(target, "CFBundleIdentifier"); id != macBundleID {
 			return fmt.Errorf("%w (bundle id %q)", errMoveExists, id)
@@ -91,15 +92,6 @@ func macMoveBundle(running, version string) error {
 		return err
 	}
 
-	// Where the player unpacked it. It may be the very place it goes to: unpacked right in "Applications".
-	from := ""
-	if isCopy(running) {
-		from = originalOf(running)
-	}
-	if fi, err := os.Lstat(from); err != nil || thereErr == nil && os.SameFile(fi, there) {
-		from = ""
-	}
-
 	prev := target + ".prev"
 	if thereErr == nil {
 		os.RemoveAll(prev)
@@ -117,8 +109,10 @@ func macMoveBundle(running, version string) error {
 	if err := startMoved(target, args); err != nil {
 		return err
 	}
-	if from != "" && macPlist(from, "CFBundleIdentifier") == macBundleID {
-		macTrashMoved(from)
+	if isCopy(running) {
+		if from := originalOf(running); from != "" { // where the player unpacked it
+			macTrashMoved(from, target)
+		}
 	}
 	return nil
 }
@@ -137,10 +131,27 @@ func unquarantine(dir string) error {
 }
 
 // macTrashMoved takes away the unpacked bundle, so nobody starts the old one again. macOS may ask before an app touches
-// "Downloads"; a "no", or no answer for a while, leaves the file there, and the app has moved all the same.
-func macTrashMoved(from string) {
+// "Downloads", even to read, and lets it wait for the answer: nothing outside the time limit may look at the file. A
+// "no", or no answer for a while, leaves it there, and the app has moved all the same.
+func macTrashMoved(from, target string) {
 	done := make(chan error, 1)
-	go func() { done <- toTrash(from) }()
+	readID, trash := unpackedID, toTrash // it may run on after the time limit, when a test has put them back
+	go func() {
+		fi, err := os.Lstat(from)
+		if err != nil {
+			done <- err
+			return
+		}
+		if now, err := os.Lstat(target); err == nil && os.SameFile(fi, now) { // unpacked right in "Applications", replaced already
+			done <- nil
+			return
+		}
+		if id := readID(from); id != macBundleID {
+			done <- fmt.Errorf("it cannot be read or is another app (bundle id %q)", id)
+			return
+		}
+		done <- trash(from)
+	}()
 	select {
 	case err := <-done:
 		if err != nil {

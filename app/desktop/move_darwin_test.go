@@ -162,6 +162,31 @@ func TestMacMoveEdges(t *testing.T) {
 			t.Errorf("error %v, started %q", err, c.started)
 		}
 	})
+	t.Run("no answer, and macOS asks already when the file is read", func(t *testing.T) {
+		c := newMoveCase(t)
+		trashMovedWait = 50 * time.Millisecond
+		hang, read := make(chan struct{}), unpackedID
+		defer func() { close(hang); unpackedID = read }()
+		unpackedID = func(string) string { <-hang; return "" }
+		done := make(chan error, 1)
+		go func() { done <- macMoveBundle(c.running, "2.0.0") }()
+		select {
+		case err := <-done:
+			if err != nil || len(c.started) != 1 || len(c.trashed) != 0 {
+				t.Errorf("error %v, started %q, Trash %q", err, c.started, c.trashed)
+			}
+		case <-time.After(10 * time.Second):
+			t.Error("waits for the answer without an end")
+		}
+	})
+	t.Run("the unpacked one is another app by now", func(t *testing.T) {
+		c := newMoveCase(t)
+		os.RemoveAll(c.from)
+		c.from = versionBundle(t, filepath.Dir(c.from), "com.example.crew", "1.0.0")
+		if err := macMoveBundle(c.running, "2.0.0"); err != nil || len(c.trashed) != 0 || len(c.started) != 1 {
+			t.Errorf("error %v, Trash %q, started %q", err, c.trashed, c.started)
+		}
+	})
 	t.Run("unknown where it comes from", func(t *testing.T) {
 		c := newMoveCase(t)
 		c.from = ""
