@@ -153,6 +153,7 @@ type Meet struct {
 	heard    time.Time           // the last news of someone else (Next)
 	pace     time.Duration       // Next
 	crowded  bool                // Discord refused, or is about to (meetRoom)
+	refused  bool                // it did
 }
 
 // MeetStats counts what the meeting point costs.
@@ -306,7 +307,7 @@ func (m *Meet) call(ctx context.Context, now time.Time, method, msg, content str
 		return &meetMsg{}, nil
 	case resp.StatusCode == http.StatusTooManyRequests:
 		m.Stats.Limited++
-		m.crowded = true
+		m.crowded, m.refused = true, true
 		var e struct {
 			After  float64 `json:"retry_after"`
 			Global bool    `json:"global"`
@@ -501,26 +502,32 @@ func (n *Node) meetRounds(ctx context.Context, m *Meet, last bool) (added int, e
 const (
 	meetLook     = 5 * time.Second
 	meetLookSlow = 10 * time.Second
+	meetLookFull = 30 * time.Second // when Discord refuses nevertheless: from about twelve players at once
 	meetLookIdle = 20 * time.Second // when nobody else had any news for meetQuiet
 	meetQuiet    = 3 * time.Minute
 	meetRoom     = 2 // fewer requests left than this and one: crowded
 )
 
 // Next is how long to wait after MeetSync answered err before calling it again: soon after a refusal, else the usual
-// pace. When it gets crowded every app looks less often, before Discord refuses, and slowly more often again. That
+// pace. When it gets crowded every app looks less often, before Discord refuses, and slowly more often again; if it
+// refuses nevertheless, still less often, and those it refused do not all come back in the same second. That
 // leaves room for writing, which needs two requests in a row. When eight players never pause, single news can still
 // take half a minute, sometimes longer. An app with something new of its own does not wait for Next, only for
 // Meet.Wait.
 func (m *Meet) Next(now time.Time, err error) time.Duration {
 	m.pace = max(m.pace, meetLook)
 	if m.crowded {
-		m.pace = min(m.pace*3/2, meetLookSlow)
+		top := meetLookSlow
+		if m.refused {
+			top = meetLookFull
+		}
+		m.pace = max(m.pace, min(m.pace*3/2, top))
 	} else {
 		m.pace = max(m.pace*19/20, meetLook)
 	}
-	m.crowded = false
+	m.crowded, m.refused = false, false
 	if errors.Is(err, ErrMeetWait) {
-		return m.pause(now) + mrand.N(time.Second)
+		return m.pause(now) + mrand.N(max(time.Second, m.pace-meetLookSlow))
 	}
 	if m.More && err == nil {
 		return 2*time.Second + mrand.N(time.Second)
@@ -530,7 +537,7 @@ func (m *Meet) Next(now time.Time, err error) time.Duration {
 	}
 	pace := m.pace
 	if now.Sub(m.heard) > meetQuiet {
-		pace = meetLookIdle
+		pace = max(pace, meetLookIdle)
 	}
 	return pace*9/10 + mrand.N(pace/5) // not all at once
 }

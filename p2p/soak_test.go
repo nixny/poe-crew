@@ -1,15 +1,23 @@
 package p2p
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math/rand/v2"
 	"net/http"
 	"reflect"
+	"slices"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/iotest"
 	"time"
+
+	"poecrew/crewstate"
 )
 
 // countingTransport counts the bytes a node sends and receives, to see what the exchange costs.
@@ -158,6 +166,117 @@ func convergeOnce(t *testing.T, seed uint64) {
 		total += int(n)
 	}
 	t.Logf("converged: %d players, %d events, crew version %d", len(wantPlayers), total, want.Crew)
+}
+
+// brokenLine loses requests on the way there, and answers half way back.
+type brokenLine struct{ on atomic.Bool }
+
+func (l *brokenLine) RoundTrip(r *http.Request) (*http.Response, error) {
+	x := rand.IntN(100)
+	if l.on.Load() && x < 10 {
+		return nil, errors.New("line cut")
+	}
+	resp, err := http.DefaultTransport.RoundTrip(r)
+	if err == nil && l.on.Load() && x < 25 {
+		b, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		resp.Body = io.NopCloser(io.MultiReader(bytes.NewReader(b[:len(b)/2]), iotest.ErrReader(io.ErrUnexpectedEOF)))
+	}
+	return resp, err
+}
+
+// TestFullCrewAtOnce: twenty apps play and exchange at the same time over lines that break, each away now and then.
+// Afterwards nobody's counters are wrong, and everybody's pages are the same.
+func TestFullCrewAtOnce(t *testing.T) {
+	const events = 250
+	ctx := context.Background()
+	t0 = time.Now()
+	line := &brokenLine{}
+	hc := &http.Client{Transport: line, Timeout: 20 * time.Second}
+	an, err := CreateCrew(newIdentity(t), "Full", "P0", blobs(t), t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	an.HTTP = hc
+	peers := []*peer{serve(t, an)}
+	for i := 1; i < MaxMembers; i++ {
+		code, err := an.MakeInvite("", time.Hour, []string{peers[rand.IntN(i)].srv.URL})
+		if err != nil {
+			t.Fatal(err)
+		}
+		n, err := JoinCrew(ctx, newIdentity(t), code, fmt.Sprintf("P%d", i), blobs(t), hc, t0)
+		if err != nil {
+			t.Fatalf("join %d: %v", i, err)
+		}
+		peers = append(peers, serve(t, n))
+	}
+	want := make([]int, len(peers))
+	var broke atomic.Int64
+	line.on.Store(true)
+	var wg sync.WaitGroup
+	for i, p := range peers {
+		lists(p.n, "Hero")
+		wg.Go(func() {
+			for k := range events {
+				e := Event{Type: "level", Character: "Hero", Level: k%100 + 1}
+				if rand.IntN(10) < 7 {
+					e = Event{Type: "death", Character: "Hero", AreaID: "MapCrypt", Area: "Crypt"}
+					want[i]++
+				}
+				rec, err := p.n.AddEvent(e)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				if rand.IntN(25) == 0 {
+					p.down.Store(!p.down.Load())
+				}
+				if q := peers[rand.IntN(len(peers))]; p.down.Load() || q == p {
+					continue
+				} else if rand.IntN(2) == 0 {
+					p.n.Publish(ctx, []string{q.srv.URL}, rec)
+				} else if p.n.Sync(ctx, q.srv.URL) != nil {
+					broke.Add(1)
+				}
+			}
+		})
+	}
+	wg.Wait()
+	line.on.Store(false)
+	for _, p := range peers {
+		p.down.Store(false)
+	}
+	rounds := 0
+	for same := false; !same; rounds++ { // everybody asks one other, as the apps do
+		if rounds == 50 {
+			t.Fatal("never the same")
+		}
+		for i, p := range peers {
+			q := peers[(i+1+rand.IntN(len(peers)-1))%len(peers)]
+			wg.Go(func() {
+				if err := p.n.Sync(ctx, q.srv.URL); err != nil {
+					t.Error("on a good line:", err)
+				}
+			})
+		}
+		wg.Wait()
+		same = !slices.ContainsFunc(peers, func(p *peer) bool { return !reflect.DeepEqual(p.n.Store.Summary(), an.Store.Summary()) })
+	}
+	page := func(p *peer) string {
+		b, _ := json.Marshal([]any{p.n.Store.APIStats(crewstate.StatsQuery{Now: t0.Unix() + 60}), p.n.Store.APIFeed("")})
+		return string(b)
+	}
+	for i, p := range peers {
+		if page(p) != page(peers[0]) {
+			t.Errorf("copy %d shows other pages", i)
+		}
+		for j, q := range peers {
+			if got := deaths(p.n, q.n.ID.ID()); got != want[j] {
+				t.Errorf("copy %d has %d deaths of %d, not %d", i, got, j, want[j])
+			}
+		}
+	}
+	t.Logf("%d players, %d events, %d exchanges broke off; the same after %d rounds", len(peers), len(peers)*events, broke.Load(), rounds)
 }
 
 // TestTrafficFullCrew measures what a sync costs in a full crew: 20 players with 2000 events each (a long

@@ -508,17 +508,24 @@ func TestMeetJoinWhileDiscordIsBusy(t *testing.T) {
 	wait()
 }
 
-// An evening of eight players with the limit measured at Discord (5 at once, one more every 0.4 s, all together): how
+// An evening with the limit measured at Discord (5 at once, one more every 0.4 s, all together): how
 // long until the others see something, and what it costs. Busy: about three times what they do in a normal one.
-func TestMeetEvening(t *testing.T)     { meetEvening(t, 90, 20) }
-func TestMeetBusyEvening(t *testing.T) { meetEvening(t, 25, 45) }
+func TestMeetEvening(t *testing.T)     { meetEvening(t, 8, 90, 20) }
+func TestMeetBusyEvening(t *testing.T) { meetEvening(t, 8, 25, 45) }
 
-func meetEvening(t *testing.T, every int, atMost float64) {
+// A full crew, everybody playing at once, is more than Discord takes at the usual pace: slower, but nothing gets stuck.
+func TestMeetFullEvening(t *testing.T) { meetEvening(t, MaxMembers, 90, 120) }
+
+func meetEvening(t *testing.T, players, every int, atMost float64) {
 	f := withFakeHook(t)
 	clock := time.Now()
 	now := func() time.Time { return clock }
 	f.now = now
-	c := meetCrew(t, now, "Ben", "Cleo", "Dina", "Emil", "Fina", "Gero", "Hana")
+	var friends []string
+	for i := range players - 1 {
+		friends = append(friends, fmt.Sprintf("P%d", i+2))
+	}
+	c := meetCrew(t, now, friends...)
 	f.limit, f.window, f.shared = 5, 2*time.Second, true
 	rng := rand.New(rand.NewPCG(7, 7))
 	type sent struct {
@@ -538,12 +545,13 @@ func meetEvening(t *testing.T, every int, atMost float64) {
 		next[i] = clock.Add(time.Duration(i) * 625 * time.Millisecond)
 	}
 	const secs, tick = 12 * 60, 200 * time.Millisecond
+	quiet := max(60, int(atMost)*2) // nothing more happens: the last ones arrive
 	count := make([]int, len(c))
 	perSec := int(time.Second / tick)
 	for s := range secs * perSec {
 		clock = clock.Add(tick)
 		for i, p := range c {
-			if s < (secs-60)*perSec && rng.IntN(every*perSec) == 0 { // a death, level or map run
+			if s < (secs-quiet)*perSec && rng.IntN(every*perSec) == 0 { // a death, level or map run
 				p.die(t, "Crypt")
 				count[i]++
 				open = append(open, sent{i, count[i], clock})
@@ -589,9 +597,9 @@ func meetEvening(t *testing.T, every int, atMost float64) {
 		sum.Bytes += s.Bytes - o.Bytes
 	}
 	t.Logf("seen by the others after: half %.0f s, 95%% %.0f s, 99%% %.0f s, worst %.0f s (%d times)", at(.5), at(.95), at(.99), at(1), len(lag))
-	t.Logf("per minute, all 8 together: %.1f requests, %.1f files, %.1f refused, %.1f board and %.1f page writes; per app and hour %.1f MB",
-		float64(sum.API)*60/secs, float64(sum.Files)*60/secs, float64(sum.Limited)*60/secs, float64(sum.BoardWrites)*60/secs, float64(sum.PageWrites)*60/secs,
-		float64(sum.Bytes)/8/1e6*3600/secs)
+	t.Logf("per minute, all %d together: %.1f requests, %.1f files, %.1f refused, %.1f board and %.1f page writes; per app and hour %.1f MB",
+		players, float64(sum.API)*60/secs, float64(sum.Files)*60/secs, float64(sum.Limited)*60/secs, float64(sum.BoardWrites)*60/secs, float64(sum.PageWrites)*60/secs,
+		float64(sum.Bytes)/float64(players)/1e6*3600/secs)
 	want := 0
 	for i := range count {
 		want += count[i] * (len(c) - 1)
