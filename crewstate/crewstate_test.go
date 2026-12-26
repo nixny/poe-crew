@@ -176,6 +176,14 @@ func TestRules(t *testing.T) {
 		it.Cards[0].Kind != "ascend" || len(anna.P.Ascended) != 1 {
 		t.Fatalf("ascendancy: %+v", it.Cards)
 	}
+	for _, level := range []int{-1, 0, 101} { // the game has none of them
+		if it := apply(anna, Event{Kind: "level", Character: "AnnaChar", Class: "Warbringer", Level: level}); it != nil || ch.Level != 16 || ch.Class != "Titan" {
+			t.Fatalf("level %d: %+v, %+v", level, it, ch)
+		}
+		if apply(anna, Event{Kind: "level", Character: "Stranger", Level: level}); len(anna.Suggested) != 0 {
+			t.Fatalf("suggested with level %d", level)
+		}
+	}
 	apply(anna, Event{Kind: "played", Value: 3600})
 	if ch.Played != 3600 {
 		t.Fatalf("played: %d", ch.Played)

@@ -132,6 +132,9 @@ func (g *Game) ahead(a, b *Member, rank int) bool {
 
 // own: a level-up or death of one of the player's characters.
 func (g *Game) own(m *Member, e Event, at int64, roll bool, cards []triggers.Card) *FeedItem {
+	if e.Kind == "level" && (e.Level < 1 || e.Level > 100) {
+		return nil // the game has no such level: whoever sends it made it up
+	}
 	p := m.P
 	areaID := p.LastAreaID
 	if e.AreaID != "" {
@@ -188,7 +191,7 @@ func (g *Game) own(m *Member, e Event, at int64, roll bool, cards []triggers.Car
 		}
 	} else if roll {
 		cards = nil
-		if c, ok := triggers.ForLevelWith(m.Name, ch.Level, g.Rand, g.lines()); ok && e.Level > 0 {
+		if c, ok := triggers.ForLevelWith(m.Name, ch.Level, g.Rand, g.lines()); ok {
 			cards = []triggers.Card{c}
 		}
 		if ascended {
@@ -605,10 +608,8 @@ func (ch *Char) note(e Event, at int64, areaID string) {
 		ch.Died(GamePart(areaID))
 		return
 	}
-	if e.Level > 0 && e.Level <= 100 {
-		ch.Level = e.Level
-		ch.Reached(e.Level, at)
-	}
+	ch.Level = e.Level
+	ch.Reached(e.Level, at)
 	if e.Class != "" {
 		ch.Class = clip(e.Class, 32)
 	}
