@@ -171,6 +171,9 @@ func (a *app) heartbeatLoop() {
 				a.playing = playing
 				a.lastBeat = time.Now()
 				a.lastErr = errText(err)
+				if err == core.ErrAuth {
+					a.meAt = time.Time{} // the session ran out: the profile is asked for at once, and that forgets the token (fetchMe)
+				}
 				a.mu.Unlock()
 			}
 		}

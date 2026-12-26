@@ -2644,7 +2644,7 @@ function loginEnded(st) {
   if (st.logging_in) { S.loginRan = true; return; }
   if (!S.loginRan) return;
   S.loginRan = false;
-  if (!st.logged_in && /^auth\./.test(st.error || '')) msg(errText(st.error), true);
+  if (!st.logged_in && /^auth\.(cancelled|discord)$/.test(st.error || '')) msg(errText(st.error), true); // nothing else: an older "sign in again" is not this sign-in's news
 }
 
 // crewChoose: no way to play yet. Alone and the crew without a server go through the assistant's steps; a crew

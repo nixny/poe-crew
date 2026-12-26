@@ -348,6 +348,12 @@ func (a *app) sendQueued(st *sendState, urgent bool) {
 	default:
 		a.mu.Lock()
 		a.lastErr = errText(err)
+		if err == core.ErrAuth {
+			// The session ran out. The token is not forgotten here: a late answer to the old one could delete a fresh
+			// login. The profile is asked for at once instead, and that forgets it (fetchMe); until then the page
+			// would say "sign in again" without offering it (found by the Mac session, 26.12.).
+			a.meAt = time.Time{}
+		}
 		a.mu.Unlock()
 	}
 }
