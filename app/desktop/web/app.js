@@ -1155,21 +1155,30 @@ function apPages(st) {
 // resumeWizard is the assistant's place after the window was closed in the middle of it. What is set up already
 // (a crew without a server, the solo server) was made by "Yes" on the last step: the assistant goes on behind it,
 // with the network guide if that is still owed. Signed in to a server and no more: at the sign-in step.
-// fitPic makes a picture fit for a profile: the servers take 512 KB, a photo from a phone has several MB. A small one stays
-// as it is, a larger one becomes a square of at most 512 pixels, cut from its middle. null: not a picture this can read.
+// fitPic makes a picture fit for a profile: the servers take 512 KB, a photo from a phone has several MB. Every picture is
+// drawn anew, a square of at most 512 pixels cut from its middle, also a small one: what a camera wrote into the file
+// beside the picture, the place it was taken above all, stays behind that way, for the whole crew gets this file (found
+// by the Mac session, 26.12.). A PNG stays one and keeps what is transparent, if it is small enough so; everything else
+// becomes a JPEG. null: not a picture this can read.
 async function fitPic(file) {
   if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return null;
   const url = URL.createObjectURL(file), img = new Image();
   try {
     img.src = url;
     await img.decode();
-    if (file.size <= 512 * 1024) return file;
     const side = Math.min(img.naturalWidth, img.naturalHeight), out = Math.min(side, 512), c = h('canvas', { width: out, height: out }), x = c.getContext('2d');
-    x.fillStyle = '#04061A'; // behind a transparent picture: JPEG knows no transparency
-    x.fillRect(0, 0, out, out);
-    x.imageSmoothingQuality = 'high';
-    x.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, out, out);
-    const b = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.9));
+    const draw = (type, q) => {
+      x.clearRect(0, 0, out, out);
+      if (type === 'image/jpeg') { // behind a transparent picture: JPEG knows no transparency
+        x.fillStyle = '#04061A';
+        x.fillRect(0, 0, out, out);
+      }
+      x.imageSmoothingQuality = 'high';
+      x.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, out, out);
+      return new Promise((ok) => c.toBlob(ok, type, q));
+    };
+    let b = file.type === 'image/png' ? await draw('image/png') : null;
+    if (!b || b.size > 512 * 1024) b = await draw('image/jpeg', 0.9);
     if (b) b.name = file.name; // the profile page shows it
     return b;
   } catch (e) { return null; } finally { URL.revokeObjectURL(url); }
