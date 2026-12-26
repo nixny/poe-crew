@@ -284,12 +284,17 @@ func TestCrewOverDiscordOnly(t *testing.T) {
 		t.Fatalf("switched off the only way: %v", err)
 	}
 
-	// Rest: one last word, then silence.
+	// Rest: one last word and the look whether it is still there (again, if the other wrote over it), then silence.
 	anna.rests()
 	ben.dies()
 	ben.rests()
-	time.Sleep(3 * time.Second)
-	before, _ := f.count()
+	before, last := 0, time.Now()
+	waitFor(t, "the last word", func() bool {
+		if n, _ := f.count(); n != before {
+			before, last = n, time.Now()
+		}
+		return time.Since(last) > 3*time.Second // longer than from the word to the look
+	})
 	time.Sleep(12 * time.Second)
 	if after, _ := f.count(); after != before {
 		t.Fatalf("%d requests at rest", after-before)
