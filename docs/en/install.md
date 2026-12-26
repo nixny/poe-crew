@@ -12,10 +12,11 @@ Open "Assets" there. You need exactly one file:
 | You have … | File |
 |---|---|
 | Windows 10 or 11 | `poecrew-app-windows-amd64.exe` |
-| a Mac with an Apple chip (M1 or newer) | `poecrew-app-mac.zip` |
+| a Mac with an Apple chip (M1 or newer) | `poecrew-app-mac.dmg` |
 
 The files ending in `.minisig` and `SHA256SUMS` are checksums and signatures. You do not need them to install.
-The files with `server` in their name are for a server of your own.
+The files with `server` in their name are for a server of your own; `poecrew-app-mac.zip` is what the Mac app fetches
+for its updates.
 
 ## Windows
 
@@ -97,15 +98,19 @@ You need macOS 13 or later and a Mac with an Apple chip. There is no download fo
 
 ### 1. Put the app in its place
 
-1. Download `poecrew-app-mac.zip`. Safari usually unpacks it right away, otherwise double-click it.
-2. Drag **Crew** into the **Applications** folder before the first start. Otherwise macOS starts a copy in a temporary
-   place, and the app cannot update itself.
+1. Download `poecrew-app-mac.dmg` and open it with a double-click.
+2. In the window that opens, drag **Crew** onto the **Applications** folder next to it.
+3. Eject "Crew" in the Finder and delete the downloaded file.
+
+If you have already started Crew from that window or from "Downloads", the app cannot update itself from there. It tells
+you so in the overview: **Move now** takes it to "Applications" and starts it again.
 
 ### 2. Start it for the first time
 
 Crew is not checked by Apple yet ("notarized"), so macOS stops the first start:
 
-1. Double-click Crew. macOS says that it cannot check the app. Close the message, but do not move Crew to the Trash.
+1. Double-click Crew in the **Applications** folder. macOS says that it cannot check the app. Close the message, but do
+   not move Crew to the Trash.
 2. Open **System Settings → Privacy & Security** and scroll down to "Security". There you can allow Crew with **"Open
    Anyway"**. This works for about an hour after the attempt; later than that, begin again at 1.
 3. Confirm the question. macOS usually wants your login password for it.

@@ -7,7 +7,8 @@
 #   (no server files for Windows/macOS: the app contains the server and runs it with --server)
 #   poecrew-server-install.sh                                   install/install.sh of this version
 #   poecrew-app-windows-amd64.exe                               the app for Windows, one file, nothing to install
-#   poecrew-app-mac.zip                                         the app for the Mac (Apple silicon)
+#   poecrew-app-mac.dmg                                         the app for the Mac (Apple silicon), to download
+#   poecrew-app-mac.zip                                         the same app, for its own update
 #   SHA256SUMS
 #   <every file above>.minisig                                  Ed25519 signature (minisign)
 # plus the container image ghcr.io/<owner>/poecrew:<version> (and :latest for stable releases).
@@ -24,7 +25,7 @@
 #
 # Each app folder plugs in through a small build script, so this file does not change when the apps appear:
 #   app/windows/build.sh <version> <out-dir>   must create <out-dir>/poecrew-app-windows-amd64.exe
-#   app/mac/build.sh     <version> <out-dir>   must create <out-dir>/poecrew-app-mac.zip
+#   app/mac/build.sh     <version> <out-dir>   must create <out-dir>/poecrew-app-mac.zip and poecrew-app-mac.dmg
 
 name: release
 
@@ -108,9 +109,14 @@ jobs:
       - env:
           POECREW_REPORT_WEBHOOK: ${{ secrets.DISCORD_REPORT_WEBHOOK }}
           POECREW_SUPPORT_URL: ${{ vars.DISCORD_INVITE }}
-        run: app/mac/build.sh "${{ needs.meta.outputs.version }}" out && test -f out/poecrew-app-mac.zip
+        run: app/mac/build.sh "${{ needs.meta.outputs.version }}" out && test -f out/poecrew-app-mac.zip && test -f out/poecrew-app-mac.dmg
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with: { name: dist-app-mac, path: out/poecrew-app-mac.zip }
+        with:
+          name: dist-app-mac
+          path: |
+            out/poecrew-app-mac.zip
+            out/poecrew-app-mac.dmg
+          if-no-files-found: error
 
   publish:
     needs: [meta, server, app-windows, app-mac]

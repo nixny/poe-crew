@@ -12,10 +12,10 @@ Klapp dort „Assets“ auf. Du brauchst genau eine Datei:
 | Du hast … | Datei |
 |---|---|
 | Windows 10 oder 11 | `poecrew-app-windows-amd64.exe` |
-| einen Mac mit Apple-Chip (M1 oder neuer) | `poecrew-app-mac.zip` |
+| einen Mac mit Apple-Chip (M1 oder neuer) | `poecrew-app-mac.dmg` |
 
 Die Dateien mit `.minisig` und `SHA256SUMS` sind Prüfsummen und Signaturen. Zum Installieren brauchst du sie nicht.
-Die Dateien mit `server` sind für einen eigenen Server.
+Die Dateien mit `server` sind für einen eigenen Server, `poecrew-app-mac.zip` holt sich die Mac-App für ihre Updates.
 
 ## Windows
 
@@ -100,16 +100,20 @@ Du brauchst macOS 13 oder neuer und einen Mac mit Apple-Chip. Für Macs mit Inte
 
 ### 1. App an ihren Platz legen
 
-1. Lade `poecrew-app-mac.zip` herunter. Safari entpackt sie meist gleich, sonst Doppelklick darauf.
-2. Zieh **Crew** vor dem ersten Start in den Ordner **Programme**. Sonst startet macOS eine Kopie an einem vorläufigen Ort,
-   und die App kann sich nicht selbst aktualisieren.
+1. Lade `poecrew-app-mac.dmg` herunter und öffne sie mit einem Doppelklick.
+2. Zieh im Fenster, das aufgeht, **Crew** auf den Ordner daneben. Das ist **Programme**, er kann dort auch „Applications“
+   heißen.
+3. Wirf „Crew“ im Finder aus und lösch die geladene Datei.
+
+Hast du Crew schon aus dem Fenster oder aus „Downloads“ gestartet, kann sich die App von dort nicht selbst aktualisieren.
+Sie sagt es dir in der Übersicht: **Jetzt verschieben** holt sie nach „Programme“ und startet sie neu.
 
 ### 2. Zum ersten Mal starten
 
 Crew ist noch nicht von Apple geprüft („notarisiert“), deshalb hält macOS den ersten Start an:
 
-1. Doppelklick auf Crew. macOS meldet, dass es die App nicht prüfen kann. Schließ die Meldung, aber leg Crew nicht in den
-   Papierkorb.
+1. Doppelklick auf Crew im Ordner **Programme**. macOS meldet, dass es die App nicht prüfen kann. Schließ die Meldung,
+   aber leg Crew nicht in den Papierkorb.
 2. **Systemeinstellungen → Datenschutz & Sicherheit** öffnen und nach unten zu „Sicherheit“ scrollen. Dort lässt sich Crew
    mit **„Dennoch öffnen“** freigeben. Das geht etwa eine Stunde lang nach dem Versuch, danach fängst du bei 1 neu an.
 3. Die Nachfrage bestätigen. macOS will dafür meist dein Anmeldepasswort.

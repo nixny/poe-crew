@@ -112,6 +112,43 @@ func TestMeetRemove(t *testing.T) {
 	}
 }
 
+// TestMeetOffWhileMoving: right after a removal the creator switches the meeting point off, while their app is still
+// opening the new board. The last word counts, and nothing stays behind at Discord.
+func TestMeetOffWhileMoving(t *testing.T) {
+	f := withFakeHook(t)
+	c := meetCrew(t, time.Now, "Ben", "Cleo")
+	a, b, cl := c[0], c[1], c[2]
+	for _, p := range c {
+		p.goOn(t)
+	}
+	if _, err := a.n.Remove(cl.n.ID.ID()); err != nil {
+		t.Fatal(err)
+	}
+	before, opened := len(f.msgs), 0
+	a.m.HTTP = &http.Client{Transport: tripper(func(r *http.Request) (*http.Response, error) {
+		if r.Method == http.MethodPost {
+			if opened++; opened == 1 {
+				if _, err := a.n.UpdateCrew(func(d *CrewDoc) error { d.Meet = nil; return nil }); err != nil {
+					t.Error(err)
+				}
+			}
+		}
+		return http.DefaultTransport.RoundTrip(r)
+	})}
+	a.goOn(t)
+	if doc, _ := a.n.Store.Doc(); opened != 1 || doc.Meet != nil || a.m.Cfg.Board != "" {
+		t.Fatalf("%d boards opened, the crew's meeting point: %+v, Anna at %q", opened, doc.Meet, a.m.Cfg.Board)
+	}
+	if len(f.msgs) > before {
+		t.Fatalf("%d messages at Discord, %d before", len(f.msgs), before)
+	}
+	b.goOn(t) // hears of it at the old board
+	b.goOn(t) // and leaves it
+	if doc, _ := b.n.Store.Doc(); doc.Meet != nil || b.m.Cfg.Board != "" {
+		t.Fatalf("Ben: %+v, at %q", doc.Meet, b.m.Cfg.Board)
+	}
+}
+
 // Whoever has the key of a board could leave a note there. Only the creator's counts, and the board goes on.
 func TestMeetForgedNote(t *testing.T) {
 	f := withFakeHook(t)

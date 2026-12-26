@@ -16,7 +16,8 @@ for app in "$@"; do
 	windows) files="$files
 dist-app-windows/poecrew-app-windows-amd64.exe" ;;
 	mac) files="$files
-dist-app-mac/poecrew-app-mac.zip" ;;
+dist-app-mac/poecrew-app-mac.zip
+dist-app-mac/poecrew-app-mac.dmg" ;;
 	*) stop "unknown app: $app" ;;
 	esac
 done
