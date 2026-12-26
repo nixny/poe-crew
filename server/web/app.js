@@ -674,11 +674,12 @@ function ago(unix) {
   return s < 3600 ? t('time.min', { n: Math.round(s / 60) }) : s < 86400 ? t('time.h', { n: Math.round(s / 3600) }) : t('time.d', { n: Math.round(s / 86400) });
 }
 
-// foot is the page's footer (design .foot): notice, source, help, report a problem, operator.
+// foot is the page's footer (design .foot): notice, source, licences, help, report a problem, operator.
 function foot() {
   const i = S.info || {};
   return h('div', { class: 'foot' }, h('span', {}, t('footer.notice')),
     h('a', { class: 'lnk', href: i.source_url || '#', rel: 'noopener' }, t('footer.source')),
+    h('a', { class: 'lnk', href: '/licenses.txt' }, t('footer.licenses')), // what is inside by others (tools/licenses writes it)
     i.support_url ? h('a', { class: 'lnk', href: i.support_url, rel: 'noopener' }, t('footer.support')) : '',
     S.me ? h('a', { class: 'lnk', href: '#/bug' }, t('nav.bug')) : '',
     S.me && S.me.operator ? h('a', { class: 'lnk', href: '#/operator' }, t('nav.operator')) : '',
