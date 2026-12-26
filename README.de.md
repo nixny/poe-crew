@@ -2,6 +2,14 @@
 
 <p align="center"><a href="README.md">English</a> · <b>Deutsch</b></p>
 
+<!-- Die Download-Links und die Zeile darunter nennen die Version (auf dieser Seite danach suchen): bei jeder Veröffentlichung alle ändern. -->
+<h2 align="center">
+  <a href="https://github.com/nixny/poe-crew/releases/download/v2.0.0-test.6/poecrew-app-windows-amd64.exe">⬇ Download für Windows</a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/nixny/poe-crew/releases/download/v2.0.0-test.6/poecrew-app-mac.dmg">⬇ Download für Mac</a>
+</h2>
+<p align="center">Version 2.0.0-test.6 · <a href="docs/de/installieren.md">Hilfe beim Installieren</a> · <a href="https://github.com/nixny/poe-crew/releases">Alle Dateien und ältere Versionen</a></p>
+
 # Crew – für Path of Exile 2
 
 Ein Begleiter für Freunde, die zusammen Path of Exile 2 spielen: Stirbt einer von euch, steigt auf, schafft einen Akt
@@ -16,19 +24,20 @@ AGPL-3.0, siehe [`LICENSE`](LICENSE). Die App gibt es auf Deutsch und Englisch.
 
 ## Herunterladen
 
-Alles liegt auf der Seite **[Releases](https://github.com/nixny/poe-crew/releases)**. Nimm den obersten, neuesten Eintrag.
+Klick auf die Datei für deinen Computer, sie lädt sofort. Alle Dateien jeder Version liegen auf der Seite
+**[Releases](https://github.com/nixny/poe-crew/releases)**.
 
-| Für | Datei | Hilfe |
+| Für | Download | Hilfe |
 |---|---|---|
-| **Windows 10 / 11** | `poecrew-app-windows-amd64.exe` | [Unter Windows installieren](docs/de/installieren.md#windows) |
-| **macOS 13 oder neuer**, Apple-Chip (M1 oder neuer) | `poecrew-app-mac.dmg` | [Auf dem Mac installieren](docs/de/installieren.md#mac) |
+| **Windows 10 / 11** | [`poecrew-app-windows-amd64.exe`](https://github.com/nixny/poe-crew/releases/download/v2.0.0-test.6/poecrew-app-windows-amd64.exe) | [Unter Windows installieren](docs/de/installieren.md#windows) |
+| **macOS 13 oder neuer**, Apple-Chip (M1 oder neuer) | [`poecrew-app-mac.dmg`](https://github.com/nixny/poe-crew/releases/download/v2.0.0-test.6/poecrew-app-mac.dmg) | [Auf dem Mac installieren](docs/de/installieren.md#mac) |
 | **Eigener Crew-Server** (Linux, Raspberry Pi, NAS) | ein Befehl, siehe unten | [Server-Anleitungen](docs/de/README.md) |
 
 Die meisten Crews brauchen **nur die App**. Ein Server ist möglich, aber nicht nötig.
 
 ### Windows in fünf Schritten
 
-1. Lade `poecrew-app-windows-amd64.exe` von [Releases](https://github.com/nixny/poe-crew/releases) und leg die Datei in einen Ordner, in dem sie bleiben
+1. Lade `poecrew-app-windows-amd64.exe` über den Link oben auf dieser Seite und leg die Datei in einen Ordner, in dem sie bleiben
    kann, zum Beispiel `C:\Spiele\Crew`. Lass sie nicht in „Downloads“.
 2. Doppelklick. Meldet Windows „Der Computer wurde durch Windows geschützt“, wähl **Weitere Informationen** und dann
    **Trotzdem ausführen**. Die App ist nicht mit einem gekauften Zertifikat signiert, deshalb kann die Meldung einmal
