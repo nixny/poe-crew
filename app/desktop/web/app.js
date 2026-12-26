@@ -1531,8 +1531,8 @@ function apOverview(st) {
   if (noLog && fault && fault !== 'unreachable') notes.push(note(t('ap.n_log'), t('ap.n_log_text'), h('button', { class: 'btn ter', onclick: () => { S.ap = 'ein'; refresh(); } }, t('ap.set'))));
   // A Mac app still where it was unpacked runs from a read-only copy macOS makes (app_copy, macapp_darwin.go): it
   // cannot update itself, and said nothing about it. Most start it exactly so (found by the Mac session, 26.12.).
-  // One press moves it there and starts it anew (nixny, 26.12.: "beides, knopf direkt in test.6 mit rein"); the text
-  // names the way by hand for when that does not work.
+  // One press moves it there and starts it anew (nixny, 26.12.: "beides, knopf direkt in test.6 mit rein"); the way
+  // by hand is named only when that did not work, in the error's text.
   if (st.app_copy) notes.push(note(t('ap.n_copy'), t('ap.n_copy_text'), h('button', { class: 'btn ter', onclick: async () => {
     msg(t('ap.n_copy_busy'), 'busy');
     const r = await api('POST', '/api/app-move', {});

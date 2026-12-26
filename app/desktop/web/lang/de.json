@@ -530,8 +530,8 @@
   "ap.n_log": "Spiel-Log nicht gefunden",
   "ap.n_log_text": "Starte PoE2 einmal oder trag den Pfad ein.",
   "ap.n_copy": "Die App kann sich noch nicht aktualisieren",
-  "ap.n_copy_text": "Beende sie über das Symbol in der Menüleiste, zieh „Crew“ in den Ordner „Programme“ und starte sie dort. Noch liegt sie da, wo du sie entpackt hast, meist in „Downloads“.",
-  "ap.n_copy_btn": "In Programme verschieben",
+  "ap.n_copy_text": "Sie liegt noch nicht in „Programme“. Ein Klick holt sie dorthin und startet sie neu, deine Daten bleiben.",
+  "ap.n_copy_btn": "Jetzt verschieben",
   "ap.n_copy_busy": "Verschiebe die App und starte sie neu …",
   "ap.f_played": "Spielzeit",
   "ap.f_per_level": "{time} je Level",
@@ -1371,6 +1371,6 @@
   "num.f_night": "Nachtschicht",
   "num.f_day": "Längster Tag",
   "num.f_long": "Längster Prompt",
-  "err.app.move_failed": "Das Verschieben hat nicht geklappt. Beende die App und zieh „Crew“ von Hand in den Ordner „Programme“.",
-  "err.app.move_exists": "In „Programme“ liegt schon eine App „Crew“. Beende diese hier und starte die dort, oder ersetz sie von Hand."
+  "err.app.move_failed": "Das hat nicht geklappt. Beende die App in der Menüleiste und zieh „Crew“ selbst in den Ordner „Programme“.",
+  "err.app.move_exists": "In „Programme“ liegt schon eine neuere oder fremde App „Crew“. Beende diese in der Menüleiste und sieh dort nach."
 }
