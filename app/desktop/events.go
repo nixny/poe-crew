@@ -244,7 +244,8 @@ func (a *app) eventLoop() {
 // hear everything before: the app was started, lines were skipped (a new log file, the first setup), waiting events
 // were dropped, the crew, server or account is another one, or the app was updated from a version that told no
 // "login". The crew may then still be sure of a character the player has left, so it is told to forget that before
-// the first line that counts on it: a number, or a line that names a character. Such a line can name somebody who
+// the first line that counts on it: a number (the game's deaths, and its play time for /played, which names no
+// character either), or a line that names a character. Such a line can name somebody who
 // plays along, which the app cannot tell and which leaves the crew with the character it had: that is why "a
 // character was named" is not what the app remembers, but whether the crew heard everything (all three gaps found by
 // the infrastructure session, 26.12.). The caller holds a.mu.
@@ -265,8 +266,8 @@ func (a *app) withLogins(events []*core.LogEvent) []*core.LogEvent {
 				continue
 			}
 			a.heardAll, a.loginTold = true, true
-		case "level", "death", "deaths":
-			if e.Kind == "deaths" && e.Value <= 0 {
+		case "level", "death", "deaths", "played":
+			if (e.Kind == "deaths" || e.Kind == "played") && e.Value <= 0 {
 				continue
 			}
 			if !a.heardAll {

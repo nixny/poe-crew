@@ -68,7 +68,7 @@ func TestLoginBeforeTheGamesDeaths(t *testing.T) {
 	ev := func(kinds ...string) (out []*core.LogEvent) {
 		for _, k := range kinds {
 			e := &core.LogEvent{Kind: k, Line: "mark"}
-			if k == "deaths" {
+			if k == "deaths" || k == "played" {
 				e.Value = 37
 			} else if k == "deaths0" {
 				e.Kind = "deaths"
@@ -100,6 +100,9 @@ func TestLoginBeforeTheGamesDeaths(t *testing.T) {
 		// The third gap: a line names somebody who plays along. The crew stays with the character it had, so that
 		// line must not count as "the crew knows who plays".
 		{"somebody else is named after the start", func(a *app) { a.heardAll, a.loginTold = false, false }, []string{"level", "deaths", "level"}, []string{"login", "level", "deaths", "level"}},
+		// The game's play time (/played) names no character either and goes the same way.
+		{"play time after the start", func(a *app) { a.heardAll, a.loginTold = false, false }, []string{"played", "level"}, []string{"login", "played", "level"}},
+		{"back to the choice after the play time", nil, []string{"login", "played", "login", "level"}, []string{"login", "played", "login", "level"}},
 		{"waiting events were dropped", func(a *app) {
 			a.set.EventQueue, a.set.EventQueueFor = []core.SeqEvent{{Seq: 1}}, "somebody else"
 			a.queueAdd(core.SeqEvent{Seq: 2})
