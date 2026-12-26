@@ -120,6 +120,27 @@ function offBar() {
   if (old) old.replaceWith(bar); else top.append(bar);
 }
 
+// saved: a button says on itself that it worked, in green, for 1.2 s (as in the app).
+function saved(btn, word) {
+  if (btn.classList.contains('saved')) return;
+  const was = [...btn.childNodes];
+  btn.classList.add('saved');
+  btn.replaceChildren(ic('check', 's'), word);
+  setTimeout(() => { btn.classList.remove('saved'); btn.replaceChildren(...was); }, 1200);
+}
+
+// copyFrom copies the text of an element. A browser gives a page without https no clipboard: there the way from before
+// it, a selection and "copy". Where that fails as well, the text stays selected and the player copies it by hand.
+async function copyFrom(el) {
+  try { await navigator.clipboard.writeText(el.textContent); return true; } catch (e) { /* none here, or not allowed */ }
+  const sel = window.getSelection();
+  sel.selectAllChildren(el);
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) { /* not here either */ }
+  if (ok) sel.removeAllRanges();
+  return ok;
+}
+
 function errText(r) { return t('err.' + (r.data && r.data.error || 'unknown')); }
 
 // msg shows a short result as the banner (design .ban, role=status), with an icon instead of a sign.
@@ -1013,7 +1034,7 @@ async function pageProfile(args) {
   if (args[0] && args[0] !== me.id) return profileOf(args[0]);
   const [pd] = await Promise.all([profileData(me.id), loadFeed(), loadTitles()]);
   return [profileBanner({ name: me.name, avatar: me.avatar, level: me.level, rank: me.rank, characters: me.characters || [], title: me.title }, true),
-    ...bestTiles({ level: me.level, rank: me.rank }, pd), ...profileRecent(me.id, pd), ...profilePlaces(me.id, pd), ...profileChars(pd, me.characters),
+    ...bestTiles({ level: me.level, rank: me.rank }, pd), ...gameCommands(pd), ...profileRecent(me.id, pd), ...profilePlaces(me.id, pd), ...profileChars(pd, me.characters),
     ...profileTitles(me.id, true, pd, me), ...secretCards(me)];
 }
 
@@ -1026,6 +1047,19 @@ async function profileData(id) {
   // Who never played counts in no list: not as a place, not in a title's "who has it" (d.all).
   return { ...x, d, titles: x.titles || {}, values: x.values || {}, title: x.title || '', best: fastestMap(x, d), deaths: allDeaths(x, d), active: !!x.has_played, crew: x.has_played ? d.all : [...d.all, x],
     chars: d.characters.filter((c) => c.account === id) };
+}
+
+// gameCommands (design §129): the two commands of the game whose answers the app reads, to copy, under the numbers they
+// go to. Only in the own profile, from the first character on: without one an answer has nowhere to go.
+function gameCommands(pd) {
+  if (!pd || !pd.chars.length) return [];
+  const line = (cmd, key) => {
+    const code = h('code', { id: 'cmd-' + key }, cmd);
+    const btn = h('button', { class: 'btn ter', type: 'button', 'aria-describedby': 'cmd-' + key, onclick: async () => { if (await copyFrom(code)) saved(btn, t('ui.copied')); else msg(t('ui.copy_by_hand'), true); } }, t('ui.copy'));
+    return h('div', {}, code, h('span', {}, t('profile.cmd_' + key)), btn);
+  };
+  return [h('section', { class: 'befehle', 'aria-labelledby': 'cmd-t' }, h('h3', { id: 'cmd-t' }, ic('chat', 's'), t('profile.cmd_title')), h('p', {}, t('profile.cmd_text')),
+    h('div', {}, line('/deaths', 'deaths'), line('/played', 'played')), h('p', { class: 'hlp' }, t('profile.cmd_note')))];
 }
 
 // profileRecent (design: Zuletzt passiert): what the player did today, and their last five entries of the crew's feed.
