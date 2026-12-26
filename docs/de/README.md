@@ -31,7 +31,7 @@ Und einmal lesen: [Pflichten als Betreiber](pflichten.md) · [Betrieb: Updates, 
 ## Was der Server braucht
 
 - Linux mit 64 Bit (Debian, Ubuntu oder Raspberry Pi OS) oder Docker
-- etwa 100 MB Arbeitsspeicher und wenige hundert MB Festplatte für eine Crew
+- etwa 100 MB Arbeitsspeicher und bis zu 500 MB Festplatte für eine Crew
 - Er muss laufen, solange ihr spielt. Am besten läuft er immer.
 
 ## Hilfe

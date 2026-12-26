@@ -1,7 +1,7 @@
 // Crew media: sounds, songs and animated pictures that admins upload for their crew.
 //
 // Rules (infra/PLAN.md, section 5): sounds and songs up to 45 s, sounds 2 MB, songs 4 MB, animated pictures up to 10 MB,
-// 100 MB per crew, 200 uploads per crew and hour. The type is checked from the content, never from a file name,
+// 250 MB per crew, 200 uploads per crew and hour. The type is checked from the content, never from a file name,
 // and the length of sounds and songs is measured from the audio data.
 //
 // Every upload is placed in a list (its slot: package media). Which list plays when, and how likely a random

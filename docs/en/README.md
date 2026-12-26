@@ -31,7 +31,7 @@ Read once: [Your duties as operator](duties.md) · [Running it: updates, backup,
 ## What the server needs
 
 - 64-bit Linux (Debian, Ubuntu or Raspberry Pi OS) or Docker
-- about 100 MB of memory and a few hundred MB of disk for one crew
+- about 100 MB of memory and up to 500 MB of disk for one crew
 - it has to run while you play. Ideally it runs all the time.
 
 ## Help

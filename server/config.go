@@ -34,10 +34,12 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"poecrew/tailnet"
 	"strconv"
 	"strings"
 	"time"
+
+	"poecrew/media"
+	"poecrew/tailnet"
 )
 
 // Config holds the settings read at start.
@@ -82,7 +84,7 @@ type Limits struct {
 // DefaultLimits are the starting values proposed in infra/PLAN.md.
 var DefaultLimits = Limits{
 	MaxMembers:      20,
-	MediaQuotaBytes: 100 << 20,
+	MediaQuotaBytes: media.Default.QuotaBytes,
 	UploadsPerHour:  200, // several playlists at once; how much there may be in all is the quota's business
 	SoundMaxBytes:   2 << 20,
 	SoundMaxSeconds: 45, // 45 since 22.12.: a 1.x streak clip ran 35 s
