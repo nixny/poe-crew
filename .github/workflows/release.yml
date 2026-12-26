@@ -146,7 +146,9 @@ jobs:
         run: |
           flags=""
           [ "${{ needs.meta.outputs.prerelease }}" = "true" ] && flags="--prerelease"
-          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes $flags
+          # which two files are for people comes first, the list of changes that GitHub writes comes after it
+          sed "s/{VERSION}/$GITHUB_REF_NAME/g" .github/release-text.md > "$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md" --generate-notes $flags
 
   image:
     # after the signing: it runs actions from elsewhere. "if": a skipped app job before publish would skip this one too

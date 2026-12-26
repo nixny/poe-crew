@@ -162,9 +162,8 @@ app. On a Raspberry Pi, an old PC or a rented server with Debian or Ubuntu it is
 curl -fsSL https://raw.githubusercontent.com/nixny/poe-crew/main/install/install.sh | sudo bash
 ```
 
-As long as there are only test versions, the command also needs the version at its end, for example
-`sudo bash -s -- --version v2.0.0-test.4` instead of `sudo bash`. The newest one is on the
-[Releases page](https://github.com/nixny/poe-crew/releases).
+As long as there are only test versions, the command has to name the version at its end. The complete command for the
+newest one is on the [start page](../../README.md#a-crew-server-of-your-own).
 
 Set up Tailscale before that, and the Discord app after it. Which way fits you and how it goes step by step is in
 [Run your own Crew server](README.md).

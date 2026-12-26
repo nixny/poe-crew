@@ -93,7 +93,7 @@ Use a newer system, or download the program yourself (https://github.com/$REPO/r
 	else base="https://github.com/$REPO/releases/latest/download"; fi
 	say "downloading the server program"
 	curl -fsSL -o "$TMP/poecrew" "$base/poecrew-server-linux-$ARCH" || die "download failed: $base
-If there are only test versions so far, name one: --version v2.0.0-test.4 (see https://github.com/$REPO/releases)"
+If there are only test versions so far, name the newest one from https://github.com/$REPO/releases: --version v..."
 	curl -fsSL -o "$TMP/poecrew.minisig" "$base/poecrew-server-linux-$ARCH.minisig" || die "signature download failed"
 	# The signature also covers a comment that names the version and the file. Whoever steers the download could otherwise
 	# hand out an old version, or another file of a release, as this server program.

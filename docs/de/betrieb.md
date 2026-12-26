@@ -88,7 +88,7 @@ Danach bei Bedarf noch:
 | Was passiert | Was hilft |
 |---|---|
 | App findet den Server nicht | `sudo systemctl status poecrew` zeigt, ob der Server läuft. In der Tailscale-Konsole unter **Machines** muss `poecrew-server` als verbunden erscheinen. Sonst die Zugriffsregeln prüfen ([Tailscale](tailscale.md)). |
-| Installation endet mit „download failed“, Docker findet `latest` nicht | Es gibt bisher nur Testversionen. Nenn die neueste von der [Releases-Seite](https://github.com/nixny/poe-crew/releases): am Ende des Installationsbefehls `sudo bash -s -- --version v2.0.0-test.4`, bei Docker in der `.env` die Zeile `POECREW_IMAGE=ghcr.io/nixny/poecrew:2.0.0-test.4`. |
+| Installation endet mit „download failed“, Docker findet `latest` nicht | Es gibt bisher nur Testversionen. Nimm den Installationsbefehl von der [Startseite](../../README.de.md#eigener-crew-server), er nennt die neueste. Bei Docker kommt in die `.env` die Zeile `POECREW_IMAGE=ghcr.io/nixny/poecrew:VERSION`. Statt `VERSION` steht dort die neueste von der [Releases-Seite](https://github.com/nixny/poe-crew/releases), ohne das „v“ davor. |
 | Installation endet mit „could not join Tailscale“ | Schlüssel abgelaufen, falsch kopiert oder ohne `tag:poecrew` erzeugt. Neuen Schlüssel erzeugen, in `/etc/poecrew/tailnet_key` eintragen, Installation noch einmal starten. |
 | Neue Mitspieler kommen nicht mehr hinein | Der Tailscale-Schlüssel ist nach 90 Tagen abgelaufen. Siehe [Tailscale → Nach 90 Tagen](tailscale.md#nach-90-tagen). |
 | Adresse lädt nicht (Funnel) | `tailscale funnel status` zeigt, ob Funnel an ist. |

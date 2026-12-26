@@ -165,9 +165,8 @@ Zeile:
 curl -fsSL https://raw.githubusercontent.com/nixny/poe-crew/main/install/install.sh | sudo bash
 ```
 
-Solange es nur Testversionen gibt, braucht der Befehl am Ende noch die Version, zum Beispiel
-`sudo bash -s -- --version v2.0.0-test.4` statt `sudo bash`. Die neueste steht auf der
-[Releases-Seite](https://github.com/nixny/poe-crew/releases).
+Solange es nur Testversionen gibt, muss der Befehl am Ende die Version nennen. Den fertigen Befehl für die neueste findest
+du auf der [Startseite](../../README.de.md#eigener-crew-server).
 
 Richte vorher Tailscale ein, danach die Discord-App. Welcher Weg zu dir passt und wie es Schritt für Schritt geht, steht
 unter [Eigenen Crew-Server betreiben](README.md).
