@@ -8,7 +8,8 @@
 //     in the user's browser.
 //  2. Discord sends the user back to <server>/auth/callback. The server exchanges the code (it holds the secret),
 //     creates an app session and a one-time handoff code valid for two minutes.
-//  3. The browser is redirected to http://127.0.0.1:<port>/callback?code=<handoff>. The app swaps the handoff
+//  3. The browser is redirected to http://127.0.0.1:<port>/callback?code=<handoff>, or with ?error=<why> if Discord did
+//     not confirm the login: the app waits for one of the two. The app swaps the handoff
 //     for its token with POST /api/v2/app/exchange. If the redirect fails (firewall), the dashboard shows the
 //     handoff code so the user can paste it into the app.
 //
@@ -181,10 +182,10 @@ func loginBrowser(r *http.Request) string {
 	return ""
 }
 
-// appReturn is where the browser takes the code for the app: to the app on the same PC, with the mark it sent along. A web
-// page that guesses the port could otherwise hand the app a code of another account.
-func (st oauthState) appReturn(code string) string {
-	to := "http://127.0.0.1:" + strconv.Itoa(st.port) + "/callback?code=" + code
+// appReturn is where the browser takes the answer for the app (code=... or error=...): to the app on the same PC, with the
+// mark it sent along. A web page that guesses the port could otherwise hand the app a code of another account.
+func (st oauthState) appReturn(answer string) string {
+	to := "http://127.0.0.1:" + strconv.Itoa(st.port) + "/callback?" + answer
 	if st.appMark != "" {
 		to += "&state=" + url.QueryEscape(st.appMark)
 	}
@@ -240,14 +241,21 @@ func (s *Server) handleDiscordCallback(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/#/login?error=auth.expired", http.StatusFound)
 		return
 	}
+	failed := func(why string) {
+		to := "/#/login?error=" + why
+		if st.port != 0 { // the app would go on waiting
+			to = st.appReturn("error=" + why)
+		}
+		http.Redirect(w, r, to, http.StatusFound)
+	}
 	code := r.URL.Query().Get("code")
 	if code == "" { // the user clicked "cancel" on Discord
-		http.Redirect(w, r, "/#/login?error=auth.cancelled", http.StatusFound)
+		failed("auth.cancelled")
 		return
 	}
 	user, err := s.discordUser(code)
 	if err != nil {
-		http.Redirect(w, r, "/#/login?error=auth.discord", http.StatusFound)
+		failed("auth.discord")
 		return
 	}
 
@@ -257,7 +265,7 @@ func (s *Server) handleDiscordCallback(w http.ResponseWriter, r *http.Request) {
 	if st.forApp {
 		hc := s.handoff.put(s.newSession(a.ID, "app"))
 		if st.port != 0 {
-			dest = st.appReturn(hc)
+			dest = st.appReturn("code=" + hc)
 		} else {
 			dest = "/#/app-code/" + hc
 		}

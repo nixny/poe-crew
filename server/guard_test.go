@@ -240,8 +240,19 @@ func TestLoginStaysInItsBrowser(t *testing.T) {
 	for mark, want := range map[string]string{"": "http://127.0.0.1:5000/callback?code=c", "a&b": "http://127.0.0.1:5000/callback?code=c&state=a%26b",
 		strings.Repeat("x", 101): "http://127.0.0.1:5000/callback?code=c"} {
 		u, _ := url.Parse(get(h, "/auth/discord?for=app&port=5000&state="+url.QueryEscape(mark), "").Header.Get("Location"))
-		if st, ok := ts.s.oauth.take(u.Query().Get("state")); !ok || st.appReturn("c") != want {
-			t.Errorf("mark %.10q: %v %s", mark, ok, st.appReturn("c"))
+		if st, ok := ts.s.oauth.take(u.Query().Get("state")); !ok || st.appReturn("code=c") != want {
+			t.Errorf("mark %.10q: %v %s", mark, ok, st.appReturn("code=c"))
+		}
+	}
+	// It hears of a login that came to nothing too. Without a port it is the browser that shows it.
+	for port, want := range map[string]string{"&port=5000": "http://127.0.0.1:5000/callback?error=auth.%s&state=m1", "": "/#/login?error=auth.%s"} {
+		for answer, why := range map[string]string{"error=access_denied": "cancelled", "code=%3F": "discord"} {
+			r := get(h, "/auth/discord?for=app&state=m1"+port, own)
+			u, _ := url.Parse(r.Header.Get("Location"))
+			got := get(h, "/auth/callback?"+answer+"&state="+u.Query().Get("state"), own).Header.Get("Location")
+			if got != fmt.Sprintf(want, why) {
+				t.Errorf("%s%s: %s", answer, port, got)
+			}
 		}
 	}
 	ts.s.cfg.PublicURL = "https://crew.example"
