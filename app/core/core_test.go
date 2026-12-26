@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -75,6 +76,21 @@ func TestDiscordLoginFlow(t *testing.T) {
 	tok, err := c.LoginWithDiscord(ctx, browser)
 	if err != nil || tok != "TOKEN1" || c.Token != "TOKEN1" {
 		t.Fatalf("login: %q %v", tok, err)
+	}
+	// A browser may hold a second connection open that never asks anything: the app has its answer all the same,
+	// it does not wait for the little server to let go of that one.
+	idle := func(u string) error {
+		q, _ := url.Parse(u)
+		conn, err := net.Dial("tcp", "127.0.0.1:"+q.Query().Get("port"))
+		if err != nil {
+			return err
+		}
+		t.Cleanup(func() { conn.Close() })
+		return browser(u)
+	}
+	start := time.Now()
+	if _, err := NewClient(srv.URL, "", "2.0.0").LoginWithDiscord(ctx, idle); err != nil || time.Since(start) > 2*time.Second {
+		t.Fatalf("with an idle connection: %v after %v", err, time.Since(start))
 	}
 	if err := c.Heartbeat(true, false); err != nil {
 		t.Fatalf("heartbeat: %v", err)

@@ -81,13 +81,17 @@ func (c *Client) LoginWithDiscord(ctx context.Context, openBrowser func(string) 
 	}
 	go srv.Serve(ln)
 	// Shut down, not closed: closing can cut the connection before the page is out, and the browser then shows an
-	// error instead of it (seen at the login without a server, app/desktop/discord.go).
+	// error instead of it (seen at the login without a server, app/desktop/discord.go). On its own, so that the app
+	// has its answer at once: a browser may hold a second, unused connection open, and Shutdown waits for such a one
+	// to the end of its limit (measured by the Mac session, 26.12.: three seconds).
 	defer func() {
-		end, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		defer cancel()
-		if srv.Shutdown(end) != nil {
-			srv.Close()
-		}
+		go func() {
+			end, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			if srv.Shutdown(end) != nil {
+				srv.Close()
+			}
+		}()
 	}()
 
 	u := c.browserBase() + "/auth/discord?" + url.Values{"for": {"app"}, "port": {fmt.Sprint(port)}, "state": {state}}.Encode()
