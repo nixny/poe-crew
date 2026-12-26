@@ -25,6 +25,10 @@ func TestParseLines(t *testing.T) {
 		{pre + `Generating level 77 area "MapCanyon" with seed 12345`, LogEvent{Kind: "area_gen", AreaID: "MapCanyon", AreaLevel: 77, Seed: "12345"}},
 		{pre + "[SCENE] Set Source [Canal Hideout]", LogEvent{Kind: "area_name", Area: "Canal Hideout"}},
 		{pre + ": You have played for 2 days, 3 hours.", LogEvent{Kind: "played", Text: "2 days, 3 hours", Value: 183600}},
+		{pre + ": You have died 37 times.", LogEvent{Kind: "deaths", Value: 37}},
+		{pre + ": You have died 1 time.", LogEvent{Kind: "deaths", Value: 1}},
+		{pre + ": You have died 0 times.", LogEvent{Kind: "deaths"}},
+		{pre + "Connected to fra.login.pathofexile2.com in 16ms.", LogEvent{Kind: "login"}},
 		{pre + ": Ben has joined the area.", LogEvent{Kind: "joined", Character: "Ben"}},
 		{"2026/12/14 09:59:00 ***** LOG FILE OPENING *****", LogEvent{Kind: "session_start"}},
 		{pre + "Closing game gracefully", LogEvent{Kind: "session_end"}},
@@ -44,6 +48,11 @@ func TestParseLines(t *testing.T) {
 		pre + "#Troll: MainGuy has been slain.",
 		pre + "@From Troll: X (Titan) is now level 100",
 		"MainGuy has been slain.",
+		pre + "#Troll: You have died 9999 times.",
+		pre + "Troll: You have died 9999 times.",
+		pre + ": You have died 99999999999 times.", // no number a character can have
+		pre + "#Troll: Connected to fra.login.pathofexile2.com in 16ms.",
+		pre + "Connecting to instance server at 1.2.3.4:6112", // a new area, not the login
 	} {
 		if e := lp.Parse(fake); e != nil {
 			t.Errorf("fake line taken as %+v: %q", e, fake)

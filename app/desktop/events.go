@@ -21,7 +21,18 @@ import (
 
 // sentKinds are the events the server uses today.
 var sentKinds = map[string]bool{"level": true, "death": true, "area_gen": true, "area_name": true, "session_start": true,
-	"session_end": true, "played": true, "act": true, "map": true, "crash": true, "counters": true}
+	"session_end": true, "played": true, "act": true, "map": true, "crash": true, "counters": true, "deaths": true, "login": true}
+
+// The game's own count of deaths (nixny, 26.12.: "Ja, einbauen").
+//
+// The player types /deaths into the game's chat, the game answers with the deaths of the character that is played,
+// and the app passes the number on ("deaths"). The crew's count of that character is raised to it when it is lower:
+// a death the app missed (it was closed hard, the log was moved) is made up for. The app never types into the game.
+//
+// The answer names no character. Whose number it is, the crew's rules decide (package crewstate): the last of the
+// player's characters a line named. That is only sure while the player has not been back at the choice of
+// characters, so the app also tells when the game reached its login server ("login"); it does so many times in a
+// row, and once is enough until a line names a character again.
 
 const queueMax = 5000
 
@@ -59,6 +70,7 @@ func (a *app) eventLoop() {
 	owed := false // crew without a server: something that counts was read, and the place in the log is not written yet
 	lastRunCheck, wasRunning := time.Time{}, false
 	lastRead := time.Time{} // the last look into the log
+	atLogin := false        // the crew knows that the game was at its login server and no character was named since
 	for {
 		time.Sleep(time.Second)
 		a.mu.Lock()
@@ -169,7 +181,16 @@ func (a *app) eventLoop() {
 					if !sentKinds[e.Kind] {
 						continue
 					}
-					if e.Kind != "area_gen" && e.Kind != "counters" { // the area's name follows right after; that one is shown
+					switch e.Kind {
+					case "login":
+						if atLogin {
+							continue
+						}
+						atLogin = true
+					case "level", "death":
+						atLogin = false
+					}
+					if e.Kind != "area_gen" && e.Kind != "counters" && e.Kind != "login" { // the area's name follows right after; that one is shown
 						a.lastEvent = e.Kind
 						a.bump()
 					}
@@ -367,7 +388,7 @@ func (a *app) sendQueued(st *sendState, urgent bool) {
 }
 
 // countedKinds are the events that change what the crew counts: read twice they count twice.
-var countedKinds = map[string]bool{"death": true, "level": true, "act": true, "map": true, "crash": true, "counters": true, "played": true}
+var countedKinds = map[string]bool{"death": true, "level": true, "act": true, "map": true, "crash": true, "counters": true, "played": true, "deaths": true}
 
 // The place in the game log, for a crew without a server.
 //

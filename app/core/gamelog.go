@@ -34,6 +34,8 @@ const clientPrefix = `^[^\[]*\[[A-Z]+ Client \d+\] `
 //	area_gen:  1 area level, 2 area ID, 3 seed (optional)
 //	area_name: 1 area name
 //	played:    1 duration text ("2 days, 3 hours, …")
+//	deaths:    1 the number the game gives for /deaths
+//	login:     no group
 //	joined:    1 player name
 type LogPatterns map[string][]string
 
@@ -44,7 +46,13 @@ var EnglishLogPatterns = LogPatterns{
 	"area_gen":  {clientPrefix + `Generating level (\d+) area "([^"]+)"(?: with seed (\d+))?`},
 	"area_name": {clientPrefix + `\[SCENE\] Set Source \[([^\]]+)\]`, clientPrefix + `: You have entered (.+?)\.\s*$`},
 	"played":    {clientPrefix + `: You have played for (.+?)\.\s*$`},
-	"joined":    {clientPrefix + `: (.+?) has joined the area\.\s*$`},
+	// The game's answer to /deaths, the deaths of the character that is played. Its words are not proven on a real log
+	// yet (26.12.: no sample at hand, the wording is the one players quote); until they are, nothing else depends on it.
+	"deaths": {clientPrefix + `: You have died (\d+) times?\.?\s*$`},
+	// The game reached its login server: at its start, and whenever the player goes back to choose a character. From
+	// here on nothing says which character plays until a line names it (a level-up, a death).
+	"login":  {clientPrefix + `Connected to \S*login\S* in \d+ ?ms`},
+	"joined": {clientPrefix + `: (.+?) has joined the area\.\s*$`},
 }
 
 // logCounters are the small things the game logs that only count (version 1's companion counted the same, with
@@ -92,9 +100,12 @@ func speaker(line string) string {
 	return m[1]
 }
 
+// maxDeaths is the most deaths taken from the game for one character: far above what anybody reaches.
+const maxDeaths = 1_000_000
+
 // LogEvent is one recognised line.
 type LogEvent struct {
-	Kind      string `json:"kind"` // death, level, area_gen, area_name, played, joined, session_start, session_end; speak (Character: who of the game talks); count (Text: the counter, Value: the amount; the app adds them up)
+	Kind      string `json:"kind"` // death, level, area_gen, area_name, played, deaths, login, joined, session_start, session_end; speak (Character: who of the game talks); count (Text: the counter, Value: the amount; the app adds them up)
 	Character string `json:"character,omitempty"`
 	Class     string `json:"class,omitempty"`
 	Level     int    `json:"level,omitempty"`
@@ -104,7 +115,7 @@ type LogEvent struct {
 	Area      string `json:"area,omitempty"`
 	Text      string `json:"text,omitempty"`
 	Time      string `json:"time,omitempty"`  // "2026/12/14 10:00:00" as written by the game (local time)
-	Value     int64  `json:"value,omitempty"` // played: the duration in seconds; map: the run's seconds
+	Value     int64  `json:"value,omitempty"` // played: the duration in seconds; deaths: the game's number; map: the run's seconds
 	// Line is the mark of the log line this was found in (LineMark). It stays on this PC and in a crew without a
 	// server, where nothing else tells a line read again after a hard end from a new one.
 	Line string `json:"-"`
@@ -133,7 +144,7 @@ type LogParser struct {
 // NewLogParser compiles patterns. Kinds missing in p fall back to English, so a language pack may be partial.
 func NewLogParser(p LogPatterns) (*LogParser, error) {
 	lp := &LogParser{res: map[string][]*regexp.Regexp{}}
-	for _, kind := range []string{"death", "level", "area_gen", "area_name", "played", "joined"} {
+	for _, kind := range []string{"death", "level", "area_gen", "area_name", "played", "deaths", "login", "joined"} {
 		src := p[kind]
 		if len(src) == 0 {
 			src = EnglishLogPatterns[kind]
@@ -206,6 +217,12 @@ func (lp *LogParser) Parse(line string) *LogEvent {
 			case "played":
 				e.Text = m[1]
 				e.Value, _ = DurationSeconds(m[1])
+			case "deaths":
+				n, err := strconv.ParseInt(m[1], 10, 64)
+				if err != nil || n > maxDeaths {
+					return nil // no number a character can have
+				}
+				e.Value = n
 			case "joined":
 				e.Character = m[1]
 			}
