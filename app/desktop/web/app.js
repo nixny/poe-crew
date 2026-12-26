@@ -836,6 +836,7 @@ function wizard(st) {
     await api('POST', skipped ? '/api/wizard/undo' : '/api/wizard/done', {});
     await api('POST', '/api/onboarded', { done: true });
     S.wiz = { active: false };
+    if (!skipped) S.ap = 'ueb'; // set up: the overview, not the page the assistant was started from (after a reset that was "Settings")
     if (openDash) api('POST', '/api/open-dashboard', {});
     await refresh();
     // Cancelled after another language was chosen in step 1: the app is back in the old one, and so is this page.

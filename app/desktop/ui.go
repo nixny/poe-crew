@@ -512,6 +512,9 @@ func (a *app) handleLogin(w http.ResponseWriter, r *http.Request) any {
 		return map[string]string{"error": "server.missing"}
 	}
 	a.loggingIn = true
+	if strings.HasPrefix(a.lastErr, "auth.") {
+		a.lastErr = "" // what the sign-in before ended with is not this one's news ("Cancel" here would show it again)
+	}
 	a.mu.Unlock()
 	// A server without Discord would only show an error page in the browser while the app waits:
 	// ask first and say so at once.

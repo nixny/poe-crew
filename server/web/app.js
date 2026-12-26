@@ -680,11 +680,23 @@ function foot() {
   const i = S.info || {};
   return h('div', { class: 'foot' }, h('span', {}, t('footer.notice')),
     h('a', { class: 'lnk', href: i.source_url || '#', rel: 'noopener' }, t('footer.source')),
-    h('a', { class: 'lnk', href: '/licenses.txt' }, t('footer.licenses')), // what is inside by others (tools/licenses writes it)
+    h('a', { class: 'lnk', href: '#/licenses' }, t('footer.licenses')), // what is inside by others (pageLicenses)
     i.support_url ? h('a', { class: 'lnk', href: i.support_url, rel: 'noopener' }, t('footer.support')) : '',
     S.me ? h('a', { class: 'lnk', href: '#/bug' }, t('nav.bug')) : '',
     S.me && S.me.operator ? h('a', { class: 'lnk', href: '#/operator' }, t('nav.operator')) : '',
     h('span', {}, t(i.p2p ? 'footer.version_app' : 'footer.version', { v: i.version || '?' })));
+}
+
+// pageLicenses shows the licence texts of what is inside by others (tools/licenses writes /licenses.txt). On a page of
+// the dashboard, not as a link to the file: the app's own window showed the bare file black on its dark ground and
+// had no way back from it (found by the Windows session, 26.12.).
+async function pageLicenses() {
+  let text = '';
+  try {
+    const r = await fetch('/licenses.txt');
+    if (r.ok) text = await r.text();
+  } catch (e) { /* said below */ }
+  return [h('h2', {}, t('footer.licenses')), text ? h('pre', { class: 'lizenz' }, text) : h('p', { class: 'hlp err' }, ic('warn', 's'), ' ', t('err.network'))];
 }
 
 // ── Router ────────────────────────────────────────────────────────────────────
@@ -704,6 +716,7 @@ const PAGES = {
   profile: pageProfile,
   bug: pageBug,
   operator: pageOperator,
+  licenses: pageLicenses,
 };
 
 // Of two renders the later asked one wins: a filter clicked twice in a row ("today", then "all") must not end on
