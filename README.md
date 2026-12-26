@@ -21,7 +21,7 @@ Everything is on the **[Releases](https://github.com/nixny/poe-crew/releases)** 
 | For | File | Help |
 |---|---|---|
 | **Windows 10 / 11** | `poecrew-app-windows-amd64.exe` | [Install on Windows](docs/en/install.md#windows) |
-| **macOS 13 or later**, Apple chip (M1 or newer) | `poecrew-app-mac.zip` | [Install on a Mac](docs/en/install.md#mac) |
+| **macOS 13 or later**, Apple chip (M1 or newer) | `poecrew-app-mac.dmg` | [Install on a Mac](docs/en/install.md#mac) |
 | **A crew server of your own** (Linux, Raspberry Pi, NAS) | one command, see below | [Server guides](docs/en/README.md) |
 
 Most crews need **only the app**. A server is an option, not a requirement.
@@ -45,7 +45,8 @@ sound, no overlay, the firewall question.
 
 ### Mac
 
-Download `poecrew-app-mac.zip`, unpack it and move **Crew** into "Applications". The first start needs one extra
+Download `poecrew-app-mac.dmg`, open it and drag **Crew** onto "Applications". If the app is started from somewhere
+else, its overview offers "Move now". The first start needs one extra
 step because the app is not notarised by Apple: [Install on a Mac](docs/en/install.md#mac).
 
 ### A crew server of your own
