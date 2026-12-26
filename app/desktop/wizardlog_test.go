@@ -32,7 +32,7 @@ func TestDeathWhileTheAssistantSwitches(t *testing.T) {
 			counted := func(e *eventServer) int {
 				e.mu.Lock()
 				defer e.mu.Unlock()
-				return len(e.got)
+				return e.deaths // only they: a "login" of the app's own stands before the first (withLogins)
 			}
 			wait := func(what string, ok func() bool) {
 				t.Helper()
@@ -76,7 +76,7 @@ func TestDeathWhileTheAssistantSwitches(t *testing.T) {
 				old.mu.Lock()
 				got := slices.Clone(old.got)
 				old.mu.Unlock()
-				if !slices.IsSorted(got) || len(slices.Compact(got)) != 4 {
+				if !slices.IsSorted(got) || len(slices.Compact(slices.Clone(got))) != len(got) {
 					t.Fatalf("numbers at the old place: %v", got)
 				}
 				return

@@ -96,7 +96,10 @@ func TestLoginBeforeTheGamesDeaths(t *testing.T) {
 		{"back to the choice after a number", nil, []string{"login", "deaths", "login", "level"}, []string{"login", "deaths", "login", "level"}},
 		{"a number that lifts nothing", nil, []string{"login", "deaths0", "login"}, []string{"login"}},
 		// The second gap: the crew did not hear everything since the character was named.
-		{"the app was started", func(a *app) { a.charTold, a.loginTold = false, false }, []string{"deaths"}, []string{"login", "deaths"}},
+		{"the app was started", func(a *app) { a.heardAll, a.loginTold = false, false }, []string{"deaths"}, []string{"login", "deaths"}},
+		// The third gap: a line names somebody who plays along. The crew stays with the character it had, so that
+		// line must not count as "the crew knows who plays".
+		{"somebody else is named after the start", func(a *app) { a.heardAll, a.loginTold = false, false }, []string{"level", "deaths", "level"}, []string{"login", "level", "deaths", "level"}},
 		{"waiting events were dropped", func(a *app) {
 			a.set.EventQueue, a.set.EventQueueFor = []core.SeqEvent{{Seq: 1}}, "somebody else"
 			a.queueAdd(core.SeqEvent{Seq: 2})
@@ -118,8 +121,9 @@ func TestLoginBeforeTheGamesDeaths(t *testing.T) {
 		if !slices.Equal(kinds(got), c.want) {
 			t.Errorf("%s: told %v, want %v", c.name, kinds(got), c.want)
 		}
-		if i := slices.IndexFunc(got, func(e *core.LogEvent) bool { return e.Kind == "deaths" }); len(got) > len(c.in) && got[i-1].Line == got[i].Line {
-			t.Errorf("%s: the app's own login has the mark of the number's line: a crew without a server would take only one of them", c.name)
+		// The app's own "login" has a mark of its own: a crew without a server takes one event of a kind per line.
+		if len(got) > len(c.in) && !slices.ContainsFunc(got, func(e *core.LogEvent) bool { return e.Kind == "login" && e.Line == "mark+" }) {
+			t.Errorf("%s: the app's own login has no mark of its own", c.name)
 		}
 	}
 }
@@ -193,4 +197,12 @@ func TestGameDeathsLiftTheCharacter(t *testing.T) {
 	is("back at the choice before a line named anybody: forgotten", 37, 4)
 	read(told(40), &core.LogEvent{Kind: "death", Character: "Hero"})
 	is("lifted, then the death", 41, 4)
+
+	// The app is started again while the player has changed to the other character, and the first line it reads names
+	// somebody who plays along: the crew was still sure of Hero, and the number must not go there.
+	a.mu.Lock()
+	a.heardAll, a.loginTold = false, false
+	a.mu.Unlock()
+	read(level("Buddy", 3), told(300), level("Twink", 5))
+	is("after a start, with somebody else named first", 41, 300)
 }

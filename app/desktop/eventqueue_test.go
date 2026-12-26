@@ -20,6 +20,7 @@ type eventServer struct {
 	crew     string
 	seq      int64
 	got      []int64 // the numbers it counted, in the order they came
+	deaths   int     // how many of them were deaths
 	requests int
 	srv      *httptest.Server
 }
@@ -52,6 +53,9 @@ func newEventServer(t *testing.T) *eventServer {
 				if x.Seq > e.seq {
 					e.seq = x.Seq
 					e.got = append(e.got, x.Seq)
+					if x.Kind == "death" {
+						e.deaths++
+					}
 					n++
 				}
 			}
