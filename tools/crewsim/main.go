@@ -656,16 +656,16 @@ func (c *Crew) edge() {
 	report.check("edge", "a reset app (new epoch) counts from 1 again", c.deathsOf(kai) == before+1, fmt.Sprintf("deaths %d → %d", before, c.deathsOf(kai)))
 
 	// Characters the account does not list.
-	feed := c.feedLen()
+	feed := c.feedText()
 	tim.events(ev{"kind": "level", "character": "PartyFremder", "class": "Ranger", "level": 50})
 	sug := fmt.Sprint(tim.get("/api/v2/me").body["suggested"])
-	report.check("edge", "level of an unknown character → suggestion, no feed entry", strings.Contains(sug, "PartyFremder") && c.feedLen() == feed,
+	report.check("edge", "level of an unknown character → suggestion, no feed entry", strings.Contains(sug, "PartyFremder") && c.feedText() == feed,
 		"suggested: "+clipStr(sug, 80))
 	tim.events(ev{"kind": "death", "character": "PartyFremder"})
-	report.check("edge", "death of an unknown character is ignored", c.feedLen() == feed, "")
+	report.check("edge", "death of an unknown character is ignored", c.feedText() == feed, "")
 	tim.events(ev{"kind": "level", "character": tim.main().Name, "class": tim.main().Class, "level": 0},
 		ev{"kind": "level", "character": tim.main().Name, "class": tim.main().Class, "level": 101})
-	report.check("edge", "level 0 and 101 make no entry", c.feedLen() == feed, "")
+	report.check("edge", "level 0 and 101 make no entry", c.feedText() == feed, "")
 
 	// Map runs the rules refuse.
 	rafa := ps[0]
@@ -813,6 +813,9 @@ func (c *Crew) feed() []map[string]any {
 }
 
 func (c *Crew) feedLen() int { return len(c.feed()) }
+
+// feedText is the history as text, to see whether anything came in: a full one (200 entries) keeps its length.
+func (c *Crew) feedText() string { return string(jsonb(c.feed())) }
 
 func (c *Crew) lastFeedAt() int {
 	f := c.feed()
