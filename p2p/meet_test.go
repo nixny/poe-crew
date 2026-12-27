@@ -548,12 +548,14 @@ func meetEvening(t *testing.T, players, every int, atMost float64) {
 	quiet := max(60, int(atMost)*2) // nothing more happens: the last ones arrive
 	count := make([]int, len(c))
 	perSec := int(time.Second / tick)
-	for s := range secs * perSec {
+	want := 0 // times somebody has to see something; who waits longer than the quiet gets as long again
+	for s := 0; s < secs*perSec || len(lag) < want && s < 2*secs*perSec; s++ {
 		clock = clock.Add(tick)
 		for i, p := range c {
 			if s < (secs-quiet)*perSec && rng.IntN(every*perSec) == 0 { // a death, level or map run
 				p.die(t, "Crypt")
 				count[i]++
+				want += len(c) - 1
 				open = append(open, sent{i, count[i], clock})
 				if soon := clock.Add(500 * time.Millisecond); soon.Before(next[i]) && clock.After(p.m.Wait) {
 					next[i] = soon
@@ -600,11 +602,9 @@ func meetEvening(t *testing.T, players, every int, atMost float64) {
 	t.Logf("per minute, all %d together: %.1f requests, %.1f files, %.1f refused, %.1f board and %.1f page writes; per app and hour %.1f MB",
 		players, float64(sum.API)*60/secs, float64(sum.Files)*60/secs, float64(sum.Limited)*60/secs, float64(sum.BoardWrites)*60/secs, float64(sum.PageWrites)*60/secs,
 		float64(sum.Bytes)/float64(players)/1e6*3600/secs)
-	want := 0
-	for i := range count {
-		want += count[i] * (len(c) - 1)
-	}
-	if at(.95) > atMost || len(lag) != want {
+	// Generous on purpose: who meets whom at a full place is chance, 95% took 9 to 21 s from one run to the next, with a
+	// full crew 39 to 122 s. A crew that got stuck was far off: 900 s, and half of it never arrived.
+	if at(.95) > 3*atMost || len(lag) != want {
 		t.Errorf("too slow or lost: %d of %d seen", len(lag), want)
 	}
 }
