@@ -2398,6 +2398,7 @@ html.app .dlg.schnitt>.db>.hlp{display:flex;gap:8px;margin-top:12px;font-size:va
 .glink .fld{margin:14px 0 0}.glink .inp[aria-invalid=true]{border-color:var(--warn)}html.app .dlg.glink .hlp{margin:10px 0 0}.glink .hlp:empty{display:none}.glink .hlp.gfehl{color:var(--warn)}
 .gbild{display:grid;place-content:center;justify-items:center;gap:8px;height:150px;margin-top:12px;padding:0 16px;border-radius:8px;background:#04061A;color:var(--mut);font-size:var(--t-s);text-align:center;overflow:hidden}
 .gbild>img{width:100%;height:150px;object-fit:contain}.gbild>.i{width:28px;height:28px}
+.gbild>span{text-wrap:balance}.gbild.gfehl{color:var(--fg)}.gbild.gfehl>.i{color:var(--warn)}
 .gbild.gwart{background:linear-gradient(110deg,#0a0f30 30%,#1a2358 50%,#0a0f30 70%) 0 0/200% 100%;animation:shim 2.4s linear infinite}
 @media (max-width:519px){.glink .gz{display:block}.glink .gz>.btn{margin-top:10px}}
 /* Wege in einen GIF-Pool nebeneinander; GIF-Zeilen mit einem Bild, auf dem man etwas erkennt */

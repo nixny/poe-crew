@@ -2143,6 +2143,7 @@ async function loadMedia(st) {
   // Fetched again and nothing new: the page is left alone (as loadCrew does).
   if (held && JSON.stringify([was.d, was.lines, was.adm, was.std]) === JSON.stringify([now.d, now.lines, now.adm, now.std])) { was.sig = sig; return; }
   S.med = { ...now, sig, newList: (was || {}).newList || '', lim: held ? was.lim : undefined };
+  S.std = now.std; S.stdSig = sig; // the overlay page reads it too (stdAsk)
   if (S.ap === 'med') refresh(true);
 }
 
@@ -2485,13 +2486,13 @@ function medGiphyLink(st, l, has) {
     found = null; add.disabled = true;
     field.removeAttribute('aria-invalid'); say('');
     if (!link) return blank();
-    show(' gwart');
+    show(' gwart', h('span', {}, t('giphy.looking')));
     const r = await api('POST', '/api/giphy/id', { link });
     if (n !== turn) return; // the link was changed meanwhile, or the window closed
     if (r.error) { blank(); return bad(errText(r.error)); }
     const u = await giphyPic(r.id, ['200.gif', '200w.gif']).catch(() => '');
     if (n !== turn) return;
-    if (!u) return show('', ic('warn'), h('span', {}, t('giphy.gone')));
+    if (!u) return show(' gfehl', ic('warn'), h('span', {}, errText('giphy.none'))); // a page without a GIF reads like a link with an id
     show('', h('img', { src: u, alt: r.name || t('giphy.from') }));
     if (has.has(r.id)) return bad(t('giphy.there'));
     found = { giphy: r.id, name: r.name || '' }; add.disabled = false;
@@ -3030,7 +3031,24 @@ function lookSlider(label, key, val, min, max, step) {
 const cornerPick = (o) => h('div', { class: 'corner' }, ...['tl', 'tc', 'tr', 'bl', 'bc', 'br'].map((c) =>
   h('button', { type: 'button', 'aria-pressed': String((o.corner || 'tr') === c), 'aria-label': t('overlay.corner_' + c), title: t('overlay.corner_' + c), onclick: () => setSetting({ overlay_corner: c }) })));
 
+// S.std says whether the crew plays only its own (true), also the app's standard things (false), or that it is not
+// known (undefined: no crew, or a server that does not know the setting). The media page learns it with its list;
+// the page "Overlay & sounds" asks for it when it is opened and when the app says the crew changed, since its hint
+// about switched-off sounds differs (design 154). No timer.
+function stdAsk(st) {
+  const sig = crewSig(st);
+  if (S.stdSig === sig || S.stdBusy) return;
+  S.stdBusy = true;
+  crewApi('GET', '/api/v2/crew').then((r) => {
+    S.stdBusy = false;
+    S.stdSig = sig;
+    const c = r.ok && r.data && r.data.crew, std = c ? c.no_standard : undefined;
+    if (std !== S.std) { S.std = std; if (S.ap === 'ovt') refresh(true); }
+  });
+}
+
 function apOverlay(st) {
+  stdAsk(st);
   const o = st.overlay_look || {};
   const out = [h('h2', {}, t('ap.overlay'))];
   // Five groups, each a card with its heading (design §37): overlay and sound, what the player hears, look, keys,
@@ -3052,7 +3070,7 @@ function apOverlay(st) {
     h('small', { class: 'hlp' }, t('ovt.scope_hint_' + scope))),
     solo ? '' : h('h3', { class: 'tsub' }, t('ovt.single')),
     ...['music', 'lines', 'fun', 'streak'].map((k) => tgl([h('b', {}, t('ovt.k_' + k)), h('small', {}, t('ovt.k_' + k + '_hint'))], !off[k], (on) => setSetting({ sound_off: { [k]: !on } }))),
-    h('p', { class: 'hlp' }, t('ovt.hear_hint')));
+    h('p', { class: 'hlp' }, t(S.std ? 'ovt.hear_hint_off' : 'ovt.hear_hint')));
   if (o.muted) hear.classList.add('stumm'); // all sound off: the card pales but can still be used
   const look = card('auge', 'ovt.g_look',
     h('div', { class: 'sliders' }, slider(t('overlay.size'), 'overlay_size', o.size || 100, 50, 200, 10), slider(t('overlay.opacity'), 'overlay_opacity', o.opacity || 100, 30, 100, 5)),
