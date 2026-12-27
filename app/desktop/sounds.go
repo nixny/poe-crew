@@ -67,7 +67,7 @@ func (a *app) fetchServerSounds(c *core.Client) {
 	for _, it := range items {
 		file := path.Base(it.URL)
 		sum := strings.TrimSuffix(file, path.Ext(file))
-		if it.Blocked || it.State == "new" {
+		if it.Blocked || it.State == "new" || it.URL == "" { // "": no file of the crew's (a GIF on Giphy)
 			continue
 		}
 		urls[sum], kinds[sum] = it.URL, it.Kind
@@ -87,6 +87,9 @@ const soundMissWait = 20 * time.Second
 func (a *app) mediaSum(sum string) string {
 	if sum == "" {
 		return ""
+	}
+	if media.StdOf(sum) != nil { // a file of the starter pack ("std:<id>"): it is in the app itself
+		return sum
 	}
 	a.mu.Lock()
 	run, c := a.p2p, a.client()
@@ -138,6 +141,9 @@ func (a *app) mediaSum(sum string) string {
 // folder counts before a crew exists too: the Discord picture lands there at sign-in (discord.go), and the
 // first-start assistant shows it right away.
 func (a *app) mediaFile(sum string) ([]byte, error) {
+	if it := media.StdOf(sum); it != nil { // the starter pack comes with the app (web/std)
+		return webFS.ReadFile("web/std/" + it.File())
+	}
 	a.mu.Lock()
 	run := a.p2p
 	a.mu.Unlock()

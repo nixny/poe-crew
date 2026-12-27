@@ -471,6 +471,8 @@ function sentence(e, p) {
 
 function mmss(s) { s = Math.max(0, s | 0); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
 
+const GIF_FILE = /^([0-9a-f]{64}|std:[a-z0-9-]{1,60})$/;
+
 // giphyPic fetches a GIF from Giphy by its id (the moving WebP, else the small GIF: version 1's choice) and resolves
 // to an address for this window. It is fetched and not named as the picture's address: for a GIF that is gone Giphy
 // answers "not found" with a picture of its own, and that would be shown as if it were the crew's GIF.
@@ -494,14 +496,18 @@ function gifBox(e) {
     img.onload = () => g.classList.remove('load');
     img.onerror = () => { img.remove(); g.classList.remove('load'); if (e.no_std) g.hidden = true; else confetti(g, e); }; // no_std: no animation of the app's either
     const giphy = /^giphy:([A-Za-z0-9]{5,40})$/.exec(e.gif);
-    if (/^[0-9a-f]{64}$/.test(e.gif)) { // a crew file: fetched with the page secret
-      fetch('/api/p2p-blob/' + e.gif, { headers: { 'X-PoeCrew-UI': SECRET } }).then((r) => (r.ok ? r.blob() : Promise.reject()))
-        .then((b) => { img.src = URL.createObjectURL(b); }).catch(() => img.onerror());
+    // A file of the crew's (its fingerprint) or of the starter pack ("std:<id>"): fetched from the app with the page secret.
+    const own = (ref) => fetch('/api/p2p-blob/' + encodeURIComponent(ref), { headers: { 'X-PoeCrew-UI': SECRET } }).then((r) => (r.ok ? r.blob() : Promise.reject()))
+      .then((b) => { img.src = URL.createObjectURL(b); });
+    if (GIF_FILE.test(e.gif)) {
+      own(e.gif).catch(() => img.onerror());
     } else if (giphy) {
       // A GIF the crew keeps by its Giphy id: fetched from Giphy itself, as version 1 did (nixny, 27.12.). The window
       // keeps what it fetched, so only the first time needs the network. The card never waits for it: if no version
       // comes within eight seconds, or Giphy has none, the built-in animation stands there.
-      giphyPic(giphy[1]).then((u) => { img.src = u; }).catch(() => img.onerror());
+      // nixny, 27.12.: where a GIF from Giphy does not come, one of the free standard GIFs shows (gif_alt, chosen by
+      // the app for the occasion); the built-in animation only if that fails too.
+      giphyPic(giphy[1]).then((u) => { img.src = u; }).catch(() => (GIF_FILE.test(e.gif_alt || '') ? own(e.gif_alt) : Promise.reject())).catch(() => img.onerror());
     } else {
       img.src = e.gif;
     }

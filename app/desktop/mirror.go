@@ -212,12 +212,17 @@ func (a *app) syncMirror(c *core.Client) {
 	sc := a.mediaCache()
 	need := map[string]bool{}
 	for _, it := range items {
-		if it.Blocked {
+		// Nothing to fetch for an entry that is no file (a GIF kept on Giphy by its id has no address here), and
+		// nothing in advance for a GIF without a place: it never plays (media.NoPlace). Its copy may stay.
+		if it.Blocked || it.URL == "" {
 			continue
 		}
 		file := path.Base(it.URL)
 		sum := strings.TrimSuffix(file, path.Ext(file))
 		need[sum] = true
+		if it.Slot == media.NoPlace {
+			continue
+		}
 		if sc.blobs.Has(sum) {
 			continue
 		}

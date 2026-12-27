@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"poecrew/app/core"
+	"poecrew/media"
 	"poecrew/triggers"
 )
 
@@ -373,11 +374,12 @@ type overlayEvent struct {
 	Msg       string         `json:"msg,omitempty"`   // map card: deadly, tier, unique, maps, best; crash: reason
 	Num       int            `json:"num,omitempty"`
 	Was       int            `json:"was,omitempty"`
-	With      string         `json:"with,omitempty"`   // best time equalled: whose it is, if somebody else's
-	Silent    bool           `json:"silent,omitempty"` // the card without sound (SoundScope)
-	NoSay     bool           `json:"no_say,omitempty"` // the player switched the lines read aloud off: the line shows, unread
-	NoStd     bool           `json:"no_std,omitempty"` // the crew plays only its own (its setting): no sound, song or picture of the app's
-	Solo      bool           `json:"solo,omitempty"`   // solo mode: the card's words do not speak of a crew (overlay.js)
+	With      string         `json:"with,omitempty"`    // best time equalled: whose it is, if somebody else's
+	Silent    bool           `json:"silent,omitempty"`  // the card without sound (SoundScope)
+	NoSay     bool           `json:"no_say,omitempty"`  // the player switched the lines read aloud off: the line shows, unread
+	NoStd     bool           `json:"no_std,omitempty"`  // the crew plays only its own (its setting): no sound, song or picture of the app's
+	GifAlt    string         `json:"gif_alt,omitempty"` // with a GIF from Giphy: the standard GIF shown if that one does not come
+	Solo      bool           `json:"solo,omitempty"`    // solo mode: the card's words do not speak of a crew (overlay.js)
 	// Title card: the title's id (the overlay names it in the player's language), version 1's name as a fallback,
 	// its rarity and version 1's icon name.
 	TitleID string `json:"title_id,omitempty"`
@@ -429,6 +431,9 @@ func (a *app) cardEvents(own bool, me, name, pic, character string, level int, a
 			// A GIF the crew keeps on Giphy is no file of the crew's: the overlay fetches it there by its id. It used
 			// to be looked up as a file and never reached the card (found by the Mac session in 2.0.0-test.11).
 			e.Gif = c.Gif
+			if !noStd {
+				e.GifAlt = stdGifFor(c.Song) // nixny, 27.12.: "es zeigt ein der kostenlosen standart dinger"
+			}
 		} else if g := a.mediaSum(c.Gif); g != "" {
 			e.Gif = g
 		}
@@ -441,6 +446,19 @@ func (a *app) cardEvents(own bool, me, name, pic, character string, level int, a
 		out = append(out, e)
 	}
 	return out
+}
+
+// stdGifFor is a GIF of the starter pack for a song's occasion: the first of the occasion's first stage. It stands in
+// where a GIF from Giphy does not come; "" for an occasion without one.
+func stdGifFor(song string) string {
+	stage := map[string]string{"death": "gif:tod100", "nice": "gif:tod69", "crew": "gif:crew250",
+		"level": "gif:level15", "act": "gif:akt", "map": "gif:serie"}[song]
+	for slot, it := range media.StdIn(nil) {
+		if slot == stage {
+			return it.Ref()
+		}
+	}
+	return ""
 }
 
 // setNoStandard keeps the crew's setting "only our own" as the feed last told it.

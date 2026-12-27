@@ -32,6 +32,7 @@ import (
 	"time"
 
 	"poecrew/app/core"
+	"poecrew/media"
 	"poecrew/tailnet"
 
 	"poecrew/triggers"
@@ -210,7 +211,11 @@ func (a *app) startUI() (string, error) {
 	mux.HandleFunc("POST /api/p2p-media", a.api(a.handleP2PMediaUpload))
 	mux.HandleFunc("POST /api/media/probe", a.api(a.handleSongProbe)) // songcut.go
 	mux.HandleFunc("POST /api/media/cut", a.raw(a.handleSongCut))
-	mux.HandleFunc("POST /api/giphy/id", a.api(a.handleGiphyID)) // giphylink.go
+	mux.HandleFunc("POST /api/giphy/id", a.api(a.handleGiphyID))                        // giphylink.go
+	mux.HandleFunc("GET /api/std", a.raw(func(w http.ResponseWriter, r *http.Request) { // the starter pack's list for the media page; its files lie under /std/
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.Write(media.StdJSON)
+	}))
 	mux.HandleFunc("GET /api/p2p-blob/{sum}", a.handleP2PBlob)
 	mux.HandleFunc("GET /api/overlay/events", a.api(a.handleOverlayEvents))
 	mux.HandleFunc("POST /api/overlay/test", a.api(a.handleOverlayTest))
