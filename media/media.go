@@ -81,6 +81,19 @@ func Check(kind string, b []byte, lim Limits) (ext string, secs float64, code st
 	return "", 0, "media.slot"
 }
 
+// Types are the content types of crew files by what Check calls them. The system's own table need not know MP3 or Ogg.
+var Types = map[string]string{"mp3": "audio/mpeg", "ogg": "audio/ogg", "gif": "image/gif", "webp": "image/webp"}
+
+// Type is the content type a checked file is served with when only its content is at hand. http.DetectContentType knows
+// an MP3 by its ID3 header only; without one (songs the app cut) it would be "application/octet-stream", and a page need
+// not play that.
+func Type(b []byte) string {
+	if ext, _ := AudioInfo(b); ext != "" {
+		return Types[ext]
+	}
+	return http.DetectContentType(b)
+}
+
 // ── Audio inspection ─────────────────────────────────────────────────────────
 
 // AudioInfo recognises MP3 and Ogg (Vorbis or Opus) files and measures their length in seconds.

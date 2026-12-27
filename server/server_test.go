@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"log"
+	"mime"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -533,6 +534,16 @@ func TestMediaUploadAndAccess(t *testing.T) {
 	}
 	if st, _ := outsider.do("GET", url, nil, nil); st != 404 {
 		t.Fatalf("outsider download: %d", st)
+	}
+	// The server names the type itself: the system may know another one for .mp3, or none.
+	mime.AddExtensionType(".mp3", "application/x-other")
+	resp, err := ben.c.Get(ts.ts.URL + url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if got := resp.Header.Get("Content-Type"); got != "audio/mpeg" {
+		t.Fatalf("type of a sound: %q", got)
 	}
 	// Reports reach the operator; outsiders cannot report foreign media.
 	id := items[0].(map[string]any)["id"].(string)

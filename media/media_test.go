@@ -74,3 +74,26 @@ func TestSongLimit(t *testing.T) {
 		t.Fatalf("46 s song: %s", code)
 	}
 }
+
+// A page gets a file with its real type, whether or not an MP3 has an ID3 header.
+func TestType(t *testing.T) {
+	mp3 := fakeMP3(10)
+	ogg := append([]byte("OggS"), make([]byte, 40)...)
+	for _, c := range []struct {
+		name string
+		b    []byte
+		want string
+	}{
+		{"MP3 without a header", mp3, "audio/mpeg"},
+		{"MP3 with one", append([]byte("ID3\x03\x00\x00\x00\x00\x00\x00"), mp3...), "audio/mpeg"},
+		{"Ogg", ogg, "audio/ogg"},
+		{"GIF", []byte("GIF89a......"), "image/gif"},
+		{"JPEG", []byte("\xFF\xD8\xFF\xE0\x00\x10JFIF"), "image/jpeg"},
+		{"PNG", []byte("\x89PNG\x0D\x0A\x1A\x0A"), "image/png"},
+		{"one frame is no MP3", fakeMP3(1), "application/octet-stream"},
+	} {
+		if got := Type(c.b); got != c.want {
+			t.Errorf("%s: %s, want %s", c.name, got, c.want)
+		}
+	}
+}

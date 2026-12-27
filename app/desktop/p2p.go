@@ -2228,7 +2228,7 @@ func (a *app) handleP2PBlob(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	w.Header().Set("Content-Type", http.DetectContentType(data))
+	w.Header().Set("Content-Type", media.Type(data))
 	w.Header().Set("Cache-Control", "private, max-age=86400")
 	w.Write(data)
 }

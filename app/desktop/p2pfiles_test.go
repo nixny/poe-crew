@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -208,5 +209,23 @@ func TestJoinWhileFilesLoad(t *testing.T) {
 	}
 	if all := time.Since(t0); reached > all-500*time.Millisecond {
 		t.Fatalf("shown as connected after %v, with the files after %v", reached, all)
+	}
+}
+
+// The overlay gets a song with its real type, also one without an ID3 header (cut by the app).
+func TestBlobType(t *testing.T) {
+	a := testApp(t)
+	frame := append([]byte{0xFF, 0xFB, 0x90, 0x00}, make([]byte, 413)...) // 128 kbit/s, 44.1 kHz
+	sum, err := a.mediaCache().blobs.Put(bytes.Repeat(frame, 20))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest("GET", "/api/p2p-blob/"+sum, nil)
+	r.SetPathValue("sum", sum)
+	r.Header.Set("X-PoeCrew-UI", a.secret)
+	w := httptest.NewRecorder()
+	a.handleP2PBlob(w, r)
+	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "audio/mpeg" {
+		t.Fatalf("%d %s", w.Code, w.Header().Get("Content-Type"))
 	}
 }

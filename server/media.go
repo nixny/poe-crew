@@ -434,6 +434,9 @@ func (s *Server) handleMediaFile(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
 	w.Header().Set("ETag", `"`+hash+`"`)
+	if t := media.Types[file[dot+1:]]; t != "" {
+		w.Header().Set("Content-Type", t)
+	}
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	http.ServeFile(w, r, p)
 }
