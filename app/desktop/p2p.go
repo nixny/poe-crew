@@ -981,7 +981,7 @@ func (a *app) p2pState() map[string]any {
 		return out
 	}
 	n := run.node
-	doc, _ := n.Store.Doc()
+	doc, rev := n.Store.Doc()
 	run.mu.Lock()
 	out["addr"], out["reached"], out["tried"], out["refused"] = run.addr, run.reached, run.tried, run.refused
 	out["resting"], out["builtin_tailscale"] = !run.up, run.builtin // at rest: the way opens with the game (live.go)
@@ -1005,6 +1005,9 @@ func (a *app) p2pState() map[string]any {
 	out["outdated"] = run.older || n.Store.Behind() // the others' apps, or the creator's, are newer: not all of it arrives here
 	run.mu.Unlock()
 	out["crew"] = doc.Name
+	// Another one with every change by the creator, as with a crew server (crewRev): what wakes the page is already in it.
+	// last_sync is not until the round is over, and nothing tells the page then (found by the Mac session, 28.12.).
+	out["rev"] = rev
 	out["me"] = n.ID.ID()
 	out["suggested"] = n.Store.Suggested(n.ID.ID()) // for the notice; with a server it is in "me" (ui.go)
 	out["creator"] = doc.Creator == n.ID.ID()

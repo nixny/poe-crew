@@ -292,11 +292,20 @@ func TestLocalDashboardP2PStandard(t *testing.T) {
 		}
 	}
 	sees(false)
+	rev, _ := a.p2pState()["rev"].(int64)
 	for _, off := range []bool{true, false} {
+		if a.p2pState()["rev"] != rev { // an open page loads the lists again when it is another one
+			t.Fatalf("rev %v without a change, want %d", a.p2pState()["rev"], rev)
+		}
 		if w := do("POST", "/api/v2/crew/standard", `{"off":`+strconv.FormatBool(off)+`}`); w.Code != 200 {
 			t.Fatalf("off %v: %d %s", off, w.Code, w.Body)
 		}
 		sees(off)
+		if now, _ := a.p2pState()["rev"].(int64); now <= rev {
+			t.Fatalf("off %v: rev %d after %d", off, now, rev)
+		} else {
+			rev = now
+		}
 	}
 }
 
