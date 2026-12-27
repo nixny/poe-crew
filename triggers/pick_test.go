@@ -108,7 +108,7 @@ func TestGifStages(t *testing.T) {
 		if got := pick(c, level, append(gifs, songs...)...); got.Gif != want || got.File == "" {
 			t.Errorf("%+v, level %d: %+v, want %s", c, level, got, want)
 		}
-		if got := pick(c, level, gifs...); got.Gif != "" || got.File != "" {
+		if got := pick(c, level, gifs...); got.Gif != "" || got.File != "" || got.Song != "" || (got.Tone == "gong") != (want == "tod35") {
 			t.Errorf("%+v without a song: %+v", c, got)
 		}
 	}

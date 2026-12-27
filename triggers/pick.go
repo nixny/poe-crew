@@ -103,7 +103,13 @@ func Pick(cards []Card, files []File, st *PickState, streakList, mapList string,
 		c := &cards[i]
 		if c.Song != "" {
 			c.File = pickSong(c.Song, byList, st, r)
-			if l := byList[gifStage(c, level)]; len(l) > 0 && c.File != "" { // a GIF comes only with a song (nixny, 24.12.)
+			if c.File == "" { // what is in the lists plays: with no song there, the occasion has its plain tone and no GIF
+				if c.Song = ""; c.Kind == "death" && c.Milestone%100 != 0 && c.Milestone != 69 {
+					c.Tone = "gong" // as without the roll for a song (ForDeath)
+				}
+				continue
+			}
+			if l := byList[gifStage(c, level)]; len(l) > 0 {
 				c.Gif = l[r.pick(len(l))].Sum
 			}
 			continue
