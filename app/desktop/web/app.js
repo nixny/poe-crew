@@ -1735,9 +1735,6 @@ function crewLoaded(st) {
   }
   return null;
 }
-// crewSig is what the app's state knows about the crew: with a server the crew and the own role (the profile is
-// fetched once a minute while the app is awake), without one the players and the last exchange (the crew's copy
-// is on this PC, asking it costs nothing).
 // crewOutRow: out of the last crew without having left it (the server says why until the player has seen it: removed
 // or deleted by the creator, or the crew ended because nobody played). Without it the page only said "in no crew
 // yet" to someone who was in one yesterday (found by the Mac session, 23.12.).
@@ -1750,9 +1747,14 @@ function crewOutRow(st) {
     h('div', {}, h('b', {}, t('crew.out_title', { crew: o.name || '' })), h('span', {}, t('crew.out_' + o.why))), h('span', {}), seen)];
 }
 
+// crewSig is what the app's state knows about the crew: with a server the crew and the own role (the profile is
+// fetched once a minute while the app is awake), without one the players, the crew's version and the last exchange
+// (the crew's copy is on this PC, asking it costs nothing). The version is in the state the moment a change
+// arrives; the last exchange only when the round with everybody is over, and nothing wakes the page then: about
+// every tenth change by the creator showed after up to 30 seconds (found by the Mac session, 28.12.).
 function crewSig(st) {
   const p = st.p2p || {}, c = (st.me || {}).crew || {};
-  return p.on ? [p.crew, p.creator ? 1 : 0, p.last_sync || '', (p.players || []).map((x) => x.id + ':' + (x.name || '') + (x.removed ? ':x' : '')).join(',')].join('|') : [c.id, c.role, c.name, c.rev || ''].join('|');
+  return p.on ? [p.crew, p.creator ? 1 : 0, p.rev || 0, p.last_sync || '', (p.players || []).map((x) => x.id + ':' + (x.name || '') + (x.removed ? ':x' : '')).join(',')].join('|') : [c.id, c.role, c.name, c.rev || ''].join('|');
 }
 
 // The crew's other parts, each a page of its own.
