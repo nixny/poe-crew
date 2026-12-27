@@ -6,10 +6,10 @@
 
 <!-- The two download links and the line under them name the version (search for it on this page): change all of them at every release. -->
 <p align="center">
-  <a href="https://github.com/nixny/poe-crew/releases/download/v2.0.0-test.10/poecrew-app-windows-amd64.exe"><img src="docs/img/dl-windows.png" alt="Download for Windows 10 and 11" width="350"></a>
-  <a href="https://github.com/nixny/poe-crew/releases/download/v2.0.0-test.10/poecrew-app-mac.dmg"><img src="docs/img/dl-mac.png" alt="Download for Mac: macOS 13 or later, Apple chip" width="350"></a>
+  <a href="https://github.com/nixny/poe-crew/releases/download/v2.0.0-test.11/poecrew-app-windows-amd64.exe"><img src="docs/img/dl-windows.png" alt="Download for Windows 10 and 11" width="350"></a>
+  <a href="https://github.com/nixny/poe-crew/releases/download/v2.0.0-test.11/poecrew-app-mac.dmg"><img src="docs/img/dl-mac.png" alt="Download for Mac: macOS 13 or later, Apple chip" width="350"></a>
 </p>
-<p align="center">Version 2.0.0-test.10 · <a href="#install">How to install it</a> · <a href="https://github.com/nixny/poe-crew/releases">All files and older versions</a></p>
+<p align="center">Version 2.0.0-test.11 · <a href="#install">How to install it</a> · <a href="https://github.com/nixny/poe-crew/releases">All files and older versions</a></p>
 
 <p align="center"><a href="https://youtu.be/ClTa8K4Riq4"><img src="docs/img/crew-trailer.jpg" alt="Watch the trailer on YouTube" width="640"></a></p>
 
@@ -72,7 +72,7 @@ the new one does not start.
 Only if your crew wants one. On Debian, Ubuntu or Raspberry Pi OS:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/nixny/poe-crew/main/install/install.sh | sudo bash -s -- --version v2.0.0-test.10
+curl -fsSL https://raw.githubusercontent.com/nixny/poe-crew/main/install/install.sh | sudo bash -s -- --version v2.0.0-test.11
 ```
 
 While there are only test versions the command names the version; the newest one is on the
