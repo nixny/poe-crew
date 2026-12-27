@@ -14,6 +14,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"runtime"
 	"strconv"
@@ -314,6 +315,9 @@ func runWebWindow(kind, url, dataDir string) error {
 		} else {
 			c2.PutDefaultBackgroundColor(edge.COREWEBVIEW2_COLOR{A: 255, R: 4, G: 6, B: 26}) // dark before the page draws (design §48)
 		}
+	}
+	if err := linksToBrowser(chromium, url); err != nil {
+		log.Printf("links open in a window of the app: %v", err)
 	}
 	chromium.Navigate(url)
 	if fg, _, _ := pGetForegroundWindow.Call(); kind != "overlay" && fg == hwnd { // it came to the front before its page was there (wmSetFocus)
