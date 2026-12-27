@@ -1,6 +1,8 @@
 package p2p
 
 import (
+	"fmt"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -36,5 +38,44 @@ func TestSameLogLineCountsOnce(t *testing.T) {
 	add(Event{Type: "death", Character: "Hero"}, now)
 	if next() != 7 {
 		t.Fatalf("next %d, want 7", next())
+	}
+}
+
+// A copy that lost its last events reads their lines again while the others give them back: each counts once, also when
+// both happen in the same moment.
+func TestLineReadAgainWhileItComesBack(t *testing.T) {
+	id, now := newIdentity(t), time.Now()
+	n, err := CreateCrew(id, "Zeile", "Anna", nil, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, _ := n.Store.Doc()
+	old := &Node{ID: id, Store: NewStore(doc.CrewID, id.ID())}
+	for _, r := range n.Store.docs() {
+		if _, err := old.Store.Add(r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range 400 {
+		e := Event{Type: "death", Character: "Hero", Line: fmt.Sprintf("line%d", i)}
+		r, err := n.AddEventAt(e, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error)
+		go func() { done <- old.Hold(e, now) }()
+		if i%2 == 0 {
+			runtime.Gosched()
+		}
+		_, err = old.Store.Add(r)
+		if err2 := <-done; err != nil || err2 != nil {
+			t.Fatal(err, err2)
+		}
+		if _, err := old.Settle(); err != nil {
+			t.Fatal(err)
+		}
+		if a, b := old.Store.NextSeq(id.ID()), n.Store.NextSeq(id.ID()); a != b {
+			t.Fatalf("round %d: %d events, want %d", i, a-1, b-1)
+		}
 	}
 }

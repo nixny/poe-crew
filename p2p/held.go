@@ -24,8 +24,9 @@ func (n *Node) Hold(e Event, at time.Time) error {
 	if err != nil {
 		return err
 	}
-	n.Store.hold(Record{Kind: KindEvent, Author: n.ID.ID(), At: t, Body: string(b)})
-	n.changed()
+	if n.Store.hold(e, Record{Kind: KindEvent, Author: n.ID.ID(), At: t, Body: string(b)}) {
+		n.changed()
+	}
 	return nil
 }
 
@@ -51,11 +52,17 @@ func (n *Node) Settle() (recs []Record, err error) {
 	return recs, err
 }
 
-func (s *Store) hold(r Record) {
+// hold keeps the event unless the others gave it back just now, while its cards were being decided: held then, it would
+// count a second time for good.
+func (s *Store) hold(e Event, r Record) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if _, known := lineIn(s.events[r.Author], e); known {
+		return false
+	}
 	s.held = append(s.held, r)
 	s.replayAdded(r.Author, r)
+	return true
 }
 
 // settle turns the oldest held event into a record; ok is false when there is none.
