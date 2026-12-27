@@ -2407,7 +2407,7 @@ function medList(st, l, files, adm, title) {
       const has = new Set(files.filter((m) => m.giphy).map((m) => m.giphy));
       const first = ((S.medTips || {})[l.id] || []).filter((x) => x.id && !has.has(x.id));
       const lang = S.lang === 'de' ? 'de' : 'en';
-      sec.append(gifWays({ n: first.length, link: () => medGiphyLink(st, l, has),
+      sec.append(gifWays({ id: 'glink-' + l.id, n: first.length, link: () => medGiphyLink(st, l, has),
         first: () => medGiphyAdd(st, l, first.map((x) => ({ giphy: x.id, name: (x[lang] || x.en || '').slice(0, 60) })), t('giphy.first_done')), file }));
     } else sec.append(file);
   }
@@ -2437,11 +2437,12 @@ async function giphyPic(id, versions) {
 }
 
 // gifWays are the ways into a GIF pool, for whoever runs the crew (design 154, .gwege): a link from Giphy, the first
-// crew's GIFs all at once (only their ids; gone once all are in), a file of one's own. o: n (how many of the first
+// crew's GIFs all at once (only their ids; gone once all are in), a file of one's own. o: id (of the first way: the focus
+// finds back to it when the page was drawn anew), n (how many of the first
 // crew's are missing), link(), first() (puts them in), file (the add field as before, .addclip).
 function gifWays(o) {
-  const way = (icon, head, text, onclick) => h('button', { type: 'button', class: 'addclip', onclick }, ic(icon, 's'), h('span', {}, h('b', {}, head), text));
-  return h('div', { class: 'gwege' }, way('suche', t('giphy.link'), t('giphy.link_sub'), o.link),
+  const way = (icon, head, text, onclick, id) => h('button', { type: 'button', id, class: 'addclip', onclick }, ic(icon, 's'), h('span', {}, h('b', {}, head), text));
+  return h('div', { class: 'gwege' }, way('kette', t('giphy.link'), t('giphy.link_sub'), o.link, o.id),
     o.n ? way('download', t('giphy.first'), t('giphy.first_sub', { n: o.n }), async (e) => {
       const b = e.currentTarget;
       if (!(await dialog({ title: t('giphy.first_ask', { n: o.n }), text: t('giphy.first_text'), ok: t('giphy.first_ok') }))) return;
@@ -2459,19 +2460,57 @@ async function medGiphyAdd(st, l, items, done) {
   return true;
 }
 
-// medGiphyLink asks for a link to a GIF on Giphy; the app reads the id from the link alone (core.GiphyID).
-async function medGiphyLink(st, l, has) {
-  const link = await dialog({ title: t('giphy.link'), text: t('giphy.link_text'), ok: t('giphy.link_ok'), input: { label: t('giphy.link_label'), match: null },
-    first: () => h('p', {}, h('a', { class: 'lnk', href: 'https://giphy.com/', target: '_blank', rel: 'noopener noreferrer' }, t('giphy.browse'))) });
-  if (!link) return;
-  const r = await api('POST', '/api/giphy/id', { link });
-  if (r.error) return msg(errText(r.error), true);
-  if (has.has(r.id)) return msg(t('giphy.there'));
-  // Is there such a GIF? A link to a page without one ("giphy.com/gifs/funny-reaction") reads like one with an id
-  // (found by the infrastructure session), and the entry would be dead from the start.
-  msg(t('giphy.looking'), 'busy');
-  try { await giphyPic(r.id, ['200w.gif']); } catch (e) { return msg(errText('giphy.none'), true); }
-  await medGiphyAdd(st, l, [{ giphy: r.id, name: r.name || '' }], t('giphy.added'));
+// medGiphyLink asks for a link to a GIF on Giphy and shows the GIF before it is added (design 154, .dlg.glink), as high
+// as it stands on the overlay's card: a wrong link or a GIF that is gone is seen at once. The app reads the id from the
+// link alone (core.GiphyID). The main button waits for the picture; what it waits for stands in the picture's place.
+function medGiphyLink(st, l, has) {
+  let found = null, turn = 0, timer = 0;
+  const opener = document.activeElement;
+  const scrim = h('div', { class: 'scrim on' });
+  const close = () => { turn++; clearTimeout(timer); dlg.classList.remove('on'); scrim.classList.remove('on'); pageStill(); setTimeout(() => { dlg.remove(); scrim.remove(); }, 250); focusBack(opener); };
+  const line = h('p', { class: 'hlp', role: 'status' });
+  const say = (text) => { line.className = 'hlp' + (text ? ' gfehl' : ''); line.textContent = text || t('giphy.direct'); };
+  const pic = h('div', { class: 'gbild' });
+  const show = (cls, ...kids) => { pic.className = 'gbild' + cls; pic.replaceChildren(...kids); };
+  const blank = () => show('', ic('bild'), h('span', {}, t('giphy.look')));
+  const add = h('button', { class: 'btn pri', disabled: true, onclick: async () => {
+    if (!found) return;
+    add.disabled = true;
+    if (await medGiphyAdd(st, l, [found], t('giphy.added'))) close(); else add.disabled = !found;
+  } }, t('giphy.link_ok'));
+  const bad = (text) => { field.setAttribute('aria-invalid', 'true'); say(text); };
+  const look = async () => {
+    clearTimeout(timer);
+    const link = field.value.trim(), n = ++turn;
+    found = null; add.disabled = true;
+    field.removeAttribute('aria-invalid'); say('');
+    if (!link) return blank();
+    show(' gwart');
+    const r = await api('POST', '/api/giphy/id', { link });
+    if (n !== turn) return; // the link was changed meanwhile, or the window closed
+    if (r.error) { blank(); return bad(errText(r.error)); }
+    const u = await giphyPic(r.id, ['200.gif', '200w.gif']).catch(() => '');
+    if (n !== turn) return;
+    if (!u) return show('', ic('warn'), h('span', {}, t('giphy.gone')));
+    show('', h('img', { src: u, alt: r.name || t('giphy.from') }));
+    if (has.has(r.id)) return bad(t('giphy.there'));
+    found = { giphy: r.id, name: r.name || '' }; add.disabled = false;
+  };
+  const field = h('input', { id: 'glink', class: 'inp', inputmode: 'url', placeholder: 'https://giphy.com/gifs/…',
+    oninput: (e) => { clearTimeout(timer); timer = setTimeout(look, e.inputType === 'insertFromPaste' ? 0 : 500); },
+    onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); if (found) add.click(); else look(); } } });
+  const dlg = h('div', { class: 'dlg glink', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('giphy.link'), tabindex: '-1' },
+    h('div', { class: 'dh' }, h('div', {}, h('h3', {}, t('giphy.link'))), h('button', { class: 'close', 'aria-label': t('ui.close'), onclick: close }, ic('x'))),
+    h('div', { class: 'db' },
+      h('div', { class: 'gz' }, h('p', {}, t('giphy.link_text')), h('a', { class: 'btn sec', href: 'https://giphy.com/', target: '_blank', rel: 'noopener noreferrer' }, t('giphy.browse'))),
+      h('div', { class: 'fld' }, h('label', { for: 'glink' }, t('giphy.link_label')), field), line, pic),
+    h('div', { class: 'df' }, add, h('button', { class: 'btn ter', 'data-klick': 'back', onclick: close }, t('ui.cancel'))));
+  scrim.onclick = close;
+  dlg.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); else tabInside(dlg, e); });
+  say(''); blank();
+  document.body.append(scrim, dlg);
+  pageStill();
+  requestAnimationFrame(() => { dlg.classList.add('on'); field.focus(); });
 }
 
 // ── Cutting a song before it is uploaded (nixny, 27.12.; the app's side: songcut.go) ──
