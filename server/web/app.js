@@ -700,9 +700,11 @@ function ago(unix) {
 function foot() {
   const i = S.info || {};
   return h('div', { class: 'foot' }, h('span', {}, t('footer.notice')),
-    h('a', { class: 'lnk', href: i.source_url || '#', rel: 'noopener' }, t('footer.source')),
+    // Links that lead away open beside the page (target): in the app's window they then go to the default browser
+    // instead of replacing the dashboard, which has no way back.
+    h('a', { class: 'lnk', href: i.source_url || '#', target: i.source_url ? '_blank' : null, rel: 'noopener' }, t('footer.source')),
     h('a', { class: 'lnk', href: '#/licenses' }, t('footer.licenses')), // what is inside by others (pageLicenses)
-    i.support_url ? h('a', { class: 'lnk', href: i.support_url, rel: 'noopener' }, t('footer.support')) : '',
+    i.support_url ? h('a', { class: 'lnk', href: i.support_url, target: '_blank', rel: 'noopener' }, t('footer.support')) : '',
     S.me ? h('a', { class: 'lnk', href: '#/bug' }, t('nav.bug')) : '',
     S.me && S.me.operator ? h('a', { class: 'lnk', href: '#/operator' }, t('nav.operator')) : '',
     h('span', {}, t(i.p2p ? 'footer.version_app' : 'footer.version', { v: i.version || '?' })));
@@ -1442,7 +1444,7 @@ async function pageOperator() {
   const rl = h('ul', {});
   for (const rp of d.reports || []) {
     rl.append(h('li', {}, fmtDate(rp.created), ' – ', rp.crew_name || rp.crew_id, ' – ', rp.media_name || rp.media_id, ' (', t('kind.' + rp.kind), ') – ',
-      '„', rp.reason, '“ ', rp.url ? h('a', { href: rp.url }, t('op.open')) : '', ' ',
+      '„', rp.reason, '“ ', rp.url ? h('a', { href: rp.url, target: '_blank', rel: 'noopener' }, t('op.open')) : '', ' ',
       h('button', { onclick: () => act('POST', '/api/v2/op/media/block', { id: rp.media_id, blocked: !rp.blocked }, t('admin.saved')) }, rp.blocked ? t('op.unblock') : t('op.block')), ' ',
       h('button', { onclick: async () => (await dialog({ title: t('op.delete_media'), text: t('op.delete_media_confirm'), ok: t('op.delete_media') })) && act('POST', '/api/v2/op/media/block', { id: rp.media_id, delete: true }, t('admin.saved')) }, t('op.delete_media')), ' ',
       h('button', { onclick: () => act('POST', '/api/v2/op/report/done', { id: rp.id }, t('admin.saved')) }, t('op.done'))));
