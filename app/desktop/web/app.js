@@ -3114,6 +3114,9 @@ function apSettings(st) {
         const r = await api('POST', '/api/uninstall', {});
         if (r.error) { S.uninstalling = false; return msg(errText(r.error), true); }
       } }, t('uninstall.btn'))))));
+  // Grinding Gear Games asks apps for its game to say so where people see it; the dashboard's foot and the README do,
+  // the app window did not (found by the infrastructure session, 27.12.).
+  out.push(h('p', { class: 'hlp' }, t('ap.notice')));
   return out;
 }
 

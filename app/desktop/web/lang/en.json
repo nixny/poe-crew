@@ -626,6 +626,7 @@
   "perf.since": "total since the app started",
   "ap.crew_named": "Crew “{crew}”",
   "ap.version": "Version {v}",
+  "ap.notice": "Crew is a fan project for Path of Exile 2. This product isn't affiliated with or endorsed by Grinding Gear Games in any way.",
   "ap.update_waiting": "Update waiting",
   "ap.hello": "Hello",
   "ap.crew_p2p_on": "Crew without a server is running",
