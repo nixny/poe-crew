@@ -210,9 +210,7 @@ func (a *app) startUI() (string, error) {
 	mux.HandleFunc("POST /api/p2p-media", a.api(a.handleP2PMediaUpload))
 	mux.HandleFunc("POST /api/media/probe", a.api(a.handleSongProbe)) // songcut.go
 	mux.HandleFunc("POST /api/media/cut", a.raw(a.handleSongCut))
-	mux.HandleFunc("GET /api/giphy", a.api(a.handleGiphy)) // giphy.go
-	mux.HandleFunc("POST /api/giphy/key", a.api(a.handleGiphyKey))
-	mux.HandleFunc("GET /api/giphy/search", a.api(a.handleGiphySearch))
+	mux.HandleFunc("POST /api/giphy/id", a.api(a.handleGiphyID)) // giphylink.go
 	mux.HandleFunc("GET /api/p2p-blob/{sum}", a.handleP2PBlob)
 	mux.HandleFunc("GET /api/overlay/events", a.api(a.handleOverlayEvents))
 	mux.HandleFunc("POST /api/overlay/test", a.api(a.handleOverlayTest))
@@ -235,9 +233,11 @@ func (a *app) hostCheck(next http.Handler) http.Handler {
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		// Pictures from Giphy: a crew may keep GIFs there by their id, and every app shows them from Giphy itself
-		// (nixny, 27.12.: "wie in 1.0"; giphy.go). Nothing else comes from outside.
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; media-src 'self' blob:; img-src 'self' blob: data: https://*.giphy.com; frame-ancestors 'none'")
+		// Pictures from Giphy: a crew may keep GIFs there by their id, and every app fetches them from Giphy itself
+		// (nixny, 27.12.: "wie in 1.0"; giphylink.go). The page fetches them rather than naming them as a picture's
+		// address: for a GIF that is gone Giphy answers 404 with a picture of its own, which would be shown. Nothing
+		// else comes from outside.
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; connect-src 'self' https://media.giphy.com; media-src 'self' blob:; img-src 'self' blob: data:; frame-ancestors 'none'")
 		next.ServeHTTP(w, r)
 	})
 }

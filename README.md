@@ -83,8 +83,9 @@ before and after: [`docs/en`](docs/en/README.md).
 ## How it gets its data
 
 Crew reads the game's own log file (`Client.txt`) and nothing else. It does not read the game's memory, does not
-change the game and sends nothing to anyone but your crew. While the game is not running the app is at rest: no
-connection, no overlay window.
+change the game and sends nothing to anyone but your crew. If your crew's pools hold GIFs from Giphy, every app loads
+these pictures directly from there. Giphy then sees the IP address, as any website does. While the game is not running
+the app is at rest: no connection, no overlay window.
 
 ## Who made it, and how much work it was
 

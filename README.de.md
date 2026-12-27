@@ -86,8 +86,9 @@ danach kommt: [`docs/de`](docs/de/README.md).
 ## Woher die Daten kommen
 
 Crew liest die Log-Datei des Spiels (`Client.txt`) und sonst nichts. Die App liest nicht den Speicher des Spiels,
-verändert das Spiel nicht und schickt nichts an jemand anderen als deine Crew. Solange das Spiel nicht läuft, ruht
-die App: keine Verbindung, kein Overlay-Fenster.
+verändert das Spiel nicht und schickt nichts an jemand anderen als deine Crew. Liegen in den Pools deiner Crew GIFs
+von Giphy, lädt jede App diese Bilder direkt dort. Giphy sieht dabei, wie jede Webseite, die IP-Adresse. Solange das
+Spiel nicht läuft, ruht die App: keine Verbindung, kein Overlay-Fenster.
 
 ## Wer dahintersteht und wie viel Arbeit es war
 

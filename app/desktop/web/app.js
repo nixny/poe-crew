@@ -2338,14 +2338,13 @@ function medTips(key) {
   const gif = tips.some((x) => x.id);
   const id = 'tips-' + key, open = !!S.fold[id];
   const head = h('details', { class: 'adv', open: open || null, ontoggle: (e) => { if (e.target.open !== open) { S.fold[id] = e.target.open; refresh(); } } },
-    h('summary', {}, t('media.tips', { n: tips.length })));
+    h('summary', {}, t(gif ? 'giphy.tips' : 'media.tips', { n: tips.length })));
   if (!open) return [head];
   return [head, h('p', { class: 'hlp' }, t(gif ? 'media.tips_gif' : 'media.tips_how')), gif ? '' : h('p', { class: 'hlp' }, t('media.tips_times')),
     h('ul', { class: 'tips' + (gif ? ' gifs' : '') }, ...tips.map((x) => {
       const o = typeof x === 'string' ? { de: x, en: x } : x, name = o[lang] || o.en || '';
       const href = o.id ? 'https://giphy.com/gifs/' + encodeURIComponent(o.id) : 'https://www.youtube.com/results?search_query=' + encodeURIComponent(o.q || name);
-      return h('li', {}, h('a', { class: 'lnk', href, target: '_blank', rel: 'noopener noreferrer', title: t(o.id ? 'media.tips_open' : 'media.tips_search') }, name),
-        o.big ? h('small', {}, ' ' + t('media.tips_big')) : '');
+      return h('li', {}, h('a', { class: 'lnk', href, target: '_blank', rel: 'noopener noreferrer', title: t(o.id ? 'media.tips_open' : 'media.tips_search') }, name));
     }))];
 }
 
@@ -2360,20 +2359,27 @@ function medList(st, l, files, adm, title) {
   const step = (i) => t(files.length > 1 && i === files.length - 1 ? 'media.step_last' : 'media.step', { n: first + i, what: t(first === 10 ? 'media.step_map' : 'media.step_death') });
   files.forEach((m, i) => {
     let play;
-    if (gif) {
+    let gone = null; // a GIF on Giphy that does not load (design: the row is .fehlt and says so)
+    if (gif && m.giphy) {
+      // The crew keeps this GIF by its id on Giphy; the picture comes from there (nixny, 27.12.: "wie in 1.0").
+      play = h('button', { class: 'gthumb', 'aria-label': m.name });
+      gone = h('span');
+      giphyPic(m.giphy, ['200w.gif']).then((u) => { play.style.backgroundImage = 'url("' + u + '")'; }) // data: the GIF itself
+        .catch(() => { play.append(ic('bild')); gone.textContent = ' · ' + t('giphy.gone'); const row = play.closest('.clip'); if (row) row.classList.add('fehlt'); });
+    } else if (gif) {
       play = h('button', { class: 'gthumb', 'aria-label': m.name });
       medBlob(m.url).then((u) => { play.style.backgroundImage = 'url("' + u + '")'; }).catch(() => {}); // data: the GIF itself
     } else {
       play = h('button', { class: 'play' + ((S.medPlay || {}).id === m.id ? ' on' : ''), 'data-clip': m.id, 'aria-label': t('media.listen', { name: m.name }), onclick: () => medPlay(m) }, ic('play', 's'));
     }
-    const info = [m.seconds ? medNum(m.seconds, 1) + ' s · ' : '', m.by ? t('media.by', { name: m.by, date: medDay(m.created) }) : medDay(m.created), m.blocked ? ' · ' + t('media.blocked') : ''];
+    const info = [m.giphy ? t('giphy.from') + ' · ' : '', m.seconds ? medNum(m.seconds, 1) + ' s · ' : '', m.by ? t('media.by', { name: m.by, date: medDay(m.created) }) : medDay(m.created), m.blocked ? ' · ' + t('media.blocked') : '', gone || ''];
     const tools = [];
     if (adm) {
       tools.push(
         h('button', { class: 'btn ter', onclick: () => medAct(st, '/api/v2/crew/media/test', { id: m.id }, t('media.tested')) }, t('media.test')),
         h('button', { class: 'del', 'aria-label': t('media.delete_named', { name: m.name }), onclick: () => medAct(st, '/api/v2/crew/media/delete', { id: m.id }, t('media.deleted')) }, ic('papierkorb', 's')));
     }
-    if (crewMode(st) === 'server') tools.push(h('button', { class: 'btn ter', onclick: async () => { // reports go to the server's operator
+    if (crewMode(st) === 'server' && !m.giphy) tools.push(h('button', { class: 'btn ter', onclick: async () => { // reports go to the server's operator (a GIF on Giphy is no file of the server's)
       const reason = await dialog({ title: t('media.report'), text: t('media.report_prompt'), ok: t('media.report'), input: { label: t('media.report_reason'), match: null } });
       if (reason === false) return;
       const res = await crewApi('POST', '/api/v2/media/report', { id: m.id, reason });
@@ -2384,12 +2390,76 @@ function medList(st, l, files, adm, title) {
   });
   if (adm) {
     const add = medFile(st, l, l.mode === 'one' && files.length ? files[0].id : '');
-    sec.append(h('div', { class: 'addclip', role: 'button', tabindex: '0', onclick: () => add.querySelector('input').click(),
+    const file = h('div', { class: 'addclip', role: 'button', tabindex: '0', onclick: () => add.querySelector('input').click(),
       onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); add.querySelector('input').click(); } } },
     ic('upload', 's'), h('span', {}, h('b', {}, l.mode === 'one' && files.length ? t('media.replace_one') : gif ? t('media.add_gif') : l.mode === 'playlist' ? t('media.add_clip') : t(l.kind === 'song' ? 'media.add_song' : 'media.add')),
-      t(gif ? 'media.limits_gif' : 'media.limits_sound')), add));
+      t(gif ? 'media.limits_gif' : 'media.limits_sound')), add);
+    if (gif) {
+      // A GIF pool has three ways in: a link to a GIF on Giphy, the first crew's GIFs all at once, a file of one's own.
+      const has = new Set(files.filter((m) => m.giphy).map((m) => m.giphy));
+      const first = ((S.medTips || {})[l.id] || []).filter((x) => x.id && !has.has(x.id));
+      const lang = S.lang === 'de' ? 'de' : 'en';
+      sec.append(gifWays({ n: first.length, link: () => medGiphyLink(st, l, has),
+        first: () => medGiphyAdd(st, l, first.map((x) => ({ giphy: x.id, name: (x[lang] || x.en || '').slice(0, 60) })), t('giphy.first_done')), file }));
+    } else sec.append(file);
   }
   return sec;
+}
+
+// ── GIFs on Giphy (nixny, 27.12.) ──
+// A crew may keep GIFs that lie on Giphy, by their id only; every app shows the picture from Giphy itself, as version
+// 1 did. The app does not search Giphy and uses none of its interfaces ("wir machen das per link ohne api"): the
+// player finds a GIF in the browser and puts its link in.
+
+// giphyPic fetches a GIF from Giphy by its id, in the first of the given versions Giphy has, and resolves to an address
+// for this window. It is fetched and not named as a picture's address: for a GIF that is gone Giphy answers "not
+// found" with a picture of its own, and that would be shown as if it were the GIF. The window keeps what it fetched
+// for as long as Giphy says (a week), so only the first time needs the network. It rejects after ten seconds at most.
+async function giphyPic(id, versions) {
+  S.blobs = S.blobs || {};
+  for (const v of versions) {
+    const url = 'https://media.giphy.com/media/' + encodeURIComponent(id) + '/' + v;
+    if (S.blobs[url]) return S.blobs[url];
+    try {
+      const r = await fetch(url, { signal: AbortSignal.timeout(10000), credentials: 'omit', referrerPolicy: 'no-referrer' });
+      if (r.ok) return (S.blobs[url] = URL.createObjectURL(await r.blob()));
+    } catch (e) { /* the next version, or none */ }
+  }
+  throw new Error('giphy.gone');
+}
+
+// gifWays are the ways into a GIF pool, for whoever runs the crew (design 154, .gwege): a link from Giphy, the first
+// crew's GIFs all at once (only their ids; gone once all are in), a file of one's own. o: n (how many of the first
+// crew's are missing), link(), first() (puts them in), file (the add field as before, .addclip).
+function gifWays(o) {
+  const way = (icon, head, text, onclick) => h('button', { type: 'button', class: 'addclip', onclick }, ic(icon, 's'), h('span', {}, h('b', {}, head), text));
+  return h('div', { class: 'gwege' }, way('suche', t('giphy.link'), t('giphy.link_sub'), o.link),
+    o.n ? way('download', t('giphy.first'), t('giphy.first_sub', { n: o.n }), async (e) => {
+      const b = e.currentTarget;
+      if (!(await dialog({ title: t('giphy.first_ask', { n: o.n }), text: t('giphy.first_text'), ok: t('giphy.first_ok') }))) return;
+      b.setAttribute('aria-busy', 'true');
+      await o.first();
+    }) : '', o.file);
+}
+
+// medGiphyAdd puts GIFs into a pool by their ids on Giphy; the crew takes them or says why not.
+async function medGiphyAdd(st, l, items, done) {
+  const r = await crewApi('POST', '/api/v2/crew/media/giphy', { slot: l.id, items });
+  if (!r.ok) { msg(crewErr(r), true); await loadMedia(st); return false; }
+  msg(r.data.added ? done : t('giphy.there'));
+  await loadMedia(st);
+  return true;
+}
+
+// medGiphyLink asks for a link to a GIF on Giphy; the app reads the id from the link alone (core.GiphyID).
+async function medGiphyLink(st, l, has) {
+  const link = await dialog({ title: t('giphy.link'), text: t('giphy.link_text'), ok: t('giphy.link_ok'), input: { label: t('giphy.link_label'), match: null },
+    first: () => h('p', {}, h('a', { class: 'lnk', href: 'https://giphy.com/', target: '_blank', rel: 'noopener noreferrer' }, t('giphy.browse'))) });
+  if (!link) return;
+  const r = await api('POST', '/api/giphy/id', { link });
+  if (r.error) return msg(errText(r.error), true);
+  if (has.has(r.id)) return msg(t('giphy.there'));
+  await medGiphyAdd(st, l, [{ giphy: r.id, name: r.name || '' }], t('giphy.added'));
 }
 
 // ── Cutting a song before it is uploaded (nixny, 27.12.; the app's side: songcut.go) ──
