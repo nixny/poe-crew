@@ -13,6 +13,7 @@ package core
 //     back to ".prev" (see StartGuard).
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -230,8 +231,14 @@ func writeWhole(path string, data []byte, mode os.FileMode) error {
 	return err
 }
 
+// fetchStall is how long a download may bring nothing before it is given up. There is no limit for the whole of it:
+// the app is some 50 MB with the starter pack, and five minutes for all of it left a player on a slow line without
+// an update for good (found by the infrastructure session, 27.12.).
+var fetchStall = time.Minute
+
 func fetch(hc *http.Client, url string, max int64, progress func(done, total int64)) ([]byte, error) {
 	c := *hc
+	c.Timeout = 0 // only standing still ends it (fetchStall)
 	c.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		// GitHub hands downloads on to its file servers. Never from an encrypted address to a plain one.
 		if len(via) >= 10 || (via[0].URL.Scheme == "https" && req.URL.Scheme != "https") {
@@ -239,7 +246,15 @@ func fetch(hc *http.Client, url string, max int64, progress func(done, total int
 		}
 		return nil
 	}
-	resp, err := c.Get(url)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	still := time.AfterFunc(fetchStall, cancel)
+	defer still.Stop()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -251,6 +266,9 @@ func fetch(hc *http.Client, url string, max int64, progress func(done, total int
 	buf := make([]byte, 64<<10)
 	for {
 		n, err := resp.Body.Read(buf)
+		if n > 0 {
+			still.Reset(fetchStall)
+		}
 		out = append(out, buf[:n]...)
 		if int64(len(out)) > max {
 			return nil, errors.New("download: too big")
