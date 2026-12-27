@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"fmt"
 	"math/rand"
 	"net/http"
@@ -310,6 +311,37 @@ func TestCrewRev(t *testing.T) {
 	step("a player's name", func() { ben.must("/api/v2/me", map[string]any{"name": "Benny"}) })
 	step("the crew's name", func() { anna.must("/api/v2/crew/rename", map[string]any{"name": "Others"}) })
 	step("a new code", func() { anna.must("/api/v2/crew/code/renew", nil) })
+	// What lies in the lists, too (found by the Mac session, 28.12.: a member's open page kept showing what was taken out).
+	const stage = "gif:tod100"
+	edit := func(what, path string, in map[string]any) {
+		t.Helper()
+		step(what, func() { anna.must("/api/v2/crew/"+path, in) })
+	}
+	step("a file", func() {
+		if st, out := anna.do("POST", "/api/v2/crew/media?kind=sound&slot=death_random&name=Boom", bytes.NewReader(fakeMP3(100)), nil); st != 200 {
+			t.Fatalf("upload: %d %v", st, out)
+		}
+	})
+	_, l := anna.get("/api/v2/crew/media")
+	id := l["media"].([]any)[0].(map[string]any)["id"]
+	edit("a file's name", "media/update", map[string]any{"id": id, "name": "Bang"})
+	step("a file the operator blocked", func() {
+		op := ts.login("Olga") // in no crew
+		ts.s.cfg.Operators[op.id] = true
+		op.must("/api/v2/op/media/block", map[string]any{"id": id, "blocked": true})
+	})
+	edit("a file less", "media/delete", map[string]any{"id": id})
+	edit("the app's own out", "media/standard", map[string]any{"ids": []string{"song-trauer"}, "out": true})
+	edit("the app's own back", "media/standard", map[string]any{"ids": []string{"song-trauer"}})
+	edit("the app's own off", "standard", map[string]any{"off": true})
+	edit("a GIF on Giphy", "media/giphy", map[string]any{"slot": stage, "items": []map[string]any{{"giphy": "o14YPU6vooy0o"}}})
+	edit("a line", "lines/add", map[string]any{"group": "roast", "text": "Ouch."})
+	if ben.wantErr("/api/v2/crew/media/standard", map[string]any{"ids": []string{"song-trauer"}, "out": true}, "auth.forbidden"); rev(ben) != was {
+		t.Error("another rev after a request that was refused")
+	}
+	if anna.wantErr("/api/v2/crew/media/delete", map[string]any{"id": id}, "not_found"); rev(anna) != was {
+		t.Error("another rev after a request that failed")
+	}
 	step("somebody joins", func() { ts.login("Dave").must("/api/v2/crew/join", map[string]any{"code": codeOf(anna)}) })
 	step("somebody leaves", func() { cleo.must("/api/v2/crew/leave", nil) })
 	step("handed over", func() { anna.must("/api/v2/crew/transfer", map[string]any{"account": ben.id}) })

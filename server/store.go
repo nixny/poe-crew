@@ -91,6 +91,7 @@ type Crew struct {
 	DeletedAt  int64              `json:"deleted_at,omitempty"` // only in data files from before 21.12. (settleOld)
 	DeletedBy  string             `json:"deleted_by,omitempty"` // "creator" or "inactive"
 	Blocked    bool               `json:"blocked,omitempty"`    // blocked by the server operator
+	Edits      int64              `json:"edits,omitempty"`      // how often the creator changed something (crewRev)
 	MediaBytes int64              `json:"media_bytes"`
 	Uploads    []int64            `json:"uploads,omitempty"`     // upload times (rate limit)
 	Feed       []FeedItem         `json:"feed,omitempty"`        // latest game events of the members (events.go)

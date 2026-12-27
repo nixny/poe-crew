@@ -185,7 +185,8 @@ func (s *Server) wrapMax(level int, max int64, h handlerFunc) http.HandlerFunc {
 			writeErr(w, err)
 			return
 		}
-		if err := h(w, r, c); err != nil {
+		err := h(w, r, c)
+		if err != nil {
 			writeErr(w, err)
 		}
 		if r.Method == http.MethodGet { // reading changes no more than when somebody was last seen
@@ -194,6 +195,9 @@ func (s *Server) wrapMax(level int, max int64, h handlerFunc) http.HandlerFunc {
 		}
 		s.dirty = true // cheap: the saver writes at most every few seconds
 		if level == creator {
+			if cr := s.st.crewOf(c.acc); cr != nil && err == nil {
+				cr.Edits++ // open pages load it again (crewRev)
+			}
 			s.save() // rare, and final: a handover or a removal is not undone by a power cut right after
 		}
 	}

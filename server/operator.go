@@ -118,6 +118,9 @@ func (s *Server) handleOpMediaBlock(w http.ResponseWriter, r *http.Request, c *r
 	} else {
 		m.Blocked = in.Blocked
 	}
+	if cr := s.st.Crews[m.CrewID]; cr != nil {
+		cr.Edits++ // as after a change by the creator (crewRev)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 	return nil
 }

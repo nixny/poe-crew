@@ -234,10 +234,11 @@ func (s *Server) crewOut(a *Account, cr *Crew, why string) {
 }
 
 // crewRev is a short text that is another one after every change of the crew an open page shows (crewstate.MeCrew).
-// Worked out from the crew itself, so no way of changing it can forget to say so.
+// Worked out from the crew itself, so no way of changing it can forget to say so. The media and the lines are too many to
+// be read for every look at the feed; only the creator changes them, and each of these requests counts (Crew.Edits).
 func (s *Server) crewRev(cr *Crew) string {
 	h := sha256.New()
-	fmt.Fprintf(h, "%q %q %v %d", cr.Name, cr.JoinCode, cr.Blocked, cr.Created)
+	fmt.Fprintf(h, "%q %q %v %d %d", cr.Name, cr.JoinCode, cr.Blocked, cr.Created, cr.Edits)
 	for _, id := range slices.Sorted(maps.Keys(cr.Members)) {
 		if a := s.st.Accounts[id]; a != nil {
 			fmt.Fprintf(h, " %q %q %q %q %q %v", id, cr.Members[id].Role, a.Name, a.Avatar, a.DiscordPic, a.unclaimed())
