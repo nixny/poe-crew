@@ -25,7 +25,10 @@ Das ist der Normalfall bei Crew. Deine Crew ist privat:
   Bei Hetzner kannst du im Konto einen Vertrag zur Auftragsverarbeitung abschließen. Das schadet nicht.
   Der Trailer im Dashboard kommt von YouTube. Erst wer ihn abspielt, lädt ihn dort und zeigt YouTube seine IP-Adresse.
 - **Eigene Töne und Bilder:** Lade nur hoch, was du verwenden darfst, z. B. selbst gemacht oder frei lizenziert.
-  Für Inhalte auf deinem Server bist du verantwortlich.
+  Für Inhalte auf deinem Server bist du verantwortlich. Streamst du mit dem Overlay, hören und sehen Fremde sie auch:
+  Bekannte Songs und Filmszenen brauchen dafür die Erlaubnis der Rechteinhaber.
+- **GIFs von Giphy:** Die Crew merkt sich nur, welches GIF es ist. Die App jedes Mitspielers lädt es direkt bei Giphy,
+  sobald es gezeigt wird, und Giphy sieht dabei dessen IP-Adresse. Sag das deiner Crew, bevor du welche hinzufügst.
 
 ## Crew ohne Server, die sich über Discord abgleicht
 

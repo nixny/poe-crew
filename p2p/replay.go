@@ -44,6 +44,7 @@ func (s *Store) replay() *replayed {
 			rp.game.Files = append(rp.game.Files, triggers.File{Sum: it.Sum, Name: it.Name, List: list, Created: it.Created})
 		}
 	}
+	rp.game.Files = append(rp.game.Files, crewstate.GiphyFiles(s.doc.Giphy)...)
 	ids := map[string]bool{}
 	for _, m := range s.doc.Members {
 		ids[m.ID] = true
@@ -368,6 +369,7 @@ func (s *Store) APIMedia(file func(sum, ext string) string) crewstate.MediaList 
 		}
 		out.Used += it.Size
 	}
+	out.GiphyEntries(s.doc.Giphy, func(g media.Giphy) string { return s.nameOf(s.placedBy(g.Created)) })
 	crewstate.SortMedia(out.Media)
 	return out
 }

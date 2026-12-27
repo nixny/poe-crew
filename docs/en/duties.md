@@ -25,7 +25,10 @@ That is the normal case for Crew. Your crew is private:
   At Hetzner you can sign a data processing agreement in your account. It doesn't hurt.
   The trailer in the dashboard comes from YouTube. Only those who play it load it there and show YouTube their IP address.
 - **Your own sounds and pictures:** only upload what you are allowed to use, e.g. made by yourself or freely licensed.
-  You are responsible for content on your server.
+  You are responsible for content on your server. If you stream with the overlay, strangers hear and see it too: well-known
+  songs and film scenes need the rights holders' permission for that.
+- **GIFs from Giphy:** the crew keeps only which GIF it is. Every player's app loads it straight from Giphy when it is
+  shown, and Giphy sees that player's IP address. Tell your crew before you add any.
 
 ## A crew without a server that syncs over Discord
 

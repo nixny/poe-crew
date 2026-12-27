@@ -11,6 +11,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"slices"
@@ -105,18 +106,20 @@ func (a *app) dashP2P(w http.ResponseWriter, r *http.Request, run *p2pRun) {
 		return
 	}
 	var in struct {
-		Name       *string   `json:"name"`
-		Title      *string   `json:"title"` // the title shown at the name, "" = the rarest (as on a server)
-		Lang       *string   `json:"lang"`
-		Account    string    `json:"account"`
-		ID         string    `json:"id"`
-		Kind       string    `json:"kind"`
-		Confirm    string    `json:"confirm"`
-		Off        bool      `json:"off"`
-		Group      string    `json:"group"`
-		Text       string    `json:"text"`
-		OnlyMe     bool      `json:"only_me"`    // an OBS link that shows only this player
-		Characters []charRow `json:"characters"` // only the fields a row has change (server: handleCharacters)
+		Name       *string       `json:"name"`
+		Title      *string       `json:"title"` // the title shown at the name, "" = the rarest (as on a server)
+		Lang       *string       `json:"lang"`
+		Account    string        `json:"account"`
+		ID         string        `json:"id"`
+		Kind       string        `json:"kind"`
+		Confirm    string        `json:"confirm"`
+		Off        bool          `json:"off"`
+		Group      string        `json:"group"`
+		Text       string        `json:"text"`
+		OnlyMe     bool          `json:"only_me"` // an OBS link that shows only this player
+		Slot       string        `json:"slot"`    // with items: GIFs from Giphy
+		Items      []media.Giphy `json:"items"`
+		Characters []charRow     `json:"characters"` // only the fields a row has change (server: handleCharacters)
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&in); err != nil {
 		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "input.invalid"})
@@ -168,7 +171,25 @@ func (a *app) dashP2P(w http.ResponseWriter, r *http.Request, run *p2pRun) {
 		_, err = a.p2pAction("remove", p2pIn{ID: in.Account})
 	case "/api/v2/crew/transfer":
 		_, err = a.p2pAction("handover", p2pIn{ID: in.Account})
+	case "/api/v2/crew/media/giphy": // GIFs by their id on Giphy (as on a server)
+		n := 0
+		if _, err := run.node.UpdateCrew(func(d *p2p.CrewDoc) (err error) {
+			d.Giphy, n, err = media.AddGiphy(d.Giphy, in.Slot, in.Items, "", time.Now().Unix())
+			return err
+		}); errors.Is(err, media.ErrGiphySlot) || errors.Is(err, media.ErrGiphyID) || errors.Is(err, media.ErrGiphyFull) {
+			writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		} else if err != nil {
+			writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": dashP2PCode(p2pErrCode(err))})
+			return
+		}
+		writeJSONStatus(w, http.StatusOK, map[string]any{"ok": true, "added": n})
+		return
 	case "/api/v2/crew/media/delete":
+		if doc, _ := st.Doc(); media.FindGiphy(doc.Giphy, in.ID) != nil {
+			_, err = run.node.UpdateCrew(func(d *p2p.CrewDoc) error { d.Giphy = media.DropGiphy(d.Giphy, in.ID); return nil })
+			break
+		}
 		_, err = a.p2pAction("media_remove", p2pIn{Slot: in.ID})
 	case "/api/v2/crew/obs", "/api/v2/crew/obs/revoke": // OBS on this PC (dashobs.go)
 		a.dashP2PObsLinks(w, r, run, in.Kind, in.ID, in.OnlyMe)

@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"poecrew/media"
 	"poecrew/triggers"
 )
 
@@ -148,6 +149,7 @@ type CrewDoc struct {
 	Meet           *MeetConfig          `json:"meet,omitempty"`         // meeting point on Discord, if the crew has one (meet.go)
 	Lines          *triggers.LineSet    `json:"lines,omitempty"`        // the crew's choice of lines (package triggers)
 	NoStandard     bool                 `json:"no_standard,omitempty"`  // only the crew's own plays (crewstate.CrewInfo); older apps do not know it
+	Giphy          []media.Giphy        `json:"giphy,omitempty"`        // GIFs kept by their id on Giphy: no files, so not in Media
 	// Ended: the creator deleted the crew. Every app that sees it leaves; there is no way back (decided 21.12.).
 	Ended bool `json:"ended,omitempty"`
 }

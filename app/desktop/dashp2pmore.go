@@ -117,11 +117,12 @@ var p2pTests struct {
 func (a *app) dashP2PTest(w http.ResponseWriter, run *p2pRun, key string) {
 	doc, _ := run.node.Store.Doc()
 	it, ok := doc.Media[key]
+	g := media.FindGiphy(doc.Giphy, key)
 	if doc.Creator != run.node.ID.ID() {
 		writeJSONStatus(w, http.StatusForbidden, map[string]string{"error": "auth.forbidden"})
 		return
 	}
-	if !ok {
+	if !ok && g == nil {
 		writeJSONStatus(w, http.StatusNotFound, map[string]string{"error": "not_found"})
 		return
 	}
@@ -141,9 +142,11 @@ func (a *app) dashP2PTest(w http.ResponseWriter, run *p2pRun, key string) {
 	p2pTests.at = append(p2pTests.at, now)
 	p2pTests.Unlock()
 	c := triggers.Card{Kind: "test", File: it.Sum, Area: it.Name} // as a server makes it (server/media.go)
-	if it.Kind == "gif" {
+	if g != nil {
+		c = triggers.Card{Kind: "test", Gif: g.Sum(), Area: g.Name}
+	} else if it.Kind == "gif" {
 		c.File, c.Gif = "", it.Sum
 	}
-	a.p2pRecord(run, p2p.Event{Type: "test", Area: it.Name, Cards: []triggers.Card{c}}, now)
+	a.p2pRecord(run, p2p.Event{Type: "test", Area: c.Area, Cards: []triggers.Card{c}}, now)
 	writeJSONStatus(w, http.StatusOK, map[string]bool{"ok": true})
 }

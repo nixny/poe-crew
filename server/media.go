@@ -33,6 +33,7 @@ func (s *Server) mediaRoutes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("GET /api/v2/crew/media", s.wrap(inCrew, s.handleMediaList))
 	mux.HandleFunc("POST /api/v2/crew/media", s.wrapBody(creator, max(DefaultLimits.SongMaxBytes, DefaultLimits.GifMaxBytes), s.handleMediaUpload))
+	mux.HandleFunc("POST /api/v2/crew/media/giphy", s.wrap(creator, s.handleMediaGiphy))
 	mux.HandleFunc("POST /api/v2/crew/media/update", s.wrap(creator, s.handleMediaUpdate))
 	mux.HandleFunc("POST /api/v2/crew/media/delete", s.wrap(creator, s.handleMediaDelete))
 	mux.HandleFunc("POST /api/v2/crew/media/test", s.wrap(creator, s.handleMediaTest))
@@ -62,6 +63,12 @@ func (s *Server) handleMediaList(w http.ResponseWriter, r *http.Request, c *reqC
 			u["bytes"] += m.Size
 		}
 	}
+	out.GiphyEntries(cr.Giphy, func(g media.Giphy) string {
+		if a := s.st.Accounts[g.By]; a != nil {
+			return a.Name
+		}
+		return ""
+	})
 	crewstate.SortMedia(out.Media)
 	writeJSON(w, http.StatusOK, out)
 	return nil
@@ -214,12 +221,39 @@ func (s *Server) handleMediaUpdate(w http.ResponseWriter, r *http.Request, c *re
 	return nil
 }
 
+// handleMediaGiphy puts GIFs into a pool by their id on Giphy {slot, items: [{giphy, name}]} (package media: giphy.go).
+func (s *Server) handleMediaGiphy(w http.ResponseWriter, r *http.Request, c *reqCtx) error {
+	cr, err := s.usableCrew(c)
+	if err != nil {
+		return err
+	}
+	var in struct {
+		Slot  string        `json:"slot"`
+		Items []media.Giphy `json:"items"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		return err
+	}
+	list, n, err := media.AddGiphy(cr.Giphy, in.Slot, in.Items, c.acc.ID, s.now().Unix())
+	if err != nil {
+		return fail(http.StatusBadRequest, err.Error())
+	}
+	cr.Giphy = list
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "added": n})
+	return nil
+}
+
 func (s *Server) handleMediaDelete(w http.ResponseWriter, r *http.Request, c *reqCtx) error {
 	var in struct {
 		ID string `json:"id"`
 	}
 	if err := readJSON(r, &in); err != nil {
 		return err
+	}
+	if cr := s.st.crewOf(c.acc); media.FindGiphy(cr.Giphy, in.ID) != nil {
+		cr.Giphy = media.DropGiphy(cr.Giphy, in.ID)
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+		return nil
 	}
 	m, err := s.crewMedia(c, in.ID)
 	if err != nil {
@@ -238,19 +272,21 @@ func (s *Server) handleMediaTest(w http.ResponseWriter, r *http.Request, c *reqC
 	if err := readJSON(r, &in); err != nil {
 		return err
 	}
-	m, err := s.crewMedia(c, in.ID)
-	if err != nil {
+	cr := s.st.crewOf(c.acc)
+	card := triggers.Card{Kind: "test"}
+	if g := media.FindGiphy(cr.Giphy, in.ID); g != nil {
+		card.Gif, card.Area = g.Sum(), g.Name
+	} else if m, err := s.crewMedia(c, in.ID); err != nil {
 		return err
+	} else if card.Area = m.Name; m.Kind == "gif" {
+		card.Gif = m.Hash
+	} else {
+		card.File = m.Hash
 	}
 	if !s.rl.allow("mediatest|"+c.acc.ID, 20, time.Hour) {
 		return fail(http.StatusTooManyRequests, "rate.limited")
 	}
-	card := triggers.Card{Kind: "test", File: m.Hash, Area: m.Name}
-	if m.Kind == "gif" {
-		card.File, card.Gif = "", m.Hash
-	}
-	cr := s.st.crewOf(c.acc)
-	cr.Feed = append(cr.Feed, FeedItem{At: s.now().Unix(), Account: c.acc.ID, Kind: "test", Area: m.Name, Cards: []triggers.Card{card}})
+	cr.Feed = append(cr.Feed, FeedItem{At: s.now().Unix(), Account: c.acc.ID, Kind: "test", Area: card.Area, Cards: []triggers.Card{card}})
 	if len(cr.Feed) > feedMax {
 		cr.Feed = cr.Feed[len(cr.Feed)-feedMax:]
 	}

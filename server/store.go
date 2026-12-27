@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"poecrew/crewstate"
+	"poecrew/media"
 	"poecrew/triggers"
 )
 
@@ -96,6 +97,7 @@ type Crew struct {
 	Obs        []*ObsLink         `json:"obs,omitempty"`         // read-only links for OBS (obs.go)
 	Lines      triggers.LineSet   `json:"lines,omitempty"`       // the crew's choice of lines (lines.go)
 	NoStandard bool               `json:"no_standard,omitempty"` // only the crew's own plays (crewstate.CrewInfo)
+	Giphy      []media.Giphy      `json:"giphy,omitempty"`       // GIFs kept by their id on Giphy
 	// What the crew remembers between game events (package crewstate: roast lines, best times, milestones, picks).
 	crewstate.Crew
 }

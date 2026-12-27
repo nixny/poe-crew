@@ -215,6 +215,7 @@ func (s *Server) game(cr *Crew, a *Account) *crewstate.Game {
 			g.Files = append(g.Files, triggers.File{Sum: m.Hash, Name: m.Name, List: m.Slot, Created: m.Created})
 		}
 	}
+	g.Files = append(g.Files, crewstate.GiphyFiles(cr.Giphy)...)
 	return g
 }
 

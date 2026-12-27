@@ -562,6 +562,56 @@ func TestMediaUploadAndAccess(t *testing.T) {
 	}
 }
 
+// GIFs the crew keeps by their id on Giphy: only the creator adds them, they are listed with the files, a song brings one,
+// they can be tested and deleted like a file, and take no space.
+func TestMediaGiphy(t *testing.T) {
+	ts := newTestServer(t)
+	us := ts.crewWith("Anna", "Ben")
+	anna, ben := us[0], us[1]
+	outsider := ts.crewWith("Xena")[0]
+	const path = "/api/v2/crew/media/giphy"
+	in := map[string]any{"slot": "gif_bad", "items": []map[string]any{{"giphy": "o14YPU6vooy0o", "name": "Facepalm"}, {"giphy": "o14YPU6vooy0o"}}}
+	ben.wantErr(path, in, "auth.forbidden")
+	if m := anna.must(path, in); m["added"] != 1.0 {
+		t.Fatalf("added: %v", m)
+	}
+	if m := anna.must(path, in); m["added"] != 0.0 {
+		t.Fatalf("added again: %v", m)
+	}
+	anna.wantErr(path, map[string]any{"slot": "song_good", "items": in["items"]}, "media.slot")
+	anna.wantErr(path, map[string]any{"slot": "gif_bad", "items": []map[string]any{{"giphy": "https://x"}}}, "input.invalid")
+	_, l := ben.get("/api/v2/crew/media")
+	e := l["media"].([]any)[0].(map[string]any)
+	if len(l["media"].([]any)) != 1 || e["giphy"] != "o14YPU6vooy0o" || e["kind"] != "gif" || e["slot"] != "gif_bad" || e["name"] != "Facepalm" ||
+		e["by"] != "Anna" || e["url"] != "" || l["used"] != 0.0 || l["usage"].(map[string]any)["gif"].(map[string]any)["count"] != 1.0 {
+		t.Fatalf("list: %v", l)
+	}
+	ts.s.mu.Lock()
+	b, _ := json.Marshal(ts.s.st.crewOf(ts.s.st.Accounts[anna.id]))
+	var cr Crew
+	err := json.Unmarshal(b, &cr) // as after a restart
+	files := ts.s.game(&cr, nil).Files
+	ts.s.mu.Unlock()
+	cards := []triggers.Card{{Kind: "death", Song: "death"}, {Kind: "level", Song: "level"}}
+	triggers.Pick(cards, files, &triggers.PickState{}, "", "", nil)
+	if err != nil || cards[0].Gif != "giphy:o14YPU6vooy0o" || cards[1].Gif != "" {
+		t.Fatalf("songs: %v %+v", err, cards)
+	}
+	anna.must("/api/v2/crew/media/test", map[string]any{"id": e["id"]})
+	_, f := ben.get("/api/v2/crew/feed")
+	feed := f["feed"].([]any)
+	last := feed[len(feed)-1].(map[string]any)
+	if c := last["cards"].([]any)[0].(map[string]any); last["area"] != "Facepalm" || c["kind"] != "test" || c["gif"] != "giphy:o14YPU6vooy0o" || c["file"] != nil {
+		t.Fatalf("test card: %v", last)
+	}
+	outsider.wantErr("/api/v2/crew/media/delete", map[string]any{"id": e["id"]}, "not_found")
+	anna.must("/api/v2/crew/media/delete", map[string]any{"id": e["id"]})
+	if _, l := ben.get("/api/v2/crew/media"); len(l["media"].([]any)) != 0 {
+		t.Fatalf("still there: %v", l["media"])
+	}
+	anna.wantErr("/api/v2/crew/media/delete", map[string]any{"id": e["id"]}, "not_found")
+}
+
 // Problem reports go to the developer from the app (app/desktop/report.go); the server keeps none, and old ones
 // with their logs go at start.
 func TestNoReportsOnTheServer(t *testing.T) {

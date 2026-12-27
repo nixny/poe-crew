@@ -10,6 +10,7 @@ import (
 
 	"poecrew/app/core"
 	"poecrew/crewstate"
+	"poecrew/media"
 	"poecrew/p2p"
 )
 
@@ -161,6 +162,70 @@ func TestLocalDashboardP2PDelete(t *testing.T) {
 	if doc, _ := run.node.Store.Doc(); !doc.Ended {
 		t.Fatal("the crew's document does not say it ended")
 	}
+}
+
+// GIFs by their id on Giphy, without a server: the same address, the same answers and the same cards as a server.
+func TestLocalDashboardP2PGiphy(t *testing.T) {
+	t.Setenv("POECREW_P2P_LISTEN", "127.0.0.1:0")
+	a := testApp(t)
+	if _, err := a.p2pAction("create", p2pIn{Crew: "GIFs", Name: "Anna", Consent: true}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(a.p2pStop)
+	run := a.p2pNow()
+	key := a.dashKey()
+	h := a.dashHandler(key, &dashRun{})
+	do := func(method, target, body, want string) string {
+		t.Helper()
+		r := httptest.NewRequest(method, target, strings.NewReader(body))
+		r.Header.Set("X-PoeCrew", "1") // as the dashboard's own page does
+		r.AddCookie(&http.Cookie{Name: dashCookie, Value: key})
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if !strings.Contains(w.Body.String(), want) {
+			t.Fatalf("%s %s: %d %s, want %s", target, body, w.Code, w.Body, want)
+		}
+		return w.Body.String()
+	}
+	const path = "/api/v2/crew/media/giphy"
+	in := `{"slot":"gif_bad","items":[{"giphy":"o14YPU6vooy0o","name":"Facepalm"},{"giphy":"o14YPU6vooy0o"}]}`
+	do("POST", path, in, `"added":1`)
+	do("POST", path, in, `"added":0`)
+	do("POST", path, `{"slot":"song_good","items":[{"giphy":"o14YPU6vooy0o"}]}`, "media.slot")
+	do("POST", path, `{"slot":"gif_bad","items":[{"giphy":"https://x"}]}`, "input.invalid")
+	var many []string
+	for i := range media.MaxGiphy {
+		many = append(many, `{"giphy":"many`+strconv.Itoa(i)+`"}`)
+	}
+	do("POST", path, `{"slot":"gif_bad","items":[`+strings.Join(many, ",")+`]}`, "media.giphy_full")
+	var l crewstate.MediaList
+	json.Unmarshal([]byte(do("GET", "/api/v2/crew/media", "", `"giphy":"o14YPU6vooy0o"`)), &l)
+	if e := l.Media[0]; len(l.Media) != 1 || e.Kind != "gif" || e.Slot != "gif_bad" || e.Name != "Facepalm" || e.By != "Anna" || e.URL != "" || l.Usage["gif"]["count"] != 1 {
+		t.Fatalf("list: %+v", l)
+	}
+	do("POST", "/api/v2/crew/media/test", `{"id":"`+l.Media[0].ID+`"}`, `"ok":true`)
+	a.plays("Hero")
+	var card p2p.Event
+	for range 100 { // the hundredth death has a song, and with it a GIF
+		r, err := run.node.AddEvent(p2p.Event{Type: "death", Character: "Hero"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		card = p2p.Event{}
+		r.Decode(&card)
+	}
+	if len(card.Cards) == 0 || card.Cards[0].Gif != "giphy:o14YPU6vooy0o" {
+		t.Fatalf("100th death: %+v", card.Cards)
+	}
+	var tested bool
+	for _, e := range run.node.Store.Feed(1000) {
+		tested = tested || e.Type == "test" && e.Area == "Facepalm" && e.Cards[0].Gif == "giphy:o14YPU6vooy0o" && e.Cards[0].File == ""
+	}
+	if !tested {
+		t.Fatal("no test card")
+	}
+	do("POST", "/api/v2/crew/media/delete", `{"id":"`+l.Media[0].ID+`"}`, `"ok":true`)
+	do("GET", "/api/v2/crew/media", "", `"media":[]`)
 }
 
 // What the app brings along, off for the whole crew, without a server: the same address and the same answers as a server.

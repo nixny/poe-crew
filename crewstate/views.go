@@ -341,6 +341,28 @@ type MediaEntry struct {
 	By      string  `json:"by"`
 	Created int64   `json:"created"`
 	Blocked bool    `json:"blocked,omitempty"`
+	Giphy   string  `json:"giphy,omitempty"` // a GIF kept by its id on Giphy: no file, so no address and no size
+}
+
+// GiphyEntries adds the crew's GIFs from Giphy to its list of files. name: a player's name.
+func (l *MediaList) GiphyEntries(gifs []media.Giphy, name func(media.Giphy) string) {
+	for _, g := range gifs {
+		if !media.ValidSlot("gif", g.Slot) {
+			continue // a newer version's pool
+		}
+		l.Media = append(l.Media, MediaEntry{ID: g.ID(), Kind: "gif", Slot: g.Slot, Name: g.Name, By: name(g),
+			Created: g.Created, Giphy: g.GIF})
+		l.Usage["gif"]["count"]++
+	}
+}
+
+// GiphyFiles are the same as the rules draw them.
+func GiphyFiles(gifs []media.Giphy) []triggers.File {
+	var out []triggers.File
+	for _, g := range gifs {
+		out = append(out, triggers.File{Sum: g.Sum(), Name: g.Name, List: g.Slot, Created: g.Created})
+	}
+	return out
 }
 
 // NewUsage returns an empty usage table with every kind of file (package media).

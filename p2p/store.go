@@ -185,7 +185,7 @@ func (s *Store) addCrew(r Record) (bool, error) {
 	if d.CrewID != s.crewID {
 		return false, errOtherCrew
 	}
-	if len(d.Creator) != 43 || !hasMember(d.Members, d.Creator) || !validMembers(d.Members) || !validMedia(d.Media) || !validMeet(d.Meet) ||
+	if len(d.Creator) != 43 || !hasMember(d.Members, d.Creator) || !validMembers(d.Members) || !validMedia(d.Media) || !media.ValidGiphy(d.Giphy) || !validMeet(d.Meet) ||
 		!triggers.ValidLineSet(d.Lines) {
 		return false, ErrNewer // the creator's own app checked it before it signed: its rules are newer than these
 	}
