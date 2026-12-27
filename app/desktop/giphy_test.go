@@ -71,7 +71,7 @@ func TestGiphySearchWithOwnKey(t *testing.T) {
 		return out
 	}
 	// No key yet: said so, and Giphy is not asked.
-	if got := call("GET", "/api/giphy", ""); got["key"] != false || got["left"] != float64(giphyHour) {
+	if got := call("GET", "/api/giphy", ""); got["key"] != false || got["left"] != float64(giphyHour) || got["again"] != nil {
 		t.Errorf("at the start: %v", got)
 	}
 	if got := call("GET", "/api/giphy/search?q=facepalm", ""); got["error"] != "giphy.key" || asked.Load() != 0 {
@@ -117,8 +117,13 @@ func TestGiphySearchWithOwnKey(t *testing.T) {
 	}
 	// Giphy says the hour is used up (the key is used elsewhere too): nothing is left, and the app stops asking.
 	full.Store(true)
-	if got := call("GET", "/api/giphy/search?q=again", ""); got["error"] != "giphy.limit" || got["left"] != float64(0) {
+	got = call("GET", "/api/giphy/search?q=again", "")
+	if got["error"] != "giphy.limit" || got["left"] != float64(0) {
 		t.Errorf("Giphy's own limit: %v", got)
+	}
+	// From when it goes on: an hour after the oldest request that counts, so within the hour from now.
+	if again, _ := got["again"].(float64); again <= float64(time.Now().Unix()+3500) || again > float64(time.Now().Unix()+3600) {
+		t.Errorf("again = %v, now %d", got["again"], time.Now().Unix())
 	}
 	full.Store(false)
 	n = asked.Load()

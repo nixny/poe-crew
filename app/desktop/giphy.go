@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -146,11 +147,16 @@ func (a *app) giphySearch(key, words string, offset int) (items []giphyItem, tot
 	return items, in.Pagination.Total, ""
 }
 
-// giphyState is what the page may know: whether a key is there and how many requests are left. Never the key.
+// giphyState is what the page may know: whether a key is there, how many requests are left and, when none is, from
+// when the next one is free ("again", Unix seconds: an hour after the oldest counted one). Never the key.
 func (a *app) giphyState() map[string]any {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return map[string]any{"key": a.set.GiphyKey != "", "left": a.giphyLeft(time.Now()), "limit": giphyHour}
+	out := map[string]any{"key": a.set.GiphyKey != "", "left": a.giphyLeft(time.Now()), "limit": giphyHour}
+	if out["left"] == 0 && len(a.set.GiphyCalls) > 0 {
+		out["again"] = slices.Min(a.set.GiphyCalls) + 3600
+	}
+	return out
 }
 
 // handleGiphy: GET /api/giphy.
