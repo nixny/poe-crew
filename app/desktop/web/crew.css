@@ -2413,6 +2413,9 @@ button.addclip{background:none;font-family:inherit;text-align:left}button.addcli
 .pbild{min-width:0;display:flex;flex-direction:column}.pbild .feld{position:relative;aspect-ratio:346/150;border-radius:8px;overflow:hidden;background:#04061A;display:grid;place-items:center;box-shadow:inset 0 0 0 1px var(--line)}
 .pbild>b{display:block;font-size:var(--t-s);line-height:1.3;margin-top:8px}.pbild>span{display:block;font-size:var(--t-xs);color:var(--mut);margin-top:2px}
 .pbild .qz{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pbild .film{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+/* Urheber und Lizenz sind ein Link auf die Quelle, aber leiser als der Titel darüber */
+.clip .cf a.lnk,.pbild .qz a.lnk{display:inline;color:inherit;font-weight:inherit;text-underline-offset:3px}.clip .cf a.lnk:hover,.clip .cf a.lnk:focus-visible,.pbild .qz a.lnk:hover,.pbild .qz a.lnk:focus-visible{color:var(--fg);text-decoration-color:var(--fg)}
 .pbild .ca{display:flex;align-items:center;gap:4px;margin-top:auto;padding-top:8px}.pbild .ca .btn{min-height:32px;padding:0 12px;font-size:var(--t-xs)}.pbild .ca button.del{margin-left:auto;width:32px;height:32px}
 .pbild.frei{gap:6px}.pbild.frei .addclip{margin:0;flex:1;padding:10px 12px;gap:10px}.pbild.frei .addclip b{display:block;margin:0}
 .pbild .ca.fld{margin:auto 0 0}.pbild .ca select{flex:1;min-width:0;width:100%;min-height:32px;padding-top:4px;padding-bottom:4px;font-size:var(--t-xs)}.gifrat{margin:0 0 4px}.gifrat b{color:var(--fg)}.card.pool>.plst.zu{margin:0;padding:0;border-top:1px solid var(--line)}.card.pool>details+.plst.zu{margin-top:16px}
@@ -2424,7 +2427,7 @@ button.addclip{background:none;font-family:inherit;text-align:left}button.addcli
 /* Herausgenommenes: zugeklappt am Ende der Liste */
 .heraus{margin-top:14px;padding-top:12px;border-top:1px solid var(--line2)}.heraus>button.kopf{all:unset;cursor:pointer;color:var(--mut);font-weight:600;font-size:var(--t-s)}.heraus>button.kopf:hover{color:var(--fg)}.heraus>button.kopf:focus-visible{outline:2px solid var(--fokus,#fff);outline-offset:3px;border-radius:4px}
 .heraus .clip{grid-template-columns:32px minmax(0,1fr) auto!important}.heraus .plst{margin:8px -8px 0;padding:0;border:0;background:none;box-shadow:none}.zu>.heraus{margin:0 0 16px}
-.vorzeile{display:flex;gap:8px;flex-wrap:wrap;padding:2px 0 8px}.vorzeile .btn{min-height:34px;padding:0 14px;font-size:var(--t-xs)}
+.vorzeile{display:flex;gap:8px;flex-wrap:wrap;padding:2px 0 8px}.vorzeile .btn{min-height:34px;padding:0 14px;font-size:var(--t-xs)}.vorzeile:empty{display:none}
 /* Spielbefehle im eigenen Profil (§129): unter den Bestwerten, zu denen sie gehören. Der Befehl ist Text zum Markieren, ein Klick nimmt ihn ganz. */
 .befehle{margin-top:12px;padding:16px;border:1px solid var(--line);border-radius:var(--r-card);background:var(--grad-card);font-size:var(--t-s);color:var(--mut)}
 .befehle h3{display:flex;align-items:center;gap:8px;margin:0;font:600 var(--t-m)/1.3 var(--ui);letter-spacing:0;color:var(--fg)}.befehle h3 .i{flex:none;color:var(--mut)}

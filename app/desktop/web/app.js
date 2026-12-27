@@ -2272,7 +2272,7 @@ function crewMedia(st) {
     return out;
   }
   const staged = themes.some((th) => (th.lists || []).some((l) => l.id.startsWith('gif:'))); // false: a crew server from before the stages
-  if (tab === 'gifs' && staged) out.push(h('p', { class: 'hlp gifrat' }, h('b', {}, t('media.own_best') + ' '), t('media.own_best_text', { max: GIF_MAX })));
+  if (tab === 'gifs' && staged && M.adm) out.push(h('p', { class: 'hlp gifrat' }, h('b', {}, t('media.own_best') + ' '), t('media.own_best_text', { max: GIF_MAX })));
   for (const th of themes) {
     out.push(h('h3', { class: 'h3 halb' }, t('theme.group.' + th.group)));
     const lists = th.lists || [];
@@ -2288,7 +2288,7 @@ function crewMedia(st) {
       for (const l of lists) if (l.kind === 'gif') out.push(medSoundCard(st, M, l, X));
     }
   }
-  if (tab === 'gifs' && staged) out.push(medNoPlace(st, M, X));
+  if (tab === 'gifs' && staged && M.adm) out.push(medNoPlace(st, M, X));
   // The licences ask to say that a work was changed (CC BY): once per tab, under everything.
   if (X.on) out.push(h('p', { class: 'hlp' }, t('media.std_changed')));
   return out;
@@ -2464,11 +2464,9 @@ function medPlaylistCard(st, M, th, X) {
   return card;
 }
 
-// A picture's size in a card of GIFs: three beside each other, one under the other in a narrow window (design).
-const medPicWidth = () => { const ap = document.querySelector('.ap'), b = (ap ? ap.clientWidth : 640) - 36; return innerWidth <= 700 ? b : Math.floor((b - 24) / 3); };
 // medPic is a GIF's picture in its field: of the pack from the app, of the crew from its files, or from Giphy.
 function medPic(ref, m) {
-  const b = medPicWidth(), img = new Image(Math.round(b), Math.round(b * 150 / 346));
+  const img = new Image(); // .film fills its field (crew.css), also while the window is dragged
   img.className = 'film';
   img.alt = '';
   const field = h('div', { class: 'feld' }, img), gone = () => { img.replaceWith(ic('bild')); };
@@ -2531,7 +2529,7 @@ function medNoPlace(st, M, X) {
     own.length ? h('div', { class: 'platz' }, ...own.map((m) => fld(medTile(medPic('', m), m.name, m.giphy ? t('giphy.from') : m.by ? t('media.by', { name: m.by, date: medDay(m.created) }) : medDay(m.created), '',
       ...into(m.name, (slot) => medAct(st, '/api/v2/crew/media/update', { id: m.id, slot })),
       ...(M.adm ? [h('button', { class: 'del', 'aria-label': t('media.delete_named', { name: m.name }), onclick: () => medAct(st, '/api/v2/crew/media/delete', { id: m.id }, t('media.deleted')) }, ic('papierkorb', 's'))] : []))))) : '',
-    std.length ? h('div', { class: 'heraus' }, h('button', { class: 'kopf', type: 'button', 'aria-expanded': String(show), onclick: () => { if (show) S.medOut.delete('gif:none'); else S.medOut.add('gif:none'); refresh(); } }, t('media.no_place_std', { n: std.length })),
+    std.length ? h('div', { class: 'heraus' }, h('button', { class: 'kopf', type: 'button', 'aria-expanded': String(show), onclick: () => { if (show) S.medOut.delete('gif:none'); else S.medOut.add('gif:none'); refresh(); } }, t(show ? 'media.no_place_std_hide' : 'media.no_place_std', { n: std.length })),
       show ? h('div', { class: 'platz' }, ...std.map((id) => fld(medTile(medPic(id), stdTitle(id), stdBy(id), stdBy(id), ...into(stdTitle(id), (slot) => medAct(st, '/api/v2/crew/media/standard', { ids: [id], slot })))))) : '') : '');
 }
 
