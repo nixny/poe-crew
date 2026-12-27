@@ -320,6 +320,11 @@ tr.mine td{background:var(--sel)}
 .subtabs button.on::after{content:"";position:absolute;left:14px;right:14px;bottom:-1px;height:2px;background:var(--pop)}
 /* Der erste Reiter steht bündig mit Überschrift und Karten; was für alle Unterreiter gilt (Speicher), rechts daneben */
 .subtabs button:first-child{margin-left:-14px}
+/* §136 Kopf der Medien-Seite: Überschrift, rechts der Schalter für die Standard-Sachen der App. Ist er aus, steht es über den Pools. */
+.medkopf{display:flex;justify-content:space-between;align-items:center;gap:10px 24px;flex-wrap:wrap;margin:0 0 18px}
+.ap>.medkopf>h2{margin:0}.medkopf>.tgl{margin:-6px 0;padding:0}.medkopf>.tgl b{display:block;font-weight:600}.medkopf>.tgl small{display:block;font-size:var(--t-xs);color:var(--mut)}
+.stdaus{display:flex;gap:10px;margin:0 0 16px;font-size:var(--t-s);color:var(--fg)}.stdaus>.i{flex:none;margin-top:3px;color:var(--mut)}
+.sprs.nureigen .srow:not(:has(.eigen))>p{color:var(--mut)}
 /* Wird es eng, rückt die Angabe daneben über die Reiter (wrap-reverse): Der rote Strich bleibt auf der Linie (§135). */
 .tabkopf{display:flex;justify-content:space-between;gap:6px 24px;flex-wrap:wrap-reverse;margin:4px 0 20px;border-bottom:1px solid var(--line)}
 .tabkopf>.subtabs{margin:0;border:0}.tabkopf>.dist{margin:0}

@@ -1757,7 +1757,7 @@ function crewSig(st) {
 
 // The crew's other parts, each a page of its own.
 const apProfile = (st) => [h('h2', {}, t('crew.tab_profile')), ...crewProfile(st)];
-const apMedia = (st) => [h('h2', {}, t('crew.tab_media')), ...crewMedia(st)];
+const apMedia = (st) => [h('div', { class: 'medkopf' }, h('h2', {}, t('crew.tab_media')), medHeld(st) ? medStandard(st, S.med) : ''), ...crewMedia(st)];
 function apStream(st) {
   const D = crewLoaded(st);
   return [h('h2', {}, t('ap.stream')), ...(D ? crewShare(st, D) : waiting(st, 'crew', S.crewLoading, loadCrew))];
@@ -2247,7 +2247,8 @@ function crewMedia(st) {
         if (on) on.focus({ preventScroll: true });
       } }, t('theme.group.' + x.group)))), stor));
   } else out.push(stor);
-  out.push(medStandard(st, M));
+  // Said above the pools, for everybody: who wonders why nothing plays finds the reason here.
+  if (M.std) out.push(h('p', { class: 'stdaus' }, ic('ton-aus', 's'), h('span', {}, t(M.adm ? 'std.off_note' : 'std.off_note_member'))));
   if (th) {
     if (themes.length < 2) out.push(h('h3', { class: 'h3 halb' }, t('theme.group.' + th.group)));
     if (th.prefix) out.push(medPlaylists(st, d, th.prefix, M));
@@ -2255,10 +2256,10 @@ function crewMedia(st) {
       const files = d.media.filter((m) => m.slot === l.id).sort((a, b) => b.created - a.created);
       const gif = l.kind === 'gif';
       out.push(medFold('med-' + l.id, MED_ICON[l.id] || 'ton', t('slot.' + l.id), files.length ? t(gif ? 'media.n_gifs' : 'media.n_files', { n: files.length }) : t('media.none'), 'slot.' + l.id,
-        () => [files.length || l.mode === 'one' ? '' : h('p', { class: 'leer' }, t(gif ? 'media.empty_gif' : 'media.empty_sound')), medList(st, l, files, M.adm), ...(M.adm ? medTips(l.id) : [])]));
+        () => [files.length || l.mode === 'one' ? '' : h('p', { class: 'leer' }, t(gif ? 'media.empty_gif' : M.std ? 'media.empty_off' : 'media.empty_sound')), medList(st, l, files, M.adm), ...(M.adm ? medTips(l.id) : [])]));
     }
     const groups = M.lines.filter((g) => (MED_LINES[th.group] || []).includes(g.group));
-    if (groups.length) out.push(medLines(st, th.group, groups, M.adm));
+    if (groups.length) out.push(medLines(st, th.group, groups, M.adm, M.std));
   }
   return out;
 }
@@ -2267,18 +2268,25 @@ function crewMedia(st) {
 // auszumachen … aus und an beides mit doppelter bestätigung", for the whole crew): the app's sounds and songs, its
 // animation and the reading of standard lines. Off, only what the crew put in itself plays, for everybody. The
 // creator switches, asked twice either way, the second answer held; members see how it stands. A server that does not
-// know the setting gets no switch.
+// know the setting gets no switch. It stands beside the heading: it counts for both halves, and it is seldom needed.
+// The click itself changes nothing: the switch moves when the crew's setting did.
 function medStandard(st, M) {
-  if (M.std === undefined) return '';
-  const off = !!M.std;
-  if (!M.adm) return off ? h('p', { class: 'hlp' }, t('std.off_note')) : '';
-  const turn = async (on) => {
-    const way = on ? 'on' : 'off';
-    const sure = await dialog({ title: t('std.' + way + '_title'), text: t('std.' + way + '_text'), list: on ? null : [t('std.off_l1'), t('std.off_l2')], ok: t('std.' + way + '_btn') })
-      && await dialog({ title: t('std.sure'), text: t('std.' + way + '_sure'), ok: t('std.' + way + '_btn'), hold: 1200 });
-    if (!sure || !await medAct(st, '/api/v2/crew/standard', { off: !on }, t('std.now_' + way))) refresh(true); // the switch goes back to how it stands
+  if (M.std === undefined || !M.adm) return '';
+  const way = M.std ? 'on' : 'off', alone = crewMode(st) === 'solo';
+  const list = ['std.off_l1', alone ? '' : 'std.off_l2', 'std.off_l3'].filter(Boolean).map((k) => t(k));
+  const box = tgl([h('b', {}, t('std.title')), h('small', {}, t('std.hint'))], !M.std);
+  const inp = box.querySelector('input');
+  let busy = false;
+  inp.id = 'medstd'; // the dialog gives the focus back to it, also when the page was drawn anew
+  inp.onclick = async (e) => {
+    e.preventDefault();
+    if (busy) return;
+    busy = true;
+    if (await dialog({ title: t('std.' + way + '_title'), text: t('std.' + way + '_text'), list: M.std ? null : list, ok: t('std.' + way + '_btn') })
+      && await dialog({ title: t('std.sure'), text: t('std.' + way + '_sure'), ok: t('std.' + way + '_btn'), hold: 1200 })) await medAct(st, '/api/v2/crew/standard', { off: !M.std }, t('std.now_' + way));
+    busy = false;
   };
-  return h('section', { class: 'card' }, tgl([h('b', {}, t('std.title')), h('small', {}, t('std.hint'))], !off, turn));
+  return box;
 }
 
 // medFold is a pool's card: the head folds it (as fold does), and under the head stands when it plays and how
@@ -2307,7 +2315,7 @@ function medPlaylists(st, d, prefix, M) {
       const l = { id, kind: 'sound', mode: 'playlist' };
       return medList(st, l, d.media.filter((m) => m.slot === id).sort((a, b) => a.name.localeCompare(b.name)), M.adm, t('media.playlist', { name: id.split(':')[1] }));
     });
-    if (!own.length) kids.push(h('p', { class: 'leer' }, t('media.empty_sound')));
+    if (!own.length) kids.push(h('p', { class: 'leer' }, t(M.std ? 'media.empty_off' : 'media.empty_sound')));
     if (M.adm) {
       const nl = { v: '' };
       kids.push(h('div', { class: 'thfoot' }, h('div', { class: 'fld' }, h('label', { for: 'newpl-' + prefix }, t('media.new_playlist')),
@@ -2459,6 +2467,10 @@ async function medGiphyLink(st, l, has) {
   const r = await api('POST', '/api/giphy/id', { link });
   if (r.error) return msg(errText(r.error), true);
   if (has.has(r.id)) return msg(t('giphy.there'));
+  // Is there such a GIF? A link to a page without one ("giphy.com/gifs/funny-reaction") reads like one with an id
+  // (found by the infrastructure session), and the entry would be dead from the start.
+  msg(t('giphy.looking'), 'busy');
+  try { await giphyPic(r.id, ['200w.gif']); } catch (e) { return msg(errText('giphy.none'), true); }
   await medGiphyAdd(st, l, [{ giphy: r.id, name: r.name || '' }], t('giphy.added'));
 }
 
@@ -2640,17 +2652,18 @@ function medFile(st, l, replaces) {
 // medLines is a half's sayings (design .plst.sprs), as a card that folds out: the built-in ones in the app's language
 // and the crew's own, by group. The creator switches built-in lines off and on and adds or removes own ones; ▶ speaks
 // one with an example name.
-function medLines(st, half, groups, adm) {
+// stdOff: the crew plays only its own (medStandard). The standard lines stay listed, but dimmed, and are not counted.
+function medLines(st, half, groups, adm, stdOff) {
   const n0 = groups.reduce((a, g) => a + g.items.filter((x) => x.std && !x.off).length, 0);
   const n1 = groups.reduce((a, g) => a + g.items.filter((x) => x.own).length, 0);
   S.fold = S.fold || {};
   const id = 'med-lines-' + half, shown = !!S.fold[id];
   const card = h('section', { class: 'card pool' },
     h('details', { class: 'adv', open: shown || null, ontoggle: (e) => { if (e.target.open !== shown) { S.fold[id] = e.target.open; refresh(); } } },
-      h('summary', {}, ic('meldung', 's'), t('lines.title'), h('em', {}, t('lines.count', { std: n0, own: n1 })), medRule('lines.' + half))));
+      h('summary', {}, ic('meldung', 's'), t('lines.title'), h('em', {}, t(stdOff ? 'lines.count_off' : 'lines.count', { std: n0, own: n1 })), medRule('lines.' + half))));
   if (!shown) return card;
-  const sec = h('section', { class: 'plst sprs' });
-  card.append(h('p', { class: 'leer' }, ...phText(t('lines.intro')), adm ? ' ' + t('lines.intro_adm') : ''), sec);
+  const sec = h('section', { class: 'plst sprs' + (stdOff ? ' nureigen' : '') });
+  card.append(h('p', { class: 'leer' }, stdOff ? t('lines.intro_off') + ' ' : '', ...phText(t('lines.intro')), adm && !stdOff ? ' ' + t('lines.intro_adm') : ''), sec);
   S.linesOpen = S.linesOpen || new Set();
   groups.forEach((g) => {
     const key = half + '/' + g.group;
@@ -2658,7 +2671,8 @@ function medLines(st, half, groups, adm) {
     const used = new Set(g.used || []);
     const grp = h('div', { class: 'spg' }, h('div', { class: 'sgh' }, h('b', {}, t('lines.group.' + g.group)),
       h('span', {}, ...phText(t('lines.how.' + g.group)), g.group === 'roast' ? ' · ' + t('lines.used', { n: used.size, of: g.items.filter((x) => x.std).length }) : '')));
-    for (const x of (open ? g.items : g.items.slice(0, 5))) {
+    const items = stdOff ? [...g.items].sort((a, b) => !!b.own - !!a.own) : g.items; // what is spoken stands first
+    for (const x of (open ? items : items.slice(0, 5))) {
       const play = h('button', { class: 'play', 'aria-label': t('lines.listen'), onclick: () => sayLine(x, play) }, ic('play', 's'));
       const tag = x.off ? [t('lines.off'), adm ? [' · ', h('button', { class: 'lnk', onclick: () => medAct(st, '/api/v2/crew/lines/off', { id: x.id, off: false }, t('lines.restored')) }, t('lines.restore'))] : '']
         : x.own ? h('span', { class: 'ptag eigen' }, t('lines.own')) : used.has(x.id) ? h('span', { class: 'ptag dim' }, t('lines.fallen')) : '';
