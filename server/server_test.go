@@ -742,7 +742,12 @@ func TestMediaGiphy(t *testing.T) {
 	for range 400 { // one of three: the other two are standard ones
 		cards := []triggers.Card{{Kind: "death", Milestone: 500, Song: "death"}, {Kind: "level", Song: "level"}}
 		triggers.Pick(cards, files, &triggers.PickState{}, "", "", 15, nil)
-		drawn = drawn || cards[0].Gif == "giphy:o14YPU6vooy0o"
+		if cards[0].Gif == "giphy:o14YPU6vooy0o" {
+			if it := media.StdOf(cards[0].GifAlt); it == nil || it.List != "gif:tod400" {
+				t.Fatalf("behind it: %+v", cards[0])
+			}
+			drawn = true
+		}
 		if it := media.StdOf(cards[1].Gif); err != nil || it == nil || it.List != "gif:level15" || media.StdOf(cards[1].File) == nil {
 			t.Fatalf("songs: %v %+v", err, cards)
 		}

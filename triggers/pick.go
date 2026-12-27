@@ -3,6 +3,8 @@ package triggers
 import (
 	"sort"
 	"strings"
+
+	"poecrew/media"
 )
 
 // Picking the crew's own files for the decided cards (version 1: pickSong, pickFun, playlists). Whoever decides the
@@ -109,8 +111,10 @@ func Pick(cards []Card, files []File, st *PickState, streakList, mapList string,
 				}
 				continue
 			}
-			if l := byList[gifStage(c, level)]; len(l) > 0 {
+			stage := gifStage(c, level)
+			if l := byList[stage]; len(l) > 0 {
 				c.Gif = l[r.pick(len(l))].Sum
+				c.GifAlt = standIn(c.Gif, stage, files)
 			}
 			continue
 		}
@@ -146,6 +150,30 @@ func Pick(cards []Card, files []File, st *PickState, streakList, mapList string,
 			c.Fun = c.File != ""
 		}
 	}
+}
+
+// standIn is the standard GIF shown where one from Giphy does not come (nixny, 27.12.: "es zeigt ein der kostenlosen
+// standart dinger"): one the crew has in the same stage, else one the app brings for it, though the crew took it out: with
+// three places it often had to, for the very GIF that is missing. None if the crew plays nothing of the app's, and
+// without a roll, so what is drawn next stays the same.
+func standIn(gif, stage string, files []File) string {
+	if !media.IsGiphy(gif) {
+		return ""
+	}
+	some := false
+	for _, f := range files {
+		if media.StdOf(f.Sum) != nil {
+			if some = true; f.List == stage {
+				return f.Sum
+			}
+		}
+	}
+	for at, it := range media.StdIn(nil) {
+		if some && at == stage {
+			return it.Ref()
+		}
+	}
+	return ""
 }
 
 // TestCard plays one file (sum) of a list of this kind on everyone's overlay, to try it. It counts nowhere.

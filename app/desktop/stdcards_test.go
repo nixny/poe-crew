@@ -43,19 +43,20 @@ func TestStarterPackOnTheCard(t *testing.T) {
 			t.Errorf("%s: %d %s, %d of %d bytes", ref, w.Code, w.Header().Get("Content-Type"), w.Body.Len(), len(want))
 		}
 	}
-	// A GIF from Giphy: with a standard GIF of the same occasion behind it.
-	for song, stage := range map[string]string{"death": "gif:tod100", "nice": "gif:tod69", "crew": "gif:crew250", "level": "gif:level15", "act": "gif:akt", "map": "gif:serie"} {
-		e := show(triggers.Card{Kind: "death", Song: song, File: "std:song-trauer", Gif: "giphy:o14YPU6vooy0o"})
-		it := media.StdOf(e.GifAlt)
-		if e.Gif != "giphy:o14YPU6vooy0o" || it == nil || it.List != stage || it.Kind != "gif" {
-			t.Errorf("%s: gif %q, behind it %q (want one of %s)", song, e.Gif, e.GifAlt, stage)
+	// A GIF from Giphy: with the standard GIF behind it that came with the card, and none from an older player's app.
+	const onGiphy, alt = "giphy:o14YPU6vooy0o", "std:gif-the-devil-dances"
+	card := triggers.Card{Kind: "death", Song: "death", File: "std:song-trauer", Gif: onGiphy, GifAlt: alt}
+	if e := show(card); e.Gif != onGiphy || e.GifAlt != alt {
+		t.Errorf("gif %q, behind it %q", e.Gif, e.GifAlt)
+	}
+	for _, not := range []string{"", "std:gif-of-a-later-version", onGiphy} {
+		c := card
+		if c.GifAlt = not; show(c).GifAlt != "" {
+			t.Errorf("%q is behind the GIF", not)
 		}
 	}
-	if e := show(triggers.Card{Kind: "test", Gif: "giphy:o14YPU6vooy0o"}); e.GifAlt != "" {
-		t.Errorf("a card without a song's occasion has %q behind its GIF", e.GifAlt)
-	}
 	a.setNoStandard(true)
-	if e := show(triggers.Card{Kind: "death", Song: "death", File: "0", Gif: "giphy:o14YPU6vooy0o"}); e.GifAlt != "" {
+	if e := show(card); e.GifAlt != "" {
 		t.Errorf("only the crew's own: %q behind the GIF", e.GifAlt)
 	}
 }

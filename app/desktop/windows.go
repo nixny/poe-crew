@@ -437,7 +437,7 @@ func (a *app) cardEvents(own bool, me, name, pic, character string, level int, a
 			// to be looked up as a file and never reached the card (found by the Mac session in 2.0.0-test.11).
 			e.Gif = c.Gif
 			if !noStd {
-				e.GifAlt = stdGifFor(c.Song) // nixny, 27.12.: "es zeigt ein der kostenlosen standart dinger"
+				e.GifAlt = a.mediaSum(c.GifAlt) // a standard GIF of the same stage (triggers.Pick)
 			}
 		} else if g := a.mediaSum(c.Gif); g != "" {
 			e.Gif = g
@@ -458,19 +458,6 @@ func (a *app) cardEvents(own bool, me, name, pic, character string, level int, a
 		out = append(out, e)
 	}
 	return out
-}
-
-// stdGifFor is a GIF of the starter pack for a song's occasion: the first of the occasion's first stage. It stands in
-// where a GIF from Giphy does not come; "" for an occasion without one.
-func stdGifFor(song string) string {
-	stage := map[string]string{"death": "gif:tod100", "nice": "gif:tod69", "crew": "gif:crew250",
-		"level": "gif:level15", "act": "gif:akt", "map": "gif:serie"}[song]
-	for slot, it := range media.StdIn(nil) {
-		if slot == stage {
-			return it.Ref()
-		}
-	}
-	return ""
 }
 
 // setNoStandard keeps the crew's setting "only our own" as the feed last told it.

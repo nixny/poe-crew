@@ -69,6 +69,7 @@ type Card struct {
 	// Picked from the crew's own files (Pick): what plays and shows instead of the app's built-in sound and GIF.
 	File     string `json:"file,omitempty"`      // fingerprint of the sound or song
 	Gif      string `json:"gif,omitempty"`       // fingerprint of the GIF
+	GifAlt   string `json:"gif_alt,omitempty"`   // with a GIF from Giphy: the standard one shown if that does not come
 	ListName string `json:"list_name,omitempty"` // the playlist a streak plays (kept for its next steps)
 	ListAll  bool   `json:"list_all,omitempty"`  // with it the player has had every one of the crew's (package crewstate)
 	FunSort  string `json:"fun_sort,omitempty"`  // the sort of the fun sound

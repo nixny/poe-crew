@@ -43,6 +43,9 @@ func (g Giphy) ID() string { return giphyMark + g.Slot + ":" + g.GIF }
 // Sum stands where a file has its fingerprint (triggers.File, Card.Gif).
 func (g Giphy) Sum() string { return giphyMark + g.GIF }
 
+// IsGiphy says whether what stands for a file's fingerprint is a GIF on Giphy (Sum).
+func IsGiphy(sum string) bool { return strings.HasPrefix(sum, giphyMark) }
+
 // AddGiphy puts GIFs into a list and returns the new list and how many are new; the ones it has are passed over. All of
 // add or, with an error, nothing. room is how many the list still takes (GifRoom).
 func AddGiphy(have []Giphy, slot string, add []Giphy, by string, now int64, room int) ([]Giphy, int, error) {

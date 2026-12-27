@@ -4,6 +4,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"poecrew/media"
 )
 
 func TestPick(t *testing.T) {
@@ -119,6 +121,32 @@ func TestGifStages(t *testing.T) {
 		try(Card{Kind: "level", Song: "level"}, level, want)
 	}
 	try(Card{Kind: "crew", Milestone: 500, Song: "crew"}, 0, "crew250")
+	// A GIF from Giphy brings the standard one shown if it does not come: of the same stage, one the crew has there, else
+	// one it took out. None if the crew plays nothing of the app's.
+	const onGiphy = "giphy:o14YPU6vooy0o"
+	std := File{Sum: "std:song-trauer", List: "song_death"}
+	for n, stage := range map[int]string{100: "gif:tod100", 400: "gif:tod400", 700: "gif:tod700", 69: "gif:tod69", 35: "gif:tod35"} {
+		c := Card{Kind: "death", Milestone: n, Song: "death"}
+		if n == 69 {
+			c.Song = "nice"
+		}
+		got := pick(c, 0, File{Sum: onGiphy, List: stage}, std)
+		if it := media.StdOf(got.GifAlt); got.Gif != onGiphy || it == nil || it.List != stage {
+			t.Errorf("the %dth: %+v", n, got)
+		}
+		if got := pick(c, 0, File{Sum: onGiphy, List: stage}, File{Sum: "d", List: "song_death"}); got.Gif != onGiphy || got.GifAlt != "" {
+			t.Errorf("only its own, the %dth: %+v", n, got)
+		}
+		if got := pick(c, 0, File{Sum: "own", List: stage}, std); got.Gif != "own" || got.GifAlt != "" {
+			t.Errorf("a file, the %dth: %+v", n, got)
+		}
+	}
+	moved := File{Sum: "std:gif-cakewalk", List: "gif:tod700"} // the crew put it there
+	for range 20 {
+		if got := pick(Card{Kind: "death", Milestone: 700, Song: "death"}, 0, File{Sum: onGiphy, List: "gif:tod700"}, moved, std); got.Gif == onGiphy && got.GifAlt != moved.Sum {
+			t.Fatalf("one it has there: %+v", got)
+		}
+	}
 	// A standard playlist plays in its own order, the clips the crew added to it come after.
 	l := []File{{Sum: "own", Name: "00", List: "streak:std-no"}, {Sum: "std:b", Name: "a", List: "streak:std-no", Pos: 2}, {Sum: "std:a", Name: "b", List: "streak:std-no", Pos: 1}}
 	for n, want := range map[int]string{2: "std:a", 3: "std:b", 4: "own", 5: "own"} {
