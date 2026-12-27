@@ -118,7 +118,7 @@ body { color: var(--fg); font: 400 16px/1.35 var(--body); }
 
 /* GIF card: the message on top, the GIF below across the full width. */
 .oc2 .gifp { grid-column: 1/-1; position: relative; height: 150px; border-radius: 8px; overflow: hidden;
-  display: grid; place-items: center;
+  display: grid; grid-template-rows: minmax(0, 1fr); place-items: center; /* feste Zeile: sonst wächst sie mit dem Bild und schneidet es unten ab (§139) */
   background: radial-gradient(70% 90% at 50% 60%, var(--eb, rgba(46,95,191,.3)), transparent 70%), linear-gradient(180deg, #141d38, #0b1020); }
 .gifp img { width: 100%; height: 100%; object-fit: contain; }
 .gifp .gtag { position: absolute; left: 8px; top: 8px; font: 700 .65rem/1 var(--body); letter-spacing: .08em; padding: 4px 6px;
