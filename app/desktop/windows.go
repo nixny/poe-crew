@@ -376,6 +376,7 @@ type overlayEvent struct {
 	With      string         `json:"with,omitempty"`   // best time equalled: whose it is, if somebody else's
 	Silent    bool           `json:"silent,omitempty"` // the card without sound (SoundScope)
 	NoSay     bool           `json:"no_say,omitempty"` // the player switched the lines read aloud off: the line shows, unread
+	NoStd     bool           `json:"no_std,omitempty"` // the crew plays only its own (its setting): no sound, song or picture of the app's
 	Solo      bool           `json:"solo,omitempty"`   // solo mode: the card's words do not speak of a crew (overlay.js)
 	// Title card: the title's id (the overlay names it in the player's language), version 1's name as a fallback,
 	// its rarity and version 1's icon name.
@@ -395,6 +396,7 @@ func (a *app) cardEvents(own bool, me, name, pic, character string, level int, a
 	if a.set.Solo { // alone every card is one's own: "only others", chosen in a crew, would silence them all
 		hears.scope = "all"
 	}
+	noStd := a.noStandard
 	a.mu.Unlock()
 	var out []overlayEvent
 	for _, c := range cards {
@@ -408,6 +410,13 @@ func (a *app) cardEvents(own bool, me, name, pic, character string, level int, a
 		if c.Area != "" {
 			e.Area = c.Area
 		}
+		// The crew plays only its own (nixny, 27.12.: "alle standartsachen ausmachen", for the whole crew): the card
+		// still comes, but nothing the app brings along goes with it. A standard line (one without the crew's own
+		// text) is neither shown nor read.
+		e.NoStd = noStd
+		if noStd && c.Line != nil && c.Line.Text == "" {
+			e.Line = nil
+		}
 		if c.Silent {
 			e.Silent = true
 			out = append(out, e)
@@ -419,12 +428,22 @@ func (a *app) cardEvents(own bool, me, name, pic, character string, level int, a
 		if g := a.mediaSum(c.Gif); g != "" {
 			e.Gif = g
 		}
-		if c.Song != "" && e.Gif == "" {
+		switch {
+		case noStd && e.Sound == "":
+			e.Song, e.Gif = "", "" // no song of the crew's own (or not here yet): a plain card, and no GIF without a song
+		case c.Song != "" && e.Gif == "" && !noStd:
 			e.Gif = "builtin" // a GIF only comes with a song (design rule)
 		}
 		out = append(out, e)
 	}
 	return out
+}
+
+// setNoStandard keeps the crew's setting "only our own" as the feed last told it.
+func (a *app) setNoStandard(off bool) {
+	a.mu.Lock()
+	a.noStandard = off
+	a.mu.Unlock()
 }
 
 // soundPrefs is what the player hears (settings SoundScope and SoundOff).
@@ -545,7 +564,7 @@ func (a *app) feedOnce(st *feedState) {
 		clear(st.seen)
 	}
 	a.refreshServerSounds(c) // at most every five minutes
-	items, rev, err := c.Feed()
+	items, rev, noStd, err := c.FeedAll()
 	if err != nil {
 		// "No crew" while the profile still names one: removed, or the crew was deleted. There is no feed to carry
 		// a revision any more, so the profile is fetched at once, and the page and the overlay know.
@@ -573,6 +592,7 @@ func (a *app) feedOnce(st *feedState) {
 			a.bump()
 		}
 	}
+	a.setNoStandard(noStd) // before this answer's cards are made
 	show := a.cardsNow() && a.setupDone()
 	var fresh []core.FeedItem
 	keys := feedKeys(len(items))

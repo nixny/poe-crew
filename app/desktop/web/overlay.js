@@ -334,7 +334,9 @@ function playFor(e, on) {
 }
 
 function builtIn(e, on) {
-  const fn = e.song ? SONGS[e.song] : SOUNDS[e.tone || e.kind];
+  // no_std: the crew plays only its own (its setting). The card keeps its time, but no sound of the app's is heard,
+  // also not in place of a file of the crew's that did not start.
+  const fn = e.no_std ? null : e.song ? SONGS[e.song] : SOUNDS[e.tone || e.kind];
   let secs = 0;
   if (fn && initAudio()) {
     try { secs = fn(e) || 0; } catch (err) { /* no sound: the card still shows */ }
@@ -342,7 +344,7 @@ function builtIn(e, on) {
   }
   if (e.song) {
     on.start();
-    setTimeout(() => { on.songEnd(); sayThen(e.say, SONG_TAIL, on.end); }, Math.min((secs || 5) * 1000, SONG_MAX));
+    setTimeout(() => { on.songEnd(); sayThen(e.say, SONG_TAIL, on.end); }, Math.min((secs || (e.no_std ? 1 : 5)) * 1000, SONG_MAX));
     return;
   }
   let left = 2; // the sound's time and the line, side by side
@@ -480,7 +482,7 @@ function gifBox(e) {
     const img = new Image();
     img.alt = '';
     img.onload = () => g.classList.remove('load');
-    img.onerror = () => { img.remove(); g.classList.remove('load'); confetti(g, e); };
+    img.onerror = () => { img.remove(); g.classList.remove('load'); if (e.no_std) g.hidden = true; else confetti(g, e); }; // no_std: no animation of the app's either
     const giphy = /^giphy:([A-Za-z0-9]{5,40})$/.exec(e.gif);
     if (/^[0-9a-f]{64}$/.test(e.gif)) { // a crew file: fetched with the page secret
       fetch('/api/p2p-blob/' + e.gif, { headers: { 'X-PoeCrew-UI': SECRET } }).then((r) => (r.ok ? r.blob() : Promise.reject()))

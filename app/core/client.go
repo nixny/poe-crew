@@ -269,12 +269,20 @@ type FeedItem struct {
 
 // Feed returns the crew's latest events, oldest first.
 func (c *Client) Feed() (items []FeedItem, rev string, err error) {
+	items, rev, _, err = c.FeedAll()
+	return items, rev, err
+}
+
+// FeedAll is Feed with the crew's setting that comes with it: noStandard, the crew switched off everything the app
+// brings along and only its own files play (a server that does not know the setting never says so).
+func (c *Client) FeedAll() (items []FeedItem, rev string, noStandard bool, err error) {
 	var out struct {
-		Feed []FeedItem `json:"feed"`
-		Rev  string     `json:"rev"`
+		Feed       []FeedItem `json:"feed"`
+		Rev        string     `json:"rev"`
+		NoStandard bool       `json:"no_standard"`
 	}
 	err = c.Do("GET", "/api/v2/crew/feed", nil, &out)
-	return out.Feed, out.Rev, err
+	return out.Feed, out.Rev, out.NoStandard, err
 }
 
 // MediaItem is one of the crew's files on the server.

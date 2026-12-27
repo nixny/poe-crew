@@ -2138,9 +2138,10 @@ async function loadMedia(st) {
   }
   S.lost = { ...S.lost, med: null };
   const c = cr.ok && cr.data && cr.data.crew;
-  const was = S.med, now = { mode: crewMode(st), crew: medCrew(st), lang, d: r.data, lines: Object.values((lr.ok && lr.data.themes) || {}).flat(), adm: !!c && c.my_role === 'creator' };
+  // std: the crew's setting "only our own" (true = the app's own things are off); undefined where the server does not know it.
+  const was = S.med, now = { mode: crewMode(st), crew: medCrew(st), lang, d: r.data, lines: Object.values((lr.ok && lr.data.themes) || {}).flat(), adm: !!c && c.my_role === 'creator', std: c ? c.no_standard : undefined };
   // Fetched again and nothing new: the page is left alone (as loadCrew does).
-  if (held && JSON.stringify([was.d, was.lines, was.adm]) === JSON.stringify([now.d, now.lines, now.adm])) { was.sig = sig; return; }
+  if (held && JSON.stringify([was.d, was.lines, was.adm, was.std]) === JSON.stringify([now.d, now.lines, now.adm, now.std])) { was.sig = sig; return; }
   S.med = { ...now, sig, newList: (was || {}).newList || '', lim: held ? was.lim : undefined };
   if (S.ap === 'med') refresh(true);
 }
@@ -2246,6 +2247,7 @@ function crewMedia(st) {
         if (on) on.focus({ preventScroll: true });
       } }, t('theme.group.' + x.group)))), stor));
   } else out.push(stor);
+  out.push(medStandard(st, M));
   if (th) {
     if (themes.length < 2) out.push(h('h3', { class: 'h3 halb' }, t('theme.group.' + th.group)));
     if (th.prefix) out.push(medPlaylists(st, d, th.prefix, M));
@@ -2259,6 +2261,24 @@ function crewMedia(st) {
     if (groups.length) out.push(medLines(st, th.group, groups, M.adm));
   }
   return out;
+}
+
+// medStandard is the crew's switch for everything the app brings along (nixny, 27.12.: "alle standartsachen
+// auszumachen … aus und an beides mit doppelter bestätigung", for the whole crew): the app's sounds and songs, its
+// animation and the reading of standard lines. Off, only what the crew put in itself plays, for everybody. The
+// creator switches, asked twice either way, the second answer held; members see how it stands. A server that does not
+// know the setting gets no switch.
+function medStandard(st, M) {
+  if (M.std === undefined) return '';
+  const off = !!M.std;
+  if (!M.adm) return off ? h('p', { class: 'hlp' }, t('std.off_note')) : '';
+  const turn = async (on) => {
+    const way = on ? 'on' : 'off';
+    const sure = await dialog({ title: t('std.' + way + '_title'), text: t('std.' + way + '_text'), list: on ? null : [t('std.off_l1'), t('std.off_l2')], ok: t('std.' + way + '_btn') })
+      && await dialog({ title: t('std.sure'), text: t('std.' + way + '_sure'), ok: t('std.' + way + '_btn'), hold: 1200 });
+    if (!sure || !await medAct(st, '/api/v2/crew/standard', { off: !on }, t('std.now_' + way))) refresh(true); // the switch goes back to how it stands
+  };
+  return h('section', { class: 'card' }, tgl([h('b', {}, t('std.title')), h('small', {}, t('std.hint'))], !off, turn));
 }
 
 // medFold is a pool's card: the head folds it (as fold does), and under the head stands when it plays and how

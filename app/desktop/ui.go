@@ -91,6 +91,7 @@ type app struct {
 	soloBusy bool
 
 	cards          *overlayQueue // cards for the overlay page
+	noStandard     bool          // the crew plays only its own: nothing the app brings along (cardEvents); told with the feed
 	netw           netWatch      // since when the crew's way over Tailscale is missing (overlaynet.go)
 	queueNew       bool          // the queue for the server changed since the settings were written (events.go)
 	changes        atomic.Int64  // counts changes the app page shows (crew data, game events, cards); see handleChanges
