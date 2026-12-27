@@ -128,6 +128,40 @@ func TestSkippedHandOver(t *testing.T) {
 	}
 }
 
+// The crew's switch for what the app brings along reaches everybody with the crew document, stays with the next change
+// and over a hand-over, and only the creator can set it.
+func TestNoStandard(t *testing.T) {
+	a, b, c := crewOfThree(t)
+	mustSync(t, a, c)
+	sees := func(x *peer, off bool) {
+		t.Helper()
+		if i := x.n.Store.APICrew(x.n.ID.ID(), t0.Unix(), nil); i.NoStandard != off {
+			t.Fatalf("%v, want %v", i.NoStandard, off)
+		}
+	}
+	set := func(x *peer, off bool) error {
+		_, err := x.n.UpdateCrew(func(d *CrewDoc) error { d.NoStandard = off; return nil })
+		return err
+	}
+	if err := set(b, true); err != errNotCreatr {
+		t.Fatalf("a member: %v", err)
+	}
+	if err := set(a, true); err != nil {
+		t.Fatal(err)
+	}
+	a.n.HandOver(b.n.ID.ID())
+	mustSync(t, b, a)
+	b.n.UpdateCrew(func(d *CrewDoc) error { d.Name = "Neu"; return nil })
+	mustSync(t, c, b)
+	sees(b, true)
+	sees(c, true)
+	if err := set(b, false); err != nil {
+		t.Fatal(err)
+	}
+	mustSync(t, c, b)
+	sees(c, false)
+}
+
 // A former creator signs two different documents with one number. Whoever got the wrong one cannot follow the crew's
 // management any more, but still exchanges everything else.
 func TestForkedCrew(t *testing.T) {

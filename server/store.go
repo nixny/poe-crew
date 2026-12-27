@@ -91,10 +91,11 @@ type Crew struct {
 	DeletedBy  string             `json:"deleted_by,omitempty"` // "creator" or "inactive"
 	Blocked    bool               `json:"blocked,omitempty"`    // blocked by the server operator
 	MediaBytes int64              `json:"media_bytes"`
-	Uploads    []int64            `json:"uploads,omitempty"` // upload times (rate limit)
-	Feed       []FeedItem         `json:"feed,omitempty"`    // latest game events of the members (events.go)
-	Obs        []*ObsLink         `json:"obs,omitempty"`     // read-only links for OBS (obs.go)
-	Lines      triggers.LineSet   `json:"lines,omitempty"`   // the crew's choice of lines (lines.go)
+	Uploads    []int64            `json:"uploads,omitempty"`     // upload times (rate limit)
+	Feed       []FeedItem         `json:"feed,omitempty"`        // latest game events of the members (events.go)
+	Obs        []*ObsLink         `json:"obs,omitempty"`         // read-only links for OBS (obs.go)
+	Lines      triggers.LineSet   `json:"lines,omitempty"`       // the crew's choice of lines (lines.go)
+	NoStandard bool               `json:"no_standard,omitempty"` // only the crew's own plays (crewstate.CrewInfo)
 	// What the crew remembers between game events (package crewstate: roast lines, best times, milestones, picks).
 	crewstate.Crew
 }

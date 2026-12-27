@@ -314,7 +314,7 @@ func (s *Store) APICrew(self string, now int64, pic func(sum string) string) *cr
 	}
 	rp := s.replay()
 	out := &crewstate.CrewInfo{ID: s.doc.CrewID, Name: s.doc.Name, Created: s.created(), MyRole: s.roleOf(self),
-		MaxMembers: MaxMembers, Members: []crewstate.MemberView{}}
+		MaxMembers: MaxMembers, Members: []crewstate.MemberView{}, NoStandard: s.doc.NoStandard}
 	for _, m := range rp.game.Members {
 		if m.Gone {
 			continue

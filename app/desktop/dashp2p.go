@@ -70,7 +70,8 @@ func (a *app) dashP2P(w http.ResponseWriter, r *http.Request, run *p2pRun) {
 			if only := r.URL.Query().Get("account"); only != "" { // one player's entries, as on a server
 				feed = slices.DeleteFunc(feed, func(f crewstate.FeedEntry) bool { return f.Account != only })
 			}
-			writeJSONStatus(w, http.StatusOK, map[string]any{"feed": feed})
+			doc, _ := st.Doc()
+			writeJSONStatus(w, http.StatusOK, map[string]any{"feed": feed, "no_standard": doc.NoStandard})
 		case "/api/v2/crew/media":
 			writeJSONStatus(w, http.StatusOK, st.APIMedia(dashP2PFile))
 		case "/api/v2/crew/obs":
@@ -161,6 +162,8 @@ func (a *app) dashP2P(w http.ResponseWriter, r *http.Request, run *p2pRun) {
 			break
 		}
 		_, err = run.node.UpdateCrew(func(d *p2p.CrewDoc) error { d.Name = name; return nil })
+	case "/api/v2/crew/standard": // only the crew's own plays, for everyone (as on a server)
+		_, err = run.node.UpdateCrew(func(d *p2p.CrewDoc) error { d.NoStandard = in.Off; return nil })
 	case "/api/v2/crew/kick":
 		_, err = a.p2pAction("remove", p2pIn{ID: in.Account})
 	case "/api/v2/crew/transfer":

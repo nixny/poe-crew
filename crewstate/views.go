@@ -264,6 +264,9 @@ type CrewInfo struct {
 	MaxMembers       int          `json:"max_members"`
 	Blocked          bool         `json:"blocked"`
 	InactiveDeleteAt int64        `json:"inactive_delete_at,omitempty"` // nobody played for long: deleted then
+	// NoStandard: the crew switched off what the app brings along (sounds, songs, pictures, the reading of standard
+	// lines); only its own plays. Always sent: a server that does not know the setting leaves it out.
+	NoStandard bool `json:"no_standard"`
 }
 
 // MemberView is one member in the crew's list.

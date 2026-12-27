@@ -163,6 +163,43 @@ func TestLocalDashboardP2PDelete(t *testing.T) {
 	}
 }
 
+// What the app brings along, off for the whole crew, without a server: the same address and the same answers as a server.
+func TestLocalDashboardP2PStandard(t *testing.T) {
+	t.Setenv("POECREW_P2P_LISTEN", "127.0.0.1:0")
+	a := testApp(t)
+	if _, err := a.p2pAction("create", p2pIn{Crew: "Still", Name: "Anna", Consent: true}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(a.p2pStop)
+	key := a.dashKey()
+	h := a.dashHandler(key, &dashRun{})
+	do := func(method, target, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, target, strings.NewReader(body))
+		r.Header.Set("X-PoeCrew", "1") // as the dashboard's own page does
+		r.AddCookie(&http.Cookie{Name: dashCookie, Value: key})
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	sees := func(off bool) {
+		t.Helper()
+		var c struct{ Crew map[string]any }
+		var f map[string]any
+		json.Unmarshal(do("GET", "/api/v2/crew", "").Body.Bytes(), &c)
+		json.Unmarshal(do("GET", "/api/v2/crew/feed", "").Body.Bytes(), &f)
+		if c.Crew["no_standard"] != off || f["no_standard"] != off {
+			t.Fatalf("crew %v, feed %v, want %v", c.Crew["no_standard"], f["no_standard"], off)
+		}
+	}
+	sees(false)
+	for _, off := range []bool{true, false} {
+		if w := do("POST", "/api/v2/crew/standard", `{"off":`+strconv.FormatBool(off)+`}`); w.Code != 200 {
+			t.Fatalf("off %v: %d %s", off, w.Code, w.Body)
+		}
+		sees(off)
+	}
+}
+
 // The crew's lines without a server: changed in the dashboard, kept in the crew document, used for the cards.
 func TestLocalDashboardP2PLines(t *testing.T) {
 	t.Setenv("POECREW_P2P_LISTEN", "127.0.0.1:0")

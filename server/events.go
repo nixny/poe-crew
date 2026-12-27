@@ -249,6 +249,6 @@ func (s *Server) handleFeed(w http.ResponseWriter, r *http.Request, c *reqCtx) e
 			out = append(out, item{f, n})
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"feed": out, "rev": s.crewRev(cr)})
+	writeJSON(w, http.StatusOK, map[string]any{"feed": out, "rev": s.crewRev(cr), "no_standard": cr.NoStandard})
 	return nil
 }

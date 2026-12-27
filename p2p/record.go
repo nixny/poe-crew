@@ -147,6 +147,7 @@ type CrewDoc struct {
 	Media          map[string]MediaItem `json:"media,omitempty"`        // "<list>#<id>" (or a list alone) → file (blobs.go)
 	Meet           *MeetConfig          `json:"meet,omitempty"`         // meeting point on Discord, if the crew has one (meet.go)
 	Lines          *triggers.LineSet    `json:"lines,omitempty"`        // the crew's choice of lines (package triggers)
+	NoStandard     bool                 `json:"no_standard,omitempty"`  // only the crew's own plays (crewstate.CrewInfo); older apps do not know it
 	// Ended: the creator deleted the crew. Every app that sees it leaves; there is no way back (decided 21.12.).
 	Ended bool `json:"ended,omitempty"`
 }

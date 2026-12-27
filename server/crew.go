@@ -17,6 +17,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"os"
@@ -33,6 +34,7 @@ func (s *Server) crewRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v2/crew/join", s.wrap(auth, s.handleCrewJoin))
 	mux.HandleFunc("POST /api/v2/crew/leave", s.wrap(auth, s.handleCrewLeave)) // also from a blocked or deleting crew
 	mux.HandleFunc("POST /api/v2/crew/rename", s.wrap(creator, s.handleCrewRename))
+	mux.HandleFunc("POST /api/v2/crew/standard", s.wrap(creator, s.handleCrewStandard))
 	mux.HandleFunc("POST /api/v2/crew/transfer", s.wrap(creator, s.handleCrewTransfer))
 	mux.HandleFunc("POST /api/v2/crew/kick", s.wrap(creator, s.handleCrewKick))
 	mux.HandleFunc("POST /api/v2/crew/delete", s.wrap(creator, s.handleCrewDelete))
@@ -56,7 +58,7 @@ func (s *Server) handleCrewGet(w http.ResponseWriter, r *http.Request, c *reqCtx
 	myRole := s.st.roleOf(c.acc)
 	isAdm := myRole == RoleCreator // only the creator manages (decided 21.12., the same without a server)
 	out := &crewstate.CrewInfo{ID: cr.ID, Name: cr.Name, Created: cr.Created, MyRole: myRole, Members: []memberView{},
-		MaxMembers: s.lim.MaxMembers, Blocked: cr.Blocked}
+		MaxMembers: s.lim.MaxMembers, Blocked: cr.Blocked, NoStandard: cr.NoStandard}
 	for id, m := range cr.Members {
 		a := s.st.Accounts[id]
 		if a == nil {
@@ -241,6 +243,9 @@ func (s *Server) crewRev(cr *Crew) string {
 			fmt.Fprintf(h, " %q %q %q %q %q %v", id, cr.Members[id].Role, a.Name, a.Avatar, a.DiscordPic, a.unclaimed())
 		}
 	}
+	if cr.NoStandard {
+		io.WriteString(h, " no standard")
+	}
 	return hex.EncodeToString(h.Sum(nil)[:6])
 }
 
@@ -262,6 +267,24 @@ func (s *Server) handleCrewRename(w http.ResponseWriter, r *http.Request, c *req
 		return fail(http.StatusBadRequest, "name.invalid")
 	}
 	cr.Name = name
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	return nil
+}
+
+// handleCrewStandard switches what the app brings along off and on for the whole crew {off} (decided 27.12.). The cards
+// are decided as before; the apps leave it out when they show them.
+func (s *Server) handleCrewStandard(w http.ResponseWriter, r *http.Request, c *reqCtx) error {
+	cr, err := s.usableCrew(c)
+	if err != nil {
+		return err
+	}
+	var in struct {
+		Off bool `json:"off"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		return err
+	}
+	cr.NoStandard = in.Off
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 	return nil
 }

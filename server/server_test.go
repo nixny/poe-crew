@@ -815,6 +815,40 @@ func TestCrewLines(t *testing.T) {
 	anna.wantErr("/api/v2/crew/lines/delete", map[string]any{"id": add["id"]}, "not_found")
 }
 
+// What the app brings along, off for the whole crew: only the creator switches it, every open page and app learns of it
+// with the feed, and it is the crew's own setting, kept over a restart.
+func TestCrewStandard(t *testing.T) {
+	ts := newTestServer(t)
+	us := ts.crewWith("Anna", "Ben")
+	anna, ben := us[0], us[1]
+	rev := ""
+	sees := func(off bool) {
+		t.Helper()
+		_, f := ben.get("/api/v2/crew/feed")
+		if c := crewOf(ben); c["no_standard"] != off || f["no_standard"] != off {
+			t.Fatalf("crew %v, feed %v, want %v", c["no_standard"], f["no_standard"], off)
+		}
+		if f["rev"] == rev {
+			t.Fatal("the same rev: an open page does not load the crew again")
+		}
+		rev = f["rev"].(string)
+	}
+	sees(false)
+	ben.wantErr("/api/v2/crew/standard", map[string]any{"off": true}, "auth.forbidden")
+	anna.must("/api/v2/crew/standard", map[string]any{"off": true})
+	sees(true)
+	ts.s.mu.Lock()
+	b, err := json.Marshal(ts.s.st.crewOf(ts.s.st.Accounts[anna.id]))
+	ts.s.mu.Unlock()
+	var cr Crew
+	if err != nil || json.Unmarshal(b, &cr) != nil || !cr.NoStandard {
+		t.Fatalf("not in the data file: %v", err)
+	}
+	anna.must("/api/v2/crew/standard", map[string]any{"off": false})
+	rev = "" // back to the first one
+	sees(false)
+}
+
 // The app asks only while the game runs, so its login must outlast a break between leagues; a browser's does not.
 func TestAppSessionOutlastsABreak(t *testing.T) {
 	ts := newTestServer(t)
