@@ -767,6 +767,8 @@
   "media.add_clip": "Clip anhängen",
   "media.limits_gif": "Am besten, bis 10 MB",
   "media.limits_sound": "Töne und Songs MP3/OGG bis 45 s (Töne 2 MB, Songs 4 MB)",
+  "media.server_old": "Der Server deiner Crew ist älter. Das Starterpaket und die GIF-Stufen kommen, sobald er aktualisiert ist.",
+  "media.std_changed": "Die Standard-Töne, -Songs und -GIFs sind für Crew gekürzt, verkleinert und in der Lautstärke angeglichen. Urheber und Lizenz stehen bei jedem Eintrag.",
   "media.tab.sounds": "Töne",
   "media.tab.gifs": "GIFs",
   "media.own_best": "Am besten eigene Dateien.",

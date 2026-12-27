@@ -2261,6 +2261,8 @@ function crewMedia(st) {
     } }, t(name)))), stor));
   // Said above the pools, for everybody: who wonders why nothing plays finds the reason here.
   if (M.std) out.push(h('p', { class: 'stdaus' }, ic('ton-aus', 's'), h('span', {}, t(M.adm ? 'std.off_note' : 'std.off_note_member'))));
+  // A crew server from before the starter pack: said once, so nobody looks for what it cannot show yet.
+  if (d.standard === undefined && crewMode(st) === 'server') out.push(h('p', { class: 'stdaus' }, ic('warn', 's'), h('span', {}, t('media.server_old'))));
   const themes = d.themes || [];
   if (tab === 'lines') {
     for (const th of themes) {
@@ -2287,6 +2289,8 @@ function crewMedia(st) {
     }
   }
   if (tab === 'gifs' && staged) out.push(medNoPlace(st, M, X));
+  // The licences ask to say that a work was changed (CC BY): once per tab, under everything.
+  if (X.on) out.push(h('p', { class: 'hlp' }, t('media.std_changed')));
   return out;
 }
 

@@ -767,6 +767,8 @@
   "media.add_clip": "Add a clip",
   "media.limits_gif": "Works best, up to 10 MB",
   "media.limits_sound": "Sounds and songs MP3/OGG up to 45 s (sounds 2 MB, songs 4 MB)",
+  "media.server_old": "Your crew's server is older. The starter pack and the GIF stages come once it is updated.",
+  "media.std_changed": "The standard sounds, songs and GIFs were cut, made smaller and levelled for Crew. Author and licence stand with every entry.",
   "media.tab.sounds": "Sounds",
   "media.tab.gifs": "GIFs",
   "media.own_best": "Your own files work best.",
