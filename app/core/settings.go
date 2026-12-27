@@ -77,6 +77,10 @@ type Settings struct {
 	// The creator's standing invitation, shown in the dashboard like a server's join code (30 days, for anyone).
 	P2PCode     string  `json:"p2p_code,omitempty"`
 	ReportTimes []int64 `json:"report_times,omitempty"` // problem reports sent (at most a few a day, app/desktop/report.go)
+	// The player's own Giphy key for the search on the media page, and when it was used within the last hour (Giphy
+	// allows a new key 100 requests an hour and does not say how many are left). Both stay on this computer.
+	GiphyKey   string  `json:"giphy_key,omitempty"`
+	GiphyCalls []int64 `json:"giphy_calls,omitempty"`
 	// OBS links of a crew without a server (OBS on this PC; a server keeps its crew's links itself).
 	P2PObs []ObsLink `json:"p2p_obs,omitempty"`
 	// Discord login for the crew without a server (app/desktop/discord.go): who, and the picture's fingerprint in the

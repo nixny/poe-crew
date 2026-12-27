@@ -469,6 +469,9 @@ function sentence(e, p) {
 
 function mmss(s) { s = Math.max(0, s | 0); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
 
+// giphyWays are the addresses a Giphy GIF is tried at, the small moving picture first (version 1's choice).
+const giphyWays = (id) => ['giphy.webp', '200w.gif'].map((f) => 'https://media.giphy.com/media/' + id + '/' + f);
+
 // gifBox shows the crew's GIF, or the built-in animation when the occasion has none of the crew's own.
 function gifBox(e) {
   const g = el('div', 'gifp');
@@ -478,9 +481,17 @@ function gifBox(e) {
     img.alt = '';
     img.onload = () => g.classList.remove('load');
     img.onerror = () => { img.remove(); g.classList.remove('load'); confetti(g, e); };
+    const giphy = /^giphy:([A-Za-z0-9]{5,40})$/.exec(e.gif);
     if (/^[0-9a-f]{64}$/.test(e.gif)) { // a crew file: fetched with the page secret
       fetch('/api/p2p-blob/' + e.gif, { headers: { 'X-PoeCrew-UI': SECRET } }).then((r) => (r.ok ? r.blob() : Promise.reject()))
         .then((b) => { img.src = URL.createObjectURL(b); }).catch(() => img.onerror());
+    } else if (giphy) {
+      // A GIF the crew keeps by its Giphy id: shown from Giphy itself, as version 1 did (nixny, 27.12.). The window
+      // keeps what it loaded, so only the first time needs the network. The card never waits for it: if neither
+      // version comes, the built-in animation stands there.
+      const ways = giphyWays(giphy[1]), last = img.onerror;
+      img.onerror = () => { if (ways.length) img.src = ways.shift(); else last.call(img); };
+      img.src = ways.shift();
     } else {
       img.src = e.gif;
     }
