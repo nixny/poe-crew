@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"poecrew/app/core"
@@ -84,5 +85,41 @@ func TestFeedTellsTheCrewsSetting(t *testing.T) {
 	var m map[string]any
 	if json.Unmarshal(b, &m); m["no_std"] != true {
 		t.Errorf("the overlay's event: %s", b)
+	}
+}
+
+// A GIF the crew keeps on Giphy reaches the card as it was decided: the overlay fetches it there. It is no file, so
+// it must not be looked up as one. With the crew's switch it stays with a song of the crew's own and goes with the
+// song otherwise, like a file.
+func TestGiphyGifReachesTheCard(t *testing.T) {
+	a := testApp(t)
+	song, _ := a.mediaCache().blobs.Put([]byte("the crew's own song"))
+	const gif = "giphy:o14YPU6vooy0o"
+	show := func(c triggers.Card) overlayEvent {
+		t.Helper()
+		got := a.cardEvents(true, "a", "Lena", "", "", 0, "", []triggers.Card{c})
+		if len(got) != 1 {
+			t.Fatalf("%d cards, want 1", len(got))
+		}
+		return got[0]
+	}
+	if e := show(triggers.Card{Kind: "test", Gif: gif}); e.Gif != gif {
+		t.Errorf("the test card: gif %q, want %q", e.Gif, gif)
+	}
+	if e := show(triggers.Card{Kind: "death", Song: "death", File: song, Gif: gif}); e.Gif != gif || e.Sound != song {
+		t.Errorf("a song card: gif %q sound %q", e.Gif, e.Sound)
+	}
+	// What only looks like one is no GIF on Giphy: it is looked up as a file, and there is none.
+	for _, bad := range []string{"giphy:", "giphy:a b", "giphy:../x", "giphy:" + strings.Repeat("a", 41), "Giphy:o14YPU6vooy0o"} {
+		if e := show(triggers.Card{Kind: "test", Gif: bad}); e.Gif != "" {
+			t.Errorf("%q reached the card as %q", bad, e.Gif)
+		}
+	}
+	a.setNoStandard(true)
+	if e := show(triggers.Card{Kind: "death", Song: "death", File: song, Gif: gif}); e.Gif != gif {
+		t.Errorf("only the crew's own, with its own song: gif %q", e.Gif)
+	}
+	if e := show(triggers.Card{Kind: "death", Song: "death", Gif: gif}); e.Gif != "" || e.Song != "" {
+		t.Errorf("only the crew's own, without a song of its own: gif %q song %q", e.Gif, e.Song)
 	}
 }

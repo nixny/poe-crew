@@ -18,6 +18,12 @@ var (
 	giphyID = regexp.MustCompile(`^[A-Za-z0-9]{5,40}$`)
 )
 
+// GiphyRef tells whether a card's GIF is one the crew keeps on Giphy ("giphy:<id>", media.Giphy) and no file of its own.
+func GiphyRef(gif string) bool {
+	id, ok := strings.CutPrefix(gif, "giphy:")
+	return ok && giphyID.MatchString(id)
+}
+
 // GiphyID reads a GIF's id from what the player put in, and a name where the link has one:
 //
 //	giphy.com/gifs/<name>-<id>   giphy.com/gifs/<id>   giphy.com/stickers/…   giphy.com/embed/<id>

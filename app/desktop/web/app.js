@@ -3891,7 +3891,10 @@ function uiKeep(root) {
     try { focus.sel = [a.selectionStart, a.selectionEnd]; } catch (e) { /* not a text field */ }
   }
   return { focus, scroll: [...root.querySelectorAll('*')].filter((e) => e.scrollTop > 0).map((e) => [path(e), e.scrollTop]),
-    open: [...root.querySelectorAll('details[open]')].map(path),
+    // Only those that do not keep their own state: a card that folds (medFold, fold) knows from S.fold whether it is
+    // open and is drawn so. Kept by its place, a row more or less above it (the line "standard things are off")
+    // opened its neighbour instead, whose ontoggle then wrote that into S.fold (found by the Mac session, 27.12.).
+    open: [...root.querySelectorAll('details[open]')].filter((e) => !e.ontoggle).map(path),
     typed: [...root.querySelectorAll(TEXT_FIELD)].filter((e) => e.drawnValue !== undefined && e.value !== e.drawnValue)
       .map((e) => ({ path: path(e), id: e.id, key: fieldKey(e), value: e.value, drawn: e.drawnValue })) };
 }

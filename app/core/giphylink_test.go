@@ -49,3 +49,12 @@ func TestGiphyID(t *testing.T) {
 		t.Errorf("a long name: %q, %d letters", long, len(name))
 	}
 }
+
+func TestGiphyRef(t *testing.T) {
+	for in, want := range map[string]bool{"giphy:o14YPU6vooy0o": true, "giphy:abcde": true, "giphy:": false, "giphy:a/b": false,
+		"o14YPU6vooy0o": false, "": false, "builtin": false, "giphy:abcd": false} {
+		if got := GiphyRef(in); got != want {
+			t.Errorf("GiphyRef(%q) = %v", in, got)
+		}
+	}
+}

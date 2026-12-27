@@ -425,7 +425,11 @@ func (a *app) cardEvents(own bool, me, name, pic, character string, level int, a
 		if s := a.mediaSum(c.File); s != "" { // the crew's own file, picked by whoever decided the card
 			e.Sound = s
 		}
-		if g := a.mediaSum(c.Gif); g != "" {
+		if core.GiphyRef(c.Gif) {
+			// A GIF the crew keeps on Giphy is no file of the crew's: the overlay fetches it there by its id. It used
+			// to be looked up as a file and never reached the card (found by the Mac session in 2.0.0-test.11).
+			e.Gif = c.Gif
+		} else if g := a.mediaSum(c.Gif); g != "" {
 			e.Gif = g
 		}
 		switch {
