@@ -207,6 +207,8 @@ func (a *app) startUI() (string, error) {
 	mux.HandleFunc("GET /api/crew/", a.raw(a.handleCrewBridge)) // the dashboard's crew API for the app page (crewbridge.go)
 	mux.HandleFunc("POST /api/crew/", a.raw(a.handleCrewBridge))
 	mux.HandleFunc("POST /api/p2p-media", a.api(a.handleP2PMediaUpload))
+	mux.HandleFunc("POST /api/media/probe", a.api(a.handleSongProbe)) // songcut.go
+	mux.HandleFunc("POST /api/media/cut", a.raw(a.handleSongCut))
 	mux.HandleFunc("GET /api/p2p-blob/{sum}", a.handleP2PBlob)
 	mux.HandleFunc("GET /api/overlay/events", a.api(a.handleOverlayEvents))
 	mux.HandleFunc("POST /api/overlay/test", a.api(a.handleOverlayTest))

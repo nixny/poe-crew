@@ -2141,7 +2141,7 @@ async function loadMedia(st) {
   const was = S.med, now = { mode: crewMode(st), crew: medCrew(st), lang, d: r.data, lines: Object.values((lr.ok && lr.data.themes) || {}).flat(), adm: !!c && c.my_role === 'creator' };
   // Fetched again and nothing new: the page is left alone (as loadCrew does).
   if (held && JSON.stringify([was.d, was.lines, was.adm]) === JSON.stringify([now.d, now.lines, now.adm])) { was.sig = sig; return; }
-  S.med = { ...now, sig, newList: (was || {}).newList || '' };
+  S.med = { ...now, sig, newList: (was || {}).newList || '', lim: held ? was.lim : undefined };
   if (S.ap === 'med') refresh(true);
 }
 
@@ -2320,7 +2320,7 @@ function medTips(key) {
   const head = h('details', { class: 'adv', open: open || null, ontoggle: (e) => { if (e.target.open !== open) { S.fold[id] = e.target.open; refresh(); } } },
     h('summary', {}, t('media.tips', { n: tips.length })));
   if (!open) return [head];
-  return [head, h('p', { class: 'hlp' }, t(gif ? 'media.tips_gif' : 'media.tips_how')),
+  return [head, h('p', { class: 'hlp' }, t(gif ? 'media.tips_gif' : 'media.tips_how')), gif ? '' : h('p', { class: 'hlp' }, t('media.tips_times')),
     h('ul', { class: 'tips' + (gif ? ' gifs' : '') }, ...tips.map((x) => {
       const o = typeof x === 'string' ? { de: x, en: x } : x, name = o[lang] || o.en || '';
       const href = o.id ? 'https://giphy.com/gifs/' + encodeURIComponent(o.id) : 'https://www.youtube.com/results?search_query=' + encodeURIComponent(o.q || name);
@@ -2372,6 +2372,121 @@ function medList(st, l, files, adm, title) {
   return sec;
 }
 
+// ── Cutting a song before it is uploaded (nixny, 27.12.; the app's side: songcut.go) ──
+// A chosen MP3 goes to the app first. For a download the first crew used, the app knows the times it took from it; a
+// file that is too long or too big has to be cut anyway. Then a dialog shows the pieces, each with its start and end
+// to listen to and to move, and what is uploaded are the pieces. Any other file is uploaded as it is, as before.
+
+// medClock writes seconds as minutes:seconds ("1:28", "0:47,5"), as video players show them; medClockRead reads it
+// back, also plain seconds. NaN for anything else.
+const medClock = (s) => { const z = Math.round(s * 10), m = Math.floor(z / 600), r = (z - m * 600) / 10; return m + ':' + (r < 10 ? '0' : '') + String(r).replace('.', S.lang === 'de' ? ',' : '.'); };
+const medClockRead = (v) => {
+  const p = String(v).trim().replace(',', '.').split(':');
+  if (p.length > 2 || p.some((x) => !/^\d+(\.\d+)?$/.test(x))) return NaN;
+  return p.length === 2 ? Number(p[0]) * 60 + Number(p[1]) : Number(p[0]);
+};
+
+// medLimits: how long and how big a file of this list may be (the crew's limits, asked once).
+async function medLimits(l) {
+  const M = S.med;
+  if (!M.lim) { const r = await crewApi('GET', '/api/v2/info'); M.lim = (r.ok && r.data.limits) || {}; }
+  const song = l.kind === 'song';
+  return { secs: M.lim[song ? 'song_seconds' : 'sound_seconds'] || 45, bytes: M.lim[song ? 'song_bytes' : 'sound_bytes'] || (song ? 4 : 2) * 1048576 };
+}
+
+// medCutDialog asks which pieces of the file to take: p is the app's answer about it (its length, the known times),
+// one says the list holds a single file. It resolves to [[from, to, place], …] or to false.
+function medCutDialog(file, p, lim, one) {
+  return new Promise((resolve) => {
+    const known = p.known, len = p.seconds;
+    let rows = known ? known.clips.map((c, i) => ({ from: c[0], to: c[1], place: (known.order || [])[i] || 0 })) : [{ from: 0, to: Math.min(len, lim.secs, 30), place: 0 }];
+    if (one) rows = rows.slice(0, 1);
+    const url = URL.createObjectURL(file);
+    const P = S.medCut = { audio: new Audio(url), row: -1 }; // one player for the dialog; S knows it
+    const opener = document.activeElement;
+    const scrim = h('div', { class: 'scrim on' });
+    const okBtn = h('button', { class: 'btn pri' }, t('media.cut_ok'));
+    const bad = h('p', { class: 'hlp err', role: 'status' });
+    const why = (r) => (!(r.from >= 0) || !(r.to > r.from) ? t('media.cut_bad_order') : r.to - r.from > lim.secs + 0.05 ? t('media.cut_bad_long', { max: lim.secs }) : r.from >= len || r.to > len + 1 ? t('media.cut_bad_end', { len: medClock(len) }) : '');
+    const stop = () => { P.audio.pause(); P.row = -1; mark(); };
+    const mark = () => rows.forEach((r, i) => r.btn.classList.toggle('on', P.row === i));
+    const check = () => {
+      const first = rows.map(why).find((x) => x) || '';
+      bad.textContent = first;
+      okBtn.disabled = !!first;
+      rows.forEach((r) => { r.len.textContent = why(r) ? '–' : medClock(r.from) + ' – ' + medClock(r.to) + ' · ' + t('media.cut_secs', { s: medNum(r.to - r.from, 1) }); });
+    };
+    const play = (i) => {
+      const again = P.row === i, r = rows[i];
+      stop();
+      if (again || why(r)) return;
+      P.row = i;
+      mark();
+      P.audio.currentTime = r.from;
+      P.audio.play().catch(() => { if (P.row === i) { stop(); msg(t('media.play_failed'), true); } });
+    };
+    P.audio.ontimeupdate = () => { if (P.row >= 0 && P.audio.currentTime >= rows[P.row].to) stop(); };
+    P.audio.onended = stop;
+    const close = (v) => {
+      stop();
+      P.audio.removeAttribute('src');
+      URL.revokeObjectURL(url);
+      S.medCut = null;
+      dlg.classList.remove('on'); scrim.classList.remove('on'); pageStill();
+      setTimeout(() => { dlg.remove(); scrim.remove(); }, 250);
+      focusBack(opener);
+      resolve(v);
+    };
+    const field = (r, key, label) => h('input', { class: 'inp', size: 6, inputmode: 'decimal', autocomplete: 'off', 'aria-label': label, value: medClock(r[key]),
+      oninput: (e) => { r[key] = medClockRead(e.target.value); if (P.row >= 0) stop(); check(); } });
+    const list = h('section', { class: 'plst nolab' }, ...rows.map((r, i) => {
+      r.btn = h('button', { class: 'play', 'aria-label': t('media.cut_listen', { n: i + 1 }), onclick: () => play(i) }, ic('play', 's'));
+      r.len = h('span');
+      return h('div', { class: 'clip' }, r.btn, h('div', { class: 'cf' }, h('b', {}, rows.length > 1 ? t('media.cut_clip', { n: i + 1 }) : file.name), r.len),
+        h('div', { class: 'ca' }, field(r, 'from', t('media.cut_from', { n: i + 1 })), field(r, 'to', t('media.cut_to', { n: i + 1 }))));
+    }));
+    const dlg = h('div', { class: 'dlg', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('media.cut_title'), tabindex: '-1' },
+      h('div', { class: 'dh' }, h('div', {}, h('h3', {}, t('media.cut_title'))), h('button', { class: 'close', 'aria-label': t('ui.close'), onclick: () => close(false) }, ic('x'))),
+      h('div', { class: 'db' }, h('p', {}, t(known ? 'media.cut_known' : 'media.cut_long', { max: lim.secs })),
+        known && known.note ? h('p', { class: 'hlp' }, t('media.cut_note_' + known.note)) : '',
+        rows.length > 1 ? h('p', { class: 'hlp' }, file.name) : '', list, h('p', { class: 'hlp' }, t('media.cut_how')), bad),
+      h('div', { class: 'df' }, okBtn, h('button', { class: 'btn ter', 'data-klick': 'back', onclick: () => close(false) }, t('ui.cancel'))));
+    okBtn.onclick = () => close(rows.map((r) => [r.from, r.to, r.place]));
+    scrim.onclick = () => close(false);
+    dlg.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(false); else tabInside(dlg, e); });
+    document.body.append(scrim, dlg);
+    pageStill();
+    check();
+    requestAnimationFrame(() => { dlg.classList.add('on'); dlg.focus(); });
+  });
+}
+
+// medPieces turns a chosen file into what is uploaded: the file itself, or the pieces cut from it. null: the player
+// closed the dialog, or cutting failed (said in a message).
+async function medPieces(st, l, file, one) {
+  const whole = [{ body: file, name: file.name.replace(/\.[^.]+$/, ''), type: file.type || 'application/octet-stream', file: file.name }];
+  if (l.kind === 'gif' || (!/\.mp3$/i.test(file.name) && file.type !== 'audio/mpeg')) return whole;
+  const head = { 'X-PoeCrew-UI': SECRET };
+  let p = null;
+  try { p = await (await fetch('/api/media/probe?name=' + encodeURIComponent(file.name), { method: 'POST', headers: head, body: file })).json(); } catch (e) { /* the upload says what is wrong with it */ }
+  if (!p || !p.mp3) return whole;
+  const lim = await medLimits(l);
+  if (!p.known && p.seconds <= lim.secs + 0.5 && file.size <= lim.bytes) return whole;
+  const cuts = await medCutDialog(file, p, lim, one);
+  if (!cuts) return null;
+  const base = ((p.known || {}).title || whole[0].name).slice(0, 56), out = [];
+  for (const [i, c] of cuts.entries()) {
+    msg(t('media.cutting'), 'busy');
+    let r = null;
+    try { r = await fetch('/api/media/cut?' + new URLSearchParams({ from: c[0], to: c[1], fade: l.kind === 'song' ? '1' : '0' }), { method: 'POST', headers: head, body: file }); } catch (e) { /* said below */ }
+    if (!r || !r.ok) { msg(t('err.media.cut_times'), true); return null; }
+    // A place in a playlist shared with other downloads goes in front, so the names put the clips in order.
+    const nn = String(c[2] || i + 1).padStart(2, '0');
+    out.push({ body: await r.blob(), name: c[2] ? nn + ' ' + base : cuts.length > 1 ? base + ' ' + nn : base, type: 'audio/mpeg', file: file.name });
+  }
+  return out;
+}
+
 const BAD_FILE = ['file.too_big', 'file.type', 'file.empty', 'media.too_long', 'media.unreadable']; // the file's own fault, the next one may fit
 
 // medFile is the hidden file field of a list: it uploads one or more files (several keep the order of their names);
@@ -2380,17 +2495,26 @@ function medFile(st, l, replaces) {
   const input = h('input', { type: 'file', multiple: l.mode !== 'one', hidden: true, accept: l.kind === 'gif' ? '.gif,.webp,image/gif,image/webp' : '.mp3,.ogg,.opus,audio/*' });
   input.onclick = (e) => e.stopPropagation();
   input.onchange = async () => {
-    const files = [...input.files].sort((a, b) => a.name.localeCompare(b.name));
+    const chosen = [...input.files].sort((a, b) => a.name.localeCompare(b.name));
+    input.value = ''; // the same file can be chosen again (after a closed dialog)
+    // What is uploaded: each file as it is, or the pieces cut from it (medPieces). The dialogs come first, one after
+    // the other; closing one leaves everything as it was.
+    const files = [];
+    for (const f of chosen) {
+      const pieces = await medPieces(st, l, f, l.mode === 'one');
+      if (!pieces) return;
+      files.push(...pieces);
+    }
     // Several at once (design §91): a file that is there already is no fault, so all can be chosen again after a stop. A
     // file that does not fit is left out and the others go on; anything else stops the rest. The message names what is
     // missing. (24 files chosen, 20 arrived, and the list still said "empty"; found by the Mac session, 24.12.)
     const several = files.length > 1;
     let missing = [], done = 0, why = '';
     for (const [i, file] of files.entries()) {
-      const q = new URLSearchParams({ kind: l.kind, slot: l.id, name: file.name.replace(/\.[^.]+$/, '').slice(0, 60) });
+      const q = new URLSearchParams({ kind: l.kind, slot: l.id, name: file.name.slice(0, 60) });
       if (replaces) q.set('replaces', replaces);
       msg(several ? t('media.uploading_n', { i: i + 1, of: files.length }) : t('media.uploading'), 'busy'); // still at it: no "done" sound before it is (found by the Mac session)
-      const res = await crewApi('POST', '/api/v2/crew/media?' + q, undefined, file, file.type || 'application/octet-stream');
+      const res = await crewApi('POST', '/api/v2/crew/media?' + q, undefined, file.body, file.type);
       if (res.ok) { done++; continue; }
       if (!several) return msg(crewErr(res), true);
       const code = (res.data || {}).error;
