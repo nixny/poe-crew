@@ -63,7 +63,8 @@ static int crewIsWeb(const char *s) { return crewWebURL([NSURL URLWithString:nss
 	return NO;
 }
 
-// Links with target=_blank or window.open: in the default browser, like WebView2 hands them on.
+// Links with target=_blank or window.open: in the default browser. That goes for the app's own overlay examples too:
+// they need no key of this window's.
 - (WKWebView *)webView:(WKWebView *)w createWebViewWithConfiguration:(WKWebViewConfiguration *)c
 	forNavigationAction:(WKNavigationAction *)a windowFeatures:(WKWindowFeatures *)f {
 	if (crewWebURL(a.request.URL)) [[NSWorkspace sharedWorkspace] openURL:a.request.URL];
