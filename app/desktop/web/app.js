@@ -2407,14 +2407,21 @@ function medCutDialog(file, p, lim, one) {
     const scrim = h('div', { class: 'scrim on' });
     const okBtn = h('button', { class: 'btn pri' }, t('media.cut_ok'));
     const bad = h('p', { class: 'hlp err', role: 'status' });
-    const why = (r) => (!(r.from >= 0) || !(r.to > r.from) ? t('media.cut_bad_order') : r.to - r.from > lim.secs + 0.05 ? t('media.cut_bad_long', { max: lim.secs }) : r.from >= len || r.to > len + 1 ? t('media.cut_bad_end', { len: medClock(len) }) : '');
+    const noTime = (r) => Number.isNaN(r.from) || Number.isNaN(r.to);
+    const why = (r) => (noTime(r) ? t('media.cut_bad_time') : !(r.to > r.from) ? t('media.cut_bad_order') : r.to - r.from > lim.secs + 0.05 ? t('media.cut_bad_long', { max: lim.secs }) : r.from >= len || r.to > len + 1 ? t('media.cut_bad_end', { len: medClock(len) }) : '');
     const stop = () => { P.audio.pause(); P.row = -1; mark(); };
     const mark = () => rows.forEach((r, i) => r.btn.classList.toggle('on', P.row === i));
-    const check = () => {
-      const first = rows.map(why).find((x) => x) || '';
-      bad.textContent = first;
+    // check follows the typing: the lengths and the button at once. What is wrong is said when the field is left (say),
+    // not at every half-typed number; a mistake that is gone takes its words along at once.
+    const check = (say) => {
+      const n = rows.findIndex((r) => why(r)), first = n < 0 ? '' : why(rows[n]);
+      if (say || !first) bad.textContent = first && rows.length > 1 ? t('media.cut_clip', { n: n + 1 }) + ': ' + first : first;
       okBtn.disabled = !!first;
-      rows.forEach((r) => { r.len.textContent = why(r) ? '–' : medClock(r.from) + ' – ' + medClock(r.to) + ' · ' + t('media.cut_secs', { s: medNum(r.to - r.from, 1) }); });
+      rows.forEach((r) => {
+        const x = why(r);
+        r.len.textContent = x ? '–' : t('media.cut_secs', { s: (Math.round((r.to - r.from) * 10) / 10).toLocaleString(S.lang) });
+        if (say || !x) r.inputs.forEach((f, k) => f.setAttribute('aria-invalid', String(!!x && (!noTime(r) || Number.isNaN([r.from, r.to][k])))));
+      });
     };
     const play = (i) => {
       const again = P.row === i, r = rows[i];
@@ -2437,20 +2444,25 @@ function medCutDialog(file, p, lim, one) {
       focusBack(opener);
       resolve(v);
     };
-    const field = (r, key, label) => h('input', { class: 'inp', size: 6, inputmode: 'decimal', autocomplete: 'off', 'aria-label': label, value: medClock(r[key]),
-      oninput: (e) => { r[key] = medClockRead(e.target.value); if (P.row >= 0) stop(); check(); } });
+    const field = (r, key, word, label) => {
+      const f = h('input', { class: 'inp', size: 6, inputmode: 'decimal', autocomplete: 'off', 'aria-label': label, value: medClock(r[key]),
+        oninput: () => { r[key] = medClockRead(f.value); if (P.row >= 0) stop(); check(); },
+        onchange: () => { if (r[key] >= 0) f.value = medClock(r[key]); check(true); } }); // "88" becomes "1:28"
+      r.inputs.push(f);
+      return h('label', {}, word, f);
+    };
     const list = h('section', { class: 'plst nolab' }, ...rows.map((r, i) => {
       r.btn = h('button', { class: 'play', 'aria-label': t('media.cut_listen', { n: i + 1 }), onclick: () => play(i) }, ic('play', 's'));
       r.len = h('span');
-      return h('div', { class: 'clip' }, r.btn, h('div', { class: 'cf' }, h('b', {}, rows.length > 1 ? t('media.cut_clip', { n: i + 1 }) : file.name), r.len),
-        h('div', { class: 'ca' }, field(r, 'from', t('media.cut_from', { n: i + 1 })), field(r, 'to', t('media.cut_to', { n: i + 1 }))));
+      r.inputs = [];
+      return h('div', { class: 'clip' }, r.btn, h('div', { class: 'cf' }, h('b', {}, rows.length > 1 ? t('media.cut_clip', { n: i + 1 }) : t('media.cut_one')), r.len),
+        h('div', { class: 'ca' }, field(r, 'from', t('media.cut_start'), t('media.cut_from', { n: i + 1 })), field(r, 'to', t('media.cut_end'), t('media.cut_to', { n: i + 1 }))));
     }));
     const dlg = h('div', { class: 'dlg schnitt', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('media.cut_title'), tabindex: '-1' },
-      h('div', { class: 'dh' }, h('div', {}, h('h3', {}, t('media.cut_title'))), h('button', { class: 'close', 'aria-label': t('ui.close'), onclick: () => close(false) }, ic('x'))),
-      h('div', { class: 'db' }, h('p', {}, t(known ? 'media.cut_known' : 'media.cut_long', { max: lim.secs })),
-        known && known.note ? h('p', { class: 'hlp' }, t('media.cut_note_' + known.note)) : '',
-        rows.length > 1 ? h('p', { class: 'hlp' }, file.name) : '', list, h('p', { class: 'hlp' }, t('media.cut_how')), bad),
-      h('div', { class: 'df' }, okBtn, h('button', { class: 'btn ter', 'data-klick': 'back', onclick: () => close(false) }, t('ui.cancel'))));
+      h('div', { class: 'dh' }, h('div', {}, h('h3', {}, t('media.cut_title')), h('p', { title: file.name }, file.name)), h('button', { class: 'close', 'aria-label': t('ui.close'), onclick: () => close(false) }, ic('x'))),
+      h('div', { class: 'db' }, h('p', {}, t(!known ? 'media.cut_long' : rows.length > 1 ? 'media.cut_known_n' : 'media.cut_known', { max: lim.secs, n: rows.length })),
+        known && known.note ? h('p', { class: 'hlp' }, ic('warn'), t('media.cut_note_' + known.note)) : '', list),
+      h('div', { class: 'df' }, bad, okBtn, h('button', { class: 'btn ter', 'data-klick': 'back', onclick: () => close(false) }, t('ui.cancel'))));
     okBtn.onclick = () => close(rows.map((r) => [r.from, r.to, r.place]));
     scrim.onclick = () => close(false);
     dlg.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(false); else tabInside(dlg, e); });
