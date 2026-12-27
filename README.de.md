@@ -54,8 +54,8 @@ Version davor zurück, wenn die neue nicht startet.
 
 ## Was die App kann
 
-- **Overlay**: Karten für Tode, Todesserien, Level-ups, Akte, Maps ohne Tod, Bestzeiten und Titel. Mit den eigenen
-  Tönen der App oder mit Sounds, Songs und GIFs, die eure Crew selbst hinzufügt. Die App bringt davon nichts mit.
+- **Overlay**: Karten für Tode, Todesserien, Level-ups, Akte, Maps ohne Tod, Bestzeiten und Titel. Die App bringt
+  ein Starterpaket mit freien Tönen, Songs und GIFs mit; eure Crew nimmt daraus, was sie will, und fügt Eigenes hinzu.
 - **Dashboard**: Kampagne und Endgame je Spieler (Zeiten, Tode, Maps pro Stunde, der Verlauf der Maps), was nebenbei
   passiert ist, Kronen für die Besten, über hundert Titel zum Sammeln, ein Profil je Spieler.
 - **Für Streams**: eine OBS-Seite nur zum Ansehen und ein Zuschauer-Link.

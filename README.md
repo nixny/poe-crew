@@ -52,8 +52,8 @@ the new one does not start.
 
 ## What it does
 
-- **Overlay**: cards for deaths, death streaks, level-ups, acts, maps without a death, best times, titles. With the
-  app's own sounds, or with the sounds, songs and animated pictures your crew adds itself. The app ships none of those.
+- **Overlay**: cards for deaths, death streaks, level-ups, acts, maps without a death, best times, titles. The app
+  comes with a starter pack of free sounds, songs and animated pictures; your crew keeps what it likes and adds its own.
 - **Dashboard**: campaign and endgame per player (times, deaths, maps per hour, the log of map runs), what happened on
   the side, crowns for the best of each kind, over a hundred titles to collect, a profile per player.
 - **For streams**: a read-only OBS page and a viewer link.

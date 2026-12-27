@@ -2190,7 +2190,7 @@ function medStop() {
   medMark();
 }
 const medSeen = () => { if ((S.medPlay || {}).id && !medMark()) medStop(); };
-async function medPlay(m) {
+async function medPlay(m, next) {
   const P = S.medPlay = S.medPlay || { audio: new Audio(), id: '', run: 0 };
   const again = P.id === m.id;
   medStop();
@@ -2199,9 +2199,9 @@ async function medPlay(m) {
   P.id = m.id;
   medMark();
   try {
-    const src = await medBlob(m.url);
+    const src = m.src || await medBlob(m.url); // src: a file of the starter pack, straight from the app
     if (P.run !== run) return; // stopped, or another file chosen, while this one was fetched
-    P.audio.onended = () => { if (P.run === run) medStop(); };
+    P.audio.onended = () => { if (P.run === run) { medStop(); if (next) next(); } };
     P.audio.src = src;
     await P.audio.play();
   } catch (e) {
@@ -2210,6 +2210,8 @@ async function medPlay(m) {
     msg(t('media.play_failed'), true);
   }
 }
+// medPlayAll plays a playlist's clips one after the other; a press on any play button ends it.
+function medPlayAll(list, i = 0) { if (i < list.length) medPlay(list[i], () => medPlayAll(list, i + 1)); }
 document.addEventListener('visibilitychange', () => { if (document.hidden) medStop(); });
 
 const medNum = (x, digits) => Number(x).toLocaleString(S.lang, { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -2230,38 +2232,61 @@ function crewMedia(st) {
     S.medTips = {};
     fetch('mediatips.json').then((r) => (r.ok ? r.json() : {})).then((j) => { S.medTips = j || {}; if (S.ap === 'med') refresh(true); }).catch(() => {});
   }
-  const d = M.d, out = [];
+  if (!S.std0) { // the starter pack's list (titles, authors, licences), from the app itself; fetched once
+    S.std0 = {};
+    api('GET', '/api/std').then((j) => { S.std0 = j && j.lists ? j : {}; if (S.ap === 'med') refresh(true); });
+  }
+  const d = M.d, out = [], X = medStd(M);
   const pct = d.quota ? Math.min(100, Math.round(d.used / d.quota * 100)) : 0;
   const bar = h('i');
   bar.style.width = pct + '%'; // data: how full the storage is (allowed exception)
   const stor = h('div', { class: 'dist' }, h('span', { class: 'stor' }, ic('stufe', 's'), t('media.usage_total', { used: medBytes(d.used), quota: medBytes(d.quota) }), ' ', h('span', { class: 'bar' }, bar)));
-  // Each half is a sub-page of its own (nixny, 25.12.: "klarer kategorisieren, vllt mit unterseiten"): the tabs
-  // name the halves, the page shows one of them. The storage stands beside them, it counts for both.
-  const themes = d.themes || [], th = themes.find((x) => x.group === S.medTab) || themes[0];
-  if (themes.length > 1) {
-    out.push(h('div', { class: 'tabkopf' }, h('div', { class: 'subtabs', role: 'tablist' }, ...themes.map((x) => h('button', { type: 'button', role: 'tab', class: x === th ? 'on' : null,
-      'aria-selected': String(x === th), onclick: async () => {
-        if (x === th) return;
-        S.medTab = x.group;
-        await refresh();
-        const on = document.querySelector('.subtabs .on'); // the page was drawn anew: the keyboard stays on the tab
-        if (on) on.focus({ preventScroll: true });
-      } }, t('theme.group.' + x.group)))), stor));
-  } else out.push(stor);
+  // Three tabs (design 154; nixny, 27.12.: sounds and GIFs apart): sounds, GIFs, sayings. Sounds and GIFs have the two
+  // halves under each other; in every tab at most one card is open, and in it one playlist or stage.
+  S.fold = S.fold || {};
+  S.medOpen = S.medOpen || { sounds: '', gifs: '', lines: '' };
+  S.medIn = S.medIn || {};
+  S.medOut = S.medOut || new Set();
+  const tab = MED_TABS.some((x) => x[0] === S.medTab) ? S.medTab : 'sounds';
+  out.push(h('div', { class: 'tabkopf' }, h('div', { class: 'subtabs', role: 'tablist' }, ...MED_TABS.map(([k, name]) => h('button', { type: 'button', role: 'tab', class: k === tab ? 'on' : null,
+    'aria-selected': String(k === tab), onclick: async () => {
+      if (k === tab) return;
+      S.medTab = k;
+      medStop();
+      await refresh();
+      const am = document.querySelector('.amain');
+      if (am) am.scrollTop = 0;
+      const on = document.querySelector('.subtabs .on'); // the page was drawn anew: the keyboard stays on the tab
+      if (on) on.focus({ preventScroll: true });
+    } }, t(name)))), stor));
   // Said above the pools, for everybody: who wonders why nothing plays finds the reason here.
   if (M.std) out.push(h('p', { class: 'stdaus' }, ic('ton-aus', 's'), h('span', {}, t(M.adm ? 'std.off_note' : 'std.off_note_member'))));
-  if (th) {
-    if (themes.length < 2) out.push(h('h3', { class: 'h3 halb' }, t('theme.group.' + th.group)));
-    if (th.prefix) out.push(medPlaylists(st, d, th.prefix, M));
-    for (const l of th.lists || []) {
-      const files = d.media.filter((m) => m.slot === l.id).sort((a, b) => b.created - a.created);
-      const gif = l.kind === 'gif';
-      out.push(medFold('med-' + l.id, MED_ICON[l.id] || 'ton', t('slot.' + l.id), files.length ? t(gif ? 'media.n_gifs' : 'media.n_files', { n: files.length }) : t('media.none'), 'slot.' + l.id,
-        () => [files.length || l.mode === 'one' ? '' : h('p', { class: 'leer' }, t(gif ? 'media.empty_gif' : M.std ? 'media.empty_off' : 'media.empty_sound')), medList(st, l, files, M.adm), ...(M.adm ? medTips(l.id) : [])]));
+  const themes = d.themes || [];
+  if (tab === 'lines') {
+    for (const th of themes) {
+      const groups = M.lines.filter((g) => (MED_LINES[th.group] || []).includes(g.group));
+      if (groups.length) out.push(medLines(st, th.group, groups, M.adm, M.std));
     }
-    const groups = M.lines.filter((g) => (MED_LINES[th.group] || []).includes(g.group));
-    if (groups.length) out.push(medLines(st, th.group, groups, M.adm, M.std));
+    return out;
   }
+  const staged = themes.some((th) => (th.lists || []).some((l) => l.id.startsWith('gif:'))); // false: a crew server from before the stages
+  if (tab === 'gifs' && staged) out.push(h('p', { class: 'hlp gifrat' }, h('b', {}, t('media.own_best') + ' '), t('media.own_best_text', { max: GIF_MAX })));
+  for (const th of themes) {
+    out.push(h('h3', { class: 'h3 halb' }, t('theme.group.' + th.group)));
+    const lists = th.lists || [];
+    if (tab === 'sounds') {
+      if (th.prefix) out.push(medPlaylistCard(st, M, th, X));
+      for (const l of lists) if (l.kind !== 'gif') out.push(medSoundCard(st, M, l, X));
+    } else if (staged) {
+      for (const g of GIF_GROUPS.filter((x) => x.half === th.group)) {
+        const stages = g.stages.filter((y) => lists.some((l) => l.id === 'gif:' + y));
+        if (stages.length) out.push(medGifCard(st, M, g, stages, X));
+      }
+    } else {
+      for (const l of lists) if (l.kind === 'gif') out.push(medSoundCard(st, M, l, X));
+    }
+  }
+  if (tab === 'gifs' && staged) out.push(medNoPlace(st, M, X));
   return out;
 }
 
@@ -2290,49 +2315,226 @@ function medStandard(st, M) {
   return box;
 }
 
-// medFold is a pool's card: the head folds it (as fold does), and under the head stands when it plays and how
-// likely, also while it is closed (nixny, 24.12.: "die chancen und bedingungen aber mit anschreiben").
-function medFold(id, icon, title, count, rule, kids) {
-  S.fold = S.fold || {};
-  const open = !!S.fold[id];
-  return h('section', { class: 'card pool' },
-    h('details', { class: 'adv', open: open || null, ontoggle: (e) => { if (e.target.open !== open) { S.fold[id] = e.target.open; refresh(); } } },
-      h('summary', {}, ic(icon, 's'), title, count ? h('em', {}, count) : '', medRule(rule))),
-    ...(open ? kids() : []));
+// ── The media page's cards (design 154) ──
+const MED_TABS = [['sounds', 'media.tab.sounds'], ['gifs', 'media.tab.gifs'], ['lines', 'lines.title']];
+const GIF_MAX = 3; // places of a stage, the crew's own and the standard ones together (nixny, 27.12.: "Ja, überall 3")
+// The occasions a GIF comes with (those with a song), two of them in stages as version 1 had them.
+const GIF_GROUPS = [
+  { id: 'tod100', half: 'deaths', icon: 'tod', stages: ['tod100', 'tod400', 'tod700'] },
+  { id: 'tod69', half: 'deaths', icon: 'siegel', stages: ['tod69'] },
+  { id: 'tod35', half: 'deaths', icon: 'tod', stages: ['tod35'], some: true },
+  { id: 'crew250', half: 'deaths', icon: 'crew', stages: ['crew250'] },
+  { id: 'level', half: 'good', icon: 'level', stages: ['level15', 'level60', 'level85', 'level95'] },
+  { id: 'akt', half: 'good', icon: 'akt', stages: ['akt'] },
+  { id: 'serie', half: 'good', icon: 'map', stages: ['serie'] },
+];
+const LICENCE = { 'CC0-1.0': 'CC0', 'CC-BY-4.0': 'CC BY 4.0', 'CC-BY-3.0': 'CC BY 3.0' };
+const medLang = () => (S.lang === 'de' ? 'de' : 'en');
+const stdFile = (id) => ((S.std0 || {}).files || {})[id] || { title: {} };
+const stdTitle = (id) => stdFile(id).title[medLang()] || stdFile(id).title.en || id;
+const stdBy = (id) => t('media.by_std', { author: stdFile(id).author || '', licence: LICENCE[stdFile(id).licence] || t('media.public_domain') });
+const stdSound = (id) => ({ id: 'std:' + id, name: stdTitle(id), src: '/std/' + encodeURIComponent(id) + '.mp3' });
+const hasText = (k) => !!(S.dict[k] || S.fallback[k]);
+const gifStageName = (y) => (hasText('gifs.stage.' + y) ? t('gifs.stage.' + y) : t('gifs.' + ((GIF_GROUPS.find((g) => g.stages.includes(y)) || {}).id || y)));
+
+// medStd sorts the starter pack for this crew: at[list] are the standard files that play in a list, out[list] those
+// the crew took out of it, names[list] a standard playlist's name. The crew's changes come with its media
+// (d.standard: id → "" for taken out, or the stage a GIF was put into); without that field the server is from before
+// the pack. With the crew's switch off nothing of the pack shows.
+function medStd(M) {
+  const at = {}, out = {}, names = {}, lists = (S.std0 || {}).lists || [], changed = M.d.standard;
+  const on = !!changed && !M.std && lists.length > 0;
+  for (const L of lists) {
+    if (L.name) names[L.slot] = L.name[medLang()] || L.name.en;
+    if (!on) continue;
+    for (const id of L.items) {
+      const place = id in changed ? changed[id] : L.slot;
+      if (place) (at[place] = at[place] || []).push(id); else (out[L.slot] = out[L.slot] || []).push(id);
+    }
+  }
+  return { on, at, out, names };
+}
+
+// medKlapp: only one open. What is opened stays under the mouse though something above it folds (design: klapp()).
+const medKlapp = (key, act) => async (e) => {
+  e.preventDefault();
+  const y = e.currentTarget.getBoundingClientRect().top;
+  act();
+  medStop();
+  await refresh();
+  const am = document.querySelector('.amain'), n = document.querySelector('[data-k="' + key + '"]');
+  if (!am || !n) return;
+  am.scrollTop += n.getBoundingClientRect().top - y;
+  const up = n.getBoundingClientRect().top - am.getBoundingClientRect().top;
+  if (up < 0) am.scrollTop += up - 12;
+  n.focus({ preventScroll: true });
+};
+// medCard is a card of a tab: its head opens it and closes the tab's other one; under the head stands when it plays
+// and how likely, also while it is closed (nixny, 24.12.). ontoggle marks it as keeping its own state (uiKeep).
+const medCard = (tab, id, icon, title, count, when, odds) => h('section', { class: 'card pool' },
+  h('details', { class: 'adv', open: S.medOpen[tab] === id || null, ontoggle: () => {} },
+    h('summary', { 'data-k': id, onclick: medKlapp(id, () => { S.medOpen[tab] = S.medOpen[tab] === id ? '' : id; }) }, ic(icon, 's'), h('span', {}, title), h('em', {}, count),
+      h('dl', { class: 'wann' }, h('dt', {}, t('media.when')), h('dd', {}, when), h('dt', {}, t('media.odds')), h('dd', {}, odds)))));
+// medHead is the head of a playlist or stage inside a card: one of them is open.
+const medHead = (card, id, name, count) => {
+  const open = S.medIn[card] === id;
+  return h('button', { class: 'zkopf', type: 'button', 'aria-expanded': String(open), 'data-k': card + '/' + id, onclick: medKlapp(card + '/' + id, () => { S.medIn[card] = open ? '' : id; }) }, h('b', {}, name), h('em', {}, count));
+};
+
+// medStdRow is a clip of the starter pack in a list: who made it and under which licence, as a link to where it is
+// from (that is the credit the licences ask for, in the app itself). The bin takes it out, it is not deleted.
+function medStdRow(st, M, id, label) {
+  const f = stdFile(id), m = stdSound(id);
+  return h('div', { class: 'clip' }, label ? h('span', { class: 'pos' }, label) : '',
+    h('button', { class: 'play' + ((S.medPlay || {}).id === m.id ? ' on' : ''), 'data-clip': m.id, 'aria-label': t('media.listen', { name: m.name }), onclick: () => medPlay(m) }, ic('play', 's')),
+    h('div', { class: 'cf' }, h('b', {}, m.name), h('span', {}, f.secs ? medNum(f.secs, 1) + ' s · ' : '', h('a', { class: 'lnk', href: f.source || null, target: '_blank', rel: 'noopener noreferrer' }, stdBy(id)))),
+    h('div', { class: 'ca' }, ...(M.adm ? [h('button', { class: 'btn ter', onclick: () => medAct(st, '/api/v2/crew/media/test', { id: m.id }, t('media.tested')) }, t('media.test')),
+      h('button', { class: 'del', 'aria-label': t('media.delete_named', { name: m.name }), onclick: () => medAct(st, '/api/v2/crew/media/standard', { ids: [id], out: true }) }, ic('papierkorb', 's'))] : [])));
+}
+
+// medTaken: what the crew took out of a list, folded at its end; back one by one or all at once, into the old order.
+function medTaken(st, M, key, ids, one) {
+  if (!ids.length || !M.adm) return '';
+  const open = S.medOut.has(key), back = (list) => medAct(st, '/api/v2/crew/media/standard', { ids: list });
+  return h('div', { class: 'heraus' }, h('button', { class: 'kopf', type: 'button', 'aria-expanded': String(open), onclick: () => { if (open) S.medOut.delete(key); else S.medOut.add(key); refresh(); } }, t(open ? 'media.taken_hide' : 'media.taken_show', { n: ids.length })),
+    open ? h('section', { class: 'plst' }, !one && ids.length > 1 ? h('div', { class: 'vorzeile' }, h('button', { class: 'btn ter', onclick: () => back(ids) }, t('media.restore_all'))) : '',
+      ...ids.map((id) => { const m = stdSound(id); return h('div', { class: 'clip' }, h('button', { class: 'play' + ((S.medPlay || {}).id === m.id ? ' on' : ''), 'data-clip': m.id, 'aria-label': t('media.listen', { name: m.name }), onclick: () => medPlay(m) }, ic('play', 's')),
+        h('div', { class: 'cf' }, h('b', {}, m.name), h('span', {}, stdBy(id))), h('div', { class: 'ca' }, h('button', { class: 'btn ter', onclick: () => back([id]) }, t('lines.restore')))); })) : '');
+}
+
+// medSoundCard is a list of sounds or songs: the pack's clips the crew kept, then its own, then what it took out.
+// The song for the 69th death is one: the crew's own stands for the standard one, which comes back by itself when
+// the own one goes (the infrastructure session's rule). Also a pool of GIFs on a crew server from before the stages.
+function medSoundCard(st, M, l, X) {
+  const gif = l.kind === 'gif', one = l.mode === 'one', tab = gif ? 'gifs' : 'sounds';
+  const files = M.d.media.filter((m) => m.slot === l.id).sort((a, b) => b.created - a.created);
+  const std = one && files.length ? [] : X.at[l.id] || [], n = std.length + files.length;
+  const card = medCard(tab, l.id, MED_ICON[l.id] || 'ton', t('slot.' + l.id), n ? t(gif ? 'media.n_gifs' : 'media.n_files', { n }) : t('media.none'), t('slot.' + l.id + '.when'), t('slot.' + l.id + '.odds'));
+  if (S.medOpen[tab] !== l.id) return card;
+  if (!n && !one) card.append(h('p', { class: 'leer' }, t(gif ? 'media.empty_gif' : M.std ? 'media.empty_off' : 'media.empty_sound')));
+  const sec = medList(st, l, files, M.adm);
+  sec.prepend(...std.map((id) => medStdRow(st, M, id)));
+  card.append(sec, medTaken(st, M, l.id, one && files.length ? [] : X.out[l.id] || [], one), ...(M.adm && !gif ? medTips(l.id) : []));
+  return card;
+}
+
+// medPlaylistCard is a half's playlists ("streak:<name>", "mapserie:<name>"): the pack's, with the crew's own clips
+// after the standard ones, then the crew's own playlists, and the field for a new one. One of them is open.
+function medPlaylistCard(st, M, th, X) {
+  const pre = th.prefix, d = M.d;
+  const stdSlots = Object.keys(X.names).filter((x) => x.startsWith(pre + ':'));
+  const own = [...new Set(d.media.filter((m) => m.slot.startsWith(pre + ':')).map((m) => m.slot))];
+  if (M.newList && M.newList.startsWith(pre + ':') && !own.includes(M.newList)) own.push(M.newList);
+  const slots = [...stdSlots.filter((x) => X.on || own.includes(x)), ...own.filter((x) => !stdSlots.includes(x)).sort()];
+  const filesOf = (x) => d.media.filter((m) => m.slot === x).sort((a, b) => a.name.localeCompare(b.name));
+  const live = slots.filter((x) => (X.at[x] || []).length + filesOf(x).length).length;
+  const card = medCard('sounds', pre, MED_ICON[pre], t('slot.' + pre), live ? t('media.n_playlists', { n: live }) : t('media.none'), t('slot.' + pre + '.when'), t('slot.' + pre + '.odds'));
+  if (S.medOpen.sounds !== pre) return card;
+  if (!slots.length) card.append(h('p', { class: 'leer' }, t(M.std ? 'media.empty_off' : 'media.empty_sound')));
+  const first = pre === 'mapserie' ? 10 : 2, what = t(first === 10 ? 'media.step_map' : 'media.step_death');
+  for (const x of slots) {
+    const std = X.at[x] || [], files = filesOf(x), n = std.length + files.length;
+    const sec = h('section', { class: 'plst zu' }, medHead(pre, x, X.names[x] || x.split(':')[1], n ? t('media.n_files', { n }) : t((X.out[x] || []).length ? 'media.taken_out' : 'media.none')));
+    if (S.medIn[pre] === x) {
+      const label = (i) => t(n > 1 && i === n - 1 ? 'media.step_last' : 'media.step', { n: first + i, what });
+      if (n) sec.append(h('div', { class: 'vorzeile' }, n > 1 ? h('button', { class: 'btn ter', onclick: () => medPlayAll([...std.map(stdSound), ...files]) }, t('media.listen_all')) : '',
+        M.adm && std.length ? h('button', { class: 'btn ter', onclick: () => medAct(st, '/api/v2/crew/media/standard', { ids: std, out: true }) }, t('media.all_out')) : ''));
+      sec.append(...std.map((id, i) => medStdRow(st, M, id, label(i))));
+      sec.append(...medList(st, { id: x, kind: 'sound', mode: 'playlist' }, files, M.adm, '', std.length).childNodes, medTaken(st, M, x, X.out[x] || []));
+    }
+    card.append(sec);
+  }
+  if (M.adm) {
+    const nl = { v: '' };
+    card.append(h('div', { class: 'thfoot' }, h('div', { class: 'fld' }, h('label', { for: 'newpl-' + pre }, t('media.new_playlist')),
+      h('input', { id: 'newpl-' + pre, class: 'inp', maxlength: 30, oninput: (e) => { nl.v = e.target.value; } })),
+    h('button', { class: 'btn sec', onclick: () => {
+      const name = nl.v.trim();
+      if (!/^[\p{L}\p{N} _.\-]{1,30}$/u.test(name)) return msg(t('media.playlist_name'), true);
+      M.newList = pre + ':' + name;
+      S.medIn[pre] = M.newList;
+      document.getElementById('newpl-' + pre).value = ''; // used: the field is drawn empty again (uiKeep)
+      refresh();
+    } }, ic('musik', 's'), t('media.add_playlist')), h('p', {}, t('media.order_hint'))), ...medTips(pre));
+  }
+  return card;
+}
+
+// A picture's size in a card of GIFs: three beside each other, one under the other in a narrow window (design).
+const medPicWidth = () => { const ap = document.querySelector('.ap'), b = (ap ? ap.clientWidth : 640) - 36; return innerWidth <= 700 ? b : Math.floor((b - 24) / 3); };
+// medPic is a GIF's picture in its field: of the pack from the app, of the crew from its files, or from Giphy.
+function medPic(ref, m) {
+  const b = medPicWidth(), img = new Image(Math.round(b), Math.round(b * 150 / 346));
+  img.className = 'film';
+  img.alt = '';
+  const field = h('div', { class: 'feld' }, img), gone = () => { img.replaceWith(ic('bild')); };
+  if (ref) img.src = '/std/' + encodeURIComponent(ref) + '.webp';
+  else (m.giphy ? giphyPic(m.giphy, ['200.gif', '200w.gif']) : medBlob(m.url)).then((u) => { img.src = u; }).catch(gone); // data: the GIF itself
+  img.onerror = gone;
+  return field;
+}
+const medTile = (field, name, info, title, ...tools) => h('div', { class: 'pbild' }, field, h('b', {}, name), h('span', { class: 'qz', title: title || null }, info), tools.length ? h('div', { class: 'ca' }, ...tools) : '');
+
+// medPlaces are the three places of a stage: the crew's own GIFs, then the pack's, then the ways into a free place,
+// a file of one's own first (nixny, 27.12.: own uploads are better, they lie with every player beforehand). The bin
+// takes a GIF out of the stage, it then lies in "without a place"; nothing is deleted here.
+function medPlaces(st, M, stage, X) {
+  const slot = 'gif:' + stage, own = M.d.media.filter((m) => m.slot === slot).sort((a, b) => a.created - b.created), std = X.at[slot] || [];
+  const test = (id, name) => h('button', { class: 'btn ter', 'aria-label': name + ': ' + t('media.test'), onclick: () => medAct(st, '/api/v2/crew/media/test', { id }, t('media.tested')) }, t('media.test_gif'));
+  const bin = (name, act) => h('button', { class: 'del', 'aria-label': t('media.delete_named', { name }), onclick: act }, ic('papierkorb', 's'));
+  const p = h('div', { class: 'platz' },
+    ...own.map((m) => medTile(medPic('', m), m.name, m.giphy ? t('giphy.from') : m.by ? t('media.by', { name: m.by, date: medDay(m.created) }) : medDay(m.created), '',
+      ...(M.adm ? [test(m.id, m.name), bin(m.name, () => medAct(st, '/api/v2/crew/media/update', { id: m.id, slot: 'gif:none' }))] : []))),
+    ...std.map((id) => medTile(medPic(id), stdTitle(id), h('a', { class: 'lnk', href: stdFile(id).source || null, target: '_blank', rel: 'noopener noreferrer' }, stdBy(id)), stdBy(id),
+      ...(M.adm ? [test('std:' + id, stdTitle(id)), bin(stdTitle(id), () => medAct(st, '/api/v2/crew/media/standard', { ids: [id], out: true }))] : []))));
+  if (M.adm && own.length + std.length < GIF_MAX) {
+    const l = { id: slot, kind: 'gif', mode: 'gifs' }, add = medFile(st, l, '');
+    p.append(h('div', { class: 'pbild frei' }, h('div', { class: 'addclip', role: 'button', tabindex: '0', onclick: () => add.querySelector('input').click(),
+      onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); add.querySelector('input').click(); } } }, ic('upload', 's'), h('span', {}, h('b', {}, t('media.add_gif')), ' ' + t('media.limits_gif')), add),
+    medLinkWay(st, l, own)));
+  }
+  return p;
+}
+
+// medGifCard is an occasion's GIFs: one stage, or several of which one is open.
+function medGifCard(st, M, g, stages, X) {
+  const n = (y) => M.d.media.filter((m) => m.slot === 'gif:' + y).length + (X.at['gif:' + y] || []).length;
+  const many = stages.length > 1, first = n(stages[0]);
+  const odds = many ? t('media.odds_stage') : first ? t(g.some ? 'media.odds12_n' : 'media.odds_n', { n: first }) : t('media.empty_gif');
+  const card = medCard('gifs', g.id, g.icon, t('gifs.' + g.id), many ? t('media.n_stages', { n: stages.length }) : first ? t('media.n_of', { n: first, of: GIF_MAX }) : t('media.stage_empty'), t('gifs.' + g.id + '.when'), odds);
+  if (S.medOpen.gifs !== g.id) return card;
+  if (!many) { card.append(h('div', { class: 'einzeln' }, medPlaces(st, M, stages[0], X))); return card; }
+  if (S.medIn[g.id] === undefined) S.medIn[g.id] = stages[0];
+  for (const y of stages) card.append(h('section', { class: 'plst zu' }, medHead(g.id, y, gifStageName(y), n(y) ? t('media.n_of', { n: n(y), of: GIF_MAX }) : t('media.stage_empty')), S.medIn[g.id] === y ? medPlaces(st, M, y, X) : ''));
+  return card;
+}
+
+// medNoPlace is what has no place: GIFs taken out of a stage, and what found none when the crew moved to stages.
+// They do not play and never go by themselves. The creator puts one into a stage with room, and deletes an own one
+// here and only here. The crew's own on top, the pack's folded below.
+function medNoPlace(st, M, X) {
+  const own = M.d.media.filter((m) => m.slot === 'gif:none').sort((a, b) => a.created - b.created);
+  const std = Object.entries(X.out).filter(([slot]) => slot.startsWith('gif:')).flatMap(([, ids]) => ids);
+  if (!own.length && !std.length) return '';
+  const stages = (M.d.themes || []).flatMap((th) => th.lists || []).filter((l) => l.id.startsWith('gif:')).map((l) => l.id.slice(4));
+  const free = stages.filter((y) => M.d.media.filter((m) => m.slot === 'gif:' + y).length + (X.at['gif:' + y] || []).length < GIF_MAX);
+  const into = (name, act) => (M.adm ? [h('select', { 'aria-label': name + ': ' + t('media.place_in'), disabled: !free.length, onchange: (e) => { if (e.target.value) act('gif:' + e.target.value); } },
+    h('option', { value: '' }, t(free.length ? 'media.place_in' : 'media.place_none')), ...free.map((y) => h('option', { value: y }, gifStageName(y))))] : []);
+  const fld = (tile) => { const ca = tile.querySelector('.ca'); if (ca) ca.classList.add('fld'); return tile; };
+  const show = S.medOut.has('gif:none');
+  return h('section', { class: 'card pool', id: 'ohneplatz' }, h('div', { class: 'skopf' }, ic('bild', 's'), h('b', {}, t('media.no_place')), h('em', {}, t('media.n_gifs', { n: own.length + std.length }))),
+    h('p', { class: 'hlp' }, t('media.no_place_text')),
+    own.length ? h('div', { class: 'platz' }, ...own.map((m) => fld(medTile(medPic('', m), m.name, m.giphy ? t('giphy.from') : m.by ? t('media.by', { name: m.by, date: medDay(m.created) }) : medDay(m.created), '',
+      ...into(m.name, (slot) => medAct(st, '/api/v2/crew/media/update', { id: m.id, slot })),
+      ...(M.adm ? [h('button', { class: 'del', 'aria-label': t('media.delete_named', { name: m.name }), onclick: () => medAct(st, '/api/v2/crew/media/delete', { id: m.id }, t('media.deleted')) }, ic('papierkorb', 's'))] : []))))) : '',
+    std.length ? h('div', { class: 'heraus' }, h('button', { class: 'kopf', type: 'button', 'aria-expanded': String(show), onclick: () => { if (show) S.medOut.delete('gif:none'); else S.medOut.add('gif:none'); refresh(); } }, t('media.no_place_std', { n: std.length })),
+      show ? h('div', { class: 'platz' }, ...std.map((id) => fld(medTile(medPic(id), stdTitle(id), stdBy(id), stdBy(id), ...into(stdTitle(id), (slot) => medAct(st, '/api/v2/crew/media/standard', { ids: [id], slot })))))) : '') : '');
 }
 
 // medRule says in two short rows when a pool plays and how likely (texts <key>.when and <key>.odds). It is part of the
 // card's head, so the light under the mouse covers it too and a press on it opens the card (nixny, 26.12.: "hier das
 // hover sieht bugged aus").
 const medRule = (key) => h('dl', { class: 'wann' }, h('dt', {}, t('media.when')), h('dd', {}, t(key + '.when')), h('dt', {}, t('media.odds')), h('dd', {}, t(key + '.odds')));
-
-// medPlaylists is the pool of a half's playlists ("streak:<name>", "mapserie:<name>"): each with its clips in the
-// order of their names, and the field for a new one.
-function medPlaylists(st, d, prefix, M) {
-  const own = [...new Set(d.media.filter((m) => m.slot.startsWith(prefix + ':')).map((m) => m.slot))];
-  if (M.newList && M.newList.startsWith(prefix + ':') && !own.includes(M.newList)) own.push(M.newList);
-  return medFold('med-' + prefix, MED_ICON[prefix], t('slot.' + prefix), own.length ? t('media.n_playlists', { n: own.length }) : t('media.none'), 'slot.' + prefix, () => {
-    const kids = own.sort().map((id) => {
-      const l = { id, kind: 'sound', mode: 'playlist' };
-      return medList(st, l, d.media.filter((m) => m.slot === id).sort((a, b) => a.name.localeCompare(b.name)), M.adm, t('media.playlist', { name: id.split(':')[1] }));
-    });
-    if (!own.length) kids.push(h('p', { class: 'leer' }, t(M.std ? 'media.empty_off' : 'media.empty_sound')));
-    if (M.adm) {
-      const nl = { v: '' };
-      kids.push(h('div', { class: 'thfoot' }, h('div', { class: 'fld' }, h('label', { for: 'newpl-' + prefix }, t('media.new_playlist')),
-        h('input', { id: 'newpl-' + prefix, class: 'inp', maxlength: 30, oninput: (e) => { nl.v = e.target.value; } })),
-      h('button', { class: 'btn sec', onclick: () => {
-        const name = nl.v.trim();
-        if (!/^[\p{L}\p{N} _.\-]{1,30}$/u.test(name)) return msg(t('media.playlist_name'), true);
-        M.newList = prefix + ':' + name;
-        document.getElementById('newpl-' + prefix).value = ''; // used: the field is drawn empty again (uiKeep)
-        refresh();
-      } }, ic('musik', 's'), t('media.add_playlist')), h('p', {}, t('media.order_hint'))));
-    }
-    if (M.adm) kids.push(...medTips(prefix));
-    return kids;
-  });
-}
 
 // medTips: what the first crew puts into this pool, each as a link the system's browser opens (nixny, 25.12.:
 // "vorschläge als link zu youtube oder zu giphy je nach dem"): a GIF to its page on Giphy, a song or sound to a search
@@ -2345,6 +2547,7 @@ function medTips(key) {
   if (!tips.length) return [];
   const lang = S.lang === 'de' ? 'de' : 'en';
   const gif = tips.some((x) => x.id);
+  if (gif) return []; // the first crew's GIFs on Giphy: no longer offered, the pack brings free ones (design 154)
   const id = 'tips-' + key, open = !!S.fold[id];
   const head = h('details', { class: 'adv', open: open || null, ontoggle: (e) => { if (e.target.open !== open) { S.fold[id] = e.target.open; refresh(); } } },
     h('summary', {}, t(gif ? 'giphy.tips' : 'media.tips', { n: tips.length })));
@@ -2360,12 +2563,13 @@ function medTips(key) {
 // medList is one list (design .plst): its clips with play, test, remove, and the add field. A playlist has a head
 // with its name and says at each clip when it comes ("2. Tod"; the last one repeats); a pool's list stands under the
 // pool's own head.
-function medList(st, l, files, adm, title) {
+function medList(st, l, files, adm, title, off = 0) {
   const gif = l.kind === 'gif';
   const sec = h('section', { class: 'plst' + (l.mode === 'playlist' ? '' : ' nolab') },
     title ? h('div', { class: 'plh' }, h('b', {}, title), h('span', {}, t('media.n_files', { n: files.length }))) : '');
   const first = l.id.startsWith('mapserie:') ? 10 : 2; // the step of clip 1 (triggers: clip n for the n-th step)
-  const step = (i) => t(files.length > 1 && i === files.length - 1 ? 'media.step_last' : 'media.step', { n: first + i, what: t(first === 10 ? 'media.step_map' : 'media.step_death') });
+  const all = off + files.length; // off: the standard clips before them (medPlaylistCard)
+  const step = (i) => t(all > 1 && off + i === all - 1 ? 'media.step_last' : 'media.step', { n: first + off + i, what: t(first === 10 ? 'media.step_map' : 'media.step_death') });
   files.forEach((m, i) => {
     let play;
     let gone = null; // a GIF on Giphy that does not load (design: the row is .fehlt and says so)
@@ -2403,14 +2607,8 @@ function medList(st, l, files, adm, title) {
       onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); add.querySelector('input').click(); } } },
     ic('upload', 's'), h('span', {}, h('b', {}, l.mode === 'one' && files.length ? t('media.replace_one') : gif ? t('media.add_gif') : l.mode === 'playlist' ? t('media.add_clip') : t(l.kind === 'song' ? 'media.add_song' : 'media.add')),
       t(gif ? 'media.limits_gif' : 'media.limits_sound')), add);
-    if (gif) {
-      // A GIF pool has three ways in: a link to a GIF on Giphy, the first crew's GIFs all at once, a file of one's own.
-      const has = new Set(files.filter((m) => m.giphy).map((m) => m.giphy));
-      const first = ((S.medTips || {})[l.id] || []).filter((x) => x.id && !has.has(x.id));
-      const lang = S.lang === 'de' ? 'de' : 'en';
-      sec.append(gifWays({ id: 'glink-' + l.id, n: first.length, link: () => medGiphyLink(st, l, has),
-        first: () => medGiphyAdd(st, l, first.map((x) => ({ giphy: x.id, name: (x[lang] || x.en || '').slice(0, 60) })), t('giphy.first_done')), file }));
-    } else sec.append(file);
+    if (gif) sec.append(h('div', { class: 'gwege' }, file, medLinkWay(st, l, files))); // a crew server from before the stages: its two pools
+    else sec.append(file);
   }
   return sec;
 }
@@ -2437,20 +2635,9 @@ async function giphyPic(id, versions) {
   throw new Error('giphy.gone');
 }
 
-// gifWays are the ways into a GIF pool, for whoever runs the crew (design 154, .gwege): a link from Giphy, the first
-// crew's GIFs all at once (only their ids; gone once all are in), a file of one's own. o: id (of the first way: the focus
-// finds back to it when the page was drawn anew), n (how many of the first
-// crew's are missing), link(), first() (puts them in), file (the add field as before, .addclip).
-function gifWays(o) {
-  const way = (icon, head, text, onclick, id) => h('button', { type: 'button', id, class: 'addclip', onclick }, ic(icon, 's'), h('span', {}, h('b', {}, head), text));
-  return h('div', { class: 'gwege' }, way('kette', t('giphy.link'), t('giphy.link_sub'), o.link, o.id),
-    o.n ? way('download', t('giphy.first'), t('giphy.first_sub', { n: o.n }), async (e) => {
-      const b = e.currentTarget;
-      if (!(await dialog({ title: t('giphy.first_ask', { n: o.n }), text: t('giphy.first_text'), ok: t('giphy.first_ok') }))) return;
-      b.setAttribute('aria-busy', 'true');
-      await o.first();
-    }) : '', o.file);
-}
+// medLinkWay is the way "paste a Giphy link" into a list of GIFs.
+const medLinkWay = (st, l, files) => h('button', { type: 'button', class: 'addclip', id: 'glink-' + l.id, onclick: () => medGiphyLink(st, l, new Set(files.filter((m) => m.giphy).map((m) => m.giphy))) },
+  ic('kette', 's'), h('span', {}, h('b', {}, t('giphy.link')), ' ' + t('giphy.link_sub')));
 
 // medGiphyAdd puts GIFs into a pool by their ids on Giphy; the crew takes them or says why not.
 async function medGiphyAdd(st, l, items, done) {
@@ -2697,11 +2884,8 @@ function medFile(st, l, replaces) {
 function medLines(st, half, groups, adm, stdOff) {
   const n0 = groups.reduce((a, g) => a + g.items.filter((x) => x.std && !x.off).length, 0);
   const n1 = groups.reduce((a, g) => a + g.items.filter((x) => x.own).length, 0);
-  S.fold = S.fold || {};
-  const id = 'med-lines-' + half, shown = !!S.fold[id];
-  const card = h('section', { class: 'card pool' },
-    h('details', { class: 'adv', open: shown || null, ontoggle: (e) => { if (e.target.open !== shown) { S.fold[id] = e.target.open; refresh(); } } },
-      h('summary', {}, ic('meldung', 's'), t('lines.title'), h('em', {}, t(stdOff ? 'lines.count_off' : 'lines.count', { std: n0, own: n1 })), medRule('lines.' + half))));
+  const id = 'lines-' + half, shown = S.medOpen.lines === id;
+  const card = medCard('lines', id, 'meldung', t('theme.group.' + half), t(stdOff ? 'lines.count_off' : 'lines.count', { std: n0, own: n1 }), t('lines.' + half + '.when'), t('lines.' + half + '.odds'));
   if (!shown) return card;
   const sec = h('section', { class: 'plst sprs' + (stdOff ? ' nureigen' : '') });
   card.append(h('p', { class: 'leer' }, stdOff ? t('lines.intro_off') + ' ' : '', ...phText(t('lines.intro')), adm && !stdOff ? ' ' + t('lines.intro_adm') : ''), sec);
