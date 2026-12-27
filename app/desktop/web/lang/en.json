@@ -767,6 +767,7 @@
   "media.add_clip": "Add a clip",
   "media.limits_gif": "GIF/WebP up to 10 MB",
   "media.limits_sound": "Sounds and songs MP3/OGG up to 45 s (sounds 2 MB, songs 4 MB)",
+  "giphy.server_old": "Your crew's server is older and does not know GIFs from Giphy yet. It works after its update.",
   "ovt.hear_hint_off": "This is for you only; the others still hear everything. The crew's standard things are off: where you switch something off, the card stays silent.",
   "ovt.hear_hint_off@solo": "The standard things are off: where you switch something off, the card stays silent.",
   "err.giphy.none": "The app finds no GIF under this link. Copy the link from the page of the GIF.",

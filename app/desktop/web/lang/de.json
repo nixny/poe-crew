@@ -767,6 +767,7 @@
   "media.add_clip": "Clip anhängen",
   "media.limits_gif": "GIF/WebP bis 10 MB",
   "media.limits_sound": "Töne und Songs MP3/OGG bis 45 s (Töne 2 MB, Songs 4 MB)",
+  "giphy.server_old": "Der Server deiner Crew ist älter und kennt GIFs von Giphy noch nicht. Nach seinem Update geht es.",
   "ovt.hear_hint_off": "Das gilt nur für dich, die anderen hören weiter alles. Die Standard-Sachen der Crew sind aus: Wo du etwas abstellst, bleibt die Karte stumm.",
   "ovt.hear_hint_off@solo": "Die Standard-Sachen sind aus: Wo du etwas abstellst, bleibt die Karte stumm.",
   "err.giphy.none": "Unter diesem Link findet die App kein GIF. Kopier den Link von der Seite des GIFs.",

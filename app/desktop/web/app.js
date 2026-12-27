@@ -2455,7 +2455,8 @@ function gifWays(o) {
 // medGiphyAdd puts GIFs into a pool by their ids on Giphy; the crew takes them or says why not.
 async function medGiphyAdd(st, l, items, done) {
   const r = await crewApi('POST', '/api/v2/crew/media/giphy', { slot: l.id, items });
-  if (!r.ok) { msg(crewErr(r), true); await loadMedia(st); return false; }
+  // A crew server from before this could be done answers that it knows no such address: said as what it is.
+  if (!r.ok) { msg(r.status === 404 || r.status === 405 ? t('giphy.server_old') : crewErr(r), true); await loadMedia(st); return false; }
   msg(r.data.added ? done : t('giphy.there'));
   await loadMedia(st);
   return true;
