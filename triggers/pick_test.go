@@ -13,12 +13,15 @@ func TestPick(t *testing.T) {
 		{Sum: "f1", Name: "furz1.mp3", List: "death_random"}, {Sum: "f2", Name: "furz2.mp3", List: "death_random"}, {Sum: "h1", Name: "hupe-1.mp3", List: "death_random"}, {Sum: "h2", Name: "hupe-2.mp3", List: "death_random"},
 		{Sum: "p2", Name: "02-zwei.mp3", List: "streak:CS"}, {Sum: "p1", Name: "01-eins.mp3", List: "streak:CS"},
 		{Sum: "m1", Name: "01.mp3", List: "mapserie:Go"}, {Sum: "m2", Name: "02.mp3", List: "mapserie:Go"},
-		{Sum: "bad", Name: "x.gif", List: "gif_bad"}, {Sum: "good", Name: "y.gif", List: "gif_good"},
 	}
+	for _, stage := range []string{"tod100", "tod400", "tod700", "tod69", "tod35", "crew250", "level15", "level60", "level85", "level95", "akt", "serie"} {
+		files = append(files, File{Sum: stage, Name: "x.gif", List: "gif:" + stage})
+	}
+	files = append(files, File{Sum: "nowhere", Name: "x.gif", List: "gif:none"})
 	st := &PickState{}
 	one := func(c Card, list string, rnd Rand) Card {
 		cs := []Card{c}
-		Pick(cs, files, st, list, list, rnd)
+		Pick(cs, files, st, list, list, 0, rnd)
 		return cs[0]
 	}
 	// Only a song brings a GIF, and only songs, fun sounds and playlists are the crew's: the rest is the app's own sound.
@@ -33,7 +36,7 @@ func TestPick(t *testing.T) {
 	seen := []string{}
 	for i := 0; i < 9; i++ {
 		c := one(Card{Kind: "death", Milestone: 100, Song: "death"}, "", nil)
-		if seen = append(seen, c.File); c.Gif != "bad" {
+		if seen = append(seen, c.File); c.Gif != "tod100" {
 			t.Fatalf("song without its GIF: %+v", c)
 		}
 	}
@@ -43,14 +46,14 @@ func TestPick(t *testing.T) {
 		}
 	}
 	// Two pools: deaths (also the crew's, and the 69th without a song of its own) and good news.
-	for song, want := range map[string][2]string{"crew": {"s", "bad"}, "nice": {"s", "bad"}, "level": {"l", "good"}, "act": {"l", "good"}, "map": {"l", "good"}} {
+	for song, want := range map[string][2]string{"crew": {"s", "crew250"}, "nice": {"s", "tod69"}, "level": {"l", "level15"}, "act": {"l", "akt"}, "map": {"l", "serie"}} {
 		if c := one(Card{Song: song}, "", nil); !strings.HasPrefix(c.File, want[0]) || c.Gif != want[1] {
 			t.Errorf("%s: %+v", song, c)
 		}
 	}
 	files = append(files, File{Sum: "n1", List: "song_milestone", Created: 1}, File{Sum: "n2", List: "song_milestone", Created: 2})
 	for range 5 { // its own song, once there is one: the newest
-		if c := one(Card{Kind: "death", Milestone: 69, Song: "nice"}, "", nil); c.File != "n2" || c.Gif != "bad" {
+		if c := one(Card{Kind: "death", Milestone: 69, Song: "nice"}, "", nil); c.File != "n2" || c.Gif != "tod69" {
 			t.Fatalf("69th: %+v", c)
 		}
 	}
@@ -83,8 +86,45 @@ func TestPick(t *testing.T) {
 			t.Errorf("%d maps with the playlist: %+v", n, c)
 		}
 	}
-	if c := one(Card{Kind: "map", Count: 25, Song: "map"}, "mapserie:Go", nil); c.File != "l1" || c.Gif != "good" {
+	if c := one(Card{Kind: "map", Count: 25, Song: "map"}, "mapserie:Go", nil); c.File != "l1" || c.Gif != "serie" {
 		t.Errorf("25 maps: %+v", c)
+	}
+}
+
+// Every occasion has GIFs of its own, and the hundreds and the levels have stages. Without a song there is none.
+func TestGifStages(t *testing.T) {
+	songs := []File{{Sum: "d", List: "song_death"}, {Sum: "g", List: "song_good"}}
+	pick := func(c Card, level int, files ...File) Card {
+		cs := []Card{c}
+		Pick(cs, files, &PickState{}, "", "", level, nil)
+		return cs[0]
+	}
+	try := func(c Card, level int, want string) {
+		t.Helper()
+		var gifs []File
+		for _, l := range []string{"tod100", "tod400", "tod700", "tod69", "tod35", "crew250", "level15", "level60", "level85", "level95", "akt", "serie", "none"} {
+			gifs = append(gifs, File{Sum: l, List: "gif:" + l})
+		}
+		if got := pick(c, level, append(gifs, songs...)...); got.Gif != want || got.File == "" {
+			t.Errorf("%+v, level %d: %+v, want %s", c, level, got, want)
+		}
+		if got := pick(c, level, gifs...); got.Gif != "" || got.File != "" {
+			t.Errorf("%+v without a song: %+v", c, got)
+		}
+	}
+	for n, want := range map[int]string{100: "tod100", 300: "tod100", 400: "tod400", 600: "tod400", 700: "tod700", 1500: "tod700", 35: "tod35", 350: "tod35", 1750: "tod35"} {
+		try(Card{Kind: "death", Milestone: n, Song: "death"}, 0, want)
+	}
+	for level, want := range map[int]string{15: "level15", 50: "level15", 60: "level60", 84: "level60", 86: "level85", 94: "level85", 95: "level95", 100: "level95"} {
+		try(Card{Kind: "level", Song: "level"}, level, want)
+	}
+	try(Card{Kind: "crew", Milestone: 500, Song: "crew"}, 0, "crew250")
+	// A standard playlist plays in its own order, the clips the crew added to it come after.
+	l := []File{{Sum: "own", Name: "00", List: "streak:std-no"}, {Sum: "std:b", Name: "a", List: "streak:std-no", Pos: 2}, {Sum: "std:a", Name: "b", List: "streak:std-no", Pos: 1}}
+	for n, want := range map[int]string{2: "std:a", 3: "std:b", 4: "own", 5: "own"} {
+		if got := pick(Card{Kind: "streak", Count: n, Playlist: true}, 0, l...); got.File != want {
+			t.Errorf("clip at %d: %+v", n, got)
+		}
 	}
 }
 
@@ -98,7 +138,7 @@ func TestPickedMatchesPick(t *testing.T) {
 	rnd := func() float64 { n++; return float64(n%7) / 7 }
 	for i := 0; i < 12; i++ {
 		cards := []Card{{Kind: "death", Song: "death"}, {Kind: "death", Fun: true}}
-		Pick(cards, files, &live, "", "", rnd)
+		Pick(cards, files, &live, "", "", 0, rnd)
 		Picked(cards, files, &replay)
 		if !reflect.DeepEqual(live, replay) {
 			t.Fatalf("step %d: pick %+v, replay %+v", i, live, replay)

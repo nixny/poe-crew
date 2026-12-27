@@ -12,6 +12,7 @@
 package server
 
 import (
+	"maps"
 	"net/http"
 	"os"
 	"strings"
@@ -34,6 +35,7 @@ func (s *Server) mediaRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v2/crew/media", s.wrap(inCrew, s.handleMediaList))
 	mux.HandleFunc("POST /api/v2/crew/media", s.wrapBody(creator, max(DefaultLimits.SongMaxBytes, DefaultLimits.GifMaxBytes), s.handleMediaUpload))
 	mux.HandleFunc("POST /api/v2/crew/media/giphy", s.wrap(creator, s.handleMediaGiphy))
+	mux.HandleFunc("POST /api/v2/crew/media/standard", s.wrap(creator, s.handleMediaStandard))
 	mux.HandleFunc("POST /api/v2/crew/media/update", s.wrap(creator, s.handleMediaUpdate))
 	mux.HandleFunc("POST /api/v2/crew/media/delete", s.wrap(creator, s.handleMediaDelete))
 	mux.HandleFunc("POST /api/v2/crew/media/test", s.wrap(creator, s.handleMediaTest))
@@ -46,7 +48,8 @@ func (s *Server) mediaRoutes(mux *http.ServeMux) {
 func (s *Server) handleMediaList(w http.ResponseWriter, r *http.Request, c *reqCtx) error {
 	cr := s.st.crewOf(c.acc)
 	out := crewstate.MediaList{Media: []crewstate.MediaEntry{}, Usage: crewstate.NewUsage(), Used: cr.MediaBytes,
-		Quota: s.lim.MediaQuotaBytes, Themes: media.Themes}
+		Quota: s.lim.MediaQuotaBytes, Themes: media.Themes, Standard: map[string]string{}}
+	maps.Copy(out.Standard, cr.Std)
 	for _, m := range s.st.Media {
 		if m.CrewID != cr.ID {
 			continue
@@ -126,6 +129,9 @@ func (s *Server) handleMediaUpload(w http.ResponseWriter, r *http.Request, c *re
 	if id == "" {
 		return fail(http.StatusConflict, "media.duplicate")
 	}
+	if s.gifRoom(cr, slot) == 0 && replaces == "" {
+		return fail(http.StatusConflict, media.ErrListFull.Error())
+	}
 	gone := s.makesWay(cr.ID, slot, replaces)
 	used := cr.MediaBytes + size
 	for _, old := range gone {
@@ -174,6 +180,33 @@ func (s *Server) makesWay(crewID, slot, replaces string) (gone []*Media) {
 	return gone
 }
 
+// ownIn counts a crew's own files in a list.
+func (s *Server) ownIn(cr *Crew) func(slot string) int {
+	n := map[string]int{}
+	for _, m := range s.st.Media {
+		if m.CrewID == cr.ID {
+			n[m.Slot]++
+		}
+	}
+	for _, g := range cr.Giphy {
+		n[g.Slot]++
+	}
+	return func(slot string) int { return n[slot] }
+}
+
+// gifRoom is how many GIFs a list of the crew still takes (package media).
+func (s *Server) gifRoom(cr *Crew, slot string) int {
+	return media.GifRoom(slot, s.ownIn(cr)(slot), cr.Std, cr.NoStandard)
+}
+
+// settleStd takes standard files out of lists the crew's own have filled. While the crew has them switched off they are
+// in nobody's way.
+func (s *Server) settleStd(cr *Crew) {
+	if !cr.NoStandard {
+		cr.Std = media.SettleStd(cr.Std, s.ownIn(cr))
+	}
+}
+
 // crewMedia finds an upload of the caller's crew.
 func (s *Server) crewMedia(c *reqCtx, id string) (*Media, error) {
 	m := s.st.Media[id]
@@ -192,16 +225,34 @@ func (s *Server) handleMediaUpdate(w http.ResponseWriter, r *http.Request, c *re
 	if err := readJSON(r, &in); err != nil {
 		return err
 	}
+	cr := s.st.crewOf(c.acc)
+	if media.FindGiphy(cr.Giphy, in.ID) != nil && in.Slot != "" {
+		list, err := media.MoveGiphy(cr.Giphy, in.ID, in.Slot, s.gifRoom(cr, in.Slot))
+		if err != nil {
+			return fail(http.StatusConflict, err.Error())
+		}
+		cr.Giphy = list
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+		return nil
+	}
 	m, err := s.crewMedia(c, in.ID)
 	if err != nil {
 		return err
 	}
-	if in.Slot != "" {
+	if in.Slot != "" && in.Slot != m.Slot {
 		if !validSlot(m.Kind, in.Slot) {
 			return fail(http.StatusBadRequest, "media.slot")
 		}
-		if old := s.st.inList(m.CrewID, m.Hash, in.Slot); old != nil && old != m {
-			return fail(http.StatusConflict, "media.duplicate")
+		if s.st.inList(m.CrewID, m.Hash, in.Slot) != nil {
+			if in.Slot != media.NoPlace {
+				return fail(http.StatusConflict, "media.duplicate")
+			}
+			s.deleteMedia(m) // it is there already: once is enough
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+			return nil
+		}
+		if s.gifRoom(cr, in.Slot) == 0 {
+			return fail(http.StatusConflict, media.ErrListFull.Error())
 		}
 		for _, old := range s.makesWay(m.CrewID, in.Slot, "") {
 			if old != m {
@@ -221,7 +272,31 @@ func (s *Server) handleMediaUpdate(w http.ResponseWriter, r *http.Request, c *re
 	return nil
 }
 
-// handleMediaGiphy puts GIFs into a pool by their id on Giphy {slot, items: [{giphy, name}]} (package media: giphy.go).
+// handleMediaStandard takes standard files out of the crew's lists {ids, out: true} or puts them back {ids}; a GIF goes
+// where slot says (package media: std.go).
+func (s *Server) handleMediaStandard(w http.ResponseWriter, r *http.Request, c *reqCtx) error {
+	cr, err := s.usableCrew(c)
+	if err != nil {
+		return err
+	}
+	var in struct {
+		IDs  []string `json:"ids"`
+		Out  bool     `json:"out"`
+		Slot string   `json:"slot"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		return err
+	}
+	std, err := media.ChangeStd(cr.Std, in.IDs, in.Out, in.Slot, s.ownIn(cr))
+	if err != nil {
+		return fail(http.StatusBadRequest, err.Error())
+	}
+	cr.Std = std
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	return nil
+}
+
+// handleMediaGiphy puts GIFs into a list by their id on Giphy {slot, items: [{giphy, name}]} (package media: giphy.go).
 func (s *Server) handleMediaGiphy(w http.ResponseWriter, r *http.Request, c *reqCtx) error {
 	cr, err := s.usableCrew(c)
 	if err != nil {
@@ -234,7 +309,7 @@ func (s *Server) handleMediaGiphy(w http.ResponseWriter, r *http.Request, c *req
 	if err := readJSON(r, &in); err != nil {
 		return err
 	}
-	list, n, err := media.AddGiphy(cr.Giphy, in.Slot, in.Items, c.acc.ID, s.now().Unix())
+	list, n, err := media.AddGiphy(cr.Giphy, in.Slot, in.Items, c.acc.ID, s.now().Unix(), s.gifRoom(cr, in.Slot))
 	if err != nil {
 		return fail(http.StatusBadRequest, err.Error())
 	}
@@ -273,15 +348,15 @@ func (s *Server) handleMediaTest(w http.ResponseWriter, r *http.Request, c *reqC
 		return err
 	}
 	cr := s.st.crewOf(c.acc)
-	card := triggers.Card{Kind: "test"}
+	var card triggers.Card
 	if g := media.FindGiphy(cr.Giphy, in.ID); g != nil {
-		card.Gif, card.Area = g.Sum(), g.Name
+		card = triggers.TestCard("gif", g.Sum(), g.Name)
+	} else if it := media.StdOf(in.ID); it != nil {
+		card = triggers.TestCard(it.Kind, it.Ref(), it.Title["en"])
 	} else if m, err := s.crewMedia(c, in.ID); err != nil {
 		return err
-	} else if card.Area = m.Name; m.Kind == "gif" {
-		card.Gif = m.Hash
 	} else {
-		card.File = m.Hash
+		card = triggers.TestCard(m.Kind, m.Hash, m.Name)
 	}
 	if !s.rl.allow("mediatest|"+c.acc.ID, 20, time.Hour) {
 		return fail(http.StatusTooManyRequests, "rate.limited")
@@ -315,12 +390,12 @@ func (s *Server) settleDrafts() {
 }
 
 // settleLists puts the files of the lists until 24.12. where they belong now: into their pool, or away if the list has
-// none, so nothing takes up space that no page shows.
+// none, so nothing takes up space that no page shows. The GIFs of the two pools until 27.12. go to the stages.
 func (s *Server) settleLists() {
 	for _, m := range s.st.Media {
 		now := media.Now(m.Slot)
-		if now == m.Slot {
-			continue
+		if now == m.Slot || now == "" && media.KindThen(m.Slot) == "" {
+			continue // where it belongs, or in a list of a newer version: whoever goes back a version loses no file
 		}
 		twin := s.st.inList(m.CrewID, m.Hash, now) // the same song was in two of the lists
 		if twin != nil {
@@ -331,6 +406,32 @@ func (s *Server) settleLists() {
 			continue
 		}
 		m.Slot = now
+	}
+	gifs := map[string][]media.GifAt{}
+	for _, m := range s.st.Media {
+		if m.Kind == "gif" {
+			gifs[m.CrewID] = append(gifs[m.CrewID], media.GifAt{Key: m.ID, Slot: m.Slot, Created: m.Created})
+		}
+	}
+	for _, cr := range s.st.Crews {
+		l := gifs[cr.ID]
+		for _, g := range cr.Giphy {
+			l = append(l, media.GifAt{Key: g.ID(), Slot: g.Slot, Created: g.Created})
+		}
+		to := media.SettleGifs(l)
+		for _, g := range l {
+			slot, moves := to[g.Key]
+			switch m := s.st.Media[g.Key]; {
+			case !moves:
+			case m == nil:
+				cr.Giphy, _ = media.MoveGiphy(cr.Giphy, g.Key, slot, 1)
+			case s.st.inList(cr.ID, m.Hash, slot) != nil: // it was in both pools
+				s.deleteMedia(m)
+			default:
+				m.Slot = slot
+			}
+		}
+		s.settleStd(cr)
 	}
 }
 

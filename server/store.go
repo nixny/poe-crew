@@ -98,6 +98,7 @@ type Crew struct {
 	Lines      triggers.LineSet   `json:"lines,omitempty"`       // the crew's choice of lines (lines.go)
 	NoStandard bool               `json:"no_standard,omitempty"` // only the crew's own plays (crewstate.CrewInfo)
 	Giphy      []media.Giphy      `json:"giphy,omitempty"`       // GIFs kept by their id on Giphy
+	Std        map[string]string  `json:"std,omitempty"`         // what it changed about the app's own files (package media: std.go)
 	// What the crew remembers between game events (package crewstate: roast lines, best times, milestones, picks).
 	crewstate.Crew
 }
@@ -344,7 +345,7 @@ func dataPath(base string, parts ...string) (string, error) {
 // settleOld brings data from before 21.12. in line with what was decided then (simple and the same for every
 // crew): no media drafts; only the creator manages, so admins are members; a deleted crew is gone at once; problem
 // reports go to the developer, so the server keeps none (the old ones and their logs go). And from before 24.12.: the
-// lists the crews' files are in (settleLists).
+// lists the crews' files are in, and from before 28.12. the two GIF pools (settleLists).
 func (s *Server) settleOld() {
 	s.settleDrafts()
 	s.settleLists()

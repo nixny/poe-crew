@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -117,8 +118,10 @@ func (a *app) dashP2P(w http.ResponseWriter, r *http.Request, run *p2pRun) {
 		Group      string        `json:"group"`
 		Text       string        `json:"text"`
 		OnlyMe     bool          `json:"only_me"` // an OBS link that shows only this player
-		Slot       string        `json:"slot"`    // with items: GIFs from Giphy
+		Slot       string        `json:"slot"`
 		Items      []media.Giphy `json:"items"`
+		IDs        []string      `json:"ids"` // standard files (package media)
+		Out        bool          `json:"out"`
 		Characters []charRow     `json:"characters"` // only the fields a row has change (server: handleCharacters)
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&in); err != nil {
@@ -173,18 +176,20 @@ func (a *app) dashP2P(w http.ResponseWriter, r *http.Request, run *p2pRun) {
 		_, err = a.p2pAction("handover", p2pIn{ID: in.Account})
 	case "/api/v2/crew/media/giphy": // GIFs by their id on Giphy (as on a server)
 		n := 0
-		if _, err := run.node.UpdateCrew(func(d *p2p.CrewDoc) (err error) {
-			d.Giphy, n, err = media.AddGiphy(d.Giphy, in.Slot, in.Items, "", time.Now().Unix())
+		if _, err = run.node.UpdateCrew(func(d *p2p.CrewDoc) (err error) {
+			d.Giphy, n, err = media.AddGiphy(d.Giphy, in.Slot, in.Items, "", time.Now().Unix(), d.GifRoom(in.Slot))
 			return err
-		}); errors.Is(err, media.ErrGiphySlot) || errors.Is(err, media.ErrGiphyID) || errors.Is(err, media.ErrGiphyFull) {
-			writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-			return
-		} else if err != nil {
-			writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": dashP2PCode(p2pErrCode(err))})
+		}); err == nil {
+			writeJSONStatus(w, http.StatusOK, map[string]any{"ok": true, "added": n})
 			return
 		}
-		writeJSONStatus(w, http.StatusOK, map[string]any{"ok": true, "added": n})
-		return
+	case "/api/v2/crew/media/standard": // the app's own files out of the lists and back (as on a server)
+		_, err = run.node.UpdateCrew(func(d *p2p.CrewDoc) (err error) {
+			d.Std, err = media.ChangeStd(d.Std, in.IDs, in.Out, in.Slot, d.OwnIn())
+			return err
+		})
+	case "/api/v2/crew/media/update": // a file goes to another list; its name stays
+		_, err = run.node.UpdateCrew(func(d *p2p.CrewDoc) error { return p2pMediaMove(d, in.ID, in.Slot) })
 	case "/api/v2/crew/media/delete":
 		if doc, _ := st.Doc(); media.FindGiphy(doc.Giphy, in.ID) != nil {
 			_, err = run.node.UpdateCrew(func(d *p2p.CrewDoc) error { d.Giphy = media.DropGiphy(d.Giphy, in.ID); return nil })
@@ -223,10 +228,47 @@ func (a *app) dashP2P(w http.ResponseWriter, r *http.Request, run *p2pRun) {
 		return
 	}
 	if err != nil {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": dashP2PCode(p2pErrCode(err))})
+		code := dashP2PCode(p2pErrCode(err))
+		for _, e := range []error{media.ErrSlot, media.ErrInput, media.ErrNone} { // the lists' own answers, as on a server
+			if errors.Is(err, e) {
+				code = e.Error()
+			}
+		}
+		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": code})
 		return
 	}
 	writeJSONStatus(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// p2pMediaMove puts a file or a GIF from Giphy into another list, as a server does (server/media.go).
+func p2pMediaMove(d *p2p.CrewDoc, id, slot string) (err error) {
+	if media.FindGiphy(d.Giphy, id) != nil {
+		d.Giphy, err = media.MoveGiphy(d.Giphy, id, slot, d.GifRoom(slot))
+		return err
+	}
+	it, ok := d.Media[id]
+	to := slot + "#"
+	if ok {
+		to += it.Sum[:12]
+	}
+	_, there := d.Media[to]
+	switch l, _ := media.ListOf(slot); {
+	case !ok:
+		return media.ErrNone
+	case !media.ValidSlot(it.Kind, slot):
+		return media.ErrSlot
+	case p2p.ListOfKey(id) == slot:
+		return nil
+	case there && slot != media.NoPlace:
+		return errors.New("p2p: media.duplicate")
+	case d.GifRoom(slot) == 0:
+		return media.ErrListFull
+	case l.Mode == media.One:
+		maps.DeleteFunc(d.Media, func(key string, _ p2p.MediaItem) bool { return p2p.ListOfKey(key) == slot })
+	}
+	delete(d.Media, id)
+	d.Media[to] = it
+	return nil
 }
 
 // dashP2PRefuse: what only a crew with a server has.

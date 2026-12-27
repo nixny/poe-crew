@@ -209,7 +209,7 @@ func (g *Game) own(m *Member, e Event, at int64, roll bool, cards []triggers.Car
 			cards = append(cards, triggers.ForAscend(ch.Class))
 		}
 	}
-	g.pick(m, cards, roll)
+	g.pick(m, cards, ch.Level, roll)
 	if e.Kind == "death" { // every death in a crew is a roll for the fun sound (version 1: fun_rolls), a card with it a hit
 		p.count(map[string]int64{"fun_rolls": 1, "fun_hits": int64(funHit(cards))}, nil)
 	}
@@ -437,7 +437,7 @@ func (g *Game) found(m *Member, e Event, at int64, roll bool, cards []triggers.C
 	if roll {
 		cards = out
 	}
-	g.pick(m, cards, roll)
+	g.pick(m, cards, 0, roll)
 	it.Cards = cards
 	return it
 }
@@ -521,8 +521,8 @@ func (g *Game) goOn(m *Member, e Event, at int64) {
 
 // pick fills in the crew's own files for the cards (package triggers): released files only, the songs played last and
 // the fun sorts in turn; a streak keeps its playlist. In a replay the files were picked back then: only the crew's
-// memory of them is brought up to date.
-func (g *Game) pick(m *Member, cards []triggers.Card, roll bool) {
+// memory of them is brought up to date. level is the character's, for a card with a level song.
+func (g *Game) pick(m *Member, cards []triggers.Card, level int, roll bool) {
 	if len(cards) == 0 {
 		return
 	}
@@ -534,7 +534,7 @@ func (g *Game) pick(m *Member, cards []triggers.Card, roll bool) {
 		p.Maps.ListName = ""
 	}
 	if roll {
-		triggers.Pick(cards, g.Files, &g.Crew.Pick, p.StreakListName, p.Maps.ListName, g.Rand)
+		triggers.Pick(cards, g.Files, &g.Crew.Pick, p.StreakListName, p.Maps.ListName, level, g.Rand)
 	} else {
 		triggers.Picked(cards, g.Files, &g.Crew.Pick)
 	}

@@ -18,7 +18,7 @@ func newGame(rnd triggers.Rand) *Game {
 		{Sum: "s2", Name: "b.mp3", List: "song_death"}, {Sum: "s3", Name: "c.mp3", List: "song_good"},
 		{Sum: "f1", Name: "furz-1.mp3", List: "death_random"}, {Sum: "f2", Name: "boing.mp3", List: "death_random"},
 		{Sum: "p1", Name: "01.mp3", List: "streak:CS"}, {Sum: "p2", Name: "02.mp3", List: "streak:CS"},
-		{Sum: "m1", Name: "01.mp3", List: "mapserie:Go"}, {Sum: "g1", Name: "x.gif", List: "gif_bad"},
+		{Sum: "m1", Name: "01.mp3", List: "mapserie:Go"}, {Sum: "g1", Name: "x.gif", List: "gif:tod100"},
 	}}
 	for _, id := range []string{"anna", "ben", "cleo"} {
 		g.Members = append(g.Members, &Member{ID: id, Name: id, P: &Player{}, Chars: []*Character{{Name: id + "Char"}}})

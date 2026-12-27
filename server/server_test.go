@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log"
+	"maps"
 	"mime"
 	"net/http"
 	"net/http/cookiejar"
@@ -14,11 +16,13 @@ import (
 	"path/filepath"
 	"poecrew/tailnet"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"poecrew/media"
 	"poecrew/server/discordtest"
 	"poecrew/triggers"
 )
@@ -562,6 +566,148 @@ func TestMediaUploadAndAccess(t *testing.T) {
 	}
 }
 
+// Every stage has room for three GIFs, the standard ones and the crew's own together; what is taken out goes to "without a
+// place" and can be put in again.
+func TestMediaPlaces(t *testing.T) {
+	ts := newTestServer(t)
+	us := ts.crewWith("Anna", "Ben")
+	anna, ben := us[0], us[1]
+	const std, update, stage = "/api/v2/crew/media/standard", "/api/v2/crew/media/update", "gif:tod400"
+	put := func(slot, more, query, want string) string {
+		t.Helper()
+		_, m := anna.do("POST", "/api/v2/crew/media?kind=gif&name=x&slot="+slot+query, strings.NewReader("GIF89a\x01\x00\x01\x00\x00\x00\x00;"+more), nil)
+		if e, _ := m["error"].(string); e != want {
+			t.Fatalf("%s into %s: %v, want %q", more, slot, m, want)
+		}
+		id, _ := m["id"].(string)
+		return id
+	}
+	changed := func() map[string]any {
+		_, l := ben.get("/api/v2/crew/media")
+		return l["standard"].(map[string]any)
+	}
+	if n := len(changed()); n != 0 {
+		t.Fatalf("a new crew changed %d", n)
+	}
+	a := put(stage, "a", "", "") // two standard ones are there
+	put(stage, "b", "", "media.list_full")
+	b := put(stage, "b", "&replaces="+a, "")
+	anna.wantErr("/api/v2/crew/media/giphy", map[string]any{"slot": stage, "items": []map[string]any{{"giphy": "o14YPU6vooy0o"}}}, "media.list_full")
+	var ids []string
+	for slot, it := range media.StdIn(nil) {
+		if slot == stage {
+			ids = append(ids, it.ID)
+		}
+	}
+	ben.wantErr(std, map[string]any{"ids": ids, "out": true}, "auth.forbidden")
+	anna.wantErr(std, map[string]any{"ids": []string{"nope"}, "out": true}, "input.invalid")
+	anna.must(std, map[string]any{"ids": ids, "out": true})
+	if c := changed(); len(c) != 2 || c[ids[0]] != "" {
+		t.Fatalf("taken out: %v", c)
+	}
+	put(stage, "c", "", "")
+	anna.must("/api/v2/crew/media/giphy", map[string]any{"slot": stage, "items": []map[string]any{{"giphy": "o14YPU6vooy0o"}}})
+	anna.wantErr(std, map[string]any{"ids": ids[:1]}, "media.list_full")
+	anna.must(update, map[string]any{"id": b, "slot": media.NoPlace}) // out: it stays, but plays nowhere
+	anna.must(std, map[string]any{"ids": ids[:1]})
+	anna.wantErr(update, map[string]any{"id": b, "slot": stage}, "media.list_full")
+	anna.wantErr(update, map[string]any{"id": b, "slot": "song_good"}, "media.slot")
+	anna.must(update, map[string]any{"id": "giphy:" + stage + ":o14YPU6vooy0o", "slot": media.NoPlace})
+	anna.must(update, map[string]any{"id": b, "slot": stage})
+	anna.wantErr(update, map[string]any{"id": "giphy:" + media.NoPlace + ":o14YPU6vooy0o", "slot": stage}, "media.list_full")
+	// Out of a second list too: it is without a place once.
+	twin := put(media.NoPlace, "b", "", "")
+	anna.must(update, map[string]any{"id": b, "slot": media.NoPlace})
+	if _, l := anna.get("/api/v2/crew/media"); len(l["media"].([]any)) != 3 || twin == b {
+		t.Fatalf("list: %v", l["media"])
+	}
+	// Switched off the standard ones take no room; back on they give way to the crew's own.
+	const full = "gif:tod100"
+	put(full, "d", "", "media.list_full")
+	anna.must("/api/v2/crew/standard", map[string]any{"off": true})
+	put(full, "d", "", "")
+	put(full, "e", "", "")
+	ts.s.mu.Lock()
+	for _, f := range ts.s.game(ts.s.st.crewOf(ts.s.st.Accounts[anna.id]), nil).Files {
+		if media.StdOf(f.Sum) != nil {
+			t.Errorf("switched off, and %s plays", f.Name)
+		}
+	}
+	ts.s.mu.Unlock()
+	anna.must("/api/v2/crew/standard", map[string]any{"off": false})
+	if c := changed(); len(c) != 1+2 {
+		t.Fatalf("back on: %v", c)
+	}
+	put(full, "f", "", "media.list_full")
+	var song string
+	for slot, it := range media.StdIn(nil) {
+		if slot == "song_milestone" {
+			song = it.ID
+		}
+	}
+	anna.must("/api/v2/crew/media/test", map[string]any{"id": "std:" + song})
+	_, f := ben.get("/api/v2/crew/feed")
+	feed := f["feed"].([]any)
+	if c := feed[len(feed)-1].(map[string]any)["cards"].([]any)[0].(map[string]any); c["kind"] != "test" || c["file"] != "std:"+song || c["area"] != media.StdOf("std:" + song).Title["en"] {
+		t.Fatalf("test card: %v", c)
+	}
+	if _, m := anna.do("POST", "/api/v2/crew/media?kind=song&name=x&slot=song_milestone", bytes.NewReader(fakeMP3(120)), nil); m["ok"] != true {
+		t.Fatalf("own song: %v", m)
+	}
+	if _, out := changed()[song]; out {
+		t.Fatal("an own song for the 69th takes the standard one out: it has to come back when the own one goes")
+	}
+}
+
+// A crew from before 28.12. has its GIFs in two pools: at the server's start each finds a stage or stays without a place,
+// none is deleted, and a second start changes nothing.
+func TestSettleGifPools(t *testing.T) {
+	ts := newTestServer(t)
+	anna := ts.crewWith("Anna")[0]
+	s := ts.s
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cr := s.st.crewOf(s.st.Accounts[anna.id])
+	for i := range 47 {
+		slot := "gif_bad"
+		if i >= 29 {
+			slot = "gif_good"
+		}
+		id := fmt.Sprintf("m%02d", i)
+		s.st.Media[id] = &Media{ID: id, CrewID: cr.ID, Hash: hashSecret(id), Ext: "webp", Kind: "gif", Slot: slot, Name: id, Size: 10, Created: int64(i)}
+	}
+	s.st.Media["twin"] = &Media{ID: "twin", CrewID: cr.ID, Hash: hashSecret("m28"), Ext: "webp", Kind: "gif", Slot: "gif_good", Name: "twin", Size: 10, Created: 99}
+	cr.Giphy = []media.Giphy{{GIF: "o14YPU6vooy0o", Slot: "gif_good", Name: "x", Created: 3}}
+	cr.MediaBytes = 480
+	s.st.Media["later"] = &Media{ID: "later", CrewID: "nobody", Hash: hashSecret("later"), Ext: "webp", Kind: "gif", Slot: "gif:later", Name: "later", Size: 10}
+	s.settleOld()
+	if m := s.st.Media["later"]; m == nil || m.Slot != "gif:later" {
+		t.Fatalf("a file of a newer version's list: %+v", m)
+	}
+	delete(s.st.Media, "later")
+	at := func() (n map[string]int, all string) {
+		n = map[string]int{}
+		for _, id := range slices.Sorted(maps.Keys(s.st.Media)) {
+			n[s.st.Media[id].Slot]++
+			all += id + s.st.Media[id].Slot + " "
+		}
+		return n, all + cr.Giphy[0].Slot + fmt.Sprint(cr.Std)
+	}
+	n, first := at()
+	if len(n) != 13 || n[media.NoPlace] != 11+1 || cr.MediaBytes != 470 || cr.Giphy[0].Slot != "gif:level15" || n["gif:level15"] != 2 || n["gif:tod700"] != 3 {
+		t.Fatalf("%v, %d bytes, Giphy in %s", n, cr.MediaBytes, cr.Giphy[0].Slot)
+	}
+	for slot := range media.StdIn(cr.Std) {
+		if strings.HasPrefix(slot, "gif:") {
+			t.Errorf("a standard GIF is in %s beside three of the crew's own", slot)
+		}
+	}
+	s.settleOld()
+	if _, again := at(); again != first {
+		t.Fatalf("the second start changes something:\n%s\n%s", first, again)
+	}
+}
+
 // GIFs the crew keeps by their id on Giphy: only the creator adds them, they are listed with the files, a song brings one,
 // they can be tested and deleted like a file, and take no space.
 func TestMediaGiphy(t *testing.T) {
@@ -570,7 +716,7 @@ func TestMediaGiphy(t *testing.T) {
 	anna, ben := us[0], us[1]
 	outsider := ts.crewWith("Xena")[0]
 	const path = "/api/v2/crew/media/giphy"
-	in := map[string]any{"slot": "gif_bad", "items": []map[string]any{{"giphy": "o14YPU6vooy0o", "name": "Facepalm"}, {"giphy": "o14YPU6vooy0o"}}}
+	in := map[string]any{"slot": "gif:tod400", "items": []map[string]any{{"giphy": "o14YPU6vooy0o", "name": "Facepalm"}, {"giphy": "o14YPU6vooy0o"}}}
 	ben.wantErr(path, in, "auth.forbidden")
 	if m := anna.must(path, in); m["added"] != 1.0 {
 		t.Fatalf("added: %v", m)
@@ -579,10 +725,10 @@ func TestMediaGiphy(t *testing.T) {
 		t.Fatalf("added again: %v", m)
 	}
 	anna.wantErr(path, map[string]any{"slot": "song_good", "items": in["items"]}, "media.slot")
-	anna.wantErr(path, map[string]any{"slot": "gif_bad", "items": []map[string]any{{"giphy": "https://x"}}}, "input.invalid")
+	anna.wantErr(path, map[string]any{"slot": "gif:tod400", "items": []map[string]any{{"giphy": "https://x"}}}, "input.invalid")
 	_, l := ben.get("/api/v2/crew/media")
 	e := l["media"].([]any)[0].(map[string]any)
-	if len(l["media"].([]any)) != 1 || e["giphy"] != "o14YPU6vooy0o" || e["kind"] != "gif" || e["slot"] != "gif_bad" || e["name"] != "Facepalm" ||
+	if len(l["media"].([]any)) != 1 || e["giphy"] != "o14YPU6vooy0o" || e["kind"] != "gif" || e["slot"] != "gif:tod400" || e["name"] != "Facepalm" ||
 		e["by"] != "Anna" || e["url"] != "" || l["used"] != 0.0 || l["usage"].(map[string]any)["gif"].(map[string]any)["count"] != 1.0 {
 		t.Fatalf("list: %v", l)
 	}
@@ -592,10 +738,17 @@ func TestMediaGiphy(t *testing.T) {
 	err := json.Unmarshal(b, &cr) // as after a restart
 	files := ts.s.game(&cr, nil).Files
 	ts.s.mu.Unlock()
-	cards := []triggers.Card{{Kind: "death", Song: "death"}, {Kind: "level", Song: "level"}}
-	triggers.Pick(cards, files, &triggers.PickState{}, "", "", nil)
-	if err != nil || cards[0].Gif != "giphy:o14YPU6vooy0o" || cards[1].Gif != "" {
-		t.Fatalf("songs: %v %+v", err, cards)
+	drawn := false
+	for range 400 { // one of three: the other two are standard ones
+		cards := []triggers.Card{{Kind: "death", Milestone: 500, Song: "death"}, {Kind: "level", Song: "level"}}
+		triggers.Pick(cards, files, &triggers.PickState{}, "", "", 15, nil)
+		drawn = drawn || cards[0].Gif == "giphy:o14YPU6vooy0o"
+		if it := media.StdOf(cards[1].Gif); err != nil || it == nil || it.List != "gif:level15" || media.StdOf(cards[1].File) == nil {
+			t.Fatalf("songs: %v %+v", err, cards)
+		}
+	}
+	if !drawn {
+		t.Fatal("the crew's own never comes")
 	}
 	anna.must("/api/v2/crew/media/test", map[string]any{"id": e["id"]})
 	_, f := ben.get("/api/v2/crew/feed")
@@ -716,7 +869,7 @@ func TestMediaAtOnce(t *testing.T) {
 		cr := ts.s.st.crewOf(a)
 		cards := []triggers.Card{{Kind: "death", Song: "nice"}}
 		g := ts.s.game(cr, a)
-		triggers.Pick(cards, g.Files, &cr.Pick, "", "", nil)
+		triggers.Pick(cards, g.Files, &cr.Pick, "", "", 0, nil)
 		return cards[0].File
 	}
 	first := upload("kind=song&slot=song_milestone&name=Boom", fakeMP3(100))["id"].(string)
@@ -756,8 +909,8 @@ func TestMediaAtOnce(t *testing.T) {
 		}
 	}
 	anna.must("/api/v2/crew/media/delete", map[string]any{"id": second})
-	if l := list(); len(l["media"].([]any)) != 0 || pick() != "" {
-		t.Fatalf("removed at once: %v", l["media"])
+	if l := list(); len(l["media"].([]any)) != 0 || media.StdOf(pick()) == nil || media.StdOf(pick()).List != "song_milestone" {
+		t.Fatalf("removed at once, and the app's own song plays again: %v", l["media"])
 	}
 	for _, p := range []string{"/api/v2/crew/media/release", "/api/v2/crew/media/undo", "/api/v2/crew/media/switch"} {
 		if st, _ := anna.post(p, map[string]any{}); st != http.StatusNotFound && st != http.StatusMethodNotAllowed {

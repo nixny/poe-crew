@@ -18,7 +18,7 @@ const (
 	Pool     Mode = "pool"     // random in turn without repeating (random fun sounds: by sort)
 	Songs    Mode = "songs"    // random, a song just played waits two draws
 	Playlist Mode = "playlist" // in order of the file names (01-…, 02-…): clip n for the n-th step
-	Gifs     Mode = "gifs"     // random GIF of the pool (only with a song)
+	Gifs     Mode = "gifs"     // random GIF of the stage (only with a song); at most GifMax
 )
 
 // List is one list of a theme.
@@ -26,6 +26,7 @@ type List struct {
 	ID   string `json:"id"`
 	Kind string `json:"kind"` // sound, song, gif
 	Mode Mode   `json:"mode"`
+	Max  int    `json:"max,omitempty"` // how many it takes (0: as many as there is space for)
 }
 
 // Theme groups lists for the media page.
@@ -37,19 +38,30 @@ type Theme struct {
 	Prefix string `json:"prefix,omitempty"`
 }
 
-// Themes is the fixed structure of the media page. When each list plays is decided in package triggers.
+// Themes is the fixed structure of the media page. When each list plays is decided in package triggers. GIFs belong to
+// one occasion and stage each, songs are used again for everything of their pool (nixny, 27.12.).
 var Themes = []Theme{
 	{ID: "deaths", Group: "deaths", Prefix: "streak", Lists: []List{
 		{ID: "death_random", Kind: "sound", Mode: Pool},
 		{ID: "song_death", Kind: "song", Mode: Songs},
 		{ID: "song_milestone", Kind: "song", Mode: One}, // the 69th death
-		{ID: "gif_bad", Kind: "gif", Mode: Gifs},
+		gifs("tod100"), gifs("tod400"), gifs("tod700"), // every 100th death: to 300, to 600, from 700
+		gifs("tod69"), gifs("tod35"), gifs("crew250"), // the 69th, every 35th (with a song), every 250th of the crew
 	}},
 	{ID: "good", Group: "good", Prefix: "mapserie", Lists: []List{
 		{ID: "song_good", Kind: "song", Mode: Songs},
-		{ID: "gif_good", Kind: "gif", Mode: Gifs},
+		gifs("level15"), gifs("level60"), gifs("level85"), gifs("level95"), // song levels to 50, to 84, to 94, from 95
+		gifs("akt"), gifs("serie"), // an act finished, 25 maps without dying
 	}},
 }
+
+// GifMax is how many GIFs one stage has room for, the crew's own and the standard ones together (nixny, 27.12.).
+const GifMax = 3
+
+// NoPlace holds the crew's GIFs that are in no stage: they never play and never go by themselves.
+const NoPlace = "gif:none"
+
+func gifs(stage string) List { return List{ID: "gif:" + stage, Kind: "gif", Mode: Gifs, Max: GifMax} }
 
 // before are the lists until 24.12.: where their files belong now, or "" for the crew's own sounds of single occasions
 // (all of kind sound), which are gone. Crews made before still have such files.
@@ -63,9 +75,13 @@ var before = map[string]string{
 }
 
 // Now is the list the files of a list belong to: itself, the pool an old one went into, or "" if there is none any more.
+// The two GIF pools until 27.12. are still an answer: SettleGifs spreads what is in them over the stages.
 func Now(id string) string {
 	if to, old := before[id]; old {
 		return to
+	}
+	if gifPools[id] != nil {
+		return id
 	}
 	if _, ok := ListOf(id); ok {
 		return id
@@ -78,6 +94,9 @@ func KindThen(id string) string {
 	if to, old := before[id]; old && to == "" {
 		return "sound"
 	}
+	if gifPools[Now(id)] != nil {
+		return "gif"
+	}
 	return KindOf(Now(id))
 }
 
@@ -87,6 +106,9 @@ var playlistName = regexp.MustCompile(`^(streak|mapserie):[\p{L}\p{N} _.-]{1,30}
 func ListOf(id string) (List, bool) {
 	if playlistName.MatchString(id) {
 		return List{ID: id, Kind: "sound", Mode: Playlist}, true
+	}
+	if id == NoPlace {
+		return List{ID: id, Kind: "gif"}, true
 	}
 	for _, th := range Themes {
 		for _, l := range th.Lists {

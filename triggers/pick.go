@@ -8,12 +8,13 @@ import (
 // Picking the crew's own files for the decided cards (version 1: pickSong, pickFun, playlists). Whoever decides the
 // card picks the files too, so everybody plays the same file.
 
-// File is one of the crew's live files.
+// File is one of the crew's live files, or one the app brings along.
 type File struct {
-	Sum     string // its fingerprint (the app fetches and plays it by this)
+	Sum     string // its fingerprint (the app fetches and plays it by this), or "std:<id>", "giphy:<id>" (package media)
 	Name    string
 	List    string // the media list (media.Themes, or "streak:<name>" / "mapserie:<name>")
 	Created int64
+	Pos     int // a standard file's place in its playlist, from 1; the crew's own clips come after them
 }
 
 // PickState is what the crew remembers between picks (kept by the server, or derived from the history).
@@ -29,13 +30,35 @@ var songLists = map[string][]string{
 	"level": {"song_good"}, "act": {"song_good"}, "map": {"song_good"},
 }
 
-// gifList is the pool the GIF of a song comes from. Only a song has one (nixny, 24.12.).
-func gifList(song string) string {
-	switch song {
-	case "level", "act", "map":
-		return "gif_good"
+// gifStage is the list the GIF of a song card comes from: each occasion has its own, and the hundreds of a player's
+// deaths and the levels have stages (nixny, 27.12.). level is the one just reached.
+func gifStage(c *Card, level int) string {
+	n := c.Milestone
+	switch {
+	case c.Song == "nice":
+		return "gif:tod69"
+	case c.Song == "crew":
+		return "gif:crew250"
+	case c.Song == "act":
+		return "gif:akt"
+	case c.Song == "map":
+		return "gif:serie"
+	case c.Song == "level" && level < 60:
+		return "gif:level15"
+	case c.Song == "level" && level < 85:
+		return "gif:level60"
+	case c.Song == "level" && level < 95:
+		return "gif:level85"
+	case c.Song == "level":
+		return "gif:level95"
+	case n%100 != 0:
+		return "gif:tod35"
+	case n < 400:
+		return "gif:tod100"
+	case n < 700:
+		return "gif:tod400"
 	}
-	return "gif_bad"
+	return "gif:tod700"
 }
 
 // MapListFrom is the length of a clean map streak at which a playlist may come up (nixny, 24.12.; version 1: 5).
@@ -43,8 +66,8 @@ const MapListFrom = 10
 
 // Pick fills in the crew's own files for the cards: songs avoid the last ones played and bring a GIF; the random fun
 // sound goes through its sorts in turn; playlists play clip n for the n-th step.
-// streakList / mapList: the playlist the current streak already plays ("" = none yet).
-func Pick(cards []Card, files []File, st *PickState, streakList, mapList string, rnd Rand) {
+// streakList / mapList: the playlist the current streak already plays ("" = none yet). level: the player's level.
+func Pick(cards []Card, files []File, st *PickState, streakList, mapList string, level int, rnd Rand) {
 	r := rnd.or()
 	byList := map[string][]File{}
 	for _, f := range files {
@@ -68,14 +91,19 @@ func Pick(cards []Card, files []File, st *PickState, streakList, mapList string,
 		if len(l) == 0 {
 			return ""
 		}
-		sort.Slice(l, func(a, b int) bool { return strings.ToLower(l[a].Name) < strings.ToLower(l[b].Name) })
+		sort.Slice(l, func(a, b int) bool {
+			if x, y := uint(l[a].Pos-1), uint(l[b].Pos-1); x != y { // the crew's own have none and come last
+				return x < y
+			}
+			return strings.ToLower(l[a].Name) < strings.ToLower(l[b].Name)
+		})
 		return l[min(max(i, 0), len(l)-1)].Sum // the last one repeats
 	}
 	for i := range cards {
 		c := &cards[i]
 		if c.Song != "" {
 			c.File = pickSong(c.Song, byList, st, r)
-			if l := byList[gifList(c.Song)]; len(l) > 0 {
+			if l := byList[gifStage(c, level)]; len(l) > 0 && c.File != "" { // a GIF comes only with a song (nixny, 24.12.)
 				c.Gif = l[r.pick(len(l))].Sum
 			}
 			continue
@@ -112,6 +140,14 @@ func Pick(cards []Card, files []File, st *PickState, streakList, mapList string,
 			c.Fun = c.File != ""
 		}
 	}
+}
+
+// TestCard plays one file (sum) of a list of this kind on everyone's overlay, to try it. It counts nowhere.
+func TestCard(kind, sum, name string) Card {
+	if kind == "gif" {
+		return Card{Kind: "test", Gif: sum, Area: name}
+	}
+	return Card{Kind: "test", File: sum, Area: name}
 }
 
 // pickSong: random from the song's list (or the next, if that has no files); a song just played waits until two others

@@ -1159,6 +1159,8 @@ func p2pErrCode(err error) string {
 		return "media.quota"
 	case strings.Contains(s, "media.duplicate"):
 		return "media.duplicate"
+	case strings.Contains(s, "media.list_full"):
+		return "media.list_full"
 	case errors.Is(err, context.DeadlineExceeded): // whoever is away in a tailnet does not refuse, they just never answer
 		return "p2p.unreachable"
 	}
@@ -2203,6 +2205,9 @@ func p2pMediaPut(run *p2pRun, slot, name, replace string, body io.Reader) string
 			if p2p.ListOfKey(key) == slot && (l.Mode == media.One || key == replace) {
 				delete(d.Media, key)
 			}
+		}
+		if d.GifRoom(slot) == 0 {
+			return media.ErrListFull
 		}
 		d.Media[slot+"#"+sum[:12]] = *it
 		var used int64

@@ -128,7 +128,7 @@ func (n *Node) UpdateCrew(edit func(*CrewDoc) error) (Record, error) {
 	if err := edit(&doc); err != nil {
 		return Record{}, err
 	}
-	doc.Media = mediaNow(doc.Media)
+	doc.settle()
 	r, err := NewRecord(n.ID, KindCrew, v+1, n.now().Unix(), doc)
 	if err != nil {
 		return Record{}, err
@@ -142,27 +142,70 @@ func (n *Node) UpdateCrew(edit func(*CrewDoc) error) (Record, error) {
 	return r, nil
 }
 
-// mediaNow is a crew's file list with the files of the lists until 24.12. where they belong now: in their pool, or gone
-// if the list has none, so nothing counts as space that no page shows. Every new version of the document is written so.
-func mediaNow(m map[string]MediaItem) map[string]MediaItem {
-	out := make(map[string]MediaItem, len(m))
-	for _, key := range sortedKeys(m) {
-		it, list := m[key], ListOfKey(key)
+// settle puts the files of lists from before where they belong now: those until 24.12. in their pool, or gone if the list
+// has none, so nothing counts as space that no page shows; the GIFs of the two pools until 27.12. in the stages; and
+// standard files out of lists the crew's own have filled. Every app reads the document so and comes to the same answer,
+// and the creator's next version of it is written so.
+func (d *CrewDoc) settle() {
+	files, gifs := make(map[string]MediaItem, len(d.Media)), []media.GifAt{}
+	for _, key := range sortedKeys(d.Media) {
+		it, list := d.Media[key], ListOfKey(key)
 		switch now := media.Now(list); now {
 		case list:
-			out[key] = it
+			files[key] = it
 		case "":
 			if media.KindThen(list) == "" { // not gone but unknown: a newer version put it there (validMedia)
-				out[key] = it
+				files[key] = it
 			}
 		default:
 			key = now + "#" + it.Sum[:12]
-			if _, there := out[key]; !there { // the same song was in two of the lists
-				out[key] = it
+			if _, there := files[key]; !there { // the same song was in two of the lists
+				files[key] = it
 			}
 		}
 	}
-	return out
+	for _, key := range sortedKeys(files) {
+		if files[key].Kind == "gif" {
+			gifs = append(gifs, media.GifAt{Key: key, Slot: ListOfKey(key), Created: files[key].Created})
+		}
+	}
+	for _, g := range d.Giphy {
+		gifs = append(gifs, media.GifAt{Key: g.ID(), Slot: g.Slot, Created: g.Created})
+	}
+	to := media.SettleGifs(gifs)
+	for _, g := range gifs {
+		slot, moves := to[g.Key]
+		if !moves {
+			continue
+		}
+		if it, ok := files[g.Key]; ok {
+			delete(files, g.Key)
+			files[slot+"#"+it.Sum[:12]] = it
+		} else {
+			d.Giphy, _ = media.MoveGiphy(d.Giphy, g.Key, slot, 1)
+		}
+	}
+	d.Media = files
+	if !d.NoStandard { // switched off they are in nobody's way
+		d.Std = media.SettleStd(d.Std, d.OwnIn())
+	}
+}
+
+// OwnIn counts the crew's own files in a list.
+func (d *CrewDoc) OwnIn() func(slot string) int {
+	n := map[string]int{}
+	for key := range d.Media {
+		n[ListOfKey(key)]++
+	}
+	for _, g := range d.Giphy {
+		n[g.Slot]++
+	}
+	return func(slot string) int { return n[slot] }
+}
+
+// GifRoom is how many GIFs a list of the crew still takes (package media).
+func (d *CrewDoc) GifRoom(slot string) int {
+	return media.GifRoom(slot, d.OwnIn()(slot), d.Std, d.NoStandard)
 }
 
 // Remove takes a player out of the crew. Their events up to now stay. All open invitations stop counting (so the

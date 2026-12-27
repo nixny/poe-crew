@@ -51,11 +51,11 @@ func TestCheck(t *testing.T) {
 // Files of the lists until 24.12. have a place in a pool of the same kind, or none; nothing new goes into those lists.
 func TestListsBefore(t *testing.T) {
 	for id, to := range before {
-		if KindOf(id) != "" || Now(id) != to || KindThen(id) == "" || to != "" && KindOf(to) != KindThen(id) {
+		if KindOf(id) != "" || Now(id) != to || KindThen(id) == "" || to != "" && KindThen(to) != KindThen(id) {
 			t.Errorf("%s → %q: takes %q, was %q", id, to, KindOf(id), KindThen(id))
 		}
 	}
-	for _, id := range []string{"death_random", "song_death", "song_milestone", "gif_bad", "song_good", "gif_good", "streak:CS", "mapserie:Go"} {
+	for _, id := range []string{"death_random", "song_death", "song_milestone", "gif:tod100", "song_good", "gif:serie", "gif:none", "streak:CS", "mapserie:Go", "streak:std-ouch"} {
 		if Now(id) != id || KindThen(id) != KindOf(id) || KindOf(id) == "" {
 			t.Errorf("%s is no list of today", id)
 		}

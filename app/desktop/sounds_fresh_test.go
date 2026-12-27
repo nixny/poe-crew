@@ -28,7 +28,7 @@ func TestNewServerFilePlaysAtOnce(t *testing.T) {
 			lists.Add(1)
 			items := []core.MediaItem{}
 			if listed.Load() {
-				items = append(items, core.MediaItem{ID: "1", Kind: "gif", Slot: "gif_good", Name: "new", URL: "/media/c/" + sum + ".gif"})
+				items = append(items, core.MediaItem{ID: "1", Kind: "gif", Slot: "gif:akt", Name: "new", URL: "/media/c/" + sum + ".gif"})
 			}
 			json.NewEncoder(w).Encode(map[string]any{"media": items})
 		case strings.HasPrefix(r.URL.Path, "/media/c/"):

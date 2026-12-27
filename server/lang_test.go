@@ -50,20 +50,10 @@ func TestLanguageFiles(t *testing.T) {
 			}
 		}
 	}
-	// Keys built at runtime: roles, kinds, slots.
+	// Keys built at runtime: roles. (The media lists have their names in the app, which has the media page.)
 	for _, r := range []string{RoleCreator, RoleMember} {
 		if _, ok := en["role."+r]; !ok {
 			t.Errorf("en.json is missing role.%s", r)
-		}
-	}
-	for kind, slots := range mediaSlots {
-		if _, ok := en["kind."+kind]; !ok {
-			t.Errorf("en.json is missing kind.%s", kind)
-		}
-		for _, s := range slots {
-			if _, ok := en["slot."+s]; !ok {
-				t.Errorf("en.json is missing slot.%s", s)
-			}
 		}
 	}
 	// Every error code the server can send.

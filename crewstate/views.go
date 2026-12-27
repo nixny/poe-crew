@@ -327,6 +327,9 @@ type MediaList struct {
 	Used   int64                       `json:"used"`
 	Quota  int64                       `json:"quota"`
 	Themes []media.Theme               `json:"themes"`
+	// Standard is what the crew changed about the files the app brings along (package media: std.go): id → "" for one it
+	// took out, or the stage it put a GIF into. Always sent: a server that does not know them leaves it out.
+	Standard map[string]string `json:"standard"`
 }
 
 // MediaEntry is one of the crew's files.
@@ -348,7 +351,7 @@ type MediaEntry struct {
 func (l *MediaList) GiphyEntries(gifs []media.Giphy, name func(media.Giphy) string) {
 	for _, g := range gifs {
 		if !media.ValidSlot("gif", g.Slot) {
-			continue // a newer version's pool
+			continue // a newer version's list
 		}
 		l.Media = append(l.Media, MediaEntry{ID: g.ID(), Kind: "gif", Slot: g.Slot, Name: g.Name, By: name(g),
 			Created: g.Created, Giphy: g.GIF})
@@ -361,6 +364,19 @@ func GiphyFiles(gifs []media.Giphy) []triggers.File {
 	var out []triggers.File
 	for _, g := range gifs {
 		out = append(out, triggers.File{Sum: g.Sum(), Name: g.Name, List: g.Slot, Created: g.Created})
+	}
+	return out
+}
+
+// StdFiles are the standard files that play for a crew as the rules draw them: none if it switched them off. They are
+// older than anything of the crew's: in a list with one file, its own plays.
+func StdFiles(changed map[string]string, off bool) []triggers.File {
+	if off {
+		return nil
+	}
+	var out []triggers.File
+	for slot, it := range media.StdIn(changed) {
+		out = append(out, triggers.File{Sum: it.Ref(), Name: it.ID, List: slot, Pos: it.Pos, Created: -1})
 	}
 	return out
 }

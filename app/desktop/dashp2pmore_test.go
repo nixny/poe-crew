@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -112,7 +114,7 @@ func TestLocalDashboardP2PSameAsServer(t *testing.T) {
 	}
 
 	// Trying a file plays it on everyone's overlay: an entry in the history, counting nowhere.
-	if w := do("POST", "/api/v2/crew/media?kind=gif&slot=gif_bad&name=Boom", "GIF89a-test-content"); w.Code != 200 {
+	if w := do("POST", "/api/v2/crew/media?kind=gif&slot=gif:tod400&name=Boom", "GIF89a-test-content"); w.Code != 200 {
 		t.Fatalf("upload: %d %s", w.Code, w.Body)
 	}
 	var ml crewstate.MediaList
@@ -188,19 +190,28 @@ func TestLocalDashboardP2PGiphy(t *testing.T) {
 		return w.Body.String()
 	}
 	const path = "/api/v2/crew/media/giphy"
-	in := `{"slot":"gif_bad","items":[{"giphy":"o14YPU6vooy0o","name":"Facepalm"},{"giphy":"o14YPU6vooy0o"}]}`
+	var std []string // out of the first stage, so the crew's own is alone there
+	for slot, it := range media.StdIn(nil) {
+		if slot == "gif:tod100" {
+			std = append(std, `"`+it.ID+`"`)
+		}
+	}
+	do("POST", path, `{"slot":"gif:tod100","items":[{"giphy":"o14YPU6vooy0o"}]}`, "media.list_full")
+	do("POST", "/api/v2/crew/media/standard", `{"ids":["nope"],"out":true}`, "input.invalid")
+	do("POST", "/api/v2/crew/media/standard", `{"ids":[`+strings.Join(std, ",")+`],"out":true}`, `"ok":true`)
+	in := `{"slot":"gif:tod100","items":[{"giphy":"o14YPU6vooy0o","name":"Facepalm"},{"giphy":"o14YPU6vooy0o"}]}`
 	do("POST", path, in, `"added":1`)
 	do("POST", path, in, `"added":0`)
 	do("POST", path, `{"slot":"song_good","items":[{"giphy":"o14YPU6vooy0o"}]}`, "media.slot")
-	do("POST", path, `{"slot":"gif_bad","items":[{"giphy":"https://x"}]}`, "input.invalid")
+	do("POST", path, `{"slot":"gif:tod100","items":[{"giphy":"https://x"}]}`, "input.invalid")
 	var many []string
-	for i := range media.MaxGiphy {
+	for i := range media.GifMax {
 		many = append(many, `{"giphy":"many`+strconv.Itoa(i)+`"}`)
 	}
-	do("POST", path, `{"slot":"gif_bad","items":[`+strings.Join(many, ",")+`]}`, "media.giphy_full")
+	do("POST", path, `{"slot":"gif:tod100","items":[`+strings.Join(many, ",")+`]}`, "media.list_full")
 	var l crewstate.MediaList
 	json.Unmarshal([]byte(do("GET", "/api/v2/crew/media", "", `"giphy":"o14YPU6vooy0o"`)), &l)
-	if e := l.Media[0]; len(l.Media) != 1 || e.Kind != "gif" || e.Slot != "gif_bad" || e.Name != "Facepalm" || e.By != "Anna" || e.URL != "" || l.Usage["gif"]["count"] != 1 {
+	if e := l.Media[0]; len(l.Media) != 1 || e.Kind != "gif" || e.Slot != "gif:tod100" || e.Name != "Facepalm" || e.By != "Anna" || e.URL != "" || l.Usage["gif"]["count"] != 1 {
 		t.Fatalf("list: %+v", l)
 	}
 	do("POST", "/api/v2/crew/media/test", `{"id":"`+l.Media[0].ID+`"}`, `"ok":true`)
@@ -224,7 +235,31 @@ func TestLocalDashboardP2PGiphy(t *testing.T) {
 	if !tested {
 		t.Fatal("no test card")
 	}
-	do("POST", "/api/v2/crew/media/delete", `{"id":"`+l.Media[0].ID+`"}`, `"ok":true`)
+	// Out of its stage and in again, as a server does it; a standard file is tried the same way as the crew's own.
+	const update = "/api/v2/crew/media/update"
+	do("POST", update, `{"id":"`+l.Media[0].ID+`","slot":"gif:none"}`, `"ok":true`)
+	do("POST", update, `{"id":"`+l.Media[0].ID+`","slot":"gif:none"}`, "not_found")
+	do("POST", update, `{"id":"giphy:gif:none:o14YPU6vooy0o","slot":"gif:serie"}`, "media.list_full")
+	do("POST", update, `{"id":"giphy:gif:none:o14YPU6vooy0o","slot":"gif:tod400"}`, `"ok":true`)
+	do("POST", "/api/v2/crew/media?kind=gif&slot=gif:tod100&name=Own", "GIF89a-test-content", `"ok":true`)
+	var l2 crewstate.MediaList
+	json.Unmarshal([]byte(do("GET", "/api/v2/crew/media", "", `"standard":{"`)), &l2)
+	for _, m := range l2.Media {
+		if m.Giphy == "" {
+			do("POST", update, `{"id":"`+m.ID+`","slot":"song_good"}`, "media.slot")
+			do("POST", update, `{"id":"`+m.ID+`","slot":"gif:serie"}`, "media.list_full")
+			do("POST", update, `{"id":"`+m.ID+`","slot":"gif:none"}`, `"ok":true`)
+		}
+	}
+	if len(l2.Media) != 2 || len(l2.Standard) != 3 {
+		t.Fatalf("moved: %+v", l2)
+	}
+	do("POST", "/api/v2/crew/media/test", `{"id":"std:`+strings.Trim(std[0], `"`)+`"}`, `"ok":true`)
+	do("GET", "/api/v2/crew/feed", "", `"gif":"std:`+strings.Trim(std[0], `"`)+`"`)
+	do("POST", "/api/v2/crew/media/delete", `{"id":"giphy:gif:tod400:o14YPU6vooy0o"}`, `"ok":true`)
+	do("GET", "/api/v2/crew/media", "", `"slot":"gif:none"`)
+	own := sha256.Sum256([]byte("GIF89a-test-content"))
+	do("POST", "/api/v2/crew/media/delete", `{"id":"gif:none#`+hex.EncodeToString(own[:6])+`"}`, `"ok":true`)
 	do("GET", "/api/v2/crew/media", "", `"media":[]`)
 }
 

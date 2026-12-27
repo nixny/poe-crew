@@ -2,10 +2,14 @@ package p2p
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -326,10 +330,75 @@ func bigGIF(t *testing.T, n *Node) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := n.SetMedia("gif_bad#a", &MediaItem{Sum: sum, Name: "x", Kind: "gif", Ext: "gif", Size: int64(len(data))}); err != nil {
+	if _, err := n.SetMedia("gif:tod400#a", &MediaItem{Sum: sum, Name: "x", Kind: "gif", Ext: "gif", Size: int64(len(data))}); err != nil {
 		t.Fatal(err)
 	}
 	return sum
+}
+
+// A crew document from before 28.12. has its GIFs in two pools: every app reads it the same way, each GIF in a stage and
+// the rest without a place, and the creator's next version is written so. The standard ones make room.
+func TestOldGifPools(t *testing.T) {
+	a, b, _ := crewOfThree(t)
+	doc, v := a.n.Store.Doc()
+	raw, _ := json.Marshal(doc)
+	old := map[string]any{}
+	json.Unmarshal(raw, &old)
+	files := map[string]MediaItem{}
+	for i := range 20 {
+		data := []byte("GIF89a-test" + strings.Repeat("x", i))
+		sum, err := a.n.Blobs.Put(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		it := MediaItem{Sum: sum, Name: strconv.Itoa(i), Kind: "gif", Ext: "gif", Size: int64(len(data)), Created: int64(i + 1)}
+		files["gif_bad#"+sum[:12]] = it
+		if i == 19 {
+			files["gif_good#"+sum[:12]] = it
+		}
+	}
+	old["media"] = files
+	old["giphy"] = []media.Giphy{{GIF: "o14YPU6vooy0o", Slot: "gif_good", Name: "x", Created: 50}}
+	r, err := NewRecord(a.n.ID, KindCrew, v+1, time.Now().Unix(), old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.n.Store.Add(r); err != nil {
+		t.Fatalf("a document from before is refused: %v", err)
+	}
+	mustSync(t, b, a)
+	has := func(p *peer) (map[string]int, string) {
+		n, all := map[string]int{}, ""
+		ml := p.n.Store.APIMedia(nil)
+		for _, m := range ml.Media {
+			n[m.Slot]++
+			all += m.ID + " "
+		}
+		return n, all + fmt.Sprint(ml.Standard)
+	}
+	na, all := has(a)
+	nb, same := has(b)
+	if !maps.Equal(na, nb) || all != same || na["gif:tod100"] != 3 || na["gif:none"] != 2 || na["gif:level15"] != 1 || na["gif:level60"] != 1 || len(na) != 9 {
+		t.Fatalf("two apps read it differently, or wrongly:\n%v %s\n%v %s", na, all, nb, same)
+	}
+	if doc, _ := b.n.Store.Doc(); len(doc.Std) != 17+2 { // all of the six death stages, and one each of the two that got one
+		t.Fatalf("standard ones out: %d %v", len(doc.Std), doc.Std)
+	}
+	if _, err := a.n.UpdateCrew(func(d *CrewDoc) error { d.Name = "Neu"; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	mustSync(t, b, a)
+	if _, now := has(b); now != all {
+		t.Fatalf("written anew it is another:\n%s\n%s", all, now)
+	}
+	if doc, _ := b.n.Store.Doc(); doc.Name != "Neu" {
+		t.Fatal("not the new document")
+	}
+	doc, _ = a.n.Store.Doc()
+	raw, _ = json.Marshal(doc)
+	if strings.Contains(string(raw), "gif_bad") || strings.Contains(string(raw), "gif_good") {
+		t.Fatalf("written with the old pools: %s", raw)
+	}
 }
 
 type tripper func(*http.Request) (*http.Response, error)
@@ -342,7 +411,7 @@ func TestLargestFile(t *testing.T) {
 	a, b, c := crewOfThree(t)
 	s, sum := songs(t, a, 1), bigGIF(t, a.n)
 	if _, err := a.n.UpdateCrew(func(d *CrewDoc) error {
-		d.Media["gif_bad#b"] = MediaItem{Sum: strings.Repeat("ab", 32), Name: "y", Kind: "gif", Ext: "gif", Size: MaxBlob + 1}
+		d.Media["gif:tod400#b"] = MediaItem{Sum: strings.Repeat("ab", 32), Name: "y", Kind: "gif", Ext: "gif", Size: MaxBlob + 1}
 		return nil
 	}); err != nil {
 		t.Fatal(err)

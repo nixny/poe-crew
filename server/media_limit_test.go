@@ -107,8 +107,8 @@ func TestLargestUpload(t *testing.T) {
 		data             []byte
 		want             any
 	}{
-		{"a GIF of 10 MB", "gif", "gif_bad", gif, nil},
-		{"a larger one", "gif", "gif_bad", append(gif, 0), "file.too_big"},
+		{"a GIF of 10 MB", "gif", "gif:tod400", gif, nil},
+		{"a larger one", "gif", "gif:tod400", append(gif, 0), "file.too_big"},
 		{"a song over 4 MB", "song", "song_good", append(fakeMP3(100), make([]byte, 4<<20)...), "file.too_big"},
 	} {
 		_, m := anna.do("POST", "/api/v2/crew/media?kind="+x.kind+"&slot="+x.slot+"&name=X", bytes.NewReader(x.data), map[string]string{"Content-Type": "application/octet-stream"})

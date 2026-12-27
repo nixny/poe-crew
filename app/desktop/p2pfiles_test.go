@@ -24,8 +24,11 @@ func TestP2PFileNames(t *testing.T) {
 	}
 	t.Cleanup(a.p2pStop)
 	run := a.p2p
+	if _, err := run.node.UpdateCrew(func(d *p2p.CrewDoc) error { d.NoStandard = true; return nil }); err != nil { // three places free
+		t.Fatal(err)
+	}
 	put := func(name, more string) string {
-		return p2pMediaPut(run, "gif_bad", name, "", strings.NewReader("GIF89a-test-content"+more))
+		return p2pMediaPut(run, "gif:tod100", name, "", strings.NewReader("GIF89a-test-content"+more))
 	}
 	for i, name := range []string{"1", strings.Repeat("死", 60), strings.Repeat("ä", 60)} {
 		if code := put(name, strings.Repeat("x", i)); code != "" {
@@ -35,16 +38,19 @@ func TestP2PFileNames(t *testing.T) {
 	if code := put(" ", "none"); code != "input.invalid" {
 		t.Fatalf("no name: %q", code)
 	}
+	if code := put("4", "four"); code != "media.list_full" {
+		t.Fatalf("a fourth GIF: %q", code)
+	}
 	// The same file again is refused, as by a server, also in place of itself; the entry keeps its name (looked at below).
 	// In another list it is fine.
 	same := func() io.Reader { return strings.NewReader("GIF89a-test-content") }
 	doc, _ := run.node.Store.Doc()
 	for key, it := range doc.Media {
 		if it.Name == "1" {
-			if code := p2pMediaPut(run, "gif_bad", "Again", "", same()); code != "media.duplicate" {
+			if code := p2pMediaPut(run, "gif:tod100", "Again", "", same()); code != "media.duplicate" {
 				t.Fatalf("the same file again: %q", code)
 			}
-			if code := p2pMediaPut(run, "gif_bad", "Again", key, same()); code != "media.duplicate" {
+			if code := p2pMediaPut(run, "gif:tod100", "Again", key, same()); code != "media.duplicate" {
 				t.Fatalf("the same file in place of itself: %q", code)
 			}
 		}
@@ -60,7 +66,7 @@ func TestP2PFileNames(t *testing.T) {
 			if err := spoil(); err != nil {
 				t.Fatal(err)
 			}
-			if code := p2pMediaPut(run, "gif_bad", "Again", "", same()); code != "" {
+			if code := p2pMediaPut(run, "gif:tod100", "Again", "", same()); code != "" {
 				t.Fatalf("a %s file added again: %q", what, code)
 			}
 			now, _ := run.node.Store.Doc()
@@ -69,7 +75,7 @@ func TestP2PFileNames(t *testing.T) {
 			}
 		}
 	}
-	if code := p2pMediaPut(run, "gif_good", "Good", "", same()); code != "" {
+	if code := p2pMediaPut(run, "gif:akt", "Good", "", same()); code != "" {
 		t.Fatalf("the same file in another list: %q", code)
 	}
 	names := map[string]string{}
@@ -89,7 +95,7 @@ func TestP2PFileNames(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if code := put("one more", strings.Repeat("y", 100)); code != "media.quota" {
+	if code := p2pMediaPut(run, "gif:akt", "one more", "", strings.NewReader("GIF89a-test-content"+strings.Repeat("y", 100))); code != "media.quota" {
 		t.Fatalf("a full store: %q", code)
 	}
 	if a.p2pState()["outdated"] != false || p2pErrCode(p2p.ErrNewer) != "p2p.outdated" {
@@ -170,7 +176,7 @@ func TestJoinWhileFilesLoad(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := anna.n.SetMedia("gif_good#"+sum[:12], &p2p.MediaItem{Sum: sum, Name: "x", Kind: "gif", Ext: "gif", Size: int64(len(data))}); err != nil {
+		if _, err := anna.n.SetMedia("gif:none#"+sum[:12], &p2p.MediaItem{Sum: sum, Name: "x", Kind: "gif", Ext: "gif", Size: int64(len(data))}); err != nil {
 			t.Fatal(err)
 		}
 		sums = append(sums, sum)

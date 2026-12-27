@@ -150,6 +150,7 @@ type CrewDoc struct {
 	Lines          *triggers.LineSet    `json:"lines,omitempty"`        // the crew's choice of lines (package triggers)
 	NoStandard     bool                 `json:"no_standard,omitempty"`  // only the crew's own plays (crewstate.CrewInfo); older apps do not know it
 	Giphy          []media.Giphy        `json:"giphy,omitempty"`        // GIFs kept by their id on Giphy: no files, so not in Media
+	Std            map[string]string    `json:"std,omitempty"`          // what the crew changed about the app's own files (package media: std.go)
 	// Ended: the creator deleted the crew. Every app that sees it leaves; there is no way back (decided 21.12.).
 	Ended bool `json:"ended,omitempty"`
 }

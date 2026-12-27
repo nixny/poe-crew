@@ -486,7 +486,7 @@ func TestMirrorTidiesAndKeepsNoPages(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/api/v2/crew/media":
-			w.Write([]byte(`{"media":[{"id":"1","kind":"gif","slot":"gif_good","name":"a","url":"/media/c/` + keep + `.gif"}]}`))
+			w.Write([]byte(`{"media":[{"id":"1","kind":"gif","slot":"gif:akt","name":"a","url":"/media/c/` + keep + `.gif"}]}`))
 		case strings.HasPrefix(r.URL.Path, "/media/c/"):
 			w.Write(gif)
 		case r.URL.Path == "/api/v2/crew/maps":

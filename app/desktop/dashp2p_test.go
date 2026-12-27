@@ -115,7 +115,7 @@ func TestLocalDashboardP2P(t *testing.T) {
 
 	// A file for the crew, then on this address by its content.
 	gif := []byte("GIF89a-test-content")
-	if w := do("POST", "/api/v2/crew/media?kind=gif&slot=gif_bad&name=Boom", string(gif)); w.Code != 200 {
+	if w := do("POST", "/api/v2/crew/media?kind=gif&slot=gif:tod400&name=Boom", string(gif)); w.Code != 200 {
 		t.Fatalf("upload: %d %s", w.Code, w.Body)
 	}
 	var ml crewstate.MediaList

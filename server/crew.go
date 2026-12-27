@@ -285,6 +285,7 @@ func (s *Server) handleCrewStandard(w http.ResponseWriter, r *http.Request, c *r
 		return err
 	}
 	cr.NoStandard = in.Off
+	s.settleStd(cr) // the crew may have filled their places meanwhile
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 	return nil
 }

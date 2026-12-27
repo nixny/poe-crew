@@ -45,6 +45,7 @@ func (s *Store) replay() *replayed {
 		}
 	}
 	rp.game.Files = append(rp.game.Files, crewstate.GiphyFiles(s.doc.Giphy)...)
+	rp.game.Files = append(rp.game.Files, crewstate.StdFiles(s.doc.Std, s.doc.NoStandard)...)
 	ids := map[string]bool{}
 	for _, m := range s.doc.Members {
 		ids[m.ID] = true
@@ -350,11 +351,12 @@ func (s *Store) APIMedia(file func(sum, ext string) string) crewstate.MediaList 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := crewstate.MediaList{Media: []crewstate.MediaEntry{}, Usage: crewstate.NewUsage(), Quota: media.Default.QuotaBytes,
-		Themes: media.Themes}
+		Themes: media.Themes, Standard: map[string]string{}}
+	maps.Copy(out.Standard, s.doc.Std)
 	for _, key := range sortedKeys(s.doc.Media) {
 		it := s.doc.Media[key]
 		list := media.Now(ListOfKey(key))
-		if list == "" { // gone from the document with the creator's next change (mediaNow)
+		if list == "" { // a newer version's list
 			continue
 		}
 		e := crewstate.MediaEntry{ID: key, Kind: it.Kind, Slot: list, Name: it.Name, Size: it.Size,

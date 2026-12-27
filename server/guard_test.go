@@ -345,7 +345,7 @@ func TestBlockedAndDeleted(t *testing.T) {
 	ts := newTestServer(t)
 	us := ts.crewWith("Anna", "Ben")
 	anna, ben := us[0], us[1]
-	anna.do("POST", "/api/v2/crew/media?kind=gif&slot=gif_bad&name=x", strings.NewReader("GIF89a\x01\x00\x01\x00\x00\x00\x00;"), nil)
+	anna.do("POST", "/api/v2/crew/media?kind=gif&slot=gif:tod400&name=x", strings.NewReader("GIF89a\x01\x00\x01\x00\x00\x00\x00;"), nil)
 	_, l := ben.get("/api/v2/crew/media")
 	file := ts.ts.URL + l["media"].([]any)[0].(map[string]any)["url"].(string)
 	cr := ts.s.st.crewOf(ts.s.st.Accounts[ben.id])

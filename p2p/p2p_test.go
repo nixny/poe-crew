@@ -396,7 +396,7 @@ func TestMediaListsBefore(t *testing.T) {
 		}
 		return out
 	}
-	if got := shown(b); !reflect.DeepEqual(got, map[string]int{"song_good": 2, "song_death": 1, "death_random": 1}) {
+	if got := shown(b); !reflect.DeepEqual(got, map[string]int{"song_good": 1, "song_death": 1, "death_random": 1}) { // one song was in two of the lists
 		t.Fatalf("lists of the document from before: %v", got)
 	}
 	for range 40 { // every roll of the fun sound counts, and none of the cards is silent
