@@ -54,10 +54,22 @@ rm -rf "$set_dir"
 
 # LSUIElement: the app itself lives in the menu bar; its windows show a Dock icon while they are open.
 # NSAllowsLocalNetworking: the windows show the app's own pages on 127.0.0.1 (plain http).
+# NSDownloadsFolderUsageDescription: macOS asks before an app touches "Downloads" and shows this sentence with it. The app
+# does so only for itself while it lies there: it moves to "Applications", updates, or is removed. The sentence has to fit
+# all three, there is only one. macOS takes it in its own language from the .lproj folders, else the one in Info.plist.
+downloads_en='Crew is still in your Downloads folder and needs access to move, update or remove itself.'
+downloads_de='Crew liegt noch im Ordner „Downloads“ und braucht Zugriff, um sich zu verschieben, zu aktualisieren oder zu entfernen.'
+for l in en de; do
+  mkdir "$app/Contents/Resources/$l.lproj"
+  v="downloads_$l"
+  printf '"NSDownloadsFolderUsageDescription" = "%s";\n' "${!v}" > "$app/Contents/Resources/$l.lproj/InfoPlist.strings"
+  plutil -lint -s "$app/Contents/Resources/$l.lproj/InfoPlist.strings"
+done
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
+	<key>CFBundleDevelopmentRegion</key><string>en</string>
 	<key>CFBundleIdentifier</key><string>io.github.nixny.poecrew</string>
 	<key>CFBundleName</key><string>Crew</string>
 	<key>CFBundleDisplayName</key><string>Crew</string>
@@ -69,6 +81,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 	<key>LSMinimumSystemVersion</key><string>13.0</string>
 	<key>LSUIElement</key><true/>
 	<key>NSHighResolutionCapable</key><true/>
+	<key>NSDownloadsFolderUsageDescription</key><string>${downloads_en}</string>
 	<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict></plist>
 PLIST
