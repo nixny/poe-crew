@@ -2445,7 +2445,7 @@ function medCutDialog(file, p, lim, one) {
       return h('div', { class: 'clip' }, r.btn, h('div', { class: 'cf' }, h('b', {}, rows.length > 1 ? t('media.cut_clip', { n: i + 1 }) : file.name), r.len),
         h('div', { class: 'ca' }, field(r, 'from', t('media.cut_from', { n: i + 1 })), field(r, 'to', t('media.cut_to', { n: i + 1 }))));
     }));
-    const dlg = h('div', { class: 'dlg', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('media.cut_title'), tabindex: '-1' },
+    const dlg = h('div', { class: 'dlg schnitt', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('media.cut_title'), tabindex: '-1' },
       h('div', { class: 'dh' }, h('div', {}, h('h3', {}, t('media.cut_title'))), h('button', { class: 'close', 'aria-label': t('ui.close'), onclick: () => close(false) }, ic('x'))),
       h('div', { class: 'db' }, h('p', {}, t(known ? 'media.cut_known' : 'media.cut_long', { max: lim.secs })),
         known && known.note ? h('p', { class: 'hlp' }, t('media.cut_note_' + known.note)) : '',

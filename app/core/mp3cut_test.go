@@ -162,3 +162,41 @@ func TestFadeSteps(t *testing.T) {
 		}
 	}
 }
+
+// A file whose frames carry checksums (made with lame -p): the checksums are read the way the encoder wrote them, and
+// after fading every frame's checksum is right again.
+func TestCutMP3Checksums(t *testing.T) {
+	b := mp3File(t, "crc22.mp3")
+	sums := func(b []byte) (n, good int) {
+		for _, f := range mp3Frames(b) {
+			if !f.crc {
+				continue
+			}
+			n++
+			_, side := f.side()
+			fr := b[f.off : f.off+f.size]
+			if uint16(fr[4])<<8|uint16(fr[5]) == mp3CRC(fr, side) {
+				good++
+			}
+		}
+		return
+	}
+	if n, good := sums(b); n < 50 || good != n {
+		t.Fatalf("the file as it came: %d of %d checksums are right", good, n)
+	}
+	plain, _, _ := CutMP3(b, 1, 3, 0, 0)
+	faded, _, err := CutMP3(b, 1, 3, 0.3, 1.5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, good := sums(faded); n < 50 || good != n {
+		t.Errorf("after fading: %d of %d checksums are right", good, n)
+	}
+	p, f := mp3Frames(plain), mp3Frames(faded)
+	if last := len(f) - 1; len(p) != len(f) || gain(plain, p[last])-gain(faded, f[last]) < 20 && gain(faded, f[last]) != 0 {
+		t.Errorf("the end is not faded: %d and %d frames", len(p), len(f))
+	}
+	if lead := mp3Frames(plain)[0]; lead.reservoir(plain[lead.off:lead.off+lead.size]) > 0 && gain(plain, lead) != 0 {
+		t.Error("the frame in front is not silent")
+	}
+}

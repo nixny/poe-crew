@@ -12,7 +12,7 @@ package core
 //   - A song that starts and stops at full volume clicks. Every frame carries its volume as a number per channel
 //     (global_gain, 1.5 dB a step), so fading is a matter of lowering that number over the first and the last frames.
 //
-// Frames with a checksum (rare) are neither silenced nor faded: the checksum covers that number.
+// A frame with a checksum (rare) gets a new one, since the checksum covers that number.
 
 import (
 	"bytes"
@@ -194,12 +194,13 @@ func MP3Seconds(b []byte) float64 {
 	return secs
 }
 
-// setGain lowers (or with to >= 0 sets) the volume numbers of the frame copied to out.
+// setGain lowers (or with to >= 0 sets) the volume numbers of the frame. A frame with a checksum gets a new one, as
+// the checksum covers these numbers; if the one it came with is not right, the frame is left alone.
 func (f mp3Frame) setGain(frame []byte, down, to int) {
-	if f.crc {
+	off, side := f.side()
+	if f.crc && (len(frame) < off+side || binary.BigEndian.Uint16(frame[4:]) != mp3CRC(frame, side)) {
 		return
 	}
-	off, _ := f.side()
 	for _, bit := range f.gains() {
 		p := off*8 + bit
 		by, sh := p/8, uint(p%8)
@@ -217,6 +218,29 @@ func (f mp3Frame) setGain(frame []byte, down, to int) {
 		w = w&^mask | uint16(g)<<(8-sh)
 		frame[by], frame[by+1] = byte(w>>8), byte(w)
 	}
+	if f.crc {
+		binary.BigEndian.PutUint16(frame[4:], mp3CRC(frame, side))
+	}
+}
+
+// mp3CRC is a frame's checksum (CRC-16, polynomial 0x8005): over the header's last two bytes and the side information.
+func mp3CRC(frame []byte, side int) uint16 {
+	crc := uint16(0xFFFF)
+	feed := func(b byte) {
+		for i := 7; i >= 0; i-- {
+			top := crc>>15 ^ uint16(b>>uint(i))&1
+			crc <<= 1
+			if top == 1 {
+				crc ^= 0x8005
+			}
+		}
+	}
+	feed(frame[2])
+	feed(frame[3])
+	for _, b := range frame[6 : 6+side] {
+		feed(b)
+	}
+	return crc
 }
 
 // reservoir is how many bytes of this frame's sound lie in the frames before it.
