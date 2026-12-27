@@ -4,6 +4,7 @@ package main
 // event queue that its page reads from this app.
 
 import (
+	"cmp"
 	"errors"
 	"log"
 	"maps"
@@ -399,6 +400,10 @@ func (a *app) cardEvents(own bool, me, name, pic, character string, level int, a
 		hears.scope = "all"
 	}
 	noStd := a.noStandard
+	lang := "en" // the overlay's language (overlay.js langFor): what was chosen, else English
+	if a.set.Lang == "de" {
+		lang = "de"
+	}
 	a.mu.Unlock()
 	var out []overlayEvent
 	for _, c := range cards {
@@ -440,8 +445,15 @@ func (a *app) cardEvents(own bool, me, name, pic, character string, level int, a
 		switch {
 		case noStd && e.Sound == "":
 			e.Song, e.Gif = "", "" // no song of the crew's own (or not here yet): a plain card, and no GIF without a song
-		case c.Song != "" && e.Gif == "" && !noStd:
+		case c.Song != "" && e.Gif == "" && !noStd && (c.Gif != "" || c.File == ""):
+			// The built-in animation stands in where a GIF was named and is not there, or where no song was named
+			// at all. A stage the crew emptied stays empty, as the media page says (the infrastructure session).
 			e.Gif = "builtin" // a GIF only comes with a song (design rule)
+		}
+		if c.Kind == "test" { // a test card for a file of the starter pack names it in the app's language
+			if it := media.StdOf(cmp.Or(c.File, c.Gif)); it != nil {
+				e.Area = cmp.Or(it.Title[lang], it.Title["en"], e.Area)
+			}
 		}
 		out = append(out, e)
 	}

@@ -26,9 +26,10 @@ func TestCardsWithoutTheAppsOwn(t *testing.T) {
 	}
 	show := func() []overlayEvent { return a.cardEvents(true, "a", "Lena", "", "", 0, "", cards) }
 
-	// As it was: the app fills in its own animation and song.
+	// As it was: the app fills in its own song, and its animation where no song file was named (card 3 has none);
+	// a song with its file and no GIF named is a stage the crew emptied, it stays without a picture.
 	on := show()
-	if len(on) != 4 || on[1].Gif != "builtin" || on[2].Song != "level" || on[2].Gif != gif || on[1].Line == nil || on[0].NoStd {
+	if len(on) != 4 || on[1].Gif != "" || on[2].Song != "level" || on[2].Gif != gif || on[1].Line == nil || on[0].NoStd {
 		t.Fatalf("with the app's own: %+v", on)
 	}
 
@@ -56,8 +57,8 @@ func TestCardsWithoutTheAppsOwn(t *testing.T) {
 	}
 
 	a.setNoStandard(false)
-	if again := show(); again[1].Gif != "builtin" || again[0].NoStd {
-		t.Errorf("switched on again: %+v", again[1])
+	if again := show(); again[2].Song != "level" || again[1].Line == nil || again[0].NoStd {
+		t.Errorf("switched on again: %+v", again[2])
 	}
 }
 
