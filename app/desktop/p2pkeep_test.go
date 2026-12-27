@@ -125,12 +125,21 @@ func TestHardEndAfterTheOthersKnow(t *testing.T) {
 			defer run.mu.Unlock()
 			return run.synced
 		})
-		if n := again.deathsOf(again); n != 1 {
+		counts := func(line string) (n int) { // by the line: Anna may have heard of the next death of the round before
+			for _, e := range again.p2pNow().node.Store.Feed(100) {
+				if e.Type == "death" && e.Line == line {
+					n++
+				}
+			}
+			return n
+		}
+		if n := counts(line.Line); n != 1 {
 			t.Fatalf("%s: read again, the death counts %d times", what, n)
 		}
-		again.p2pEvent(&core.LogEvent{Kind: "death", Character: "Hero", Line: "another00000"})
-		if n := again.deathsOf(again); n != 2 {
-			t.Fatalf("%s: the next death is missing (%d)", what, n)
+		next := "next " + what
+		again.p2pEvent(&core.LogEvent{Kind: "death", Character: "Hero", Line: next})
+		if n := counts(next); n != 1 {
+			t.Fatalf("%s: the next death counts %d times", what, n)
 		}
 		again.p2pStop()
 	}
