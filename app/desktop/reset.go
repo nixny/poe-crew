@@ -24,9 +24,7 @@ func (a *app) handleReset(w http.ResponseWriter, r *http.Request) any {
 	a.wakeForPage()
 	a.mu.Lock()
 	c := a.client()
-	if a.loginStop != nil {
-		a.loginStop()
-	}
+	a.endLogin()
 	a.mu.Unlock()
 	if c != nil && c.Token != "" {
 		c.Logout() // best effort: the session on the server ends

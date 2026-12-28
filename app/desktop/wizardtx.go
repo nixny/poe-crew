@@ -150,9 +150,7 @@ func (a *app) wizardUndo(keep string, running bool) {
 	a.mu.Lock()
 	c := a.client()
 	signedInHere := a.set.Token != "" && (a.set.Token != wb.Settings.Token || a.set.Server != wb.Settings.Server)
-	if a.loginStop != nil {
-		a.loginStop()
-	}
+	a.endLogin()
 	a.mu.Unlock()
 	if signedInHere && c != nil && !a.soloRunning() {
 		c.Logout() // a sign-in the assistant made ends on the server too

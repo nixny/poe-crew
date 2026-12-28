@@ -1319,7 +1319,7 @@ function standNotes(st) {
   // fits typing an address in); alone with the local server not running, that is the reason (found by the Mac session).
   // A sign-in that ended at Discord is no standing problem: the page said it once (loginEnded), and "not signed in" is on
   // the overview. Nor is a sign-in that ran out: the app has forgotten it by then, and the card there says so.
-  if (st.error && !/^auth\.(cancelled|discord)$/.test(st.error) && !(outOf(st) && st.error === 'auth.required') && !(fault === 'stopped' && ['p2p.start', 'p2p.outdated'].includes(st.error))) {
+  if (st.error && !/^auth\.(cancelled|discord|expired)$/.test(st.error) && !(outOf(st) && st.error === 'auth.required') && !(fault === 'stopped' && ['p2p.start', 'p2p.outdated'].includes(st.error))) {
     add('err:' + st.error, solo.on && !solo.running ? t('solo.stopped') : st.error === 'server.unreachable' ? t('crew.load_server') : errText(st.error), '');
   }
   // A Mac app still where it was unpacked runs from a read-only copy macOS makes (app_copy, macapp_darwin.go): it
@@ -3333,7 +3333,7 @@ function loginEnded(st) {
   if (st.logging_in) { S.loginRan = true; return; }
   if (!S.loginRan) return;
   S.loginRan = false;
-  if (!st.logged_in && /^auth\.(cancelled|discord)$/.test(st.error || '')) msg(errText(st.error), true); // nothing else: an older "sign in again" is not this sign-in's news
+  if (!st.logged_in && /^auth\.(cancelled|discord|expired)$/.test(st.error || '')) msg(errText(st.error), true); // nothing else: an older "sign in again" is not this sign-in's news
 }
 
 // crewChoose: no way to play yet. Alone and the crew without a server go through the assistant's steps; a crew

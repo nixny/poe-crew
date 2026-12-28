@@ -14,7 +14,6 @@ import (
 	"embed"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"io"
 	"io/fs"
 	"log"
@@ -64,6 +63,7 @@ type app struct {
 	lastErr   string
 	loggingIn bool
 	loginStop context.CancelFunc // stops the Discord login in progress ("Cancel" on the page)
+	loginRun  int                // counts the logins: one that was ended does not touch what came after it (endLogin)
 	wake      chan struct{}      // nudges the heartbeat loop, e.g. right after logging in
 
 	update      *core.Update // newer version found, or nil
@@ -527,6 +527,7 @@ func (a *app) handleServer(w http.ResponseWriter, r *http.Request) any {
 	a.mu.Lock()
 	other := a.set.Server != u
 	if other { // another server: the old login does not apply there
+		a.endLogin() // nor does one that still waits: its token would be the old server's
 		a.set.Token, a.me = "", nil
 	}
 	a.set.Server = u
@@ -536,6 +537,20 @@ func (a *app) handleServer(w http.ResponseWriter, r *http.Request) any {
 		a.soloGivesWay(true) // not the solo server's address: a crew's server now (solo.go)
 	}
 	return map[string]any{"ok": true, "discord": info.Discord}
+}
+
+// loginWait is how long a login waits for the browser. The tests make it short.
+var loginWait = 5 * time.Minute
+
+// endLogin ends the login that waits for the browser, if there is one; the app is locked. The page stops waiting at
+// once, and whatever the ended login still brings is not taken any more: it may run on for a moment, and by then the
+// player can be signed in another way or have started a new one.
+func (a *app) endLogin() {
+	if a.loginStop != nil {
+		a.loginStop()
+	}
+	a.loggingIn, a.loginStop = false, nil
+	a.loginRun++
 }
 
 // handleLogin starts the Discord flow in the background; the page polls /api/state until it is done.
@@ -548,6 +563,8 @@ func (a *app) handleLogin(w http.ResponseWriter, r *http.Request) any {
 		return map[string]string{"error": "server.missing"}
 	}
 	a.loggingIn = true
+	a.loginRun++
+	run := a.loginRun
 	if strings.HasPrefix(a.lastErr, "auth.") {
 		a.lastErr = "" // what the sign-in before ended with is not this one's news ("Cancel" here would show it again)
 	}
@@ -556,7 +573,9 @@ func (a *app) handleLogin(w http.ResponseWriter, r *http.Request) any {
 	// ask first and say so at once.
 	if info, err := c.Info(); err != nil || !info.Discord {
 		a.mu.Lock()
-		a.loggingIn = false
+		if a.loginRun == run {
+			a.loggingIn = false
+		}
 		a.mu.Unlock()
 		if err != nil {
 			return map[string]string{"error": "server.unreachable"}
@@ -568,8 +587,13 @@ func (a *app) handleLogin(w http.ResponseWriter, r *http.Request) any {
 			log.Printf("dashboard: %v", err)
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), loginWait)
 	a.mu.Lock()
+	if a.loginRun != run { // ended while the server was asked: no browser any more
+		a.mu.Unlock()
+		cancel()
+		return map[string]bool{"ok": true}
+	}
 	a.loginStop = cancel
 	lang := a.set.Lang
 	a.mu.Unlock()
@@ -580,11 +604,17 @@ func (a *app) handleLogin(w http.ResponseWriter, r *http.Request) any {
 		tok, err := c.LoginWithDiscord(ctx, openBrowser)
 		a.mu.Lock()
 		defer a.mu.Unlock()
-		a.loggingIn, a.loginStop = false, nil
-		if errors.Is(err, context.Canceled) { // the player pressed "Cancel": not an error
+		if a.loginRun != run { // "Cancel", or signed in with the code from the browser: not an error (endLogin)
+			if err == nil {
+				go c.Logout() // came through all the same: nobody uses this session
+			}
 			return
 		}
+		a.loggingIn, a.loginStop = false, nil
 		a.lastErr = errText(err)
+		if err != nil && ctx.Err() != nil { // the time is up; a server that does not answer keeps its own error
+			a.lastErr = "auth.expired" // nobody confirmed it in the browser; the server is there (found by the Mac session, 28.12.)
+		}
 		if err == nil {
 			a.set.Token, a.me = tok, nil
 			a.save()
@@ -598,9 +628,7 @@ func (a *app) handleLogin(w http.ResponseWriter, r *http.Request) any {
 // handleLoginCancel stops a Discord login that is still waiting for the browser.
 func (a *app) handleLoginCancel(w http.ResponseWriter, r *http.Request) any {
 	a.mu.Lock()
-	if a.loginStop != nil {
-		a.loginStop()
-	}
+	a.endLogin()
 	a.mu.Unlock()
 	return map[string]bool{"ok": true}
 }
@@ -625,6 +653,7 @@ func (a *app) handleCode(w http.ResponseWriter, r *http.Request) any {
 		return map[string]string{"error": errText(err)}
 	}
 	a.mu.Lock()
+	a.endLogin() // it still waited for the browser: at its end it said "no connection" to a player who was signed in (Mac session, 28.12.)
 	a.set.Token, a.me, a.lastErr = tok, nil, ""
 	a.save()
 	a.mu.Unlock()
