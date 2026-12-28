@@ -553,7 +553,23 @@ func (a *app) handleServer(w http.ResponseWriter, r *http.Request) any {
 	if pu, err := url.Parse(u); err != nil || pu.Host == "" || strings.ContainsAny(u, " \t\"<>") {
 		return map[string]string{"error": "server.address_bad"}
 	}
-	info, err := core.NewClient(u, "", a.version).Info()
+	c := core.NewClient(u, "", a.version)
+	a.mu.Lock()
+	known := a.set.Server == u
+	a.mu.Unlock()
+	if known {
+		// The address of a server that is only in the tailnet stands in the field once its access code was taken. It
+		// has to be asked the way the app talks to it: past the built-in Tailscale nothing answers there, and a second
+		// try to sign in, or the code from the browser, ended in "no crew server answers at this address".
+		a.wakeForPage()
+		a.mu.Lock()
+		if own := a.client(); own != nil {
+			own.Token = "" // what a server offers it says to everybody, also after the sign-in ran out
+			c = own
+		}
+		a.mu.Unlock()
+	}
+	info, err := c.Info()
 	if err != nil {
 		return map[string]string{"error": "server.unreachable"}
 	}
