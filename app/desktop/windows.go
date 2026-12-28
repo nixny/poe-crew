@@ -272,9 +272,11 @@ func (a *app) hotkey(id int) {
 	case hotkeyMenuID:
 		// Only where its window can come: open without one, it held the arrow keys, Enter and Esc of the whole computer,
 		// also in the game's chat, and nothing on the screen said why.
+		if !a.menu.Open && a.trying() { // the key works, also where no menu can come: the assistant waits for it
+			a.menuUsed.Menu++
+		}
 		a.menu = overlayMenu{Open: !a.menu.Open && a.set.Overlay && (runtime.GOOS != "windows" || webView2Version() != "")}
 		if a.menu.Open && a.trying() {
-			a.menuUsed.Menu++
 			a.menu.try = true
 			a.trySet = *a.set
 		}

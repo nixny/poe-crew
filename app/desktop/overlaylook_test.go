@@ -110,6 +110,17 @@ func TestOverlayKeysTriedOut(t *testing.T) {
 	}
 }
 
+// With the overlay switched off no menu can come, but the key counts: "Next" waited for it for ever.
+func TestMenuKeyTriedOutWithoutOverlay(t *testing.T) {
+	a := testApp(t)
+	a.set.Overlay = false
+	a.handleOverlayMenu(httptest.NewRecorder(), httptest.NewRequest("GET", "/api/overlay/menu", nil))
+	a.hotkey(hotkeyMenuID)
+	if a.menuUsed.Menu != 1 || a.menu.Open {
+		t.Fatalf("used %d, open %v", a.menuUsed.Menu, a.menu.Open)
+	}
+}
+
 // The menu opens the dashboard too (nixny, 25.12.): its row stands before "open the app", Enter closes the menu,
 // and the overlay page draws the same rows in the same order. Without a crew or a server there is no dashboard.
 func TestOverlayMenuDashboard(t *testing.T) {
