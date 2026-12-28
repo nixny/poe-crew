@@ -1269,9 +1269,9 @@ function newChars(st) {
 
 // charNotes: a new character is only suggested, and the app says so at the top of the page, with its name and class so it
 // can be told apart; several share one row (design §71). It is a hint and no warning: blue, and on the overview after the
-// warnings (apOverview puts it there). Not on the profile page, where the switches are. The notice stays until the player
+// warnings (apOverview puts it there). Not on the profile page, where the buttons are. The notice stays until the player
 // closes it by hand and never comes again for these characters, also after a restart (the app keeps the names); taking a
-// character into the profile ends it as well. The button leads to the characters in the profile, where a switch takes it
+// character into the profile ends it as well. The button leads to the finds in the profile, where another one adds it
 // (nixny, 23.12.: "diese meldung bleibt in der app oben bis diese eigenhändig weggeklickt wurde und dann kommt diese
 // meldung nicht mehr wieder für diesen cha ... build seite öffnen das man da den switch umlegen kann").
 function charNotes(st) {
@@ -1282,7 +1282,7 @@ function charNotes(st) {
   return [h('div', { class: 'modrow neu' }, h('span', { class: 'mk' }, ic(one ? clsIcon(c.class) : 'schwerter')),
     h('div', {}, h('b', {}, one ? t('char.new_title', { name: c.name }) : t('char.new_many', { n: f.length })),
       h('span', {}, one ? (c.class ? c.class + ' · ' : '') + t('char.new_text') : names + ' · ' + t('char.new_many_text'))),
-    h('button', { type: 'button', class: 'btn ter', onclick: () => { S.ap = 'prof'; S.jump = 'prof-chars'; refresh(); } }, t('char.new_open')),
+    h('button', { type: 'button', class: 'btn ter', onclick: () => { S.ap = 'prof'; S.jump = 'prof-found'; refresh(); } }, t('char.new_open')),
     h('button', { type: 'button', class: 'close', 'aria-label': t('char.new_close'), title: t('char.new_close'), onclick: async () => {
       for (const x of f) await api('POST', '/api/chars/seen', { name: x.name });
       refresh();
@@ -1814,6 +1814,48 @@ function crewPic(url, name) {
   return img;
 }
 
+// charsMove draws the characters anew after "Haupt" was switched and lets the rows glide from where they stood to where
+// they now are, the page scrolling along in the same movement, so the eye keeps the one that moved (nixny, 28.12.:
+// "kannst du das verschiebe animieren? sonst verliert man das aus den augen"). There it lights up. A click, a key or the
+// wheel ends the way at once; with reduced motion there is none.
+async function charsMove(ch, i, lights) {
+  const rows = () => new Map([...document.querySelectorAll('.chr')].map((el) => [el.querySelector('input').name, el]));
+  const top = (el) => el.getBoundingClientRect().top;
+  if (glide > Date.now()) await pause(glide - Date.now()); // the switch's knob first
+  const from = new Map([...rows()].map(([k, el]) => [k, top(el)]));
+  await refresh();
+  const now = rows(), el = now.get('cn-' + (ch.id || i)), box = el && el.closest('.amain');
+  if (!box) return;
+  el.querySelector('.cs input').focus({ preventScroll: true }); // the focus goes with it
+  const way = [...now].map(([k, x]) => [x, from.has(k) ? from.get(k) - top(x) : 0]).filter(([, d]) => d);
+  const s0 = box.scrollTop, b = box.getBoundingClientRect();
+  const s1 = Math.max(0, Math.min(box.scrollHeight - box.clientHeight, s0 + top(el) - b.top - Math.max(24, (b.height - el.offsetHeight) / 2 - 40)));
+  const ms = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : Math.min(900, 480 + Math.abs(from.get('cn-' + (ch.id || i)) - top(el)) * .5);
+  const at = (p) => { // p: how much of the way is done
+    for (const [x, d] of way) x.style.translate = p < 1 ? '0 ' + d * (1 - p) + 'px' : ''; // data: where the row is just now (allowed exception)
+    box.scrollTop = s0 + (s1 - s0) * p;
+  };
+  if (ms) {
+    let stop = false;
+    const halt = () => { stop = true; }, on = ['pointerdown', 'wheel', 'keydown'];
+    on.forEach((e) => addEventListener(e, halt, { capture: true, passive: true }));
+    glide = Date.now() + ms + 40; // nothing is drawn anew on the way
+    el.classList.add('gleitet');
+    at(0);
+    const t0 = performance.now();
+    for (let p = 0; p < 1 && !stop;) {
+      await new Promise((done) => { requestAnimationFrame(done); setTimeout(done, 100); }); // a hidden window has no frames
+      p = Math.min(1, (performance.now() - t0) / ms);
+      at(p < .5 ? 4 * p ** 3 : 1 - (2 - 2 * p) ** 3 / 2);
+    }
+    on.forEach((e) => removeEventListener(e, halt, { capture: true }));
+    el.classList.remove('gleitet');
+    glide = 0;
+  }
+  at(1);
+  if (lights) { S.lit = { name: ch.name, at: Date.now() }; el.classList.add('auflicht'); }
+}
+
 // crewProfile: name, picture and characters with one Save, as the dashboard had them (it now only shows them). The
 // fields live in S.prof, so the app's own refresh never loses what was typed.
 function crewProfile(st) {
@@ -1848,49 +1890,45 @@ function crewProfile(st) {
         } }, t('profile.picture_remove')) : '',
         h('small', { class: 'hlp' }, P.picFile ? t('profile.picture_chosen', { name: P.picFile.name }) : t('profile.picture_label_any')))))];
 
-  // Characters: main and hidden are switches; the suggestions come from the game log.
+  // Characters: main and hidden are switches. New ones are not typed in: the page shows what the game log on this PC
+  // names, with a button each (nixny, 28.12.: "charakter hinzufügen würde ich nur auto machen mit was ies wiklich im pc
+  // gibt. das es angezeigt wird und man klicken kann auf hinzufügen").
   const chars = h('section', { class: 'card', id: 'prof-chars' }, h('p', { class: 'ch' }, ic('schwerter', 's'), t('profile.chars_title')), h('p', {}, t('profile.chars_intro')));
   const taken = new Set(P.chars.map((c) => (c.name || '').toLowerCase()));
   const sugg = (P.suggested || []).filter((sg) => !taken.has((sg.name || '').toLowerCase()));
-  let rest = [];
-  if (sugg.length) {
-    // A found character is a row with a switch: switched on, it is in the profile and saved at once, with what else
-    // is open in the list (no extra "save"; its level and deaths since it was found come along on the server's side).
-    const take = async (sg) => {
-      const row = { name: sg.name, class: sg.class || '', main: !P.chars.some((c) => c.main) };
-      if (P.taking) return;
-      P.taking = true; // no second switch while this one is being saved (a double click would add it twice)
-      document.querySelectorAll('.funde input').forEach((i) => { i.disabled = true; });
-      P.chars.push(row);
-      const ok = await saveChars(st);
-      P.taking = false;
-      if (ok && S.prof) { // a name, picture or title not saved yet stays typed, and stays unsaved
-        const keep = { name: P.name, picFile: P.picFile, title: P.title };
-        if (keep.picFile || keep.name.trim() !== P.me.name || keep.title !== (P.me.title_chosen || '')) Object.assign(S.prof, keep, { dirty: true });
-      }
-      if (ok) msg(t('profile.suggest_added', { name: sg.name }));
-      else P.chars.splice(P.chars.indexOf(row), 1); // refused: the switch is off again, the message says why
-      refresh();
-    };
-    const row = (sg) => h('label', { class: 'charrow' }, h('span', { class: 'mk' }, ic(clsIcon(sg.class))), h('b', {}, sg.name),
-      h('span', {}, [sg.class, sg.level ? t('char.new_level', { level: sg.level }) : ''].filter(Boolean).join(' · ')), h('em', {}, ''),
-      h('input', { type: 'checkbox', role: 'switch', 'aria-label': t('profile.suggest_take', { name: sg.name }), disabled: !!P.taking, onchange: () => take(sg) }), h('i', { 'aria-hidden': 'true' }));
-    // News first; whose notice was closed stands in a fold below the list (design §71): fellow players the log named
-    // would otherwise stand above the player's own characters for good.
-    const news = new Set(newChars(st).map((c) => c.name.toLowerCase()));
-    const isNew = (sg) => news.has(sg.name.toLowerCase());
-    const fresh = sugg.filter(isNew);
-    rest = sugg.filter((sg) => !isNew(sg)).map(row);
-    if (fresh.length) chars.append(h('div', { class: 'funde' }, h('p', { class: 'sub' }, t('profile.suggested')), h('p', { class: 'hlp' }, t('profile.suggested_text')), ...fresh.map(row)));
-  }
+  // Added, it is in the profile and saved at once, with what else is open in the list (no extra "save").
+  const take = async (sg) => {
+    const row = { name: sg.name, class: sg.class || '', main: !P.chars.some((c) => c.main) };
+    if (P.taking) return;
+    P.taking = sg.name; // no second one while this one is being saved (a double click would add it twice)
+    P.chars.push(row);
+    refresh();
+    const ok = await saveChars(st);
+    P.taking = '';
+    if (ok && S.prof) { // a name, picture or title not saved yet stays typed, and stays unsaved
+      const keep = { name: P.name, picFile: P.picFile, title: P.title };
+      if (keep.picFile || keep.name.trim() !== P.me.name || keep.title !== (P.me.title_chosen || '')) Object.assign(S.prof, keep, { dirty: true });
+    }
+    if (ok) { S.lit = { name: sg.name, at: Date.now() }; msg(t('profile.suggest_added', { name: sg.name })); }
+    else P.chars.splice(P.chars.indexOf(row), 1); // refused: it is found again, the message says why
+    refresh();
+  };
+  const found = (sg) => h('div', { class: 'charrow' }, h('span', { class: 'mk' }, ic(clsIcon(sg.class))), h('b', {}, sg.name),
+    h('span', {}, [sg.class, sg.level ? t('char.new_level', { level: sg.level }) : ''].filter(Boolean).join(' · ')),
+    h('button', { type: 'button', class: 'btn ter', disabled: !!P.taking, 'aria-label': t('profile.suggest_take', { name: sg.name }), onclick: () => take(sg) }, t('profile.suggest_add')));
+  // The ones played last; the others, and whose notice was closed (design §71), stand in a fold: the log also names
+  // fellow players.
+  const shut = new Set((st.char_seen || []).map((x) => x.toLowerCase()));
+  const first4 = sugg.filter((sg) => !shut.has(sg.name.toLowerCase())).slice(0, 4), rest = sugg.filter((sg) => !first4.includes(sg));
   // One row per character (design §30 .chl/.chr): the list fits its own width, in one, two or four lines.
   const cf = (cls, label, inp) => h('label', { class: 'cf ' + cls }, h('span', {}, label), inp);
-  // A row just added comes in once (design §40, .row-in) and its name field takes the focus.
-  const rows = P.chars.map((ch, i) => h('div', { class: 'chr' + (ch.main ? ' main' : '') + (ch.hidden ? ' hid' : '') + (ch.fresh ? ' row-in' : '') },
-    cf('cn', t('profile.char_name'), field(ch, 'name', { maxlength: 32, id: ch.fresh ? 'chnew' : null })),
-    cf('cc', t('profile.char_class'), field(ch, 'class', { maxlength: 32 })),
-    cf('cb', t('profile.char_build'), field(ch, 'build_url', { placeholder: 'https://…' })),
-    h('div', { class: 'cs' }, tgl(t('profile.char_main'), !!ch.main, (on) => { P.chars.forEach((c) => { c.main = false; }); ch.main = on; P.dirty = true; refresh().then(() => { const c = on && document.querySelector('.chr.main'); if (c) c.classList.add('auflicht'); }); }),
+  // Each field is named after its character: the rows change places (below), and what was typed must not come back in the
+  // row of another (uiRestore).
+  const rows = P.chars.map((ch, i) => h('div', { class: 'chr' + (ch.main ? ' main' : '') + (ch.hidden ? ' hid' : '') },
+    cf('cn', t('profile.char_name'), field(ch, 'name', { name: 'cn-' + (ch.id || i), maxlength: 32 })),
+    cf('cc', t('profile.char_class'), field(ch, 'class', { name: 'cc-' + (ch.id || i), maxlength: 32 })),
+    cf('cb', t('profile.char_build'), field(ch, 'build_url', { name: 'cb-' + (ch.id || i), placeholder: 'https://…' })),
+    h('div', { class: 'cs' }, tgl(t('profile.char_main'), !!ch.main, (on) => { P.chars.forEach((c) => { c.main = false; }); ch.main = on; P.dirty = true; charsMove(ch, i, on); }),
       tgl(t('profile.char_hidden'), !!ch.hidden, (on) => { ch.hidden = on; P.dirty = true; refresh(); })),
     h('button', { type: 'button', class: 'del', 'aria-label': t('profile.char_remove_named', { name: ch.name || '…' }), title: t('profile.char_remove'), onclick: async () => {
       if (!ch.id) { P.chars.splice(i, 1); refresh(); return; } // not saved yet: just the row
@@ -1903,17 +1941,24 @@ function crewProfile(st) {
       S.bannerAt = 0;
       loadProfile(st);
     } }, ic('papierkorb', 's'))));
-  chars.append(h('div', { class: 'chl' }, ...rows),
-    h('div', { class: 'arow' }, h('button', { class: 'lnk', onclick: async () => {
-      const ch = { name: '', class: '', main: !P.chars.some((c) => c.main), fresh: true };
-      P.chars.push(ch); P.dirty = true;
-      await refresh();
-      ch.fresh = false;
-      const el = document.getElementById('chnew');
-      if (el) { el.removeAttribute('id'); el.focus(); }
-    } }, t('profile.char_add'))),
-    rest.length ? h('details', { class: 'adv', open: (S.fold || {}).found || null, ontoggle: (e) => { S.fold = S.fold || {}; S.fold.found = e.target.open; } }, h('summary', {}, t('profile.suggested_more', { n: rest.length })),
-      h('div', { class: 'funde alt' }, h('p', { class: 'hlp' }, t('profile.suggested_more_text')), ...rest)) : '');
+  // The main character stands first, apart from the others (nixny, 28.12.: "den haupt immer nach oben und eine kleine
+  // trennlinie"). Only on the page: the order that is saved stays.
+  const mainAt = P.chars.findIndex((c) => c.main);
+  if (mainAt > 0) rows.unshift(...rows.splice(mainAt, 1));
+  // The light of a row just added or moved goes on where it was when the page is drawn anew (--seit).
+  const ago = Date.now() - ((S.lit || {}).at || 0), lit = ago < 1300 ? P.chars.findIndex((c) => c.name === S.lit.name) : -1;
+  if (lit >= 0) {
+    const el = rows.find((x) => x.querySelector('input').name === 'cn-' + (P.chars[lit].id || lit));
+    el.style.setProperty('--seit', -ago + 'ms'); // data: how long it has been shining (allowed exception)
+    el.classList.add('auflicht');
+  }
+  if (rows.length) chars.append(h('div', { class: 'chl' }, ...rows));
+  chars.append(h('div', { class: 'funde', id: 'prof-found' }, h('p', { class: 'sub' }, t('profile.suggested')),
+    h('p', { class: 'hlp' }, t(sugg.length ? 'profile.suggested_text' : P.noLog ? 'profile.suggested_nolog' : 'profile.suggested_none')), ...first4.map(found)));
+  if (rest.length) {
+    chars.append(h('details', { class: 'adv', open: (S.fold || {}).found || null, ontoggle: (e) => { S.fold = S.fold || {}; S.fold.found = e.target.open; } },
+      h('summary', {}, t('profile.suggested_more', { n: rest.length })), h('div', { class: 'funde' }, ...rest.map(found))));
+  }
   out.push(chars);
   // Konto, with a crew server (without one: Verbindung; solo has neither): leaving the crew, deleting the account.
   if (P.mode === 'server') {
@@ -3092,19 +3137,22 @@ const crewMode = (st) => ((st.p2p || {}).on ? 'p2p' : (st.solo || {}).on ? 'solo
 async function loadProfile(st) {
   S.profLoading = true;
   const words = async (c) => { try { const r = await fetch('lang/titles/' + c + '.json'); return r.ok ? await r.json() : {}; } catch (e) { return {}; } };
-  const [me, info, crew, cat, tw, twEn] = await Promise.all([crewApi('GET', '/api/v2/me'), crewApi('GET', '/api/v2/info'), crewApi('GET', '/api/v2/crew'),
-    crewApi('GET', '/api/v2/titles'), words(S.lang), S.lang === 'en' ? {} : words('en')]);
+  const [me, info, crew, cat, tw, twEn, log] = await Promise.all([crewApi('GET', '/api/v2/me'), crewApi('GET', '/api/v2/info'), crewApi('GET', '/api/v2/crew'),
+    crewApi('GET', '/api/v2/titles'), words(S.lang), S.lang === 'en' ? {} : words('en'), api('GET', '/api/log/characters')]);
   S.profLoading = false;
   if (!me.ok) { S.prof = null; lost('prof', me); return; }
   S.lost = { ...S.lost, prof: null };
   const m = me.data;
-  // What the server or the crew suggests, without the ones already listed. The app's own reading of the log is not
-  // part of it any more: it also names old characters and those of fellow players (the infrastructure session).
-  const sugg = m.suggested || [];
+  // What can be added: the finds of the server or the crew, then everyone else the game log on this PC names, the one
+  // played last first (nixny, 28.12.: nothing is typed in any more, so old characters have to be there too). Those a
+  // crew mate lists are left out.
+  const mates = ((crew.data && crew.data.crew && crew.data.crew.members) || []).filter((x) => x.id !== m.id).flatMap((x) => x.characters || []);
+  const theirs = new Set([].concat(mates).map((c) => (c.name || '').toLowerCase()));
+  const sugg = [...(m.suggested || []), ...((log || {}).characters || [])].filter((sg) => sg.name && !theirs.has(sg.name.toLowerCase()));
   S.prof = { mode: crewMode(st), me: m, name: m.name || '', limits: (info.data || {}).limits || {}, picFile: null,
     members: ((crew.data && crew.data.crew && crew.data.crew.members) || []).length,
     chars: (m.characters || []).map((c) => ({ id: c.id, name: c.name || '', class: c.class || '', main: !!c.main, hidden: !!c.hidden, build_url: c.build_url || '' })),
-    suggested: sugg.filter((sg, i) => sg.name && sugg.findIndex((x) => x.name === sg.name) === i),
+    suggested: sugg.filter((sg, i) => sugg.findIndex((x) => x.name.toLowerCase() === sg.name.toLowerCase()) === i), noLog: (log || {}).log === false,
     titleCat: (cat.ok && cat.data) || null, titleWords: { ...twEn, ...tw }, title: m.title_chosen || '' };
   if (S.ap === 'prof') refresh(true);
 }
@@ -3465,6 +3513,7 @@ function logEnded(L) {
   const here = S.logHere && S.ap === 'ein';
   S.logShut = S.logHere = false;
   if (here || (S.wiz && S.wiz.active)) return;
+  if (['log.none', 'log.no_crew'].includes(L.error)) return; // the overview says so itself, with the way to solve it
   if (L.error) return msg(errText(L.error), true);
   const got = logGot(L);
   msg(got ? t('settings.read_added', { what: got }) : t('settings.read_none'));

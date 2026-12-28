@@ -2208,9 +2208,8 @@ html.app .ap>.modrow.neu+*{margin-top:16px}
 .funde{display:grid;gap:8px;margin-top:12px}
 .funde>.sub{margin:0;font-weight:600}.funde>.hlp{margin:-4px 0 4px}
 .funde .charrow{padding:10px 14px}
-.funde:not(.alt) .charrow{border-color:rgba(61,107,255,.7);background:linear-gradient(160deg,rgba(61,107,255,.16),rgba(61,107,255,.04) 70%),var(--card2)}
-.funde:not(.alt) .charrow .mk{background:var(--fill2);color:var(--fg)}
-.funde+.chl{margin-top:16px}
+.funde .charrow{cursor:default}.funde .charrow .btn{grid-column:4;grid-row:1/3;min-width:132px}
+.chl+.funde{margin-top:20px}
 
 /* ═══ §72 Lange Meldungen flacher (23.12.) ═══
    In der App sind Meldungen ganze Sätze: Textschrift und bis 640 px breit. 210 Zeichen brauchen so vier Zeilen statt sechs und liegen
@@ -2443,6 +2442,9 @@ button.addclip{background:none;font-family:inherit;text-align:left}button.addcli
 @media (prefers-reduced-motion:reduce){.auflicht::after{animation:none}}
 /* Eine Markierung für alles, was offen oder gewählt ist (§146; nixny, 28.12.: „den haupt auch besser makieren wie bei medien … generell über app“):
    blauer Rand mit Schein. Rot bleibt für Knöpfe, Aufnahme und die Reiter. */
+/* Der Hauptcharakter steht oben für sich: Abstand und eine feine Linie, dann die anderen */
+.chr.gleitet{position:relative;z-index:2;background:linear-gradient(160deg,rgba(61,107,255,.16),rgba(61,107,255,.04) 70%),linear-gradient(var(--card2),var(--card2)),linear-gradient(var(--card),var(--card)),var(--bg);box-shadow:0 0 0 1px var(--fill2),0 14px 34px rgba(0,0,0,.55),0 0 34px rgba(61,107,255,.5)}
+.chr.main+.chr{position:relative;margin-top:26px}.chr.main+.chr::before{content:"";position:absolute;left:0;right:0;top:-18px;height:1px;background:linear-gradient(90deg,transparent,rgba(125,150,255,.5) 12%,rgba(125,150,255,.5) 88%,transparent)}
 html.app .card:has(>details.adv[open]:first-child),.chr.main{border-color:var(--fill2);box-shadow:0 0 0 1px var(--fill2),0 0 24px rgba(61,107,255,.3)}
 .choice.on{box-shadow:inset 0 0 0 2px var(--fill2),0 0 24px rgba(61,107,255,.3)}.charrow:has(input:checked){border-color:var(--fill2)}
 .seg button[aria-pressed=true]{background:rgba(61,107,255,.28);box-shadow:inset 0 0 0 1px var(--fill2),0 0 12px rgba(61,107,255,.3)}
