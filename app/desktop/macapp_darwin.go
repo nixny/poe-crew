@@ -60,15 +60,13 @@ func runWebWindow(kind, url, dataDir string) error {
 }
 
 // exitWithParent ends this window process when the app that started it ends, however it ended, so no overlay is
-// left behind on its own.
+// left behind on its own. Without its app a process belongs to launchd (1): from the start, if the app ended while this
+// window was only just starting. Such an overlay stayed until the player logged out, unseen.
 func exitWithParent() {
-	parent := os.Getppid()
-	for {
+	for parent := os.Getppid(); parent != 1 && os.Getppid() == parent; {
 		time.Sleep(time.Second)
-		if os.Getppid() != parent {
-			os.Exit(0)
-		}
 	}
+	os.Exit(0)
 }
 
 // ── Main process ──

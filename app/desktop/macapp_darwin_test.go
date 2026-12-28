@@ -333,6 +333,47 @@ func TestLaunchAgent(t *testing.T) {
 	}
 }
 
+// A window ends with its app, also when the app ended before the window looked for it.
+func TestExitWithParent(t *testing.T) {
+	for name, app := range map[string]string{ // the shell stands for the app: it starts the window and ends
+		"while it runs": `"$0" -test.run='^TestExitWithParentChild$' >/dev/null 2>&1 & echo $!; sleep 2`,
+		"at its start":  `ORPHAN=1 "$0" -test.run='^TestExitWithParentChild$' >/dev/null 2>&1 & echo $!`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ready := filepath.Join(t.TempDir(), "ready")
+			cmd := exec.Command("/bin/sh", "-c", app, os.Args[0])
+			cmd.Env = append(os.Environ(), "EXIT_WITH_PARENT="+ready)
+			out, err := cmd.Output()
+			pid, _ := strconv.Atoi(strings.TrimSpace(string(out)))
+			if err != nil || pid < 2 {
+				t.Fatalf("no window: %q %v", out, err)
+			}
+			for end := time.Now().Add(20 * time.Second); syscall.Kill(pid, 0) == nil; time.Sleep(50 * time.Millisecond) {
+				if time.Now().After(end) {
+					syscall.Kill(pid, syscall.SIGKILL)
+					t.Fatal("the window is still there without its app")
+				}
+			}
+			if _, err := os.Stat(ready); err != nil {
+				t.Fatal("the window ended before it looked for its app")
+			}
+		})
+	}
+}
+
+func TestExitWithParentChild(t *testing.T) {
+	ready := os.Getenv("EXIT_WITH_PARENT")
+	if ready == "" {
+		t.Skip("only as the window of TestExitWithParent")
+	}
+	for os.Getenv("ORPHAN") != "" && os.Getppid() != 1 {
+		time.Sleep(10 * time.Millisecond)
+	}
+	os.WriteFile(ready, nil, 0o600)
+	exitWithParent()
+}
+
 // Logging out sends SIGTERM: the app then writes its settings and ends cleanly. If quitting hangs, a second SIGTERM
 // ends it. Both need a process of their own, which is this test binary again (TestEndOnTermChild).
 func TestEndOnTerm(t *testing.T) {
