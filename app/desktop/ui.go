@@ -245,9 +245,10 @@ func (a *app) hostCheck(next http.Handler) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		// Pictures from Giphy: a crew may keep GIFs there by their id, and every app fetches them from Giphy itself
 		// (nixny, 27.12.: "wie in 1.0"; giphylink.go). The page fetches them rather than naming them as a picture's
-		// address: for a GIF that is gone Giphy answers 404 with a picture of its own, which would be shown. Nothing
-		// else comes from outside.
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; connect-src 'self' https://media.giphy.com; media-src 'self' blob:; img-src 'self' blob: data:; frame-ancestors 'none'")
+		// address: for a GIF that is gone Giphy answers 404 with a picture of its own, which would be shown.
+		// Pictures from Discord: a crew server names the Discord picture of a member who has none of their own by
+		// its address there (server/crew.go, avatarURL), as its dashboard shows it. Nothing else comes from outside.
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; connect-src 'self' https://media.giphy.com; media-src 'self' blob:; img-src 'self' blob: data: https://cdn.discordapp.com; frame-ancestors 'none'")
 		next.ServeHTTP(w, r)
 	})
 }

@@ -583,8 +583,8 @@ function wizard(st) {
       const crew = (st.me || {}).crew;
       if (crew) body.push(h('div', { id: 'wtarget' }, okline(t('wiz.in_crew', { crew: crew.name || '' }))));
       else { // creating or joining right here (wish 22.12.: everything in the app, nothing through the dashboard)
-        body.push(h('p', { class: 'lead' }, t('start.intro')), h('div', { id: 'wtarget' }, ...serverCrewJoin(st, w, 'sec')));
-        missing = t('wiz.need_crew'); target = 'wtarget';
+        body.push(h('p', { class: 'lead' }, t(crewClosed(st) ? 'start.intro_closed' : 'start.intro')), h('div', { id: 'wtarget' }, ...serverCrewJoin(st, w, 'sec')));
+        missing = t(crewClosed(st) ? 'wiz.need_join' : 'wiz.need_crew'); target = 'wtarget';
       }
     }
   } else if (step === 5) {
@@ -717,7 +717,7 @@ function wizard(st) {
   const meName = disc.name || (st.me || {}).name || ((st.p2p || {}).profile || {}).name || (w.name || '').trim();
   const art = h('div', { class: 'wizart' + (meName ? ' me' : ''), 'aria-hidden': 'true' }, h('img', { src: 'logo.svg', alt: '' }));
   if (meName) {
-    art.append(h('div', { class: 'wizme' }, h('span', { class: 'wzav' }, disc.pic ? picImg(disc.pic) : w.picURL && w.mode === 'solo' ? h('img', { class: 'av', alt: '', src: w.picURL }) : initialsAv(meName)),
+    art.append(h('div', { class: 'wizme' }, h('span', { class: 'wzav' }, disc.pic ? picImg(disc.pic) : w.picURL && w.mode === 'solo' ? h('img', { class: 'av', alt: '', src: w.picURL }) : crewPic((st.me || {}).avatar, meName)),
       h('b', {}, meName), h('small', {}, t(disc.id || (w.mode === 'server' && st.logged_in && (!st.me || !!st.me.discord)) ? 'wiz.me_discord'
         : w.mode === 'server' && st.logged_in ? 'wiz.me_server' : w.mode === 'solo' ? 'wiz.me_solo' : 'wiz.me_name'))));
   }
@@ -1753,7 +1753,7 @@ function apCrew(st) {
   if (!p2p.on && !solo.on && !solo.busy && !st.logged_in) return crewChoose(st);
   if (!p2p.on && !solo.on && !solo.busy && st.me && !st.me.crew) { // signed in to a crew server, in no crew yet
     S.join = S.join || {};
-    return [h('h2', {}, t('start.title', { name: st.me.name || '' })), h('p', { class: 'lead' }, t('start.intro')), ...serverCrewJoin(st, S.join, 'pri')];
+    return [h('h2', {}, t('start.title', { name: st.me.name || '' })), h('p', { class: 'lead' }, t(crewClosed(st) ? 'start.intro_closed' : 'start.intro')), ...serverCrewJoin(st, S.join, 'pri')];
   }
   const title = p2p.on ? p2p.crew || t('p2p.title') : solo.on || solo.busy ? t('solo.title') : (st.me && st.me.crew ? st.me.crew.name : t('ap.crew'));
   const out = [h('h2', {}, title)];
@@ -1852,13 +1852,21 @@ async function crewApi(method, path, body, raw, type) {
 }
 const crewErr = (r) => { const k = 'err.' + ((r.data || {}).error || ''); return t(S.dict[k] || S.fallback[k] ? k : 'crew.save_failed'); }; // t: also the wording for who plays alone
 
-// crewPic shows a picture the dashboard serves (its own address, fetched through the app); others (e.g. Discord's)
-// stay out of the app window: then the initials.
+// crewPic shows a member's picture: one the crew server serves (its own address, fetched through the app) or the
+// member's Discord picture. Any other address stays out of the app window: then the initials.
+const DISCORD_PICS = 'https://cdn.discordapp.com/avatars/';
 function crewPic(url, name) {
-  if (!url || !url.startsWith('/')) return initialsAv(name);
-  const img = h('img', { class: 'av', alt: '' });
   S.pics = S.pics || {};
-  if (S.pics[url] === 'none') return initialsAv(name);
+  if (!url || S.pics[url] === 'none') return initialsAv(name);
+  // A member without a picture of their own has the one from Discord, which the server names by its address there
+  // (server/crew.go, avatarURL). It is loaded straight from Discord, as the dashboard does.
+  if (url.startsWith(DISCORD_PICS)) {
+    const pic = h('img', { class: 'av', alt: '', referrerpolicy: 'no-referrer', src: url });
+    pic.onerror = () => { S.pics[url] = 'none'; if (pic.isConnected) pic.replaceWith(initialsAv(name)); };
+    return pic;
+  }
+  if (!url.startsWith('/')) return initialsAv(name);
+  const img = h('img', { class: 'av', alt: '' });
   if (S.pics[url]) img.src = S.pics[url];
   else {
     // A picture that cannot be fetched (deleted, the server away) leaves no empty disc: the initials take its place.
@@ -3105,10 +3113,15 @@ function sayLine(x, btn) {
 // wizard's state or S.join); cls is the action button's kind (the wizard has its own main button).
 function serverCrewJoin(st, X, cls) {
   const me = st.me || {};
-  const picks = [['new', 'crew', 'start.create_title', 'start.create_intro'], ['join', 'pfeil', 'start.join_title', 'start.join_intro']];
+  // A closed server (only its operator creates crews) does not offer "create" at all (his word 28.12.: an option
+  // that cannot work is left out). With joining as the only way its field stands there at once, without a choice.
+  const closed = crewClosed(st);
+  const picks = [['join', 'pfeil', 'start.join_title', 'start.join_intro']];
+  if (!closed) picks.unshift(['new', 'crew', 'start.create_title', 'start.create_intro']);
   if (me.v1_open) picks.push(['v1', 'schluessel', 'v1.title', 'v1.intro']);
-  const out = [h('div', { class: 'choices' + (picks.length === 2 ? ' two' : '') }, ...picks.map(([id, icon, title, sub]) =>
-    h('button', { type: 'button', class: 'choice' + (X.jpick === id ? ' on' : ''), 'aria-pressed': String(X.jpick === id), onclick: () => { X.jpick = id; refresh(); } },
+  const pick = picks.length === 1 ? 'join' : picks.some((p) => p[0] === X.jpick) ? X.jpick : '';
+  const out = picks.length === 1 ? [] : [h('div', { class: 'choices' + (picks.length === 2 ? ' two' : '') }, ...picks.map(([id, icon, title, sub]) =>
+    h('button', { type: 'button', class: 'choice' + (pick === id ? ' on' : ''), 'aria-pressed': String(pick === id), onclick: () => { X.jpick = id; refresh(); } },
       h('span', { class: 'mk big' }, ic(icon)), h('b', {}, t(title)), h('span', {}, t(sub)))))];
   const inp = (id, key, attrs) => h('input', { id, class: 'inp', value: X[key] || '', autocomplete: 'off', oninput: (e) => { X[key] = e.target.value; }, ...attrs });
   const done = async (r, text) => {
@@ -3118,15 +3131,14 @@ function serverCrewJoin(st, X, cls) {
     setTimeout(refresh, 800); // the app fetches the profile anew (crewbridge.go), then the crew is there
   };
   const go = (label, fn) => h('div', { class: 'arow' }, h('button', { type: 'button', class: 'btn ' + cls, onclick: fn }, label));
-  if (X.jpick === 'new') {
-    if (me.can_create_crew === false) out.push(h('p', { class: 'hlp' }, t('start.create_closed')));
-    else out.push(h('div', { class: 'fld' }, h('label', { for: 'jcname' }, t('start.create_label')), inp('jcname', 'jname', { maxlength: 40 })),
+  if (pick === 'new') {
+    out.push(h('div', { class: 'fld' }, h('label', { for: 'jcname' }, t('start.create_label')), inp('jcname', 'jname', { maxlength: 40 })),
       go(t('start.create_button'), async () => {
         const name = (X.jname || '').trim();
         if (!name) return document.getElementById('jcname').focus();
         done(await crewApi('POST', '/api/v2/crews', { name }), t('wiz.in_crew', { crew: name }));
       }));
-  } else if (X.jpick === 'join') {
+  } else if (pick === 'join') {
     out.push(h('div', { class: 'fld' }, h('label', { for: 'jccode' }, t('start.join_label')), inp('jccode', 'jcode', { placeholder: 'XXXX-XXXX-XXXX-XXXX' })),
       go(t('start.join_button'), async () => {
         const code = (X.jcode || '').trim();
@@ -3140,7 +3152,7 @@ function serverCrewJoin(st, X, cls) {
         const r = await crewApi('POST', '/api/v2/crew/join', { code });
         done(r, t('wiz.in_crew', { crew: (r.data && r.data.crew) || '' }));
       }));
-  } else if (X.jpick === 'v1') {
+  } else if (pick === 'v1') {
     const claimed = async (body) => { const r = await crewApi('POST', '/api/v2/me/claim-v1', body); done(r, t('v1.claimed', { crew: (r.data || {}).crew || '' })); };
     out.push(h('div', { class: 'fld' }, h('label', { for: 'jv1n' }, t('v1.name')), inp('jv1n', 'v1name', { maxlength: 40 })),
       h('div', { class: 'fld' }, h('label', { for: 'jv1p' }, t('v1.pin')), inp('jv1p', 'v1pin', { type: 'password', maxlength: 20 })),
@@ -3149,8 +3161,20 @@ function serverCrewJoin(st, X, cls) {
       h('div', { class: 'fld' }, h('label', { for: 'jv1c' }, t('v1.code')), inp('jv1c', 'v1code', { placeholder: 'XXXX-XXXX-XXXX' })),
       h('div', { class: 'arow' }, h('button', { type: 'button', class: 'btn ter', onclick: () => claimed({ code: (X.v1code || '').trim() }) }, t('v1.button'))));
   }
+  if (closed) {
+    out.push(h('p', { class: 'hlp' }, t('start.create_closed')));
+    // Whoever set this server up is no operator yet and needs this number for POECREW_OPERATORS. It stands here,
+    // folded, because the setup guide ends on this step for them: the profile would be out of reach.
+    if (me.discord_id) out.push(h('details', { class: 'adv', open: (S.fold || {}).operator || null, ontoggle: (e) => { S.fold = S.fold || {}; S.fold.operator = e.target.open; } },
+      h('summary', {}, t('start.operator')),
+      h('div', { class: 'fld' }, h('label', { for: 'jcdid' }, t('start.operator_id')),
+        h('div', { class: 'linkz' }, h('input', { id: 'jcdid', class: 'inp', value: me.discord_id, readonly: true, onclick: (e) => e.target.select() }), copyBtn(me.discord_id)),
+        h('small', { class: 'hlp' }, t('start.operator_hint')))));
+  }
   return out;
 }
+// crewClosed: this server lets only its operator create crews, and the player is not one.
+function crewClosed(st) { return ((st || {}).me || {}).can_create_crew === false; }
 
 // myTitle (design §34, Mein Titel): the title worn under the name, in the banner and on the own overlay card; the
 // player's reached titles to choose from, rarest first, newest first within; secret ones are never worn. Saved with
