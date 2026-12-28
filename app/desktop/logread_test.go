@@ -119,6 +119,7 @@ func TestLogReadAgain(t *testing.T) {
 		logLine(1, `Generating level 12 area "G1_4" with seed 99`),
 		logLine(2, "[SCENE] Set Source [Clearfell]"),
 		logLine(2, "[SCENE] Set Source [(null)]"), // the game writes this often: no place, the name before stays
+		logLine(2, "[SCENE] Set Source [Act 1]"),  // the world map was opened: no place either
 		logLine(3, ": Kaikai (Warrior) is now level 12"),
 		logLine(4, ": Fremder (Witch) is now level 40"), // somebody in the same area
 		logLine(5, ": Kaikai has been slain."),

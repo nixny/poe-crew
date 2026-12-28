@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"poecrew/app/core"
+	"poecrew/gameplay"
 )
 
 const (
@@ -257,7 +258,9 @@ func (a *app) logReadRun(path string, fresh bool) {
 			case "area_gen":
 				area, areaID = "", e.AreaID // its name follows in the next lines
 			case "area_name":
-				if !strings.HasPrefix(e.Area, "(") { // the game also writes "Set Source [(null)]": no place (found by the Windows session)
+				// The game also names what is no place: "(null)", and "Act 3" or "Atlas" when the world map is opened.
+				// The place named before stays (gameplay.Place; found by the Windows session).
+				if gameplay.Place(e.Area) {
 					area = e.Area
 				}
 			case "death", "level":
