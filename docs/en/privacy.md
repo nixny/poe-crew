@@ -28,7 +28,8 @@ Your crew's server keeps your Discord ID, name, picture, language, app version, 
 and uploaded sounds, songs, GIFs and pictures. Your crew sees most of it, and whoever has a stream or viewer link sees
 a part of it.
 
-Whoever runs the server can get at all of it. The server program does not store your IP address.
+Whoever runs the server can get at all of it. The server sees your IP address when you connect; the server program
+does not store it, but other programs on the server can.
 
 ## Without a server and solo
 
@@ -47,19 +48,33 @@ link to your profile. You can clear the contact field.
 The app's log and the game log without chat go along if you leave their switches on. The developer deletes your report
 if you ask for it.
 
+“Report on GitHub” prepares a public report instead, without the logs but with the contact field. You have to submit
+it there yourself.
+
 ## Who sees your IP address
 
 Your app gets some things straight from the internet, and the provider then sees your IP address: Discord (sign-in,
 profile pictures, sync, reporting a problem), Giphy (GIFs) and GitHub (updates).
 
-YouTube is added only if you play the trailer, Microsoft only if you let the app download WebView2 on Windows. These
-providers may process data outside the EU too.
+YouTube is added only if you play the trailer. These providers may process data outside the EU too.
 
 ## Tailscale
 
 If your crew connects over Tailscale, Tailscale sees your IP address, the app's device name with your player name in
 it, and technical logs of the connection. Tailscale cannot read what your crew exchanges. Tailscale may process data
 outside the EU too.
+
+Members of your crew can technically see your IP address too, above all whoever manages the Tailscale network.
+
+## Microsoft on Windows
+
+On Windows the app shows its windows with Microsoft's WebView2; if it is missing, you can get it from Microsoft
+through the app. WebView2 sends diagnostic data and crash reports to Microsoft. You turn off a part of that in the
+Windows settings under “Diagnostics & feedback”.
+
+WebView2 also includes Microsoft Defender SmartScreen. This protection checks what is loaded and sends data to
+Microsoft for it. What Microsoft does with it is in its privacy statement:
+[privacy.microsoft.com](https://privacy.microsoft.com/en-us/privacystatement).
 
 ## Deleting on a crew server
 

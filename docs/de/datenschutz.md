@@ -28,7 +28,8 @@ Auf dem Server deiner Crew liegen Discord-ID, Name, Bild, Sprache, App-Version, 
 Statistiken und hochgeladene Töne, Songs, GIFs und Bilder. Das meiste davon sieht deine Crew, einen Teil auch, wer
 einen Stream- oder Zuschauer-Link hat.
 
-Wer den Server betreibt, kommt an alles heran. Deine IP-Adresse speichert das Server-Programm nicht.
+Wer den Server betreibt, kommt an alles heran. Deine IP-Adresse sieht der Server beim Verbinden, das Server-Programm
+speichert sie nicht. Andere Programme auf dem Server können sie aber festhalten.
 
 ## Ohne Server und solo
 
@@ -47,19 +48,33 @@ Discord-Name mit Link zu deinem Profil. Das Kontaktfeld kannst du leeren.
 Das App-Log und das Spiel-Log ohne Chat gehen mit, wenn du die Schalter dafür anlässt. Auf Wunsch löscht der
 Entwickler deine Meldung.
 
+„Auf GitHub melden“ bereitet stattdessen eine öffentliche Meldung vor, ohne Logs, aber mit dem Kontaktfeld. Abschicken
+musst du sie dort selbst.
+
 ## Wer deine IP-Adresse sieht
 
 Einiges holt deine App direkt aus dem Internet, und der Anbieter sieht dann deine IP-Adresse: Discord (Anmeldung,
 Profilbilder, Abgleich, Problem melden), Giphy (GIFs) und GitHub (Updates).
 
-YouTube kommt nur dazu, wenn du den Trailer abspielst, Microsoft nur, wenn du unter Windows WebView2 laden lässt.
-Diese Anbieter können Daten auch außerhalb der EU verarbeiten.
+YouTube kommt nur dazu, wenn du den Trailer abspielst. Diese Anbieter können Daten auch außerhalb der EU verarbeiten.
 
 ## Tailscale
 
 Verbindet sich deine Crew über Tailscale, sieht Tailscale deine IP-Adresse, den Gerätenamen der App mit deinem
 Spielernamen und technische Protokolle der Verbindung. Was deine Crew austauscht, kann Tailscale nicht lesen. Auch
 Tailscale kann Daten außerhalb der EU verarbeiten.
+
+Deine IP-Adresse können technisch auch die Mitglieder deiner Crew sehen, vor allem, wer das Tailscale-Netz verwaltet.
+
+## Microsoft unter Windows
+
+Unter Windows zeigt die App ihre Fenster mit WebView2 von Microsoft; fehlt es, kannst du es über die App bei Microsoft
+laden. WebView2 schickt Diagnosedaten und Absturzberichte an Microsoft. Einen Teil davon stellst du in den
+Windows-Einstellungen unter „Diagnose & Feedback“ ab.
+
+WebView2 enthält auch Microsoft Defender SmartScreen. Dieser Schutz prüft, was geladen wird, und schickt dafür Daten
+an Microsoft. Was Microsoft damit macht, steht in dessen Datenschutzerklärung:
+[privacy.microsoft.com](https://privacy.microsoft.com/de-de/privacystatement).
 
 ## Löschen auf einem Crew-Server
 

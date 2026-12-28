@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -23,8 +24,8 @@ func TestPrivacyPolicy(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		// In docs/ the lines are wrapped and the address of the Discord server is a link.
-		text := strings.ReplaceAll(string(doc), "[nixnyApps](https://discord.gg/PHszYkgMQy).", "https://discord.gg/PHszYkgMQy")
+		// In docs/ the lines are wrapped and an address at the end of a paragraph is a link.
+		text := regexp.MustCompile(`\[[^\]]+\]\((https://[^)]+)\)\.`).ReplaceAllString(string(doc), "$1")
 		sections := strings.Split(text, "\n## ")
 		plain := func(s string) string { return strings.Join(strings.Fields(s), " ") }
 		if asof := app["privacy.asof"]; asof == "" || !strings.Contains(sections[0], asof) {
@@ -42,7 +43,7 @@ func TestPrivacyPolicy(t *testing.T) {
 		if h := app[fmt.Sprintf("privacy.h%d", len(sections))]; h != "" {
 			t.Errorf("%s: %q is missing in docs/", lang, h)
 		}
-		for _, key := range []string{"bug.title", "profile.delete_button", "uninstall.btn"} {
+		for _, key := range []string{"bug.title", "bug.github_open", "profile.delete_button", "uninstall.btn"} {
 			if app[key] == "" || !strings.Contains(all, app[key]) {
 				t.Errorf("%s: the policy names the button %s, which is called %q now", lang, key, app[key])
 			}
