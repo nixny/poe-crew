@@ -1476,13 +1476,16 @@ function newChars(st) {
 function bannerMe(st) {
   const crew = (st.p2p || {}).on || (st.solo || {}).running || st.logged_in;
   if (!crew) return null;
-  if (!S.bannerAt || Date.now() - S.bannerAt > 60000) {
+  // By the same rule as the numbers below (ownStats): every question here wakes the app, and with one a minute the open
+  // overview never let it rest.
+  if (!S.bannerAt || (Date.now() - S.bannerAt > 60000 && (liveNow(st) || S.ownWant))) {
+    const own = S.owner;
     S.bannerAt = Date.now();
     const words = (c) => fetch('lang/titles/' + c + '.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
     Promise.all([crewApi('GET', '/api/v2/me'), S.bannerCat ? null : crewApi('GET', '/api/v2/titles'), words('en'), S.lang === 'en' ? {} : words(S.lang)]).then(([r, cat, en, tw]) => {
       if (cat && cat.ok) S.bannerCat = Object.fromEntries((cat.data.titles || []).map((x) => [x.id, x]));
       S.bannerWords = { ...en, ...tw };
-      if (r.ok) { S.bannerMe = r.data; if (S.ap === 'ueb') refresh(true); }
+      if (r.ok && S.owner === own) { S.bannerMe = r.data; if (S.ap === 'ueb') refresh(true); }
     });
   }
   return S.bannerMe || null;
@@ -1501,6 +1504,9 @@ const CLS = { warrior: 'Titan|Warbringer|Smith of Kitava', ranger: 'Deadeye|Path
 const CLS_OF = Object.fromEntries(Object.entries(CLS).flatMap(([k, v]) => [k, ...v.toLowerCase().split('|')].filter(Boolean).map((n) => [n, k])));
 const clsIcon = (cls) => 'kl-' + (CLS_OF[(cls || '').toLowerCase()] || 'held');
 
+// liveNow: the app is awake anyway, for the game or the overlay started by hand (live.go).
+const liveNow = (st) => st.game.running || !st.game.known || (st.overlay && (st.any_time || st.watcher));
+
 // ownStats is the crew's statistics for the player's own numbers and places, fetched in the background at most once a
 // minute, like bannerMe (none without a crew).
 // They belong to one way to play, one account and one crew (key): when any of these changes (leaving the crew,
@@ -1515,8 +1521,7 @@ function ownStats(st) {
   // Asked when the page is shown (opened, come back to, gone to), and every minute only while the game runs or the
   // overlay was started by hand: an open window alone must not keep the app connected (it rests until the game
   // starts, and every question here wakes it for two minutes).
-  const live = st.game.running || !st.game.known || (st.overlay && (st.any_time || st.watcher));
-  if (!S.ownAt || (Date.now() - S.ownAt > 60000 && (live || S.ownWant))) {
+  if (!S.ownAt || (Date.now() - S.ownAt > 60000 && (liveNow(st) || S.ownWant))) {
     S.ownAt = Date.now();
     S.ownWant = false;
     crewApi('GET', '/api/v2/crew/stats').then((r) => {
@@ -1922,22 +1927,26 @@ const crewErr = (r) => { const k = 'err.' + ((r.data || {}).error || ''); return
 // crewPic shows a member's picture: one the crew server serves (its own address, fetched through the app) or the
 // member's Discord picture. Any other address stays out of the app window: then the initials.
 const DISCORD_PICS = 'https://cdn.discordapp.com/avatars/';
+// One that did not come is tried again half a minute later, three times in all: a server away for a moment left the
+// initials until the app was started anew. Not for ever, every try keeps the app awake (live.go).
 function crewPic(url, name) {
   S.pics = S.pics || {};
-  if (!url || S.pics[url] === 'none') return initialsAv(name);
+  const no = (S.pics[url] || {}).no || 0;
+  if (!url || no >= 3 || (no && Date.now() - S.pics[url].at < 30000)) return initialsAv(name);
+  const failed = () => { if (!(S.pics[url] || {}).no || Date.now() - S.pics[url].at > 5000) S.pics[url] = { no: no + 1, at: Date.now() }; };
   // A member without a picture of their own has the one from Discord, which the server names by its address there
   // (server/crew.go, avatarURL). It is loaded straight from Discord, as the dashboard does.
   if (url.startsWith(DISCORD_PICS)) {
     const pic = h('img', { class: 'av', alt: '', referrerpolicy: 'no-referrer', src: url });
-    pic.onerror = () => { S.pics[url] = 'none'; if (pic.isConnected) pic.replaceWith(initialsAv(name)); };
+    pic.onerror = () => { failed(); if (pic.isConnected) pic.replaceWith(initialsAv(name)); };
     return pic;
   }
   if (!url.startsWith('/')) return initialsAv(name);
   const img = h('img', { class: 'av', alt: '' });
-  if (S.pics[url]) img.src = S.pics[url];
+  if (S.pics[url] && !no) img.src = S.pics[url];
   else {
     // A picture that cannot be fetched (deleted, the server away) leaves no empty disc: the initials take its place.
-    const none = () => { S.pics[url] = 'none'; if (img.isConnected) img.replaceWith(initialsAv(name)); };
+    const none = () => { failed(); if (img.isConnected) img.replaceWith(initialsAv(name)); };
     fetch('/api/crew' + url, { headers: { 'X-PoeCrew-UI': SECRET } }).then((r) => (r.ok ? r.blob() : null))
       .then((b) => { if (b) { S.pics[url] = URL.createObjectURL(b); img.src = S.pics[url]; } else none(); }).catch(none);
   }
@@ -4492,6 +4501,7 @@ async function refresh(quietly) {
   const was = S.state;
   S.state = st;
   if (st.version) ownerCheck(st);
+  if ((was || {}).error && !st.error && !S.bannerMe) S.bannerAt = 0; // it did not answer then: asked once more
   loginEnded(st); // wherever the sign-in was started: the setup, the crew page, the overview
   // The click sounds and trackpad pulses (klick.js) follow their own switches, the overlay's sound switch and its volume.
   if (window.crewKlick && st.overlay_look) {

@@ -227,5 +227,24 @@ module.exports = ({ app, run, wait, until, look, said, T, button, poll, asked, e
       f.onsubmit(e);
       eq(n, 2, 'after the answer');
     },
+
+    // ── rest ──
+    'rest: a picture that did not come is tried again, three times': async () => {
+      await at(srv);
+      const tries = async () => { app.pics = 0; app.answers['GET /api/crew/x.png'] = () => { app.pics++; return { status: 502, data: {} }; }; run("crewPic('/x.png', 'Anna'); crewPic('/x.png', 'Anna')"); await wait(20); return app.pics > 0; };
+      const seen = [await tries(), await tries()];
+      for (let i = 0; i < 3; i++) { ahead(31000); seen.push(await tries()); }
+      eq(seen, [true, false, true, true, false], 'asked');
+    },
+    'rest: the open overview does not keep the app awake': async () => {
+      await at(srv);
+      const profiles = () => asked('GET', '/api/crew/v2/me').length;
+      app.answers['GET /api/crew/v2/me'] = me('a1', 'Anna');
+      ahead(61000); await run('refresh()'); await wait(20);
+      eq(profiles(), 0, 'asked at rest');
+      app.state = { ...app.state, game: { known: true, running: true } };
+      ahead(61000); await run('refresh()'); await wait(20);
+      eq(profiles(), 1, 'asked while playing');
+    },
   };
 };
