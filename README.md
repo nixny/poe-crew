@@ -6,10 +6,10 @@
 
 <!-- The two download links and the line under them name the version (search for it on this page): change all of them at every release. -->
 <p align="center">
-  <a href="https://github.com/nixny/poe-crew/releases/download/v2.0.0-test.13/poecrew-app-windows-amd64.exe"><img src="docs/img/dl-windows.png" alt="Download for Windows 10 and 11" width="350"></a>
-  <a href="https://github.com/nixny/poe-crew/releases/download/v2.0.0-test.13/poecrew-app-mac.dmg"><img src="docs/img/dl-mac.png" alt="Download for Mac: macOS 13 or later, Apple chip" width="350"></a>
+  <a href="https://github.com/nixny/poe-crew/releases/download/v2.0.0/poecrew-app-windows-amd64.exe"><img src="docs/img/dl-windows.png" alt="Download for Windows 10 and 11" width="350"></a>
+  <a href="https://github.com/nixny/poe-crew/releases/download/v2.0.0/poecrew-app-mac.dmg"><img src="docs/img/dl-mac.png" alt="Download for Mac: macOS 13 or later, Apple chip" width="350"></a>
 </p>
-<p align="center">Version 2.0.0-test.13 · <a href="#install">How to install it</a> · <a href="https://github.com/nixny/poe-crew/releases">All files and older versions</a></p>
+<p align="center">Version 2.0.0 · <a href="#install">How to install it</a> · <a href="https://github.com/nixny/poe-crew/releases">All files and older versions</a></p>
 
 <p align="center"><a href="https://youtu.be/ClTa8K4Riq4"><img src="docs/img/crew-trailer.jpg" alt="Watch the trailer on YouTube" width="640"></a></p>
 
@@ -78,11 +78,10 @@ the new one does not start.
 Only if your crew wants one. On Debian, Ubuntu or Raspberry Pi OS:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/nixny/poe-crew/main/install/install.sh | sudo bash -s -- --version v2.0.0-test.13
+curl -fsSL https://raw.githubusercontent.com/nixny/poe-crew/main/install/install.sh | sudo bash
 ```
 
-While there are only test versions the command names the version; the newest one is on the
-[Releases](https://github.com/nixny/poe-crew/releases) page. The server joins a private Tailscale network for your
+The server joins a private Tailscale network for your
 crew and has no public address. Which way fits (a rented server, a device at home, a NAS with Docker) and what comes
 before and after: [`docs/en`](docs/en/README.md).
 
@@ -100,7 +99,7 @@ direction of the trailer. nixny trained in IT, before the AI era, and in design.
 code: alongside a day job, there would be no time for a project like this otherwise. Nothing about that is a secret, so
 here are the numbers; the app shows them as well when you click its logo.
 
-<p align="center"><img src="docs/img/crew-zahlen.png" alt="Crew in numbers, as of December 28, 2026: about 80 hours of work on 17 days, about 300 new wishes, 580 decisions and 585 corrections, 1,744 prompts with 34,110 words, 225 pictures. Hours, wishes, decisions and corrections are estimates." width="760"></p>
+<p align="center"><img src="docs/img/crew-zahlen.png" alt="Crew in numbers, as of December 28, 2026: about 83 hours of work on 17 days, about 310 new wishes, 605 decisions and 610 corrections, 1,810 prompts with 35,264 words, 237 pictures. Hours, wishes, decisions and corrections are estimates." width="760"></p>
 
 ## Questions, problems, security
 
