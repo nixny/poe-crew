@@ -1302,7 +1302,7 @@ function render() {
   S.apShown = S.ap;
   const p2p = st.p2p || {};
   const crewName = p2p.on ? p2p.crew : st.me && st.me.crew ? st.me.crew.name : '';
-  const who = (st.discord || {}).name || (st.me || {}).name || '';
+  const who = myName(st);
   const up = st.update || {};
   const hasDash = p2p.on || st.logged_in || (st.solo || {}).running;
   const aside = h('aside', { class: 'aside' },
@@ -1673,6 +1673,10 @@ function waiting(st, what, busy, load) {
   return card(t('crew.load_failed'), why ? t(why) : '', h('button', { class: 'btn ter', onclick: () => { delete S.lost[what]; refresh(); } }, t('crew.load_again')));
 }
 
+// myName: what the player is called in the profile of the place they play at; the name from the app's own Discord sign-in
+// where there is none yet. The other way round a name typed into the profile never showed in the app.
+const myName = (st) => ((st.p2p || {}).on ? (st.p2p.profile || {}).name || st.p2p_name : (st.me || {}).name) || (st.discord || {}).name || '';
+
 // unknownMe: signed in to a crew server, but the app has no profile of the player: the server has not answered since
 // the app started and nothing was kept from last time. (With a crew without a server, or alone, the app knows.)
 const unknownMe = (st) => !!st.logged_in && !st.me && !(st.p2p || {}).on && !(st.solo || {}).on;
@@ -1687,7 +1691,7 @@ function apOverview(st) {
   // it with level and class while the notice above still asked whose it is (found by the Mac session, 23.12.).
   // st.p2p_name: a crew without a server that does not start (the app is too old for it) has no profile to read the
   // name from; the head said "Hallo" with an empty picture (found by the Mac session, 24.12.).
-  const name = disc.name || (st.me || {}).name || ((p2p.profile || {}).name) || (p2p.on ? st.p2p_name : '') || '';
+  const name = myName(st);
   const bm = bannerMe(st), own = ((bm || {}).characters || []).filter((c) => !c.hidden);
   const last = st.last_char;
   let ch = last && ((bm || {}).characters || []).some((c) => (c.name || '').toLowerCase() === (last.name || '').toLowerCase()) ? last : null;
@@ -2010,7 +2014,7 @@ function crewProfile(st) {
           if (!r.ok) return msg(crewErr(r), true);
           msg(t('profile.picture_removed'));
           S.pics = {};
-          loadProfile(st);
+          profAnew(st);
         } }, t('profile.picture_remove')) : '',
         h('small', { class: 'hlp' }, P.picFile ? t('profile.picture_chosen', { name: P.picFile.name }) : t('profile.picture_label_any')))))];
 
@@ -2065,7 +2069,7 @@ function crewProfile(st) {
       if (!r.ok) return msg(crewErr(r), true);
       msg(t('profile.char_removed', { name: ch.name || '' }));
       S.bannerAt = 0;
-      loadProfile(st);
+      profAnew(st);
     } }, ic('papierkorb', 's'))));
   // The main character stands first, apart from the others (nixny, 28.12.: "den haupt immer nach oben und eine kleine
   // trennlinie"). Only on the page: the order that is saved stays.
@@ -2133,12 +2137,14 @@ function profDirty() {
 
 // loadCrew fetches the crew, its join code and its OBS links (the Mitglieder and Teilen tabs) through the app.
 async function loadCrew(st) {
+  const own = S.owner;
   S.crewLoading = true;
   const [r, mr] = await Promise.all([crewApi('GET', '/api/v2/crew'), crewApi('GET', '/api/v2/me')]);
   const c = r.ok && r.data && r.data.crew;
   const adm = c && c.my_role === 'creator';
   const [code, obs] = await Promise.all([adm ? crewApi('GET', '/api/v2/crew/code') : null, c && !c.blocked ? crewApi('GET', '/api/v2/crew/obs') : null]);
   S.crewLoading = false;
+  if (S.owner !== own) { if (S.ap === 'crew' || S.ap === 'teil') refresh(true); return; } // of the account before
   if (!r.ok) { // what is shown stays, it is fetched again at the next change
     if (!S.crewData || S.crewData.mode !== crewMode(st)) { S.crewData = null; lost('crew', r); }
     return;
@@ -3291,12 +3297,15 @@ function myTitle(P) {
 
 const crewMode = (st) => ((st.p2p || {}).on ? 'p2p' : (st.solo || {}).on ? 'solo' : 'server');
 
-async function loadProfile(st) {
+async function loadProfile(st, quiet) { // quiet: nobody asked, so what was typed meanwhile stays
+  const own = S.owner;
   S.profLoading = true;
   const words = async (c) => { try { const r = await fetch('lang/titles/' + c + '.json'); return r.ok ? await r.json() : {}; } catch (e) { return {}; } };
   const [me, info, crew, cat, tw, twEn, log] = await Promise.all([crewApi('GET', '/api/v2/me'), crewApi('GET', '/api/v2/info'), crewApi('GET', '/api/v2/crew'),
     crewApi('GET', '/api/v2/titles'), words(S.lang), S.lang === 'en' ? {} : words('en'), api('GET', '/api/log/characters')]);
   S.profLoading = false;
+  if (S.owner !== own) { if (S.ap === 'prof') refresh(true); return; } // of the account before
+  if (quiet && (!me.ok || (S.prof || {}).dirty)) return;
   if (!me.ok) { S.prof = null; lost('prof', me); return; }
   S.lost = { ...S.lost, prof: null };
   const m = me.data;
@@ -3311,6 +3320,25 @@ async function loadProfile(st) {
     theirs: mates.map((c) => (c.name || '').toLowerCase()), log: (log || {}).characters || [], noLog: (log || {}).log === false,
     titleCat: (cat.ok && cat.data) || null, titleWords: { ...twEn, ...tw }, title: m.title_chosen || '' };
   if (S.ap === 'prof') refresh(true);
+}
+
+// profAnew fetches the profile anew after something in it was removed. What is typed and not saved yet stays typed, and
+// stays unsaved.
+async function profAnew(st) {
+  const P = S.prof;
+  const flat = (c) => JSON.stringify([c.name || '', c.class || '', !!c.main, !!c.hidden, c.build_url || '']);
+  const had = new Map((P.me.characters || []).map((c) => [c.id, flat(c)]));
+  const typed = P.chars.filter((c) => !c.id || flat(c) !== had.get(c.id));
+  await loadProfile(st);
+  const N = S.prof;
+  if (!N || N === P) return;
+  const name = P.name !== (P.me.name || ''), title = P.title !== (P.me.title_chosen || '');
+  if (name) N.name = P.name;
+  if (title) N.title = P.title;
+  N.picFile = P.picFile;
+  N.chars = N.chars.map((c) => typed.find((x) => x.id === c.id) || c).concat(typed.filter((c) => !c.id));
+  N.dirty = name || title || !!P.picFile || N.chars.some((c) => typed.includes(c));
+  if (N.dirty && S.ap === 'prof') refresh(true);
 }
 
 // scanChars keeps "found on this PC" up to date by itself while the profile is open (nixny, 28.12.: "wenn es sich selbst
@@ -4423,6 +4451,31 @@ async function handsOff() { while (ptrDown || Date.now() - ptrUpAt < 350) await 
 // or the new switch would stand there finished and the movement be cut off.
 let glide = 0;
 
+// What the page holds of the player (profile, crew, pictures, banner) belongs to one account at one place. ownerCheck lets
+// it go when the state names another one: after signing out and in as somebody else, the profile page showed the first
+// account and saved its name and characters into the second. An id the app does not know yet (the profile is on its way)
+// tells nothing. S.owner is the same object as long as the owner is: an answer that comes too late is known by it.
+function ownerCheck(st) {
+  const p2p = st.p2p || {}, me = st.me || {};
+  const at = p2p.on ? 'p2p' : (st.solo || {}).on ? 'solo' : st.logged_in ? 'server|' + (st.server || '') : '', id = p2p.on ? p2p.me || '' : me.id || '';
+  const was = S.owner, sig = JSON.stringify([me.name, me.avatar]);
+  if (!was || was.at !== at || (was.id && id && was.id !== id)) {
+    S.owner = { at, id, sig };
+    S.prof = S.crewData = S.bannerMe = null;
+    S.bannerAt = 0;
+    S.pics = {};
+    return;
+  }
+  was.id = id || was.id;
+  if (p2p.on || !st.me || sig === was.sig) return;
+  // The name or the picture changed (Discord's, taken over by the app): what shows them is fetched anew.
+  was.sig = sig;
+  S.bannerAt = 0;
+  const P = S.prof;
+  if (!P || P.dirty || (P.me.name === me.name && P.me.avatar === me.avatar)) return;
+  if (S.ap !== 'prof') S.prof = null; else if (!S.profLoading) loadProfile(st, true);
+}
+
 let asked = 0, drawn = 0;
 async function refresh(quietly) {
   const n = ++asked;
@@ -4433,6 +4486,7 @@ async function refresh(quietly) {
   drawn = n;
   const was = S.state;
   S.state = st;
+  if (st.version) ownerCheck(st);
   loginEnded(st); // wherever the sign-in was started: the setup, the crew page, the overview
   // The click sounds and trackpad pulses (klick.js) follow their own switches, the overlay's sound switch and its volume.
   if (window.crewKlick && st.overlay_look) {

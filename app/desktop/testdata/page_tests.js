@@ -129,5 +129,64 @@ module.exports = ({ app, run, wait, until, look, said, T, button, poll, asked, e
       await run('refresh()');
       eq(said(), T('err.server.unreachable'), 'said');
     },
+
+    // ── owner ──
+    'owner: another account never sees or saves the profile before': async () => {
+      await at(srv, 'prof', { 'GET /api/crew/v2/me': me('a1', 'Anna') });
+      const profile = (m) => { app.answers['GET /api/crew/v2/me'] = m; };
+      await until(() => byId('pname') && byId('pname').value === 'Anna', 'the first profile');
+      run("S.prof.name = 'Typed'; S.prof.dirty = true");
+      await run('refresh()');
+      eq(run('S.prof.name'), 'Typed', 'the same account keeps what was typed');
+      app.state = { ...app.state, me: undefined }; // the server does not answer for a moment
+      await run('refresh()');
+      eq(run('S.prof.name'), 'Typed', 'an unknown profile tells nothing');
+      profile(me('b2', 'Bert'));
+      app.state = { ...app.state, me: me('b2', 'Bert') };
+      await run('refresh()');
+      await until(() => byId('pname') && byId('pname').value === 'Bert', 'the second profile');
+    },
+    'owner: a late answer of the account before is dropped': async () => {
+      await at(srv, 'prof');
+      const late = []; // the profile page asks, and so does the banner
+      app.answers['GET /api/crew/v2/me'] = () => new Promise((r) => { late.push(r); });
+      run('S.prof = null');
+      const p = run('loadProfile(S.state)');
+      await until(() => late.length, 'the question');
+      run("S.ap = 'ueb'");
+      app.answers = {};
+      app.state = { ...app.state, server: 'https://new.example', me: me('b2', 'Bert') };
+      await run('refresh()');
+      for (const f of late) f(me('a1', 'Anna'));
+      await p;
+      await wait(20);
+      eq(run('[S.prof, S.bannerMe].map((x) => x && (x.me || x).name)'), [null, null], 'profile, banner');
+    },
+    'owner: a new name from Discord reaches the open profile page': async () => {
+      await at(srv, 'prof', { 'GET /api/crew/v2/me': me('a1', 'Anna') });
+      await until(() => byId('pname') && byId('pname').value === 'Anna', 'the profile');
+      app.answers['GET /api/crew/v2/me'] = me('a1', 'Annika');
+      app.state = { ...app.state, me: me('a1', 'Annika') };
+      await run('refresh()');
+      await until(() => byId('pname') && byId('pname').value === 'Annika', 'the new name');
+    },
+    'owner: removing a character keeps what is typed': async () => {
+      let list = [{ id: '1', name: 'Eins', main: true }, { id: '2', name: 'Zwei' }];
+      await at(srv, 'prof', { 'GET /api/crew/v2/me': () => me('a1', 'Anna', { characters: list }) });
+      await until(() => run('!!S.prof'), 'the profile');
+      run("S.prof.name = 'Typed'; S.prof.chars[1].class = 'Monk'; S.prof.dirty = true");
+      list = [{ id: '2', name: 'Zwei', main: true }];
+      await run('profAnew(S.state)');
+      eq(run('[S.prof.name, S.prof.dirty, S.prof.chars.map((c) => c.id + c.class)]'), ['Typed', true, ['2Monk']], 'after it');
+      run("S.prof.name = 'Anna'; S.prof.chars[0].class = ''; S.prof.chars[0].main = true; S.prof.dirty = false");
+      await run('profAnew(S.state)');
+      eq(run('[S.prof.name, S.prof.dirty]'), ['Anna', false], 'nothing typed');
+    },
+    'owner: the name of the profile is shown, not the one from Discord': async () => {
+      await at({ ...srv, discord: { id: '1', name: 'DiscordName' } });
+      ok(look().includes('Anna') && !look().includes('DiscordName'), look().slice(0, 200));
+      await at({ p2p: { on: true, running: true, crew: 'Wölfe', me: 'n1', players: [], profile: { name: 'Here' } }, me: me('a1', 'There'), discord: { id: '1', name: 'DiscordName' } });
+      ok(look().includes('Here') && !look().includes('There') && !look().includes('DiscordName'), look().slice(0, 200));
+    },
   };
 };
