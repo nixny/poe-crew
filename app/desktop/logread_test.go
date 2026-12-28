@@ -194,6 +194,30 @@ func TestLogReadAgain(t *testing.T) {
 	if awaitRead(t, a); sent() != 3 {
 		t.Errorf("read again by itself: %d batches", sent())
 	}
+
+	// Characters taken into the profile one after another: the app reads a moment later, once for all of them.
+	logReadSoonWait = 150 * time.Millisecond
+	t.Cleanup(func() { logReadSoonWait = 4 * time.Second })
+	h.mu.Lock()
+	h.chars = append(h.chars, "Nochwer", "Undnocheiner")
+	h.mu.Unlock()
+	a.logReadSoon()
+	time.Sleep(50 * time.Millisecond)
+	a.logReadSoon()
+	if sent() != 3 {
+		t.Errorf("read before the moment was over: %d batches", sent())
+	}
+	for range 100 {
+		if sent() == 4 {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	awaitRead(t, a)
+	time.Sleep(400 * time.Millisecond)
+	if sent() != 4 {
+		t.Errorf("characters added in a row: %d batches, want 4", sent())
+	}
 }
 
 // A long log goes in batches of at most 500, and the page can follow how far the reading is.

@@ -33,6 +33,9 @@ func (a *app) handleCrewBridge(w http.ResponseWriter, r *http.Request) {
 		r2.Header.Set("X-PoeCrew", "1") // the dashboard's guard against other pages; the page secret stood in for it
 	}
 	a.dashHandler(key, nil).ServeHTTP(w, r2)
+	if r.Method == http.MethodPost && rest == "/api/v2/me/characters" {
+		a.logReadSoon() // a character of old has its levels and deaths only in the game log (logread.go)
+	}
 	if r.Method == http.MethodPost {
 		// The profile may have changed (a crew made, joined or left, a character saved): it is fetched right now
 		// and the page is told. Marked as old only, the page kept the profile from before until its next look

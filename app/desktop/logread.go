@@ -36,6 +36,10 @@ const (
 	logReadRetry = 10 * time.Minute      // by itself, after a reading that failed
 )
 
+// logReadSoonWait is how long the app waits after a character was added before it reads: who adds three in a row gets
+// one reading. A variable for the tests.
+var logReadSoonWait = 4 * time.Second
+
 // logReadState is what the page shows (st.log_read, design §144): busy with the bytes done and to do while it reads,
 // then when the last reading ended and what it added, or why it failed.
 type logReadState struct {
@@ -114,6 +118,29 @@ func (a *app) logReadAuto(fresh bool) {
 		return
 	}
 	a.startLogRead(fresh)
+}
+
+// logReadSoon reads the log a moment after a character was taken into the profile: one found on this PC has its levels
+// and deaths only there, and would stand without them until the game runs the next time (the design session, §147).
+// Several added in a row make one reading; while one runs, this one waits for it.
+func (a *app) logReadSoon() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.logSoon != nil {
+		a.logSoon.Reset(logReadSoonWait)
+		return
+	}
+	a.logSoon = time.AfterFunc(logReadSoonWait, func() {
+		a.mu.Lock()
+		a.logSoon = nil
+		busy := a.logAgain != nil && a.logAgain.Busy
+		a.mu.Unlock()
+		if busy {
+			a.logReadSoon()
+			return
+		}
+		a.logReadAuto(true)
+	})
 }
 
 // startLogRead begins a reading; "" or why it cannot (an error key of the page). fresh: the profile is asked for anew

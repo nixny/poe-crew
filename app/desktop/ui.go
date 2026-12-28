@@ -105,7 +105,8 @@ type app struct {
 	// The game log read again (logread.go): what the page shows of it, and when it was last tried by itself.
 	logAgain      *logReadState
 	logAgainTried time.Time
-	lastEvent     string // kind of the last recognised event, for the status line
+	logSoon       *time.Timer // a reading that waits a moment after the profile's characters changed (logReadSoon)
+	lastEvent     string      // kind of the last recognised event, for the status line
 	// What the crew was told, for the game's count of deaths (withLogins in events.go): everything the log said since
 	// its last "login", nothing skipped or dropped (heardAll); and that "login" was the last of it (loginTold). Whom it
 	// was told: the crew without a server, or the owner of the queue.
