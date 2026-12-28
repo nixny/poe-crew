@@ -37,6 +37,10 @@ const (
 	logReadRetry = 10 * time.Minute      // by itself, after a reading that failed
 )
 
+// logReadLead is how long a reading waits before it begins, so that the reader that follows the game has seen every line
+// that is in the file by then. A variable for the tests.
+var logReadLead = 1500 * time.Millisecond
+
 // logReadSoonWait is how long the app waits after a character was added before it reads: who adds three in a row gets
 // one reading. A variable for the tests.
 var logReadSoonWait = 4 * time.Second
@@ -224,6 +228,10 @@ func (a *app) logReadRun(path string, fresh bool) {
 		out.Deaths, out.Levels, batch = out.Deaths+d, out.Levels+l, batch[:0]
 		return true
 	}
+	// The reader that follows the game looks once a second. A death written a moment before this began may not be read
+	// by it yet: counted from here first it would be quiet, without its card (seen by the Mac session in 3 of 10 tries
+	// with a tenth of a second between the death and the button). So it gets its look first.
+	time.Sleep(logReadLead)
 	// What was just read along and still waits for the crew's server goes first: its line is in the file too, and counted
 	// from here it would be quiet, a death without its card (the infrastructure session). The queue is sent every ten
 	// seconds while the app is awake; at rest it waits, and so does not this.

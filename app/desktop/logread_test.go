@@ -77,6 +77,8 @@ func historyApp(t *testing.T, srv *httptest.Server, lines []string) *app {
 		t.Fatal(err)
 	}
 	a.set.Server, a.set.Token, a.set.Onboarded = srv.URL, "token", true
+	logReadLead = 0 // no game writes into this log
+	t.Cleanup(func() { logReadLead = 1500 * time.Millisecond })
 	a.logFile = logPath
 	return a
 }

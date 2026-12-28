@@ -189,6 +189,10 @@ func (a *app) eventLoop() {
 					}
 					wasRunning = known && running
 					gameOn = wasRunning
+					if !gameOn && os.Getenv("POECREW_DEV_GAME") != "" { // a file stands in for the game (a test copy): asked only then
+						on, ok := gameRunning()
+						gameOn = ok && on
+					}
 				}
 				// What the counters gathered goes out every few minutes and when a game session ends.
 				if time.Since(lastCount) > countersEvery || slices.ContainsFunc(events, func(e *core.LogEvent) bool { return e.Kind == "session_end" }) {
