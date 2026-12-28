@@ -92,6 +92,9 @@ func main() {
 		a.save()
 	}
 	a.updateAtStart() // decision B: updates are installed when the app starts, never during the game
+	// Before the page is there and anything is resumed: an assistant left in the middle creates nothing. The window that
+	// came up first went on with the assistant, and its sign-in was taken back behind it.
+	a.wizardRecover()
 	url, err := a.startUI()
 	if err != nil {
 		log.Fatalf("ui: %v", err)
@@ -107,7 +110,6 @@ func main() {
 	go a.overlayLoop(a.overlayURL())
 	go a.feedLoop()
 	go a.mirrorLoop()
-	a.wizardRecover() // before anything is resumed: an assistant left in the middle creates nothing
 	go a.resumeSolo()
 	go a.resumeP2P()
 	go a.netLoop() // the built-in Tailscale to a tailnet-only server and the overlay window: only while awake (live.go)

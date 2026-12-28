@@ -42,6 +42,7 @@ func (a *app) handleReset(w http.ResponseWriter, r *http.Request) any {
 	if b, err := os.ReadFile(a.settingsPath); err == nil {
 		os.WriteFile(filepath.Join(keep, "settings.json"), b, 0o600)
 	}
+	os.RemoveAll(a.hostTailnetDir() + ".old")
 	for _, d := range resetDirs {
 		if err := os.Rename(filepath.Join(dir, d), filepath.Join(keep, d)); err != nil && !os.IsNotExist(err) {
 			log.Printf("reset: %s: %v", d, err)
@@ -53,8 +54,13 @@ func (a *app) handleReset(w http.ResponseWriter, r *http.Request) any {
 	fresh := core.DefaultSettings()
 	fresh.Lang, fresh.DashKey = old.Lang, old.DashKey
 	fresh.Autostart, fresh.QuitOnClose, fresh.TrayHint, fresh.WelcomeSeen = old.Autostart, old.QuitOnClose, old.TrayHint, old.WelcomeSeen
-	fresh.UpdateMode = old.UpdateMode
+	// A version that did not start here is not fetched again; and the place in the game's log goes on: the app reads on
+	// in it, and without its name the next start took the log for a new one and skipped what happened meanwhile.
+	fresh.UpdateMode, fresh.SkipUpdate, fresh.JustUpdated = old.UpdateMode, old.SkipUpdate, old.JustUpdated
+	fresh.LogFile, fresh.LogOffset = old.LogFile, old.LogOffset
+	before := *old
 	*a.set = *fresh // in place: whoever holds the settings sees the fresh ones
+	a.lookChanged(before)
 	if d := a.discord; d != nil && d.srv != nil {
 		go d.srv.Close()
 	}

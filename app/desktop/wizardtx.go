@@ -12,6 +12,7 @@ package main
 import (
 	"encoding/json"
 	"log"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -155,8 +156,12 @@ func (a *app) wizardUndo(keep string, running bool) {
 	a.endLogin()
 	a.discordStop() // it wrote its name into the settings put back below, or said "took too long" minutes later
 	a.mu.Unlock()
-	if signedInHere && c != nil && !a.soloRunning() {
-		c.Logout() // a sign-in the assistant made ends on the server too
+	if signedInHere && c != nil && !a.soloRunning() { // a sign-in the assistant made ends on the server too
+		if running {
+			c.Logout()
+		} else {
+			go c.Logout() // the app is just starting: nothing waits for a server that may not answer
+		}
 	}
 	if running {
 		a.p2pStop()
@@ -201,9 +206,17 @@ func (a *app) wizardUndo(keep string, running bool) {
 	// counted already.
 	old.LogFile, old.LogOffset = a.set.LogFile, a.set.LogOffset
 	old.EventEpoch, old.EventSeq, old.EventQueue, old.EventQueueFor = a.set.EventEpoch, a.set.EventSeq, a.set.EventQueue, a.set.EventQueueFor
+	// Nor are the key the dashboard on this computer runs with (with the old one it refused the app's own link until the
+	// next start) and what is known about a version that did not start here.
+	old.DashKey, old.SkipUpdate, old.JustUpdated = a.set.DashKey, a.set.SkipUpdate, a.set.JustUpdated
+	before := *a.set
 	*a.set = old
 	a.me, a.lastErr = nil, ""
 	a.save()
+	if running {
+		a.lookChanged(before)
+	}
+	a.bump()
 	a.mu.Unlock()
 	if running { // what ran before the assistant runs again
 		go a.resumeSolo()
@@ -211,6 +224,19 @@ func (a *app) wizardUndo(keep string, running bool) {
 		go a.resumeHostTailnet()
 	}
 	a.nudge()
+}
+
+// lookChanged puts other keys and another corner or size of the overlay in force after the settings were replaced as a
+// whole: the page showed the ones put back, and the ones before went on until the next start. a.mu is held.
+func (a *app) lookChanged(before core.Settings) {
+	if !maps.Equal(before.Hotkeys, a.set.Hotkeys) {
+		go hotkeysChanged(a)
+	}
+	c0, s0, _, _ := before.OverlayLook()
+	c1, s1, _, _ := a.set.OverlayLook()
+	if c0[1] != c1[1] || s0 != s1 || before.OverlayStyle != a.set.OverlayStyle || !a.set.Overlay {
+		go a.stopOverlay()
+	}
 }
 
 func (a *app) soloRunning() bool {

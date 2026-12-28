@@ -1,11 +1,13 @@
 package main
 
 import (
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"poecrew/app/core"
 )
@@ -192,5 +194,68 @@ func TestWizardRunAgainAndLeft(t *testing.T) {
 	c.wizardRecover()
 	if c.set.Onboarded {
 		t.Fatal("an app with nothing in it counts as set up")
+	}
+}
+
+// Cancelling the assistant puts the settings back, but not what is no step of it: the key the dashboard runs with (with
+// the old one the browser was refused the app's own link until the next start) and a version that did not start on this
+// computer. The overlay keys put back are the ones that work again.
+func TestWizardUndoKeepsWhatIsNoStep(t *testing.T) {
+	a := testApp(t)
+	keys := make(chan string, 1)
+	old := hotkeysChanged
+	hotkeysChanged = func(a *app) { a.mu.Lock(); defer a.mu.Unlock(); keys <- a.set.Hotkeys["menu"] }
+	t.Cleanup(func() { hotkeysChanged = old })
+	a.set.Hotkeys = map[string]string{"menu": "F9"}
+	a.save()
+	a.handleWizardBegin(httptest.NewRecorder(), postJSON("/api/wizard/begin", "{}"))
+	a.mu.Lock()
+	a.set.DashKey, a.set.SkipUpdate, a.set.JustUpdated = "made in the assistant", "2.0.9", "2.1.0"
+	a.set.Hotkeys = map[string]string{"menu": "F10"}
+	a.mu.Unlock()
+	n := a.changes.Load()
+	a.handleWizardUndo(httptest.NewRecorder(), postJSON("/api/wizard/undo", "{}"))
+	a.mu.Lock()
+	dash, skip, just := a.set.DashKey, a.set.SkipUpdate, a.set.JustUpdated
+	a.mu.Unlock()
+	if dash != "made in the assistant" || skip != "2.0.9" || just != "2.1.0" || a.changes.Load() == n {
+		t.Fatalf("dashboard key %q, skipped %q, updated %q, page told %v", dash, skip, just, a.changes.Load() != n)
+	}
+	select {
+	case k := <-keys:
+		if k != "F9" {
+			t.Fatalf("the key %q is registered", k)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("the keys were not registered anew")
+	}
+}
+
+// An assistant left in the middle is undone before the app's window comes up: a server that does not answer must not
+// hold that up (it took 20 seconds, in which the window went on with the assistant).
+func TestStartDoesNotWaitForAnOldSignIn(t *testing.T) {
+	out, gate := make(chan bool, 1), make(chan bool)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		out <- r.URL.Path == "/auth/logout"
+		<-gate
+	}))
+	defer srv.Close()
+	defer close(gate)
+	a := testApp(t)
+	a.handleWizardBegin(httptest.NewRecorder(), postJSON("/api/wizard/begin", "{}"))
+	a.set.Server, a.set.Token = srv.URL, "tok"
+	a.save()
+	t0 := time.Now()
+	a.wizardRecover()
+	if took := time.Since(t0); took > 10*time.Second || a.set.Token != "" || a.set.Server != "" {
+		t.Fatalf("after %v: server %q, token %q", took, a.set.Server, a.set.Token)
+	}
+	select {
+	case ok := <-out:
+		if !ok {
+			t.Fatal("the server was asked something else")
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("the sign-in of the assistant stays at the server")
 	}
 }
