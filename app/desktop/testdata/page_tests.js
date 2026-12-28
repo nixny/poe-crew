@@ -246,5 +246,49 @@ module.exports = ({ app, run, wait, until, look, said, T, button, poll, asked, e
       ahead(61000); await run('refresh()'); await wait(20);
       eq(profiles(), 1, 'asked while playing');
     },
+
+    // ── notes ──
+    'notes: out of a server\'s crew is no news in another one': async () => {
+      const out = me('a1', 'Anna', { crew: null, crew_out: { name: 'Alt', why: 'removed' } });
+      const has = () => run('standNotes(S.state)').some((x) => x.key === 'out:Alt');
+      await at({ ...srv, me: out });
+      eq(has(), true, 'at the server');
+      await at({ ...srv, me: out, p2p: { on: true, running: true, crew: 'Wölfe', me: 'n1', players: [], addr: 'x' } });
+      eq(has(), false, 'in a crew without one');
+    },
+    'notes: solo that is just starting is no fault': async () => {
+      const errs = () => run('standNotes(S.state)').filter((x) => x.key.startsWith('err:')).length;
+      await at({ solo: { on: true, running: false, busy: true }, error: 'server.unreachable' });
+      eq(errs(), 0, 'while it starts');
+      await at({ solo: { on: true, running: false, busy: false }, error: 'server.unreachable' });
+      eq(errs(), 1, 'when it does not run');
+    },
+    'notes: the log\'s progress goes on beside an error': async () => {
+      await at({ log_read: { busy: true, done: 1, total: 10 }, error: 'network' });
+      app.state = { ...app.state, log_read: { busy: true, done: 7, total: 10 } };
+      await run('logTick()');
+      eq(run('S.state.log_read.done'), 7, 'done');
+      app.state = { ...app.state, log_read: {} };
+      await run('refresh()');
+    },
+    'notes: whether the standard sounds play is asked again after no answer': async () => {
+      await at(srv);
+      const ask = async () => { run('stdAsk(S.state)'); await wait(20); };
+      app.answers['GET /api/crew/v2/crew'] = { status: 502, data: {} };
+      await ask();
+      app.answers['GET /api/crew/v2/crew'] = { crew: { id: 'c1', std_off: ['sounds'] } };
+      await ask();
+      eq(asked('GET', '/api/crew/v2/crew').length, 2, 'asked');
+      run('S.stdSig = undefined');
+      app.answers['GET /api/crew/v2/crew'] = { status: 502, data: {} };
+      for (let i = 0; i < 6; i++) await ask();
+      eq(asked('GET', '/api/crew/v2/crew').length, 5, 'asked in vain, but not for ever');
+    },
+    'notes: a blocked crew says so on the stream page': async () => {
+      await at(srv, 'teil');
+      app.answers['GET /api/crew/v2/crew'] = { crew: { id: 'c1', name: 'Crew', blocked: true, my_role: 'member', members: [] } };
+      await run('refresh()');
+      await until(() => look().includes(T('err.crew.blocked')), 'the reason');
+    },
   };
 };

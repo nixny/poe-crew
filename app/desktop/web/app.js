@@ -1362,7 +1362,8 @@ function standNotes(st) {
   // the creator, or the crew ended because nobody played). Without it the page only said "in no crew yet" to someone who
   // was in one yesterday (found by the Mac session, 23.12.). "Verstanden" and X tell the server that it was read.
   const o = (st.me || {}).crew_out;
-  if (o && ['removed', 'deleted', 'inactive'].includes(o.why)) {
+  // Playing elsewhere meanwhile it is no news, and "Verstanden" does not reach that server.
+  if (o && !p2p.on && !solo.on && ['removed', 'deleted', 'inactive'].includes(o.why)) {
     const seen = async () => { await crewApi('POST', '/api/v2/me', { crew_out_seen: true }); refresh(); };
     add('out:' + (o.name || ''), t('crew.out_title', { crew: o.name || '' }), t('crew.out_' + o.why), t('crew.out_ok'), seen, { close: seen });
   }
@@ -1370,7 +1371,7 @@ function standNotes(st) {
   // fits typing an address in); alone with the local server not running, that is the reason (found by the Mac session).
   // A sign-in that ended at Discord is no standing problem: the page said it once (loginEnded), and "not signed in" is on
   // the overview. Nor is a sign-in that ran out: the app has forgotten it by then, and the card there says so.
-  if (st.error && !/^auth\.(cancelled|discord|expired)$/.test(st.error) && !(outOf(st) && st.error === 'auth.required') && !(fault === 'stopped' && ['p2p.start', 'p2p.outdated'].includes(st.error))) {
+  if (st.error && !solo.busy && !/^auth\.(cancelled|discord|expired)$/.test(st.error) && !(outOf(st) && st.error === 'auth.required') && !(fault === 'stopped' && ['p2p.start', 'p2p.outdated'].includes(st.error))) {
     add('err:' + st.error, solo.on && !solo.running ? t('solo.stopped') : st.error === 'server.unreachable' ? t('crew.load_server') : errText(st.error), '');
   }
   // A Mac app still where it was unpacked runs from a read-only copy macOS makes (app_copy, macapp_darwin.go): it
@@ -2265,7 +2266,7 @@ function crewMembers(st, D, p2p) {
 // on the local dashboard's address), a viewer link for other devices (crews with a server) and the links made.
 function crewShare(st, D) {
   const c = D.c;
-  if (c.blocked) return [];
+  if (c.blocked) return [h('section', { class: 'card' }, prob(t('err.crew.blocked')))]; // an empty page said nothing
   const made = D.made;
   const blocks = ['stats', 'feed', 'last_death', 'deaths', 'levels'];
   made.pick = made.pick || { stats: true, feed: true };
@@ -3550,6 +3551,8 @@ function stdAsk(st) {
   S.stdBusy = true;
   crewApi('GET', '/api/v2/crew').then((r) => {
     S.stdBusy = false;
+    if (!r.ok && (S.stdFail = (S.stdFail || 0) + 1) < 3) return; // not known: asked again when the page is drawn anew
+    S.stdFail = 0;
     S.stdSig = sig;
     const c = r.ok && r.data && r.data.crew, std = (stdOff(c) || {}).sounds;
     if (std !== S.std) { S.std = std; if (S.ap === 'ovt') refresh(true); }
@@ -3695,7 +3698,7 @@ async function logTick() {
   let st = null;
   try { st = await api('GET', '/api/state'); } catch (e) { /* the app is restarting */ }
   S.logAsk = false;
-  if (!S.logTimer || !st || st.error) return;
+  if (!S.logTimer || !st || !st.version) return; // no answer; st.error is only what the app has to say, and the bar stood still with it
   const L = st.log_read || {}, box = document.querySelector('[data-log]'); // the settings' card
   if (!L.busy) { clearInterval(S.logTimer); S.logTimer = 0; return refresh(true); }
   S.state.log_read = L;
