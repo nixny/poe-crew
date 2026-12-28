@@ -449,26 +449,26 @@ function wizard(st) {
     body.push(h('h2', {}, t('wiz.discord_title')));
     // Solo too (wish from the Mac test, 21.12.): the picture and name come from Discord through the app itself.
     if (w.mode === 'p2p' || w.mode === 'solo') {
-      if (!disc.id) body.push(h('p', { class: 'lead' }, t(w.mode === 'solo' ? 'discord.why_solo' : 'discord.why')));
+      const waits = !disc.id && disc.state === 'waiting'; // then only that stands here: what to do is in the browser
+      if (!disc.id && !waits) body.push(h('p', { class: 'lead' }, t(w.mode === 'solo' ? 'discord.why_solo' : 'discord.why')));
       const box = h('div', { id: 'wtarget' });
       if (disc.id) box.append(bigOk(t('discord.as', { name: disc.name }), h('p', { class: 'alt' }, h('button', { type: 'button', class: 'lnk', 'data-klick': 'back', onclick: async () => { await api('POST', '/api/discord/logout', {}); refresh(); } }, t('discord.logout')))));
       else {
         S.wizOk = 0;
-        if (disc.state === 'waiting') box.append(h('div', { class: 'wait' }, h('span', { class: 'spin' }), h('span', {}, t('discord.waiting'), ' ', S.discordURL ? h('a', { class: 'lnk', href: S.discordURL, target: '_blank', rel: 'noopener' }, t('discord.reopen')) : ''), stopBtn('/api/discord/cancel')));
+        if (disc.state === 'waiting') box.append(waitBig('/api/discord/cancel', S.discordURL));
         else box.append(h('button', { type: 'button', class: 'btn sec big', onclick: async () => {
           const r = await api('POST', '/api/discord/login', {});
           if (r.error) return msg(errText(r.error), true);
           S.discordURL = r.url;
           refresh();
         } }, ic('spieler'), t('discord.login')));
-        if (disc.state === 'error' && disc.error) box.append(h('p', { class: 'hlp err' }, errText(disc.error)));
         // A crew without a server needs Discord (wish from the Mac test, 22.12.): the crew knows each other by it, and
         // the name comes from there by itself. Playing solo, a name is enough.
         // Without Discord there is no picture: one of the player's own, if they like (nixny, 26.12.: "wenn man sich solo
         // ohne dc anmeldet, sollte man die möglichkeit haben profilbild hochzuladen"). It waits in the page and goes
         // to the solo server when that runs (apply); the profile page changes it later. Name and picture share a row; the
         // chosen picture shows in the button too, because a small window has no room for the big circle.
-        if (w.mode === 'solo') {
+        if (waits) { /* no name, no hint beside it */ } else if (w.mode === 'solo') {
           const pick = h('input', { type: 'file', hidden: true, accept: 'image/png,image/jpeg,image/webp', onchange: async () => {
             const f = pick.files[0] && await fitPic(pick.files[0]);
             if (!pick.files[0]) return;
@@ -486,11 +486,11 @@ function wizard(st) {
       if (!(disc.id || (w.mode === 'solo' && (w.name || '').trim()))) { missing = t(w.mode === 'solo' ? 'wiz.need_discord' : 'wiz.need_discord_only'); target = 'wtarget'; }
     } else {
       // A server without Discord never gets here: its address does not pass step 2, and the button asks once more.
-      if (!st.logged_in) body.push(h('p', { class: 'lead' }, t('wiz.server_login'))); // signed in: nothing left to say about how
+      if (!st.logged_in && !st.logging_in) body.push(h('p', { class: 'lead' }, t('wiz.server_login'))); // signed in: nothing left to say about how
       if (!st.logged_in) S.wizOk = 0;
       const myCrew = ((st.me || {}).crew || {}).name;
       body.push(h('div', { id: 'wtarget' }, st.logged_in ? bigOk(t('wiz.logged_in'), myCrew ? h('p', { class: 'alt' }, t('wiz.in_crew', { crew: myCrew })) : '')
-        : st.logging_in ? h('div', { class: 'wait' }, h('span', { class: 'spin' }), h('span', {}, t('login.waiting')), stopBtn('/api/login/cancel'))
+        : st.logging_in ? waitBig('/api/login/cancel')
           : h('button', { type: 'button', class: 'btn sec big', onclick: async () => {
             if (w.server && w.server !== st.server && !(await useServer(w.server))) return;
             const r = await api('POST', '/api/login', {});
@@ -550,7 +550,8 @@ function wizard(st) {
         // sign (the design, 23.12.).
         // passing: a crew this player deleted; leaving: one they left while nobody was there to hear it. The app still
         // tells either, and a new crew ends that.
-        body.push(p2p.passing || p2p.leaving ? h('p', { class: 'hlp' }, ic('warn', 's'), ' ', t(p2p.passing ? 'wiz.crew_passing' : 'wiz.crew_leaving')) : h('p', { class: 'lead' }, t('wiz.crew_lead')),
+        const told = p2p.passing ? 'wiz.crew_passing' : p2p.leaving ? 'wiz.crew_leaving' : '';
+        body.push(told ? alarm(t(told + '_title'), t(told)) : h('p', { class: 'lead' }, t('wiz.crew_lead')),
           // After the choice its field is brought into view with the cursor in it: in the narrow window it lay below
           // the edge, and the foot asked for a name with no field in sight (found by the Mac session).
           h('div', { class: 'choices two', id: 'wtarget' }, choice(t('p2p.create'), t('wiz.crew_new_sub'), w.crewPick === 'new', () => { w.crewPick = 'new'; refresh().then(() => toField('wcrew')); }, 'crew'),
@@ -570,12 +571,12 @@ function wizard(st) {
               const at = document.activeElement && document.activeElement.id;
               refresh().then(() => { const el = at && document.getElementById(at); if (el) { el.focus(); if (el.setSelectionRange) el.setSelectionRange(el.value.length, el.value.length); } });
             }, 500);
-          } }), info && info.error ? h('small', { class: 'hlp' }, ic('warn', 's'), ' ', errText(info.error)) : info && info.discord ? h('small', { class: 'hlp' }, t(info.tailscale ? 'meet.code_both' : 'meet.code_dc')) : ''));
+          } }), info && info.error ? h('small', { class: 'hlp warnt' }, ic('warn', 's'), errText(info.error)) : info && info.discord ? h('small', { class: 'hlp' }, t(info.tailscale ? 'meet.code_both' : 'meet.code_dc')) : ''));
         }
         if (!w.crewPick) { missing = t('wiz.need_crew'); target = 'wtarget'; }
         else if (w.crewPick === 'new' && !(w.crew || '').trim()) { missing = t('wiz.need_crew_name'); target = 'wcrew'; }
         else if (w.crewPick === 'join' && !(w.code || '').trim()) { missing = t('wiz.need_code'); target = 'wcode'; }
-        else if (info && info.error) { missing = errText(info.error); target = 'wcode'; }
+        else if (info && info.error) { missing = t('wiz.need_code_ok'); target = 'wcode'; }
         // How the crew connects is the next page (for a new crew); nothing is set up before the end.
         if (w.crewPick) body.push(h('p', { class: 'hlp' }, t('wiz.at_end')));
       }
@@ -590,7 +591,7 @@ function wizard(st) {
   } else if (step === 5) {
     body.push(h('h2', {}, t('wiz.chars_title')), h('p', { class: 'lead' }, t('wiz.chars_lead')));
     if (!w.charsLoaded) loadChars().then(() => refresh());
-    if (!w.charsLoaded) body.push(h('div', { class: 'wait' }, h('span', { class: 'spin' })));
+    if (!w.charsLoaded) body.push(skel());
     else if (!w.chars.length && !(w.have || []).length) body.push(h('div', { class: 'empty' }, h('span', { class: 'mk' }, ic('spieler')), h('div', {}, h('b', {}, t('wiz.chars_none_title')), h('p', {}, t('wiz.chars_none')))));
     const list = h('div', { class: 'chars', id: 'wtarget' });
     for (const c of w.have || []) { // already in the profile: they stay, whatever is picked below
@@ -607,7 +608,7 @@ function wizard(st) {
         const bad = c.build && !/^https:\/\//.test(c.build);
         list.append(h('div', { class: 'buildfld' }, h('label', { for: id }, t('wiz.build')),
           h('input', { id, class: 'inp', type: 'url', inputmode: 'url', value: c.build, placeholder: 'https://pobb.in/… · poe.ninja · maxroll', oninput: (e) => { c.build = e.target.value; } }),
-          bad ? h('small', { class: 'hlp err' }, t('wiz.build_https')) : ''));
+          bad ? h('small', { class: 'hlp warnt' }, ic('warn', 's'), t('wiz.build_https')) : ''));
       }
     });
     body.push(list, w.chars.length ? h('p', { class: 'hlp' }, t('wiz.chars_main')) : '');
@@ -984,7 +985,15 @@ const loginBtn = (st) => (st.logging_in ? stopBtn('/api/login/cancel') : h('butt
 
 // stopBtn is the "Cancel" next to every wait for the browser (Discord), so the app never hangs on it.
 function stopBtn(path) {
-  return h('button', { type: 'button', class: 'lnk', 'data-klick': 'back', onclick: async () => { await api('POST', path, {}); refresh(); } }, t('ui.cancel'));
+  return h('button', { type: 'button', class: 'btn ter', 'data-klick': 'back', onclick: async () => { await api('POST', path, {}); refresh(); } }, t('ui.cancel'));
+}
+
+// waitBig: waiting for the sign-in in the browser, as large as the check that comes after it and in the same place
+// (design §153; nixny, 28.12.: "auch hier ist das alte hässliche ui. das musst du überall durchgehen und fixen").
+function waitBig(path, url) {
+  return h('div', { class: 'done', role: 'status' }, h('div', { class: 'wartemk' }, ic('spieler'), h('span', { class: 'spin' })), h('h3', {}, t('discord.wait_title')),
+    h('p', { class: 'alt' }, t('discord.wait_text')),
+    h('div', { class: 'arow' }, url ? h('a', { class: 'btn sec', href: url, target: '_blank', rel: 'noopener' }, t('discord.reopen')) : '', stopBtn(path)));
 }
 
 // bugDialog reports a problem right in the app window (wish from the Mac test, 21.12.): text, contact, the two
@@ -2166,8 +2175,8 @@ function crewMembers(st, D, p2p) {
     // The creator's changes at the bottom (design §30): the crew's name, then deleting it.
     const nm = { v: c.name };
     out.name.push(fold('name', 'crew', t('admin.rename_title'), '',
-      h('div', { class: 'fld' }, h('label', { for: 'crewname' }, t('admin.rename_label')), h('input', { id: 'crewname', class: 'inp', value: c.name, maxlength: 40, oninput: (e) => { nm.v = e.target.value; } })),
-      h('div', { class: 'arow' }, h('button', { class: 'btn sec', onclick: () => nm.v.trim() && crewAct(st, '/api/v2/crew/rename', { name: nm.v.trim() }, t('profile.saved')) }, t('profile.save')))));
+      h('div', { class: 'fld' }, h('label', { for: 'crewname' }, t('admin.rename_label')), h('div', { class: 'linkz' }, h('input', { id: 'crewname', class: 'inp', value: c.name, maxlength: 40, oninput: (e) => { nm.v = e.target.value; } }),
+        h('button', { class: 'btn sec', onclick: () => nm.v.trim() && crewAct(st, '/api/v2/crew/rename', { name: nm.v.trim() }, t('profile.saved')) }, t('profile.save'))))));
     // Without a server the crew is left and deleted in the connection's last card (it also tidies up Tailscale).
     if (!p2p) out.del.push(h('div', { class: 'danger' }, h('div', {}, h('b', {}, t('admin.delete_title')), h('span', {}, t('admin.delete_intro'))),
       h('button', { class: 'btn ter dangerbtn', onclick: async () => {
@@ -3311,6 +3320,13 @@ function dashBtn(label, page, cls) {
 // to the app with the reason (cancelled at Discord, or Discord did not confirm), and the button is simply there again
 // (found by the Mac session, 26.12.). "Cancel" in the app itself leaves no reason and says nothing.
 function loginEnded(st) {
+  // The app's own sign-in at Discord says why it ended in the same way (design §153; it was a small red line under the button).
+  const disc = st.discord || {};
+  if (disc.state === 'waiting') S.discordRan = true;
+  else if (S.discordRan) {
+    S.discordRan = false;
+    if (disc.state === 'error' && disc.error) msg(errText(disc.error), true);
+  }
   if (st.logging_in) { S.loginRan = true; return; }
   if (!S.loginRan) return;
   S.loginRan = false;
@@ -3320,6 +3336,17 @@ function loginEnded(st) {
 // crewChoose: no way to play yet. Alone and the crew without a server go through the assistant's steps; a crew
 // server is set here: address or access code, then the Discord sign-in.
 function crewChoose(st) {
+  // Where the browser does not find its way back to the app its code goes in here: also, and above all, while the app waits.
+  const adv = (where) => h('details', { class: 'adv', open: (S.fold || {}).srvcode || null, ontoggle: (e) => { (S.fold = S.fold || {}).srvcode = e.target.open; } }, h('summary', {}, t('crew.advanced')),
+    h('p', { class: 'hlp' }, t('login.code_intro')),
+    form(async (v) => {
+      if (!(await useServer(where()))) return;
+      const r = await api('POST', '/api/code', { code: v.code });
+      if (r.error) return msg(errText(r.error), true);
+      refresh();
+    }, h('div', { class: 'fld' }, h('label', { for: 'lcode' }, t('login.code_label')), h('div', { class: 'linkz' }, h('input', { id: 'lcode', class: 'inp', name: 'code', required: true, autocomplete: 'off' }),
+      h('button', { class: 'btn sec' }, t('login.code_button'))))));
+  if (st.logging_in) return [h('h2', {}, t('ap.crew')), waitBig('/api/login/cancel'), adv(() => st.server || '')]; // the choice is made: it comes back with "Cancel"
   const out = [h('h2', {}, t('ap.crew')), h('p', { class: 'lead' }, t('crew.choose_lead'))];
   const pick = S.crewPick || '';
   const choice = (id, icon, title, sub) => h('button', { type: 'button', class: 'choice' + (pick === id ? ' on' : ''), 'aria-pressed': String(pick === id), onclick: () => { S.crewPick = id; refresh(); } },
@@ -3338,23 +3365,14 @@ function crewChoose(st) {
   } else if (pick === 'server') {
     const addr = h('input', { id: 'srvaddr', class: 'inp', value: st.server || '', placeholder: 'https://crew.example.org / POECREWSRV1.…' });
     out.push(h('div', { class: 'fld' }, h('label', { for: 'srvaddr' }, t('server.label_or_code')), addr, h('small', { class: 'hlp' }, t('wiz.server_hint'))),
-      h('div', { class: 'arow' }, st.logging_in ? h('div', { class: 'wait' }, h('span', { class: 'spin' }), h('span', {}, t('login.waiting')), stopBtn('/api/login/cancel'))
-        : h('button', { class: 'btn pri', onclick: async () => {
+      h('div', { class: 'arow' }, h('button', { class: 'btn pri', onclick: async () => {
           if (!addr.value.trim()) addr.focus();
           if (!(await useServer(addr.value))) return;
           const r = await api('POST', '/api/login', {});
           if (r.error) return msg(errText(r.error), true);
           refresh();
         } }, ic('spieler', 's'), t('login.discord'))),
-      h('details', { class: 'adv' }, h('summary', {}, t('crew.advanced')),
-        h('p', { class: 'hlp' }, t('login.code_intro')),
-        form(async (v) => {
-          if (!(await useServer(addr.value))) return;
-          const r = await api('POST', '/api/code', { code: v.code });
-          if (r.error) return msg(errText(r.error), true);
-          refresh();
-        }, h('div', { class: 'fld' }, h('label', { for: 'lcode' }, t('login.code_label')), h('input', { id: 'lcode', class: 'inp', name: 'code', required: true, autocomplete: 'off' })),
-        h('button', { class: 'btn sec' }, t('login.code_button')))));
+      adv(() => addr.value));
   }
   return out;
 }
@@ -3368,7 +3386,7 @@ function soloPage(st) {
   // Discord for the picture and name in the solo profile (the app hands them to its solo server).
   const disc = st.discord || {};
   const discAct = disc.id ? h('button', { class: 'btn ter', 'data-klick': 'back', onclick: async () => { await api('POST', '/api/discord/logout', {}); refresh(); } }, t('discord.logout'))
-    : disc.state === 'waiting' ? h('div', { class: 'wait' }, h('span', { class: 'spin' }), h('span', {}, t('discord.waiting')), stopBtn('/api/discord/cancel'))
+    : disc.state === 'waiting' ? [h('span', { class: 'spin' }), stopBtn('/api/discord/cancel')]
       : h('button', { class: 'btn sec', onclick: async () => {
         const r = await api('POST', '/api/discord/login', {});
         if (r.error) return msg(errText(r.error), true);
@@ -3376,7 +3394,7 @@ function soloPage(st) {
         refresh();
       } }, ic('spieler', 's'), t('discord.login'));
   out.push(h('section', { class: 'card' }, soloRow, h('div', { class: 'setrow' }, h('div', {}, h('b', {}, 'Discord'),
-    h('small', {}, disc.id ? t('discord.as', { name: disc.name }) : t('solo.discord_hint'))), discAct)));
+    h('small', {}, disc.id ? t('discord.as', { name: disc.name }) : t(disc.state === 'waiting' ? 'discord.waiting' : 'solo.discord_hint'))), discAct)));
   // No "end solo" here (wish from the Mac test, 22.12.): another way to play goes through "Set up again".
   return out;
 }
@@ -3736,7 +3754,7 @@ function apSettings(st) {
       busy ? h('progress', { value: up.done, max: up.total }) : st.update_mode === 'notify'
         ? h('button', { class: 'btn sec', onclick: async () => { await api('POST', '/api/update/download', {}); refresh(); } }, t('update.download')) : ''));
   } else if (st.self_update && ((st.p2p || {}).outdated || st.error === 'p2p.outdated')) upd.push(h('p', { class: 'hlp' }, t('update.none_yet'))); // sent here for an update that is not there yet
-  if (up.error) upd.push(h('p', {}, ic('warn', 's'), ' ', errText(up.error)));
+  if (up.error) upd.push(h('p', { class: 'hlp warnt' }, ic('warn', 's'), errText(up.error)));
   // Set up again (wish from the Mac test, 21.12.): run the assistant once more, or start from scratch.
   const again = (later) => { S.wiz = { active: true, step: 1, mode: '', again: !!later }; S.wizDrawn = 0; refresh(); }; // later: not after a reset
   const dev = st.platform === 'darwin' ? 'Mac' : 'PC';
@@ -4285,9 +4303,9 @@ function p2pRejoinPart(p) {
     if (fold) { fold.ontoggle = null; fold.open = false; }
     await refresh();
     msg(t('meet.rejoin_done'));
-  }, h('div', { class: 'fld' }, h('label', { for: 'rjcode' }, t('p2p.code')), h('input', { id: 'rjcode', class: 'inp', name: 'code', required: true, autocomplete: 'off', placeholder: 'POECREW1.…' })),
-  h('button', { class: 'btn sec' }, t('meet.rejoin_btn')),
-  S.rejoinNote ? h('p', { role: 'status', class: 'hlp' }, ic('warn', 's'), ' ', S.rejoinNote) : '');
+  }, h('div', { class: 'fld' }, h('label', { for: 'rjcode' }, t('p2p.code')), h('div', { class: 'linkz' }, h('input', { id: 'rjcode', class: 'inp', name: 'code', required: true, autocomplete: 'off', placeholder: 'POECREW1.…' }),
+    h('button', { class: 'btn sec' }, t('meet.rejoin_btn')))),
+  S.rejoinNote ? h('p', { role: 'status', class: 'hlp warnt' }, ic('warn', 's'), S.rejoinNote) : '');
   if (p2pRefused(p)) return [h('section', { class: 'card', id: 'crew-rejoin' }, h('p', { class: 'ch' }, ic('schluessel', 's'), t('meet.rejoin_title')), h('p', {}, t('meet.rejoin_out')), f)];
   S.fold = S.fold || {};
   return [h('section', { class: 'card', id: 'crew-rejoin' }, h('details', { class: 'adv', open: !!S.rejoinNote || S.fold.rejoin || null, ontoggle: (e) => { S.fold.rejoin = e.target.open; } }, h('summary', {}, t('meet.rejoin_title')), h('p', {}, t('meet.rejoin_intro')), f))];
