@@ -29,8 +29,8 @@ Jeder von euch installiert nur die App. Einen Server braucht ihr nicht.
    Beispiel `C:\Spiele\Crew`. Lass sie nicht in „Downloads“. Hält der Browser den Download an, weil die Datei selten
    geladen wird, behalte sie trotzdem ([Schritt für Schritt](docs/de/installieren.md#windows)).
 2. **Starten:** Doppelklick. Meldet Windows „Der Computer wurde durch Windows geschützt“, wähl **Weitere Informationen**
-   und dann **Trotzdem ausführen**. Die App ist nicht mit einem gekauften Zertifikat signiert, deshalb kann die Meldung
-   einmal kommen.
+   und dann **Trotzdem ausführen** (auf Englisch **More info** und **Run anyway**). Die App ist nicht mit einem gekauften
+   Zertifikat signiert, deshalb kann die Meldung einmal kommen.
 3. **Einrichten:** Ein Assistent führt durch den Rest. Er beginnt auf Englisch, auf der ersten Seite wählst du „Deutsch“.
 4. **Spielen:** Stell Path of Exile 2 auf **Fenster-Vollbild**, sonst kann das Overlay nicht über dem Spiel liegen. Die
    App sitzt unten rechts im Infobereich und ruht, solange das Spiel nicht läuft.
