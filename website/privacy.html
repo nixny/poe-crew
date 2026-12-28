@@ -38,18 +38,23 @@
 <p>Character names of people you play with can be among them. The app does not evaluate chat and does not send it to the crew.</p>
 <h3>Crew with a server</h3>
 <p>Your crew's server keeps your Discord ID, name, picture, language, app version, characters, game events, statistics and uploaded sounds, songs, GIFs and pictures. Your crew sees most of it, and whoever has a stream or viewer link sees a part of it.</p>
-<p>Whoever runs the server can get at all of it. The server program does not store your IP address.</p>
+<p>Whoever runs the server can get at all of it. The server sees your IP address when you connect; the server program does not store it, but other programs on the server can.</p>
 <h3>Without a server and solo</h3>
 <p>In a crew without a server the crew's data is on the computers of all members, who exchange it encrypted among themselves.</p>
 <p>If your crew syncs over a Discord channel, the data is there too, encrypted; whoever has the invitation code can read it. If you play solo, your game data stays on your computer.</p>
 <h3>Report a problem</h3>
 <p>A report is voluntary and goes to the developer's Discord server so that the problem can be fixed. It holds your text, the app version, your system, your kind of crew and what is in the contact field, usually your Discord name with a link to your profile. You can clear the contact field.</p>
 <p>The app's log and the game log without chat go along if you leave their switches on. The developer deletes your report if you ask for it.</p>
+<p>“Report on GitHub” prepares a public report instead, without the logs but with the contact field. You have to submit it there yourself.</p>
 <h3>Who sees your IP address</h3>
 <p>Your app gets some things straight from the internet, and the provider then sees your IP address: Discord (sign-in, profile pictures, sync, reporting a problem), Giphy (GIFs) and GitHub (updates).</p>
-<p>YouTube is added only if you play the trailer, Microsoft only if you let the app download WebView2 on Windows. These providers may process data outside the EU too.</p>
+<p>YouTube is added only if you play the trailer. These providers may process data outside the EU too.</p>
 <h3>Tailscale</h3>
 <p>If your crew connects over Tailscale, Tailscale sees your IP address, the app's device name with your player name in it, and technical logs of the connection. Tailscale cannot read what your crew exchanges. Tailscale may process data outside the EU too.</p>
+<p>Members of your crew can technically see your IP address too, above all whoever manages the Tailscale network.</p>
+<h3>Microsoft on Windows</h3>
+<p>On Windows the app shows its windows with Microsoft's WebView2; if it is missing, you can get it from Microsoft through the app. WebView2 sends diagnostic data and crash reports to Microsoft. You turn off a part of that in the Windows settings under “Diagnostics &amp; feedback”.</p>
+<p>WebView2 also includes Microsoft Defender SmartScreen. This protection checks what is loaded and sends data to Microsoft for it. What Microsoft does with it is in its privacy statement: <a href="https://privacy.microsoft.com/en-us/privacystatement">privacy.microsoft.com/en-us/privacystatement</a></p>
 <h3>Deleting on a crew server</h3>
 <p>On a crew server, “Delete account for good” in your profile deletes your account, your characters and your statistics at once. What you uploaded for the crew and numbers without your name stay.</p>
 <p>If a crew does not play for 90 days, the server deletes it completely, unless its operator has set something else. Older copies can remain longer in the operator's backups.</p>
