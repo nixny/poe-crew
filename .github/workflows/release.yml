@@ -13,10 +13,9 @@
 #   <every file above>.minisig                                  Ed25519 signature (minisign)
 # plus the container image ghcr.io/<owner>/poecrew:<version> (and :latest for stable releases).
 #
-# Secret needed: MINISIGN_SECRET_KEY – the content of the minisign secret key file (created without a password). In a
-# public repository it belongs into the environment "release", which only a v* tag and a confirmation by the owner open
-# (.github/SIGNING.md, also for the time while the repository is private): a secret of the whole repository can be read
-# by every workflow somebody with write access pushes.
+# Secret needed: MINISIGN_SECRET_KEY – the content of the minisign secret key file (created without a password). It
+# belongs into the environment "release", which only a v* tag and a confirmation by the owner open (.github/SIGNING.md):
+# a secret of the whole repository can be read by every workflow somebody with write access pushes.
 # Only the job "publish" has it. It runs nothing but GitHub's own actions and .github/sign-release.sh, and signs only the
 # files that are expected. Actions are fixed to a commit, since a tag like v4 can be moved to other code.
 # Optional, for "Report a problem" in the apps (app/desktop/report.go): the secret DISCORD_REPORT_WEBHOOK (the

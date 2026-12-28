@@ -57,7 +57,8 @@ Er beginnt auf Englisch. Auf der ersten Seite kannst du **Deutsch** wählen. Dan
 4. **Deine Crew:** Erstell eine, oder tritt mit dem Einladungscode bei, den du bekommen hast.
 5. **Deine Charaktere:** Schalte die an, die dir gehören. Nur für sie zählt die App Tode, Level und Maps. Wer vorher „Ich
    schaue nur zu“ gewählt hat, braucht keine.
-6. **Kurztest:** Du siehst eine Testkarte und hörst einen Ton.
+6. **Karten, Ton und Tasten:** Wähl den Platz für Karten und Menü und lass dir beides mit „Testen“ vorführen. Danach
+   drückst du die drei Tasten für Overlay, Ton und Menü einmal zur Probe.
 7. **Passt das so?** Erst mit „Ja, so einrichten“ legt die App alles an. Hast du eine Crew erstellt, richtest du danach das
    Crew-Netz ein (siehe [Tailscale](#muss-ich-tailscale-installieren)).
 
@@ -182,9 +183,6 @@ Zeile:
 ```
 curl -fsSL https://raw.githubusercontent.com/nixny/poe-crew/main/install/install.sh | sudo bash
 ```
-
-Solange es nur Testversionen gibt, muss der Befehl am Ende die Version nennen. Den fertigen Befehl für die neueste findest
-du auf der [Startseite](../../README.de.md#eigener-crew-server).
 
 Richte vorher Tailscale ein, danach die Discord-App. Welcher Weg zu dir passt und wie es Schritt für Schritt geht, steht
 unter [Eigenen Crew-Server betreiben](README.md).

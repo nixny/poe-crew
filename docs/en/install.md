@@ -56,7 +56,8 @@ It starts in English; you can choose another language on the first page. Then it
 4. **Your crew:** create one, or join with the invitation code you got.
 5. **Your characters:** switch on the ones that are yours. The app counts deaths, levels and maps only for them. If you
    chose "I only watch" before, you need none.
-6. **Quick test:** you see a test card and hear a sound.
+6. **Cards, sound and keys:** choose the place for cards and menu, and click "Test" to see and hear them. After that you
+   press the three keys for overlay, sound and menu once as a try.
 7. **Is this right?** Nothing is set up until you click "Yes, set it up". If you created a crew, you set up the crew
    network after that (see [Tailscale](#do-i-have-to-install-tailscale)).
 
@@ -165,9 +166,6 @@ app. On a Raspberry Pi, an old PC or a rented server with Debian or Ubuntu it is
 ```
 curl -fsSL https://raw.githubusercontent.com/nixny/poe-crew/main/install/install.sh | sudo bash
 ```
-
-As long as there are only test versions, the command has to name the version at its end. The complete command for the
-newest one is on the [start page](../../README.md#a-crew-server-of-your-own).
 
 Set up Tailscale before that, and the Discord app after it. Which way fits you and how it goes step by step is in
 [Run your own Crew server](README.md).

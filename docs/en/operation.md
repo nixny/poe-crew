@@ -88,7 +88,7 @@ Afterwards, if you want:
 | What happens | What helps |
 |---|---|
 | The app can't find the server | `sudo systemctl status poecrew` shows whether the server runs. In the Tailscale console under **Machines**, `poecrew-server` must show as connected. Otherwise check the access rules ([Tailscale](tailscale.md)). |
-| The installation ends with "download failed", or Docker does not find `latest` | There are only test versions so far. Take the install command from the [start page](../../README.md#a-crew-server-of-your-own): it names the newest one. With Docker, put the line `POECREW_IMAGE=ghcr.io/nixny/poecrew:VERSION` into `.env`. Instead of `VERSION` write the newest one from the [Releases page](https://github.com/nixny/poe-crew/releases), without the "v" in front. |
+| The installation ends with "download failed" | The server did not get the files from GitHub. Check its internet connection and run the install command again. |
 | The installer ends with "could not join Tailscale" | The key expired, was copied wrongly or was made without `tag:poecrew`. Generate a new key, put it into `/etc/poecrew/tailnet_key`, run the installer again. |
 | New crewmates can't get in any more | The Tailscale key expired after 90 days. See [Tailscale → After 90 days](tailscale.md#after-90-days). |
 | The address does not load (Funnel) | `tailscale funnel status` shows whether Funnel is on. |

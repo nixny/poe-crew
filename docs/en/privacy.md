@@ -42,14 +42,18 @@ it. If you play solo, your game data stays on your computer.
 ## Report a problem
 
 A report is voluntary and goes to the developer's Discord server so that the problem can be fixed. It holds your text,
-the app version, your system, your kind of crew and what is in the contact field, usually your Discord name with a
-link to your profile. You can clear the contact field.
+the app version, your system and your kind of crew, but neither your name nor your account.
 
-The app's log and the game log without chat go along if you leave their switches on. The developer deletes your report
-if you ask for it.
+The app's log and the game log without chat go along if you leave their switches on. Before that, the app replaces the
+names it recognises with numbers and removes addresses and keys, on your computer. It does not recognise everything:
+please write nothing personal in your text.
 
-“Report on GitHub” prepares a public report instead, without the logs but with the contact field. You have to submit
-it there yourself.
+The developer does not see who a report comes from and cannot answer you. If you want an answer or a report deleted,
+write to the developer on Discord when you sent it and what it was about. The button “Get in touch with us” opens the
+invitation.
+
+“Report on GitHub” prepares a public report instead, without the logs. You have to submit it there yourself, with your
+GitHub account.
 
 ## Who sees your IP address
 

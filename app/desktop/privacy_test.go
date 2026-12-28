@@ -43,7 +43,7 @@ func TestPrivacyPolicy(t *testing.T) {
 		if h := app[fmt.Sprintf("privacy.h%d", len(sections))]; h != "" {
 			t.Errorf("%s: %q is missing in docs/", lang, h)
 		}
-		for _, key := range []string{"bug.title", "bug.github_open", "profile.delete_button", "uninstall.btn"} {
+		for _, key := range []string{"bug.title", "bug.contact", "bug.github_open", "profile.delete_button", "uninstall.btn"} {
 			if app[key] == "" || !strings.Contains(all, app[key]) {
 				t.Errorf("%s: the policy names the button %s, which is called %q now", lang, key, app[key])
 			}

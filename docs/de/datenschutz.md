@@ -42,14 +42,18 @@ Einladungscode hat. Spielst du solo, bleiben deine Spieldaten auf deinem Compute
 ## Problem melden
 
 Eine Meldung ist freiwillig und geht an den Discord-Server des Entwicklers, damit er den Fehler beheben kann. Darin
-stehen dein Text, die App-Version, dein System, die Art deiner Crew und was im Kontaktfeld steht, meist dein
-Discord-Name mit Link zu deinem Profil. Das Kontaktfeld kannst du leeren.
+stehen dein Text, die App-Version, dein System und die Art deiner Crew, aber weder dein Name noch dein Konto.
 
-Das App-Log und das Spiel-Log ohne Chat gehen mit, wenn du die Schalter dafür anlässt. Auf Wunsch löscht der
-Entwickler deine Meldung.
+Das App-Log und das Spiel-Log ohne Chat gehen mit, wenn du die Schalter dafür anlässt. Vorher ersetzt die App auf
+deinem Computer die Namen, die sie erkennt, durch Nummern und entfernt Adressen und Schlüssel. Alles erkennt sie
+nicht: Schreib bitte nichts Persönliches in deinen Text.
 
-„Auf GitHub melden“ bereitet stattdessen eine öffentliche Meldung vor, ohne Logs, aber mit dem Kontaktfeld. Abschicken
-musst du sie dort selbst.
+Der Entwickler sieht nicht, von wem eine Meldung kommt, und kann dir nicht antworten. Möchtest du eine Antwort oder
+soll er eine Meldung löschen, schreib ihm auf Discord, wann du sie geschickt hast und worum es ging. Die Taste „Mit
+uns in Verbindung setzen“ öffnet die Einladung.
+
+„Auf GitHub melden“ bereitet stattdessen eine öffentliche Meldung vor, ohne Logs. Abschicken musst du sie dort selbst,
+mit deinem GitHub-Konto.
 
 ## Wer deine IP-Adresse sieht
 

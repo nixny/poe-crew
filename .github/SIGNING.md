@@ -32,32 +32,26 @@ That makes the offline copy as sensitive as the key itself. Keep it encrypted.
 3. Then delete the temporary folder.
 4. Put the second line of `poecrew.pub` (the line starting with `RW…`) into:
    - `install/install.sh` → `MINISIGN_PUBKEY="…"`
-   - the apps' update check (app/windows, app/mac)
+   - `app/core/update.go` → `ProjectPublicKey` (the apps' update check)
    - `docs/` (so anyone can verify by hand)
 
 ## Who can sign
 
-Whoever can start the job `publish` with the secret can give every app an update. So, once the repository is public
-(a private one on GitHub's free plan has no protected environments):
+Whoever can start the job `publish` with the secret can give every app an update. So:
 
-1. Settings → Environments → `release` (create it if no release ran yet): *Required reviewers* = the project owner, and
-   *Deployment branches and tags* = selected, tag rule `v*`. Every release then waits for a click by the owner.
-2. Put `MINISIGN_SECRET_KEY` into this environment and **delete** the repository secret of the same name. A repository
-   secret can be read by every workflow that somebody with write access pushes.
-3. Settings → Rules → Rulesets: a tag ruleset for `v*` that only the owner may create, change or delete, and a branch
-   ruleset for `main` without force pushes.
+1. Settings → Environments → `release`: *Required reviewers* = the project owner, with *Prevent self-review* **off** (who
+   pushes the tag could not confirm the release otherwise). *Deployment branches and tags* = selected, with a rule for
+   **tags** `v*`; a rule for branches does not match a tag. Every release then waits for a click by the owner.
+2. Put `MINISIGN_SECRET_KEY` into this environment. A secret of the environment wins over one of the repository with the
+   same name. Once a release went through with it, **delete** the repository secret: every workflow that somebody with
+   write access pushes can read it. (With a wrong key `publish` stops before anything is published. Put the secret right
+   and run the failed job again.)
+3. Settings → Rules → Rulesets, both set to *Active*: a tag ruleset for `v*` that restricts creations, updates and
+   deletions, with *Repository admin* on its bypass list (without it the owner cannot push a tag either), and a branch
+   ruleset for `main` that blocks force pushes and deletion.
 4. Two-factor login for every account with write access.
 
-Do this before the first release of a new public repository: then the key never lies in a repository secret, and the first
-release already waits for the click. `DISCORD_REPORT_WEBHOOK` stays a repository secret, the app jobs need it before
-`publish`.
-
-### While the repository is still private
-
-On GitHub's free plan a private repository has neither environment secrets nor rulesets. Until it is public, put
-`MINISIGN_SECRET_KEY` into Settings → Secrets and variables → Actions as a repository secret and give nobody else write
-access. `publish` then runs without waiting for a click; GitHub makes the environment `release` by itself, without any
-rule. Right after making the repository public do steps 1 to 4 above, and only then push the next tag.
+`DISCORD_REPORT_WEBHOOK` stays a repository secret, the app jobs need it before `publish`.
 
 `.github/sign-release.sh` signs only the files a release consists of and checks each signature against the key the apps
 have built in. The actions in the workflows are fixed to a commit; to update one, look at what changed and
@@ -86,7 +80,10 @@ minisign -Vm poecrew-server-linux-amd64 -P 'RW…public key…'
 ## The webhook for problem reports
 
 The release puts the secret `DISCORD_REPORT_WEBHOOK` into the apps (`-X main.reportWebhook`), so "Report a problem"
-reaches the developer's Discord channel. It is not truly secret: anyone with the app can read it out of the program
+reaches the developer's Discord channel. A report names nobody (`report/report.go`), and that is what the privacy policy
+says: whoever changes what goes along changes `docs/de/datenschutz.md`, `docs/en/privacy.md` and the app's text too.
+
+The webhook is not truly secret: anyone with the app can read it out of the program
 and post into the channel without the app; the app's limit (five a day) does not stop that.
 
 - Let the webhook post only into a private channel for reports, where @everyone has no rights.
