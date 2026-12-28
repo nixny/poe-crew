@@ -76,13 +76,6 @@ server is to go too, delete it in your profile first.
 
 In a crew without a server the others keep what they already have when you leave.
 
-## The download page
-
-Crew's download page is hosted by GitHub. GitHub stores the IP address for security reasons when you open it.
-
-The page itself sets no cookies, counts no visitors and loads nothing from other providers. Only when you click a
-link, for example to the trailer on YouTube, are you there.
-
 ## Your rights and contact
 
 Whoever runs a crew server is responsible for it; for “Report a problem” and the download page it is the developer.

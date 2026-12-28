@@ -17,7 +17,7 @@ erkennt dich deine Crew. Den Zugang zu Discord selbst vergisst Crew danach gleic
 ## Dein Spiel-Log
 
 Die App liest die Log-Datei des Spiels auf deinem Computer. An deine Crew gehen daraus nur Spielereignisse, zum
-Beispiel Level, Tode, Gebiete, Karten, Spielzeit und Abstürze.
+Beispiel Level, Tode, Gebiete, Maps, Spielzeit und Abstürze.
 
 Dabei können auch Charakternamen von Mitspielern stehen. Chat wertet die App nicht aus und schickt ihn nicht an die
 Crew.
@@ -75,14 +75,6 @@ Sicherungen können ältere Stände länger liegen.
 dein Konto auf einem Crew-Server weg, lösch es vorher in deinem Profil.
 
 In einer Crew ohne Server behalten die anderen, was sie schon haben, wenn du gehst.
-
-## Die Download-Seite
-
-Die Download-Seite von Crew liegt bei GitHub. GitHub speichert aus Sicherheitsgründen die IP-Adresse, wenn du sie
-aufrufst.
-
-Die Seite selbst setzt keine Cookies, zählt keine Besucher und lädt nichts von anderen Anbietern. Erst wenn du einen
-Link anklickst, etwa zum Trailer auf YouTube, bist du dort.
 
 ## Deine Rechte und Kontakt
 
