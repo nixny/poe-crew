@@ -44,7 +44,7 @@ var (
 	discordCDN       = "https://cdn.discordapp.com"
 )
 
-const discordWait = 5 * time.Minute // how long the app waits for the browser to come back
+var discordWait = 5 * time.Minute // how long the app waits for the browser to come back; the tests make it short
 
 var discordBrowse = openBrowser // tests replace it: no browser opens
 
@@ -102,13 +102,10 @@ func (a *app) handleDiscordLogin(w http.ResponseWriter, r *http.Request) any {
 	a.discord = d
 	a.mu.Unlock()
 	go d.srv.Serve(ln)
+	wait := discordWait
 	go func() { // give up after a while; a finished login has closed the listener already
-		time.Sleep(discordWait)
-		a.mu.Lock()
-		if d.state == "waiting" {
-			d.state, d.err = "error", "discord.timeout"
-		}
-		a.mu.Unlock()
+		time.Sleep(wait)
+		a.discordDone(d, "discord.timeout")
 		d.srv.Close()
 	}()
 
@@ -177,11 +174,17 @@ func (a *app) discordCallback(w http.ResponseWriter, r *http.Request, d *discord
 	}
 	name := discordDisplayName(u)
 	a.mu.Lock()
+	if a.discord != d || d.state != "waiting" {
+		// "Cancel", going back in the assistant or a reset came while Discord was asked: the player did not want it.
+		a.mu.Unlock()
+		discordPage(w, lang, false, "")
+		return
+	}
 	// Signing in with Discord takes its name; after that it follows Discord unless the player typed their own one.
 	if a.set.DiscordID == "" || a.set.P2PName == "" || a.set.P2PName == a.set.DiscordName {
 		a.set.P2PName = name
 	}
-	a.set.DiscordID, a.set.DiscordName, a.set.DiscordPic = u.ID, name, sum
+	a.set.DiscordID, a.set.DiscordName, a.set.DiscordPic, a.set.SoloDiscord = u.ID, name, sum, false
 	a.save()
 	d.state, d.err = "done", ""
 	a.mu.Unlock()
@@ -191,20 +194,28 @@ func (a *app) discordCallback(w http.ResponseWriter, r *http.Request, d *discord
 	discordPage(w, lang, true, name)
 }
 
+// discordDone ends a login without a result and says why, unless it has ended already.
 func (a *app) discordDone(d *discordLogin, code string) {
 	a.mu.Lock()
-	d.state, d.err = "error", code
-	a.mu.Unlock()
-	a.changes.Add(1)
+	defer a.mu.Unlock()
+	if d.state == "waiting" {
+		d.state, d.err = "error", code
+		a.bump()
+	}
+}
+
+// discordStop ends a login that still waits, and what it brings is not taken any more. a.mu is held.
+func (a *app) discordStop() {
+	if d := a.discord; d != nil && d.state == "waiting" {
+		a.discord = nil
+		go d.srv.Close()
+	}
 }
 
 // handleDiscordCancel stops a Discord connection that is still waiting for the browser.
 func (a *app) handleDiscordCancel(w http.ResponseWriter, r *http.Request) any {
 	a.mu.Lock()
-	if d := a.discord; d != nil && d.state == "waiting" {
-		a.discord = nil
-		go d.srv.Close()
-	}
+	a.discordStop()
 	a.mu.Unlock()
 	return map[string]bool{"ok": true}
 }

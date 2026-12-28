@@ -43,6 +43,9 @@ type Settings struct {
 	SoundScope string          `json:"sound_scope,omitempty"`
 	SoundOff   map[string]bool `json:"sound_off,omitempty"`
 	SoloName   string          `json:"solo_name,omitempty"`
+	// SoloDiscord: this sign-in's Discord name and picture were handed to the solo server. Once each: what the player
+	// changes in the profile afterwards is theirs.
+	SoloDiscord bool `json:"solo_discord,omitempty"`
 	// Tray icon (Windows): closing the window keeps the app in the notification area unless QuitOnClose; Autostart
 	// starts it with Windows (off unless the player turns it on); TrayHint is the one-time notice already shown.
 	QuitOnClose bool `json:"quit_on_close,omitempty"`

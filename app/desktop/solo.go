@@ -4,6 +4,7 @@ package main
 // --server) locally and logs in. On later starts the app starts the local server again by itself.
 
 import (
+	"errors"
 	"log"
 	"net/http"
 	"path/filepath"
@@ -53,7 +54,8 @@ func (a *app) startSolo() error {
 
 // soloDiscord gives the solo server the Discord name and picture the app knows (wish from the Mac test, 21.12.:
 // playing solo with one's own picture). The solo server has no Discord login of its own; the app connects to
-// Discord itself (discord.go) and hands the result on. Best effort: a name changed too recently stays.
+// Discord itself (discord.go) and hands the result on, once for each sign-in: it used to do so at every start, and an
+// own picture was gone after the next one, an own name a week later. Best effort: a name changed too recently stays.
 func (a *app) soloDiscord() {
 	// Not while the assistant runs: a sign-in made in it and then cancelled left its name in the solo profile, the
 	// solo server keeps what it is given (found by the Mac session, 26.12.). It follows when the assistant is done.
@@ -61,26 +63,37 @@ func (a *app) soloDiscord() {
 		return
 	}
 	a.mu.Lock()
-	on, c := a.solo != nil && a.set.Token != "", a.client()
+	on, c := a.solo != nil && a.set.Token != "" && !a.set.SoloDiscord, a.client()
 	name, pic := a.set.DiscordName, a.set.DiscordPic
 	a.mu.Unlock()
 	if !on || c == nil || name == "" {
 		return
 	}
-	if err := c.Do("POST", "/api/v2/me", map[string]string{"name": name}, nil); err != nil {
-		log.Printf("solo: name from Discord: %v", err)
+	given := true
+	heard := func(what string, err error) {
+		if err == nil {
+			return
+		}
+		log.Printf("solo: %s from Discord: %v", what, err)
+		if refused := (*core.APIError)(nil); !errors.As(err, &refused) {
+			given = false // it did not arrive: again with the next start. What the server refused stays refused.
+		}
 	}
+	heard("name", c.Do("POST", "/api/v2/me", map[string]string{"name": name}, nil))
 	if pic != "" {
 		if b, err := a.mediaFile(pic); err == nil {
-			if err := c.PostFile("/api/v2/me/avatar", b); err != nil {
-				log.Printf("solo: picture from Discord: %v", err)
-			}
+			heard("picture", c.PostFile("/api/v2/me/avatar", b))
 		}
 	}
 	a.mu.Lock()
+	if given && a.set.DiscordName == name && a.set.DiscordPic == pic { // no other sign-in meanwhile
+		a.set.SoloDiscord = true
+		a.save()
+	}
 	a.me = nil // the next round fetches the profile with the new name
 	a.mu.Unlock()
 	a.nudge()
+	a.bump()
 }
 
 // stopSolo ends solo mode; the local data stays, so it can be resumed later.

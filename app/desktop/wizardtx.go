@@ -151,6 +151,7 @@ func (a *app) wizardUndo(keep string, running bool) {
 	c := a.client()
 	signedInHere := a.set.Token != "" && (a.set.Token != wb.Settings.Token || a.set.Server != wb.Settings.Server)
 	a.endLogin()
+	a.discordStop() // it wrote its name into the settings put back below, or said "took too long" minutes later
 	a.mu.Unlock()
 	if signedInHere && c != nil && !a.soloRunning() {
 		c.Logout() // a sign-in the assistant made ends on the server too
@@ -184,7 +185,7 @@ func (a *app) wizardUndo(keep string, running bool) {
 		old.Lang = a.set.Lang
 	}
 	if keep == "identity" {
-		old.DiscordID, old.DiscordName, old.DiscordPic = a.set.DiscordID, a.set.DiscordName, a.set.DiscordPic
+		old.DiscordID, old.DiscordName, old.DiscordPic, old.SoloDiscord = a.set.DiscordID, a.set.DiscordName, a.set.DiscordPic, a.set.SoloDiscord
 		old.P2PName = a.set.P2PName
 	}
 	old.Onboarded, old.WelcomeSeen = a.set.Onboarded, a.set.WelcomeSeen

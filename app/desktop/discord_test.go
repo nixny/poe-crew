@@ -184,3 +184,69 @@ func TestDiscordPage(t *testing.T) {
 		}
 	}
 }
+
+// "Cancel" counts also while Discord is being asked: the sign-in came through all the same and wrote its name into the
+// settings, after a reset even into the fresh ones.
+func TestDiscordCancelWhileAsking(t *testing.T) {
+	_, ch := fakeDiscord(t)
+	asking := make(chan bool)
+	cdn := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asking <- true
+		<-r.Context().Done()
+	}))
+	defer cdn.Close()
+	discordCDN = cdn.URL // the picture is the last thing asked for, and the one that may fail
+
+	a := testApp(t)
+	redirect, state := startDiscord(t, a, ch)
+	back := make(chan bool)
+	go func() {
+		if resp, err := http.Get(redirect + "?" + url.Values{"code": {"good"}, "state": {state}}.Encode()); err == nil {
+			resp.Body.Close()
+		}
+		close(back)
+	}()
+	<-asking
+	a.handleDiscordCancel(httptest.NewRecorder(), httptest.NewRequest("POST", "/api/discord/cancel", nil))
+	<-back
+	time.Sleep(500 * time.Millisecond) // what the browser started runs out in the app
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.set.DiscordID != "" || a.set.P2PName != "" || a.discord != nil {
+		t.Fatalf("cancelled, yet signed in: %q %q %v", a.set.DiscordID, a.set.P2PName, a.discord)
+	}
+}
+
+// A sign-in nobody confirms ends by itself, and the page is told at once. Leaving the assistant ends it too: minutes
+// later the red "took too long" came up on whatever page was open.
+func TestDiscordWaitEnds(t *testing.T) {
+	_, ch := fakeDiscord(t)
+	old := discordWait
+	t.Cleanup(func() { discordWait = old })
+	a := testApp(t)
+	discordWait = 200 * time.Millisecond
+	startDiscord(t, a, ch)
+	n := a.changes.Load()
+	for deadline := time.Now().Add(20 * time.Second); a.changes.Load() == n; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the page is not told that the time is up")
+		}
+	}
+	a.mu.Lock()
+	v := a.discordView()
+	a.mu.Unlock()
+	if v["error"] != "discord.timeout" {
+		t.Fatalf("after the time: %v", v)
+	}
+
+	discordWait = time.Minute
+	a.handleWizardBegin(httptest.NewRecorder(), httptest.NewRequest("POST", "/api/wizard/begin", nil))
+	startDiscord(t, a, ch)
+	a.handleWizardUndo(httptest.NewRecorder(), httptest.NewRequest("POST", "/api/wizard/undo", strings.NewReader(`{}`)))
+	a.mu.Lock()
+	v = a.discordView()
+	a.mu.Unlock()
+	if v["state"] != nil {
+		t.Fatalf("the assistant is left, the sign-in still waits: %v", v)
+	}
+}
