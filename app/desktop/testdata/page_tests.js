@@ -188,5 +188,44 @@ module.exports = ({ app, run, wait, until, look, said, T, button, poll, asked, e
       await at({ p2p: { on: true, running: true, crew: 'Wölfe', me: 'n1', players: [], profile: { name: 'Here' } }, me: me('a1', 'There'), discord: { id: '1', name: 'DiscordName' } });
       ok(look().includes('Here') && !look().includes('There') && !look().includes('DiscordName'), look().slice(0, 200));
     },
+
+    // ── live ──
+    'live: a switch with the focus does not hold changes back': async () => {
+      await at(srv);
+      const drawnWith = async (tag, attrs) => {
+        const e = doc.createElement(tag);
+        for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+        doc.body.append(e); e.focus();
+        const before = run('drawn');
+        app.changes++;
+        await poll();
+        await wait(20);
+        e.remove(); doc.activeElement = doc.body;
+        return run('drawn') > before;
+      };
+      eq([await drawnWith('input', { type: 'checkbox' }), await drawnWith('input', { readonly: '' }), await drawnWith('input', { type: 'range' })], [true, true, true], 'switch, read-only field, slider let go');
+      eq([await drawnWith('input', {}), await drawnWith('textarea', {}), await drawnWith('select', {})], [false, false, false], 'field, long field, list');
+    },
+    'live: joined with Enter, the field lets go': async () => {
+      await at({ ...srv, me: me('a1', 'Anna', { crew: null }) }, 'crew');
+      run("S.join = { jpick: 'join', jcode: 'AAAA-BBBB-CCCC-DDDD' }");
+      await run('refresh()');
+      byId('jccode').focus();
+      const b = byId('jccode').parentElement.querySelector('button');
+      await b.click();
+      eq([doc.activeElement === doc.body, run('S.join.jcode')], [true, ''], 'focus gone, code');
+    },
+    'live: a form is sent once however often Enter is pressed': async () => {
+      let n = 0, done;
+      const f = run('form')(() => { n++; return new Promise((r) => { done = r; }); });
+      const e = { preventDefault() {} };
+      const p = f.onsubmit(e);
+      await f.onsubmit(e);
+      eq(n, 1, 'sent');
+      done();
+      await p;
+      f.onsubmit(e);
+      eq(n, 2, 'after the answer');
+    },
   };
 };

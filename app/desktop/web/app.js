@@ -278,9 +278,11 @@ function form(fn, ...kids) {
   f.onsubmit = async (e) => {
     e.preventDefault();
     const v = {};
+    if (f.sending) return; // Enter twice: one answer at a time (a code counts once, the second was refused)
+    f.sending = true;
     for (const el of f.elements) if (el.name) v[el.name] = el.value;
     uiSent(...f.elements);
-    await fn(v, f);
+    try { await fn(v, f); } finally { f.sending = false; }
   };
   return f;
 }
@@ -3198,7 +3200,10 @@ function serverCrewJoin(st, X, cls) {
     if (!r.ok) return msg(crewErr(r), true);
     msg(text);
     if (!text && window.crewKlick) crewKlick.play('ok');
-    X.jpick = ''; S.crewData = null; S.prof = null;
+    X.jpick = X.jcode = X.v1pin = X.v1code = ''; S.crewData = null; S.prof = null;
+    // Sent with Enter the field kept the focus, and a page somebody types on is not drawn anew: "in no crew" stood there.
+    const at = document.activeElement;
+    if (at && at.matches && at.matches(TEXT_FIELD)) { uiSent(at); at.blur(); }
     await new Promise((ok) => setTimeout(ok, 800));
     return refresh();
   };
@@ -4628,7 +4633,9 @@ document.addEventListener('visibilitychange', perfWatch); // a window nobody see
   setInterval(async () => {
     tick++;
     if (!S.state || document.hidden) return;
-    const typing = ['INPUT', 'SELECT', 'TEXTAREA'].includes((document.activeElement || {}).tagName);
+    // Typing: in a text field, choosing from a list, or holding a slider. A switch just pressed or a read-only field keeps
+    // the focus too, and held every change back until it was lost.
+    const at = document.activeElement, typing = !!at && !!at.matches && at.matches(TEXT_FIELD + ', select, input:active');
     const waiting = S.state.logging_in || (S.state.solo && S.state.solo.busy);
     try {
       const c = await api('GET', '/api/changes');
