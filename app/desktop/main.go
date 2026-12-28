@@ -169,9 +169,11 @@ func (a *app) heartbeatLoop() {
 				sent, lastPlaying, lastAway = time.Now(), playing, away
 				a.mu.Lock()
 				a.playing = playing
+				if a.lastBeat.IsZero() { // the first one makes "no connection" on the overview "connected"
+					a.bump()
+				}
 				a.lastBeat = time.Now()
-				a.lastErr = errText(err)
-				if err == core.ErrAuth {
+				if a.serverSaid(c, err) && err == core.ErrAuth {
 					a.meAt = time.Time{} // the session ran out: the profile is asked for at once, and that forgets the token (fetchMe)
 				}
 				a.mu.Unlock()

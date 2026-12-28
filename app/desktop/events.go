@@ -384,7 +384,7 @@ func (a *app) sendQueued(st *sendState, urgent bool) {
 	}
 	a.mu.Lock()
 	owner := a.eventOwner()
-	if owner == "" { // the server did not say who this is: the queue waits
+	if owner == "" || !a.asks(c) { // the server did not say who this is, or another sign-in came meanwhile: the queue waits
 		a.mu.Unlock()
 		return
 	}
@@ -440,8 +440,7 @@ func (a *app) sendQueued(st *sendState, urgent bool) {
 		st.last = time.Time{} // try again with the next look, not in ten seconds
 	default:
 		a.mu.Lock()
-		a.lastErr = errText(err)
-		if err == core.ErrAuth {
+		if a.serverSaid(c, err) && err == core.ErrAuth {
 			// The session ran out. The token is not forgotten here: a late answer to the old one could delete a fresh
 			// login. The profile is asked for at once instead, and that forgets it (fetchMe); until then the page
 			// would say "sign in again" without offering it (found by the Mac session, 26.12.).

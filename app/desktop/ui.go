@@ -291,13 +291,35 @@ func withoutFellows(me *core.Me) *core.Me {
 	return &out
 }
 
+// asks tells whether c is still the app's client: the same server and sign-in as in the settings. What was asked before
+// a sign-out, a new sign-in or a change of server is answered after it, and that answer is about nobody any more.
+// a.mu is held.
+func (a *app) asks(c *core.Client) bool {
+	return c.Token == a.set.Token && c.Server == strings.TrimRight(a.set.Server, "/")
+}
+
+// serverSaid keeps for the page how the last question to the crew's server went, and tells the page when that changed.
+// "No connection" used to stand there for up to two minutes after the server was back: the profile that came was the
+// same as before, so nobody told the page. An answer the app does not wait for any more counts for nothing (asks): then
+// it returns false. a.mu is held.
+func (a *app) serverSaid(c *core.Client, err error) bool {
+	if !a.asks(c) {
+		return false
+	}
+	if e := errText(err); e != a.lastErr {
+		a.lastErr = e
+		a.bump()
+	}
+	return true
+}
+
 // fetchMe asks the server for the player's profile and tells whether it differs from the one before. A failed
 // refresh keeps the profile shown so far.
 func (a *app) fetchMe(c *core.Client) (changed bool) {
 	me, err := c.Me()
 	if err != nil && err != core.ErrAuth {
 		a.mu.Lock()
-		none := a.me == nil
+		none := a.me == nil && a.asks(c)
 		a.mu.Unlock()
 		if none { // just started and the server is out of reach: the profile kept from last time
 			me = a.keptMe(c)
@@ -305,13 +327,17 @@ func (a *app) fetchMe(c *core.Client) (changed bool) {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.meBusy = false
+	if !a.serverSaid(c, err) {
+		return false
+	}
 	if err == nil || a.me == nil {
 		was, _ := json.Marshal(a.me)
 		now, _ := json.Marshal(me)
 		changed = !bytes.Equal(was, now)
 		a.me = me
 	}
-	a.meAt, a.meBusy, a.lastErr = time.Now(), false, errText(err)
+	a.meAt = time.Now()
 	if err == core.ErrAuth { // session ran out: forget the token, the wizard asks to log in again
 		a.set.Token, a.me = "", nil
 		a.save()
@@ -380,6 +406,9 @@ func (a *app) overlayLookView() map[string]any {
 		"keys": a.hotkeysNow(), "scope": scope, "off": off}
 }
 
+// meRetry is how long after a failed question to the server the page's next look asks again.
+const meRetry = 10 * time.Second
+
 // handleState is everything the app page shows. The token itself never leaves the app.
 func (a *app) handleState(w http.ResponseWriter, r *http.Request) any {
 	// The profile is fetched outside the lock (a network call): the first time right here, later once a minute in
@@ -392,7 +421,11 @@ func (a *app) handleState(w http.ResponseWriter, r *http.Request) any {
 	c := a.client()
 	in := c != nil && c.Token != ""
 	first := in && a.me == nil
-	stale := in && !first && !a.meBusy && awake && ready && time.Since(a.meAt) > time.Minute
+	every := time.Minute
+	if a.lastErr != "" { // the page says that something is wrong: look sooner whether it is over
+		every = meRetry
+	}
+	stale := in && !first && !a.meBusy && awake && ready && time.Since(a.meAt) > every
 	a.meBusy = a.meBusy || stale
 	a.mu.Unlock()
 	if first {

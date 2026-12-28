@@ -88,3 +88,91 @@ func TestCrewStartErrorGoesWithTheCrew(t *testing.T) {
 		t.Fatalf("another error must stay: %v", got)
 	}
 }
+
+// "No connection" goes as soon as the server answers again: the page is told although the profile is the same as before,
+// and while something is wrong it asks again after seconds, not after a minute (the note stood there for up to two
+// minutes after the server was back, 28.12.).
+func TestServerBackIsToldAtOnce(t *testing.T) {
+	var down atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if down.Load() {
+			http.Error(w, "down", http.StatusBadGateway)
+			return
+		}
+		w.Write([]byte(`{"id":"a","name":"Lena","characters":[]}`))
+	}))
+	defer srv.Close()
+	a := testApp(t)
+	a.set.Server, a.set.Token = srv.URL, "tok"
+	shown := func() any {
+		return a.handleState(httptest.NewRecorder(), httptest.NewRequest("GET", "/api/state", nil)).(map[string]any)["error"]
+	}
+	if got := shown(); got != "" {
+		t.Fatalf("at the start: %v", got)
+	}
+	// since: how long ago the last look was; the page's own look must do the rest.
+	turns := func(want string, since time.Duration) {
+		t.Helper()
+		n := a.changes.Load()
+		a.mu.Lock()
+		a.meAt = time.Now().Add(-since)
+		a.mu.Unlock()
+		shown()
+		for deadline := time.Now().Add(30 * time.Second); a.changes.Load() == n; time.Sleep(10 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("the page was never told that the error is %q now", want)
+			}
+		}
+		if got := shown(); got != want {
+			t.Fatalf("error %v, want %q", got, want)
+		}
+	}
+	down.Store(true)
+	turns("network", 2*time.Minute)
+	down.Store(false)
+	turns("", meRetry+time.Second)
+}
+
+// What was asked with an older sign-in changes nothing when the answer comes after a new one: "your sign-in ran out"
+// took the new sign-in away, and a profile came back after signing out.
+func TestLateAnswerOfAnOlderSignIn(t *testing.T) {
+	asked, answer := make(chan bool), make(chan int)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked <- true
+		if code := <-answer; code != http.StatusOK {
+			w.WriteHeader(code)
+			return
+		}
+		w.Write([]byte(`{"id":"old","name":"Old","characters":[]}`))
+	}))
+	defer srv.Close()
+	for _, c := range []struct {
+		name          string
+		code          int
+		server, token string // what the settings hold when the answer comes
+	}{
+		{"ran out, signed in anew", http.StatusUnauthorized, srv.URL, "new"},
+		{"signed out", http.StatusOK, srv.URL, ""},
+		{"another server", http.StatusOK, "http://127.0.0.1:1", "old"},
+		{"server error, signed in anew", http.StatusBadGateway, srv.URL, "new"},
+	} {
+		a := testApp(t)
+		a.set.Server, a.set.Token = srv.URL, "old"
+		a.mu.Lock()
+		cl := a.client()
+		a.mu.Unlock()
+		done := make(chan bool)
+		go func() { done <- a.fetchMe(cl) }()
+		<-asked
+		a.mu.Lock()
+		a.set.Server, a.set.Token = c.server, c.token
+		a.mu.Unlock()
+		answer <- c.code
+		if <-done {
+			t.Errorf("%s: the old answer counts as a change", c.name)
+		}
+		if a.set.Token != c.token || a.me != nil || a.lastErr != "" {
+			t.Errorf("%s: token %q, profile %v, error %q", c.name, a.set.Token, a.me, a.lastErr)
+		}
+	}
+}
