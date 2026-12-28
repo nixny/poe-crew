@@ -22,6 +22,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -230,4 +231,6 @@ func logToFile(p string) {
 	}
 	// The file first: a Windows GUI program has no usable standard error, and MultiWriter stops at the first error.
 	log.SetOutput(io.MultiWriter(f, os.Stderr))
+	// A crash goes there too: it is written past the log, to that standard error nobody sees.
+	debug.SetCrashOutput(f, debug.CrashOptions{})
 }
