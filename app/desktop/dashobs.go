@@ -10,8 +10,11 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
+	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -21,6 +24,29 @@ import (
 
 // obsMaxLinks: as on a server, at most this many OBS links per player.
 const obsMaxLinks = 5
+
+// obsKeep: as many links are kept to copy again; the oldest go first.
+const obsKeep = 40
+
+// handleObsKeep keeps a link just made, to copy it again later; without a URL it forgets one (withdrawn).
+func (a *app) handleObsKeep(w http.ResponseWriter, r *http.Request) any {
+	var in core.ObsKept
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4<<10)).Decode(&in); err != nil || in.ID == "" {
+		return map[string]string{"error": "input.invalid"}
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.set.ObsKept = slices.DeleteFunc(slices.Clone(a.set.ObsKept), func(l core.ObsKept) bool { return l.ID == in.ID })
+	if in.URL != "" {
+		a.set.ObsKept = append(a.set.ObsKept, in)
+	}
+	if n := len(a.set.ObsKept) - obsKeep; n > 0 {
+		a.set.ObsKept = a.set.ObsKept[n:]
+	}
+	a.save()
+	a.bump()
+	return map[string]bool{"ok": true}
+}
 
 func obsHash(token string) string {
 	h := sha256.Sum256([]byte(token))

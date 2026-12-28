@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -117,4 +118,19 @@ func mustJSON(t *testing.T, v any) []byte {
 		t.Fatal(err)
 	}
 	return b
+}
+
+// A link made here can be copied again: the app keeps it whole until it is withdrawn, the newest forty.
+func TestObsLinksKept(t *testing.T) {
+	a := testApp(t)
+	post := func(body string) { a.handleObsKeep(httptest.NewRecorder(), postJSON("/api/obs-links", body)) }
+	for i := range obsKeep + 2 {
+		post(fmt.Sprintf(`{"id":"l%d","url":"http://127.0.0.1/obs/%d?show=feed"}`, i, i))
+	}
+	post(`{"id":"l5"}`)
+	post(`{"url":"http://127.0.0.1/obs/x"}`)
+	set, err := core.LoadSettings(a.settingsPath)
+	if err != nil || len(set.ObsKept) != obsKeep-1 || set.ObsKept[0].ID != "l2" || set.ObsKept[3].ID != "l6" || set.ObsKept[0].URL != "http://127.0.0.1/obs/2?show=feed" {
+		t.Fatalf("%v: %d kept, %+v", err, len(set.ObsKept), set.ObsKept[:4])
+	}
 }

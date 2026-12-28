@@ -58,6 +58,7 @@ func (a *app) startSolo() error {
 	a.save()
 	a.mu.Unlock()
 	a.stopHostTailnet()
+	a.mirror().soon() // the address for OBS and the dashboard (mirror.go)
 	go a.soloDiscord()
 	a.nudge()
 	return nil

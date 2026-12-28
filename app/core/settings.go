@@ -86,6 +86,9 @@ type Settings struct {
 	ReportTimes []int64 `json:"report_times,omitempty"` // problem reports sent (at most a few a day, app/desktop/report.go)
 	// OBS links of a crew without a server (OBS on this PC; a server keeps its crew's links itself).
 	P2PObs []ObsLink `json:"p2p_obs,omitempty"`
+	// ObsKept are the OBS and viewer links made in this app, whole: a server and P2PObs keep only their hashes, and a link
+	// closed once could not be copied again (nixny, 28.12.).
+	ObsKept []ObsKept `json:"obs_kept,omitempty"`
 	// Discord login for the crew without a server (app/desktop/discord.go): who, and the picture's fingerprint in the
 	// crew's file store. No Discord token is kept.
 	DiscordID   string `json:"discord_id,omitempty"`
@@ -259,6 +262,12 @@ type CharSeen struct {
 	Name  string `json:"name"`
 	Class string `json:"class,omitempty"`
 	Level int    `json:"level"`
+}
+
+// ObsKept is an OBS or viewer link as it was made here, with the choice of what it shows.
+type ObsKept struct {
+	ID  string `json:"id"`
+	URL string `json:"url"`
 }
 
 // ObsLink is an OBS link made on this PC for a crew without a server. Only the token's hash is kept.

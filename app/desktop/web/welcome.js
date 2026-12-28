@@ -54,7 +54,7 @@ const REST=Math.atan2(KAT_TIP[1]-KAT_HAND[1],KAT_TIP[0]-KAT_HAND[0]), LEN=Math.h
 // Die Fassungen davor (Melodie aus reinen Tönen, Schwert „Schnitt“ und „Klinge“) sind nicht Teil der App.
 // SONG_LEVEL: Der Schlag liegt damit bei 80 % Lautstärke um -5 dB; am Ende steht kein Kompressor und kein Begrenzer.
 const openSound=()=>new (window.AudioContext||window.webkitAudioContext)();
-const SONG='welcome.mp3', SONG_LEVEL=.8;
+const SONG='welcome.mp3', SONG_LEVEL=.25;
 let songFile=null;   // die geladene Datei, einmal je Seite
 // song lädt die Datei und macht daraus den Klang für diesen Tonkanal; ohne Datei oder ohne Klang null.
 function song(ctx){

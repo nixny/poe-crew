@@ -87,6 +87,9 @@ func TestSoundWhose(t *testing.T) {
 			t.Errorf("%s, mine %v: silent %v, song %q", c.card.Kind, c.mine, got.Silent, got.Song)
 		}
 	}
+	if got := (soundPrefs{"": "others", "music": "off"}).tune(triggers.Card{Kind: "test", Song: "35", File: "abc"}, true); got.Silent || got.Song != "35" {
+		t.Errorf("a file played on the media page: %+v", got)
+	}
 	line := []triggers.Card{{Kind: "level", Line: &triggers.Line{}}}
 	if a.cardEvents(true, "a", "Lena", "", "", 0, "", line)[0].NoSay || !a.cardEvents(false, "a", "Tim", "", "", 0, "", line)[0].NoSay {
 		t.Error("lines read aloud only for the own cards")

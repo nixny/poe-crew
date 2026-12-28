@@ -5,7 +5,9 @@ package main
 // during the game), the next start shows a longer, special notice that it was installed.
 
 import (
+	"encoding/json"
 	"errors"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -122,23 +124,88 @@ func (a *app) updateLoop() {
 		} else {
 			a.update, a.updateErr = u, ""
 		}
+		a.updateLooked = time.Now()
 		a.bump()
 		a.mu.Unlock()
 		if u != nil && mode == "auto" {
 			err = a.download(hc, u)
 		}
 		if err != nil && !errors.Is(err, core.ErrSignature) { // the wrong file would only come again
-			time.Sleep(retry)
+			a.updateWait(retry)
 			retry = min(2*retry, core.UpdateCheckEvery)
 		} else {
 			retry = updateRetry
-			time.Sleep(core.UpdateCheckEvery)
-		}
-		for !a.awake() { // at rest nobody is asked (live.go): the next look comes with the game or the dashboard
-			time.Sleep(time.Minute)
+			a.updateWait(core.UpdateCheckEvery)
 		}
 	}
 }
+
+// updateWait waits for the next look: d, and at rest (live.go) until the game or the dashboard wakes the app. lookSoon
+// ends it at once.
+func (a *app) updateWait(d time.Duration) {
+	for wait := d; ; wait = time.Minute {
+		select {
+		case <-a.updateLook:
+			return
+		case <-time.After(wait):
+		}
+		if a.awake() {
+			return
+		}
+	}
+}
+
+// updateFresh: a look this young is not repeated when the player only opens the window.
+const updateFresh = 10 * time.Minute
+
+// lookSoon has updateLoop look now. Opening the app or the dashboard does it (now: false, not again within updateFresh)
+// and the button in the settings: an app that stays open said nothing of a new version for 6 hours (nixny, 28.12.).
+func (a *app) lookSoon(now bool) {
+	a.mu.Lock()
+	fresh := !now && time.Since(a.updateLooked) < updateFresh
+	a.mu.Unlock()
+	if fresh {
+		return
+	}
+	select {
+	case a.updateLook <- struct{}{}:
+	default:
+	}
+}
+
+// handleUpdateLook looks for an update: {"now": true} is the button, which waits for the answer.
+func (a *app) handleUpdateLook(w http.ResponseWriter, r *http.Request) any {
+	var in struct {
+		Now bool `json:"now"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<10)).Decode(&in); err != nil {
+		return map[string]string{"error": "input.invalid"}
+	}
+	a.mu.Lock()
+	was, busy := a.updateLooked, a.updateBusy
+	a.mu.Unlock()
+	a.lookSoon(in.Now)
+	if !in.Now || busy {
+		return map[string]bool{"ok": true}
+	}
+	for t0 := time.Now(); time.Since(t0) < updateLookWait; time.Sleep(100 * time.Millisecond) {
+		a.mu.Lock()
+		done, found, err := a.updateLooked != was, a.update != nil, a.updateErr
+		a.mu.Unlock()
+		switch {
+		case done && found:
+			return map[string]bool{"ok": true, "found": true}
+		case done && err != "":
+			return map[string]string{"error": err}
+		case done:
+			return map[string]bool{"ok": true}
+		}
+	}
+	return map[string]string{"error": "update.check"}
+}
+
+// updateLookWait is how long the button waits for GitHub's answer.
+var updateLookWait = 30 * time.Second
 
 // download stages an update and reports progress for the app page.
 func (a *app) download(hc *http.Client, u *core.Update) error {

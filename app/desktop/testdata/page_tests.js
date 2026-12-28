@@ -95,6 +95,26 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       doc.querySelectorAll('.swen button')[2].click();
       await until(() => asked('POST', '/api/settings').length > 1, 'whose sounds');
       eq(asked('POST', '/api/settings')[1][2], { sound_scope: 'others' }, 'whose sounds');
+      app.state = { ...app.state, overlay_look: { keys, scope: 'others', for: { death: 'all', level: 'others' } } };
+      await run('refresh()');
+      eq(doc.querySelectorAll('.swen button').filter((b) => b.getAttribute('aria-pressed') === 'true').length, 0, 'chosen one by one: none of the three is it');
+      ok(look().includes(T('wiz.scope_mixed')), 'does not say that they differ');
+    },
+    'wizard: a new page does not begin in red, only going to "Next" says what is missing': async () => {
+      await at({ overlay: true, overlay_look: {} }, 'ueb', { 'GET /api/overlay/menu': () => ({ used: {} }) });
+      await wiz({ step: 6, mode: 'solo', applied: 'solo', testDone: true });
+      const red = () => byId('wwhy').className.includes('on');
+      const enter = (x) => byId('wnext').onmouseenter({ type: 'mouseenter', clientX: x, clientY: 5 });
+      await byId('wnext').onclick({ clientX: 5, clientY: 5 });
+      await run('refresh()');
+      ok(why() === T('wiz.need_keys'), 'not on the page of the keys');
+      run('S.refocus = true');
+      byId('wnext').onfocus({ type: 'focus' });
+      run('S.refocus = false');
+      enter(5);
+      ok(!red(), 'red though nobody went there');
+      enter(9);
+      ok(red(), 'the pointer goes to "Next"');
     },
     'overlay page: whose sounds, by occasion and by kind': async () => {
       const all = { death: 'others', level: 'me', progress: 'all', map: 'all', record: 'all', music: 'off', lines: 'all', fun: 'all', streak: 'all' };

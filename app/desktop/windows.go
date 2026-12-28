@@ -607,11 +607,14 @@ func soundEvent(card string) string {
 // plays what it would play without it: no songs means no GIFs either, also where the crew has no song, and the card's
 // short tone; no fun sound or announcer playlist means the app's own tone for the occasion.
 func (p soundPrefs) tune(c triggers.Card, mine bool) triggers.Card {
+	if c.Kind == "test" {
+		return c // the player's own click on "play": a choice about other people's cards does not silence it
+	}
 	if !p.hears(soundEvent(c.Kind), mine) {
 		c.Silent = true
 		return c
 	}
-	if !p.hears("music", mine) && c.Kind != "test" && (c.Song != "" || c.Gif != "") {
+	if !p.hears("music", mine) && (c.Song != "" || c.Gif != "") {
 		c.Song, c.File, c.Gif, c.GifAlt = "", "", "", ""
 	}
 	if !p.hears("fun", mine) && c.Fun {

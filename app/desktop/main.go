@@ -83,6 +83,7 @@ func main() {
 
 	a := &app{settingsPath: path, set: set, version: version, wake: make(chan struct{}, 1), cards: &overlayQueue{}}
 	a.gate.wake = make(chan struct{}, 1)
+	a.updateLook = make(chan struct{}, 1)
 	a.cards.onPush = a.bump
 	if broken { // the crew without a server lives in its own folder: pick it up again
 		log.Printf("settings: %v (kept as settings.json.broken)", err)

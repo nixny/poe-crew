@@ -157,7 +157,7 @@ function saved(btn, word) {
 }
 // copyBtn copies a text and says so on the button itself.
 function copyBtn(text, cls) {
-  const b = h('button', { type: 'button', class: 'btn ' + (cls || 'ter'), onclick: async () => {
+  const b = h('button', { type: 'button', class: cls === 'lnk' ? cls : 'btn ' + (cls || 'ter'), onclick: async () => {
     if (!navigator.clipboard) return msg(t('err.unknown'), true);
     await navigator.clipboard.writeText(typeof text === 'function' ? text() : text);
     saved(b, t('p2p.copied'));
@@ -666,14 +666,14 @@ function wizard(st) {
         setTimeout(() => api('POST', '/api/overlay/test', { kind: 'level' }), 2500);
         setTimeout(async () => { const first = !w.testDone; w.testRun = false; w.testDone = true; await refresh(); if (first) testMoves(); }, 5000);
       };
-      const where = t('overlay.corner_' + (look.corner || 'tr')), alone = w.mode === 'solo' || (st.solo || {}).on, scope = look.scope || 'all';
+      const where = t('overlay.corner_' + (look.corner || 'tr')), alone = w.mode === 'solo' || (st.solo || {}).on, one = Object.values(look.for || {}), scope = one.some((v) => v !== one[0]) ? '' : one[0] || look.scope || 'all';
       tester = h('button', { type: 'button', id: 'wtest', class: w.testDone ? 'btn sec' : 'btn pri', 'aria-disabled': w.testRun ? 'true' : null, onclick: showCards }, t(w.testDone ? 'wiz.card_again' : 'wiz.card_show'));
       body.push(h('h2', {}, t('wiz.card_title')), h('p', { class: 'lead', id: 'wplace' }, t(w.testRun ? 'wiz.card_look' : w.testDone ? 'wiz.card_after' : 'wiz.card_lead', { where })),
         placePick(look, w.testRun),
         // Playing alone, all cards are one's own.
         alone ? '' : h('div', { class: 'swen' }, h('p', { class: 'sfrage', id: 'wscope' }, t('wiz.card_scope')), h('div', { class: 'seg', role: 'group', 'aria-labelledby': 'wscope' }, ...['all', 'me', 'others'].map((v) =>
           h('button', { type: 'button', 'aria-pressed': String(scope === v), onclick: () => setSetting({ sound_scope: v }) }, ic('check', 's'), t('ovt.scope_' + v)))),
-        h('p', { class: 'hlp' }, t('wiz.scope_' + scope))),
+        h('p', { class: 'hlp' }, t(['all', 'me', 'others'].includes(scope) ? 'wiz.scope_' + scope : scope ? 'ovt.scope_hint_off' : 'wiz.scope_mixed'))),
         h('div', { class: 'slaut' }, lookSlider(t('overlay.volume'), 'overlay_volume', look.volume || 80, 1, 100, 1), tgl(t('overlay.sounds'), !look.muted, (on) => setSetting({ overlay_muted: !on }), { solo: true })));
       if (w.testRun) missing = t('wiz.test_running');
     } else {
@@ -768,9 +768,14 @@ function wizard(st) {
   // Step bar and buttons.
   const prog = h('div', { class: 'wprog' }, ...Array.from({ length: total }, (_, i) => h('i', { class: i + 1 < shownStep ? 'd' : i + 1 === shownStep ? 'c' : null })));
   const why = h('span', { class: 'wwhy', id: 'wwhy', role: 'status' }, missing);
+  // What is missing is said when the player goes to "Next", not because the last click left the pointer or the focus on it:
+  // the next page then began in red (found by the Mac session, 28.12.).
+  const here = step + (w.menuPage ? 'b' : 'a');
+  const left = (e) => w.hinted !== here && (S.refocus || (e && e.type === 'mouseenter' && w.clickAt === e.clientX + ',' + e.clientY));
   const hint = (pulse) => {
     unhint();
     if (!missing) return;
+    w.hinted = here;
     why.classList.add('on');
     const el = target && document.getElementById(target);
     if (!el) return;
@@ -898,9 +903,10 @@ function wizard(st) {
     if (skipped && lang && lang !== S.lang) { await loadLang(lang); await refresh(); }
   };
   const next = h('button', { type: 'button', class: 'btn pri', id: 'wnext', 'aria-disabled': String(!!missing),
-    onmouseenter: () => hint(false), onfocus: () => hint(false), onmouseleave: unhint, onblur: unhint,
-    onclick: async () => {
+    onmouseenter: (e) => { if (!left(e)) hint(false); }, onfocus: (e) => { if (!left(e)) hint(false); }, onmouseleave: unhint, onblur: unhint,
+    onclick: async (e) => {
       if (missing) return hint(true);
+      w.clickAt = e ? e.clientX + ',' + e.clientY : '';
       if (showWV) {
         if (w.wvOn) {
           msg(t('wiz.wv_busy'), 'busy');
@@ -2323,6 +2329,16 @@ function crewShare(st, D) {
   made.sek = made.sek || 10;
   const local = (url) => { try { return (st.dash_url || '') + new URL(url).pathname; } catch (e) { return url; } };
   const linkBox = (url, label) => (url ? [h('div', { class: 'fld' }, h('label', {}, label), h('div', { class: 'linkz' }, h('input', { class: 'inp', value: url, readonly: true, onclick: (e) => e.target.select() }), copyBtn(url)))] : []);
+  // keep: the app keeps the link just made, to copy it again from the list. The answer does not name it, so it is the
+  // one the list did not have before.
+  const kept = Object.fromEntries((st.obs_links || []).map((l) => [l.id, l.url]));
+  const keep = async (url) => {
+    const had = new Set(D.links.map((l) => l.id));
+    await loadCrew(st);
+    const l = ((S.crewData || {}).links || []).filter((x) => !had.has(x.id)).sort((a, b) => b.created - a.created)[0];
+    if (l) { await api('POST', '/api/obs-links', { id: l.id, url }); await refresh(); }
+  };
+  const revoke = async (l) => { if (await crewAct(st, '/api/v2/crew/obs/revoke', { id: l.id }, t('obs.revoked_ok')) && kept[l.id]) { await api('POST', '/api/obs-links', { id: l.id }); refresh(); } };
   const viewer = !(st.p2p || {}).on && !(st.solo || {}).on;
   // Whom the link shows (nixny, 23.12.): the whole crew, or only the player who makes it, for who streams and wants
   // only themselves in the picture. The server filters (only_me), so such a link gives away nothing about the others.
@@ -2342,6 +2358,7 @@ function crewShare(st, D) {
       h('label', { class: 'tgl zahl' }, h('span', {}, t('obs.sek')), h('input', { id: 'obssek', class: 'inp', type: 'number', disabled: !made.pick.stats, min: 4, max: 60, step: 1, value: made.sek, oninput: (e) => { made.sek = e.target.value; },
         onchange: (e) => { made.sek = String(Math.min(60, Math.max(4, Math.round(+e.target.value) || 10))); e.target.value = made.sek; } })),
       ...linkBox(made.obs, t('obs.made')),
+      h('p', { class: 'hlp' }, t('obs.empty_hint')),
       h('div', { class: 'arow rechts' }, h('button', { class: 'btn sec', onclick: async () => {
         // only_me goes along only when chosen: a crew server from before it refuses fields it does not know.
         const r = await crewApi('POST', '/api/v2/crew/obs', only ? { only_me: true } : {});
@@ -2349,14 +2366,14 @@ function crewShare(st, D) {
         const chosen = blocks.filter((b) => made.pick[b]);
         const secs = Math.min(60, Math.max(4, Math.round(+made.sek) || 10));
         made.obs = local(r.data.url) + '?show=' + chosen.join(',') + (chosen.includes('stats') ? '&sek=' + secs : '') + '&lang=' + S.lang;
-        loadCrew(st);
+        await keep(made.obs);
       } }, t('obs.create')))),
     viewer ? h('section', { class: 'card' }, h('p', { class: 'ch' }, ic('auge', 's'), t('viewer.title')), h('p', {}, t('viewer.intro')), ...linkBox(made.viewer, t('viewer.made')),
       h('div', { class: 'arow rechts' }, h('button', { class: 'btn sec', onclick: async () => {
         const r = await crewApi('POST', '/api/v2/crew/obs', { kind: 'viewer' });
         if (!r.ok) return msg(crewErr(r), true);
         made.viewer = r.data.url;
-        loadCrew(st);
+        await keep(made.viewer);
       } }, t('viewer.create')))) : '',
     h('section', { class: 'card' }, h('p', { class: 'ch' }, ic('kette', 's'), t('obs.links_title')),
       // The design's person row (.pr: mark, two lines, actions): the sound row used here before squeezed the text into
@@ -2364,7 +2381,7 @@ function crewShare(st, D) {
       ...(D.links.length ? D.links.map((l) => h('div', { class: 'pr' }, h('span', { class: 'mk' }, ic(l.kind === 'viewer' ? 'auge' : 'stream', 's')),
         h('div', {}, h('b', {}, t(l.kind === 'viewer' ? 'obs.kind_viewer' : 'obs.kind_obs'), l.only_me ? ' · ' + t('obs.who_me') : ''),
           h('span', {}, t('obs.link_line', { by: l.by, date: fmtWhen(l.created) }), l.last_used ? ' · ' + t('obs.used', { date: fmtWhen(l.last_used) }) : '')),
-        h('span', { class: 'acts' }, h('button', { class: 'lnk', onclick: () => crewAct(st, '/api/v2/crew/obs/revoke', { id: l.id }, t('obs.revoked_ok')) }, t('obs.revoke')))))
+        h('span', { class: 'acts' }, kept[l.id] ? copyBtn(kept[l.id], 'lnk') : '', h('button', { class: 'lnk', onclick: () => revoke(l) }, t('obs.revoke')))))
         : [h('p', {}, t('manage.no_links'))])))];
 }
 
@@ -3649,7 +3666,7 @@ function apOverlay(st) {
     h('button', { type: 'button', 'aria-pressed': String(now === v), onclick: () => set(v) }, ic('check', 's'), t('ovt.scope_' + v))));
   const hrow = (k) => {
     const name = t('ovt.k_' + k), hint = h('small', {}, t('ovt.k_' + k + '_hint')), set = (v) => setSetting({ sound_for: { [k]: v } });
-    if (solo) return tgl([h('b', {}, name), hint], whose[k] !== 'off', (on) => set(on ? 'all' : 'off'));
+    if (solo) return tgl([h('b', {}, name), hint], whose[k] !== 'off', (on) => set(on ? o.scope || 'all' : 'off')); // on again: as chosen for everything, for the next crew
     return h('div', { class: 'hoer' }, h('span', {}, h('b', {}, name), hint), seg(whose[k] || 'all', ['all', 'me', 'others', 'off'], name, set));
   };
   const same = [...events, ...kinds].every((k) => whose[k] === whose.death) ? whose.death || 'all' : '';
@@ -3962,6 +3979,17 @@ function apSettings(st) {
   if (!st.self_update) upd.push(h('p', { class: 'hlp' }, t('settings.update_none'))); // no self-update on this platform (yet)
   else {
     upd.push(seg(t('settings.update_when'), st.update_mode, [['auto', t('settings.update_auto')], ['notify', t('settings.update_notify')]], (v) => setSetting({ update_mode: v })));
+  }
+  // Looking now: an app that stays open looks by itself only every few hours (nixny, 28.12.: "der aufm mac hat sich gar nicht geupdatet").
+  if (st.self_update && !up.ready && !up.available) {
+    const look = h('button', { type: 'button', class: 'btn ter', onclick: async () => {
+      look.disabled = true;
+      const r = await api('POST', '/api/update/look', { now: true });
+      look.disabled = false;
+      if (r.error) msg(errText(r.error), true); else if (!r.found) msg(t('update.newest', { v: st.version }));
+      refresh();
+    } }, t('update.look'));
+    upd.push(h('div', { class: 'arow' }, look));
   }
   if (up.ready) upd.push(h('p', {}, t('update.ready', { v: up.ready })));
   else if (up.available) {
@@ -4717,13 +4745,14 @@ function uiRestore(root, keep) {
   if (!f) return;
   const e = (f.id && document.getElementById(f.id)) || at(f.path);
   if (!e || e.tagName !== f.tag || e === document.activeElement) return;
-  e.focus({ preventScroll: true });
+  S.refocus = true; // the focus comes back by itself, nobody went there (the assistant's "Next")
+  try { e.focus({ preventScroll: true }); } finally { S.refocus = false; }
   if (f.sel && f.sel[0] != null) { try { e.setSelectionRange(f.sel[0], f.sel[1]); } catch (err) { /* not a text field */ } }
 }
 
 // crewReopened: the window was closed and opened again (the Mac keeps its window and calls this when it shows it
 // anew; elsewhere the page loads fresh). The app always starts on Übersicht (wish 22.12.).
-window.crewReopened = () => { S.ap = 'ueb'; S.ownWant = true; refresh(); };
+window.crewReopened = () => { S.ap = 'ueb'; S.ownWant = true; api('POST', '/api/update/look', {}); refresh(); };
 // Coming back to the window is the player's doing: the start page may ask for its numbers once more.
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.state) { S.ownWant = true; refresh(true); } });
 document.addEventListener('visibilitychange', menuWatch);
@@ -4746,6 +4775,7 @@ document.addEventListener('visibilitychange', perfWatch); // a window nobody see
     playWelcome(st);
   }
   await refresh();
+  api('POST', '/api/update/look', {}); // the window opens: is there a new version? (the app looks at most every ten minutes)
   // The dark cover from the first picture on (index.html: <html class="cw-wait">, design §48) goes now that the page
   // stands; when the animation plays it has taken the cover off itself and its own curtain is up.
   document.documentElement.classList.remove('cw-wait');

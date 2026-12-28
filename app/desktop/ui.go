@@ -70,9 +70,12 @@ type app struct {
 	update      *core.Update // newer version found, or nil
 	updateReady string       // version downloaded and verified, installed at the next start
 	updateBusy  bool         // a download is running
-	updateDone  int64        // download progress
-	updateTotal int64
-	updateErr   string
+	// updateLooked: when the app last looked for an update; updateLook makes it look now (lookSoon).
+	updateLooked time.Time
+	updateLook   chan struct{}
+	updateDone   int64 // download progress
+	updateTotal  int64
+	updateErr    string
 
 	p2p      *p2pRun           // crew without a server, when on
 	ghost    *p2pRun           // a crew this player deleted, still passing the deletion on (p2pghost.go)
@@ -237,6 +240,8 @@ func (a *app) startUI() (string, error) {
 	mux.HandleFunc("POST /api/overlay/test", a.api(a.handleOverlayTest))
 	mux.HandleFunc("POST /api/webview2/install", a.api(a.handleWebView2Install))
 	mux.HandleFunc("POST /api/update/download", a.api(a.handleUpdateDownload))
+	mux.HandleFunc("POST /api/update/look", a.api(a.handleUpdateLook))
+	mux.HandleFunc("POST /api/obs-links", a.api(a.handleObsKeep))
 	srv := &http.Server{Handler: a.hostCheck(mux), ReadHeaderTimeout: 5 * time.Second}
 	go srv.Serve(ln)
 	return "http://" + a.host + "/#" + a.secret, nil
@@ -527,7 +532,8 @@ func (a *app) handleState(w http.ResponseWriter, r *http.Request) any {
 		"welcome_seen":  a.set.WelcomeSeen,
 		"support":       supportURL != "", // the developer's Discord invitation (report.go)
 		"last_char":     a.set.LastChar,
-		"dash_url":      dashURL(), // the local dashboard (OBS on this PC opens its page there)
+		"dash_url":      dashURL(),     // the local dashboard (OBS on this PC opens its page there)
+		"obs_links":     a.set.ObsKept, // the links made here, to copy them again (dashobs.go)
 		"tray":          trayRunning(),
 		"quit_on_close": a.set.QuitOnClose,
 		"ui_sound":      !a.set.UISoundOff, // the app's click sounds and trackpad pulses (web/klick.js)
@@ -984,6 +990,7 @@ func (a *app) openDashboard(page string) string {
 		log.Printf("dashboard: %v", err)
 		return "dash.port"
 	}
+	a.lookSoon(false)
 	a.showDashWindow(a.dashOpenURL(page), page != "")
 	return ""
 }

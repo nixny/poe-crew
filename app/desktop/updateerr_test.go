@@ -1,11 +1,13 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -116,6 +118,52 @@ func TestAutomaticDownloadsWhatIsFound(t *testing.T) {
 		}
 		if time.Now().After(deadline) {
 			t.Fatal("the download does not end")
+		}
+	}
+}
+
+// Opening the window looks for an update, but not over and over; the button always does and says what came of it.
+func TestLookForUpdateNow(t *testing.T) {
+	oldAsset, oldCheck := updateAsset, checkForUpdate
+	t.Cleanup(func() { updateAsset, checkForUpdate = oldAsset, oldCheck })
+	updateAsset = func() string { return "app.exe" }
+	var n atomic.Int32
+	end := make(chan struct{})
+	t.Cleanup(func() { close(end) })
+	checkForUpdate = func(*http.Client, string, string, string) (*core.Update, error) {
+		switch n.Add(1) {
+		case 1:
+			return nil, nil
+		case 2:
+			return &core.Update{Version: "2.1.0"}, nil
+		}
+		<-end
+		select {} // the test is over: its loop looks no more
+	}
+	a := testApp(t)
+	a.set.UpdateMode = "notify"
+	a.updateLook = make(chan struct{}, 1)
+	look := func(body string) string {
+		b, _ := json.Marshal(a.handleUpdateLook(httptest.NewRecorder(), postJSON("/api/update/look", body)))
+		return string(b)
+	}
+	go a.updateLoop() // at rest
+	for t0 := time.Now(); n.Load() < 1 && time.Since(t0) < 20*time.Second; time.Sleep(5 * time.Millisecond) {
+	}
+	time.Sleep(50 * time.Millisecond)
+	if got := look(`{}`); got != `{"ok":true}` || len(a.updateLook) != 0 {
+		t.Fatalf("opened again at once: %s, %d waiting", got, len(a.updateLook))
+	}
+	if got := look(`{"now":true}`); got != `{"found":true,"ok":true}` || n.Load() != 2 {
+		t.Fatalf("the button: %s after %d looks", got, n.Load())
+	}
+	a.mu.Lock()
+	a.updateLooked = time.Now().Add(-time.Hour)
+	a.mu.Unlock()
+	look(`{}`)
+	for t0 := time.Now(); n.Load() < 3; time.Sleep(5 * time.Millisecond) {
+		if time.Since(t0) > 20*time.Second {
+			t.Fatal("opened after an hour: not looked")
 		}
 	}
 }

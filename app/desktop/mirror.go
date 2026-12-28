@@ -168,13 +168,15 @@ func (a *app) mirrorLoop() {
 		c := a.client()
 		solo, crew := a.solo != nil, a.p2p != nil
 		a.mu.Unlock()
-		if crew { // a crew without a server: the dashboard answers from the app's own copy (dashp2p.go)
+		// A crew without a server: the dashboard answers from the app's own copy (dashp2p.go). Playing alone it passes on
+		// to the app's own server; it ran only once the player had opened it, and OBS found nothing (nixny, 28.12.).
+		if crew || solo {
 			if err := a.ensureDash(); err != nil {
 				log.Printf("dashboard: %v", err)
 			}
 			continue
 		}
-		if c == nil || c.Token == "" || solo {
+		if c == nil || c.Token == "" {
 			continue
 		}
 		// The dashboard on this PC runs while the app runs with a crew server (OBS may ask at any time).

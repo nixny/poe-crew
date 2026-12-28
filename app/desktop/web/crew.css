@@ -2643,3 +2643,13 @@ html.app .bans>.ban{position:relative;inset:auto;margin:0;transform:none;animati
 @media (prefers-reduced-motion:reduce){.bans{transition:none}html.app .bans>.ban{animation:none}}
 /* Nachfrage: Der Satz „gedrückt halten“ steht über den Knöpfen. */
 .dlg>.df:has(>.halt){flex-wrap:wrap}.df>.halt{flex:1 0 100%;margin:0;font-size:var(--t-s);color:var(--fg)}
+
+/* ═══ Zeilen in Karten sind keine Knöpfe (nixny, 28.12.: „wenn man hovert ist das verbuggt bei deine links“) ═══
+   Ohne Innenabstand klebte der Hintergrund am Text. Klickbar ist dort nur, was rechts steht. */
+.card>div.pr:hover{background:none}.card>div.pr:is(:active,.druck){scale:none;background:none}
+
+/* „Bug melden“ im niedrigen Fenster: „Mit uns in Verbindung setzen“ lag hinter den Knöpfen unten (Mac-Session, 28.12.). */
+@media (max-height:640px){
+html.app .dlg:has(#bugtext) .dh{padding:10px 20px 4px}html.app .dlg:has(#bugtext) .df{margin-top:0;padding:10px 20px 12px}
+html.app .dlg:has(#bugtext) .db{gap:8px;padding-block:4px}html.app .dlg:has(#bugtext) .db .tgl{padding-block:6px;min-height:0}
+html.app .dlg:has(#bugtext) :is(.db>p:first-child){display:none}html.app #bugtext{height:calc(2lh + 18px);min-height:0}}
