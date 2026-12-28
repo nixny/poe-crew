@@ -132,9 +132,9 @@ func (rw rewrite) RoundTrip(r *http.Request) (*http.Response, error) {
 func TestCleanLog(t *testing.T) {
 	in := `2026/12/21 p2p: joined C:\Users\Alex\AppData\Roaming\PoE Crew with tskey-auth-abc123-XYZ
 token=abcdef key: 12345 Bearer eyJhbGci mail alex@example.org peer 100.101.102.103:47821
-hook https://discord.com/api/webhooks/1/secret code POECREW1.eyJpIjp7Im invite /Users/alex/x`
+hook https://discord.com/api/webhooks/1/secret code POECREW1.eyJpIjp7Im access POECREWSRV1.eyJzIjoiaHR invite /Users/alex/x`
 	out := CleanLog(in, `C:\Users\Alex`, "Alex")
-	for _, bad := range []string{"tskey-auth", "abcdef", "12345", "eyJhbGci", "example.org", "100.101", "webhooks/1", "POECREW1.", `C:\Users`, "Alex", "alex"} {
+	for _, bad := range []string{"tskey-auth", "abcdef", "12345", "eyJhbGci", "example.org", "100.101", "webhooks/1", "POECREW1.", "POECREWSRV1.", `C:\Users`, "Alex", "alex"} {
 		if strings.Contains(out, bad) {
 			t.Fatalf("%q left in:\n%s", bad, out)
 		}

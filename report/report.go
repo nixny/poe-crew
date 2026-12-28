@@ -180,7 +180,7 @@ var (
 		regexp.MustCompile(`tskey-[A-Za-z0-9_-]+`),                                   // Tailscale keys
 		regexp.MustCompile(`(?i)(bearer|token|secret|key|password|code)([=: ]+)\S+`), // anything named like a secret
 		regexp.MustCompile(`https?://(?:discord(?:app)?\.com)/api/webhooks/\S+`),     // webhooks
-		regexp.MustCompile(`POECREW1\.[A-Za-z0-9_-]+`),                               // invitation codes
+		regexp.MustCompile(`POECREW(?:SRV)?1\.[A-Za-z0-9_-]+`),                       // invitation codes, access codes
 		regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`),         // e-mail addresses
 		regexp.MustCompile(`\b100\.(?:\d{1,3}\.){2}\d{1,3}\b`),                       // tailnet addresses
 		regexp.MustCompile(`#[0-9A-Za-z_-]{16,}`),                                    // a key after # in an address (the app page's)
