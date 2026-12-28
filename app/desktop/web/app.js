@@ -88,16 +88,22 @@ function msg(text, isError) {
   clearTimeout(msg.timer);
   msgHold.sync = null;
   el.classList.remove('hold');
-  if (!text) { el.classList.remove('on'); return; }
+  if (!text) { banOff(el); return; }
   const danger = isError === 'danger', busy = danger || isError === 'busy';
   el.classList.toggle('endgueltig', danger);
   el.replaceChildren(h('span', { class: 'mk' }, ic(busy ? 'zeit' : isError ? 'warn' : 'check')), h('div', {}, h('b', {}, text)),
-    h('button', { class: 'close', 'aria-label': t('ui.close'), onclick: () => el.classList.remove('on') }, ic('x')),
+    h('button', { class: 'close', 'aria-label': t('ui.close'), onclick: () => banOff(el) }, ic('x')),
     busy ? '' : h('i', { class: 'bant' }));
   el.dataset.kind = busy ? 'busy' : isError ? 'err' : 'ok'; // the design colours the three apart
   el.classList.add('on');
   if (window.crewKlick && !busy) crewKlick.play(isError ? 'bad' : 'ok'); // heard and felt as well (klick.js)
   if (!busy) msgTime(el, isError ? 8000 : 4000);
+}
+
+// banOff puts a message away; one that stands until it is dealt with (standShow) then comes back in its place.
+function banOff(el) {
+  el.classList.remove('on', 'hold');
+  setTimeout(standShow, 320);
 }
 
 // msgTime lets a message stand for ms and shows how long with the bar (.bant runs in --ms, the design's). While the
@@ -117,7 +123,7 @@ function msgTime(el, ms) {
   }
   el.style.setProperty('--ms', ms + 'ms');
   let left = ms, since = 0, held = false;
-  const run = () => { since = Date.now(); msg.timer = setTimeout(() => { msgHold.sync = null; el.classList.remove('on', 'hold'); }, left); };
+  const run = () => { since = Date.now(); msg.timer = setTimeout(() => { msgHold.sync = null; banOff(el); }, left); };
   msgHold.over = el.matches(':hover');
   msgHold.focus = el.contains(document.activeElement);
   msgHold.sync = () => {
@@ -820,6 +826,8 @@ function wizard(st) {
       if (r && r.error === 'input.invalid') r = await save(chars.map(({ level, ...c }) => c));
       if (r && r.error) lateErr = errText(r.error); // the profile takes the characters later; the crew is not lost for it
     }
+    // Whom the player left off here is no news on the overview right after ("4 neue Charaktere entdeckt").
+    if (!watch) for (const c of (w.chars || []).filter((x) => !x.on)) await api('POST', '/api/chars/seen', { name: c.name });
     msg('');
     // "Yes" has set everything up, so from here it is kept and live. It used to count only with "Fertig" on the
     // last page: who closed the window at the Tailscale step (where one goes to the browser) found the crew gone
@@ -1252,7 +1260,125 @@ function render() {
     h('nav', { class: 'anav' }, ...pages.map(([id, icon, key]) => h('button', { class: S.ap === id ? 'on' : null, onclick: () => { S.ap = id; S.jump = ''; S.ownWant = true; refresh(); } }, ic(icon), t(key)))),
     h('div', { class: 'aver' }, t('ap.version', { v: st.version }), up.ready || up.available ? [' · ', h('button', { class: 'lnk', onclick: () => { S.ap = 'ein'; refresh(); } }, t('ap.update_waiting'))] : ''));
   const page = { ueb: apOverview, prof: apProfile, crew: apCrew, med: apMedia, ovt: apOverlay, teil: apStream, ein: apSettings, perf: apPerf }[S.ap](st);
-  return [h('div', { class: 'appwin' }, aside, h('section', { class: 'amain' }, h('div', { class: 'ap' }, ...(S.ap === 'ueb' || S.ap === 'prof' ? [] : charNotes(st)), ...page)))];
+  return [h('div', { class: 'appwin' }, aside, h('section', { class: 'amain' }, h('div', { class: 'ap' }, ...page)))];
+}
+
+// The app has one kind of message, the one at the top of the window (nixny, 28.12.: "warum gibt es 2 meldung systeme", "wir
+// wollten doch nur die oben haben"; design §149). What only informs goes by itself (msg). What the player has to solve or
+// decide stands there until then (standShow): the same shape, no running bar, with the button that leads on. It stands on
+// every page but the one where it is solved. Of several the most important comes first, and says how many there are.
+// X puts one away until the app starts again; how things stand is in the line on the overview anyway. The button puts it
+// away as long as the player is on the page it leads to.
+const STANDS = ['warn', 'neu'];
+
+// outOf: signed out at the crew's server.
+const outOf = (st) => !!st.server && !st.logged_in && !(st.p2p || {}).on && !(st.solo || {}).on && !(st.solo || {}).busy;
+
+// standNotes: all there is to say, the most important first. on: the pages that solve it. close: what X does, if more than
+// putting it away.
+function standNotes(st) {
+  const p2p = st.p2p || {}, solo = st.solo || {}, fault = p2pFault(p2p), out = [];
+  if (!st.version || (S.wiz && S.wiz.active)) return out;
+  const add = (key, title, text, label, go, more) => out.push({ key, title, text, label, go, kind: 'warn', icon: 'warn', on: [], ...more });
+  const page = (id, jump) => () => { S.ap = id; S.jump = jump || ''; refresh(); };
+  const toConn = () => {
+    S.ap = 'crew'; S.jump = 'crew-conn';
+    if (fault === 'meet' && p2p.creator) { S.jump = 'crew-meet'; (S.fold = S.fold || {}).dc = true; }
+    if (p2pRefused(p2p) && !p2p.creator) S.jump = 'crew-rejoin';
+    refresh();
+  };
+  if (fault && fault !== 'unreachable') add('fault:' + fault, ...faultText(fault, p2p), faultGo(fault, toConn), { on: tooOld(fault) ? ['crew', 'ein'] : ['crew'] });
+  // Only once the app has looked: it finds the log about a second after its start, and the warning flashed up at
+  // every start until then (found by the Mac session, 24.12.).
+  if (st.log_looked && !st.watcher && !st.log_file) add('log', t('alarm.log'), t('alarm.log_text'), t('ap.set'), page('ein'), { on: ['ein'] });
+  // The creator's app is newer than this one: what they change in the crew does not arrive here until the update.
+  if (p2p.outdated && !tooOld(fault)) add('outdated', t('alarm.outdated'), t('alarm.outdated_text'), t('alarm.outdated_btn'), toUpdate, { on: ['ein'] });
+  if (fault === 'unreachable') add('unreachable', t('crew.problem_unreachable'), t('p2p.not_reachable'), t('crew.to_connection'), toConn, { on: ['crew'] });
+  if (!fault && p2p.heard === 'no') add('heard', t('heard.title'), t(p2p.creator ? 'heard.late_creator' : 'heard.late'), t('crew.to_connection'), page('crew'), { on: ['crew'] });
+  // Out of the last crew without having left it (the server says why until the player has seen it: removed or deleted by
+  // the creator, or the crew ended because nobody played). Without it the page only said "in no crew yet" to someone who
+  // was in one yesterday (found by the Mac session, 23.12.). "Verstanden" and X tell the server that it was read.
+  const o = (st.me || {}).crew_out;
+  if (o && ['removed', 'deleted', 'inactive'].includes(o.why)) {
+    const seen = async () => { await crewApi('POST', '/api/v2/me', { crew_out_seen: true }); refresh(); };
+    add('out:' + (o.name || ''), t('crew.out_title', { crew: o.name || '' }), t('crew.out_' + o.why), t('crew.out_ok'), seen, { close: seen });
+  }
+  // The player's own server does not answer: said as the crew pages say it ("under this address no crew server answers"
+  // fits typing an address in); alone with the local server not running, that is the reason (found by the Mac session).
+  // A sign-in that ended at Discord is no standing problem: the page said it once (loginEnded), and "not signed in" is on
+  // the overview. Nor is a sign-in that ran out: the app has forgotten it by then, and the card there says so.
+  if (st.error && !/^auth\.(cancelled|discord)$/.test(st.error) && !(outOf(st) && st.error === 'auth.required') && !(fault === 'stopped' && ['p2p.start', 'p2p.outdated'].includes(st.error))) {
+    add('err:' + st.error, solo.on && !solo.running ? t('solo.stopped') : st.error === 'server.unreachable' ? t('crew.load_server') : errText(st.error), '');
+  }
+  // A Mac app still where it was unpacked runs from a read-only copy macOS makes (app_copy, macapp_darwin.go): it
+  // cannot update itself, and said nothing about it. Most start it exactly so (found by the Mac session, 26.12.).
+  // One press moves it there and starts it anew (nixny, 26.12.: "beides, knopf direkt in test.6 mit rein"); the way
+  // by hand is named only when that did not work, in the error's text.
+  const move = async () => {
+    msg(t('ap.n_copy_busy'), 'busy');
+    const r = await api('POST', '/api/app-move', {});
+    if (r.error) msg(errText(r.error), true);
+  };
+  if (st.app_copy) add('copy', t('ap.n_copy'), t('ap.n_copy_text'), t('ap.n_copy_btn'), move);
+  // Dragged from the disk image into "Downloads" or onto the desktop it works there (app_loose names the folder), but
+  // who tidies up that folder deletes the app with it. nixny expected a word there (26.12.: "ich bekomme keine
+  // meldung das ich es unter downloads gestartet habe"). No warning, a calm one with the same button.
+  else if (st.app_loose) add('loose', t('ap.n_loose_' + (st.app_loose === 'desktop' ? 'desktop' : 'downloads')), t('ap.n_loose_text'), t('ap.n_copy_btn'), move, { kind: 'neu', icon: 'haus' });
+  if (st.platform === 'windows' && !st.webview2) {
+    add('webview2', t('webview2.none'), t('webview2.none_text'), t('webview2.get'), async () => {
+      const r = await api('POST', '/api/webview2/install', {});
+      msg(r.error ? errText(r.error) : t('webview2.started'), !!r.error);
+    });
+  }
+  // A new character is only suggested (nixny, 23.12.: "diese meldung bleibt in der app oben bis diese eigenhändig
+  // weggeklickt wurde und dann kommt diese meldung nicht mehr wieder für diesen cha"), several share one message. It is a
+  // hint and no warning: blue, and last. The app keeps the names of those the player put away. The button leads to the
+  // finds in the profile, where another one adds it.
+  const f = newChars(st), c = f[0];
+  if (f.length) {
+    add('chars:' + f.map((x) => x.name).join(','), f.length === 1 ? t('char.new_title', { name: c.name }) : t('char.new_many', { n: f.length }),
+      f.length === 1 ? [c.class, t('char.new_text')].filter(Boolean).join(' · ') : f.slice(0, 3).map((x) => x.name).join(', ') + (f.length > 3 ? ' +' + (f.length - 3) : '') + ' · ' + t('char.new_many_text'),
+      t('char.new_open'), page('prof', 'prof-found'), { kind: 'neu', icon: f.length === 1 ? clsIcon(c.class) : 'schwerter', on: ['prof'],
+        close: async () => { for (const x of f) await api('POST', '/api/chars/seen', { name: x.name }); refresh(); } });
+  }
+  return out;
+}
+
+// standNow: those that are to be seen on this page. S.standOff: put away for good (true), or as long as the player is on the
+// page the button led to (its name).
+function standNow(st) {
+  const off = S.standOff = S.standOff || {};
+  const all = standNotes(st);
+  for (const k of Object.keys(off)) if ((off[k] !== true && off[k] !== S.ap) || !all.some((n) => n.key === k)) delete off[k]; // solved: the next time it is news again
+  return all.filter((n) => !off[n.key] && !n.on.includes(S.ap));
+}
+
+// standShow puts the first of them into the place at the top, unless another message is there: it comes back after that
+// one (banOff). The page makes room for it (#main.steht, --bh), so it covers nothing.
+function standShow() {
+  const el = document.getElementById('ban'), main = document.getElementById('main');
+  if (!el || !main || !S.state) return;
+  const list = standNow(S.state), n = list[0], on = el.classList.contains('on'), mine = STANDS.includes(el.dataset.kind);
+  main.classList.toggle('steht', !!n && !!S.standSeen); // the page keeps the room while another message is there
+  if (on && !mine) return;
+  if (!n) { S.standSeen = false; el.classList.remove('on'); return; }
+  const sig = [n.key, n.title, n.text, list.length, S.lang].join('|');
+  if (!on || el.dataset.sig !== sig) {
+    const away = (how) => { S.standOff[n.key] = how; standShow(); };
+    clearTimeout(msg.timer);
+    msgHold.sync = null;
+    el.classList.remove('hold', 'endgueltig');
+    el.replaceChildren(h('span', { class: 'mk' }, ic(n.icon)), h('div', {}, h('b', {}, n.title), n.text ? h('span', {}, n.text) : ''),
+      n.label ? h('button', { type: 'button', class: 'btn ter', onclick: () => { const was = S.ap; n.go(); if (S.ap !== was) away(S.ap); } }, n.label) : '',
+      list.length > 1 ? h('small', { class: 'vn' }, t('ui.of', { n: 1, of: list.length })) : '',
+      h('button', { type: 'button', class: 'close', 'aria-label': t('ui.close'), onclick: () => { if (n.close) n.close(); away(true); } }, ic('x')));
+    el.dataset.kind = n.kind;
+    el.dataset.sig = sig;
+    el.classList.add('on');
+  }
+  main.style.setProperty('--bh', el.offsetHeight + 'px'); // data: how high it is (allowed exception)
+  main.classList.add('steht');
+  S.standSeen = true;
 }
 
 // newChars: the characters the game log found that are not in the profile yet (the server's or the crew's list of
@@ -1265,28 +1391,6 @@ function newChars(st) {
   const seen = new Set((st.char_seen || []).map((x) => x.toLowerCase()));
   const found = ((st.p2p || {}).on ? st.p2p : st.me || {}).suggested || []; // without a server there is no st.me
   return found.filter((c) => c.name && !seen.has(c.name.toLowerCase()));
-}
-
-// charNotes: a new character is only suggested, and the app says so at the top of the page, with its name and class so it
-// can be told apart; several share one row (design §71). It is a hint and no warning: blue, and on the overview after the
-// warnings (apOverview puts it there). Not on the profile page, where the buttons are. The notice stays until the player
-// closes it by hand and never comes again for these characters, also after a restart (the app keeps the names); taking a
-// character into the profile ends it as well. The button leads to the finds in the profile, where another one adds it
-// (nixny, 23.12.: "diese meldung bleibt in der app oben bis diese eigenhändig weggeklickt wurde und dann kommt diese
-// meldung nicht mehr wieder für diesen cha ... build seite öffnen das man da den switch umlegen kann").
-function charNotes(st) {
-  const f = newChars(st);
-  if (!f.length) return [];
-  const one = f.length === 1, c = f[0];
-  const names = f.slice(0, 3).map((x) => x.name + (x.class ? ' (' + x.class + ')' : '')).join(', ') + (f.length > 3 ? ' +' + (f.length - 3) : '');
-  return [h('div', { class: 'modrow neu' }, h('span', { class: 'mk' }, ic(one ? clsIcon(c.class) : 'schwerter')),
-    h('div', {}, h('b', {}, one ? t('char.new_title', { name: c.name }) : t('char.new_many', { n: f.length })),
-      h('span', {}, one ? (c.class ? c.class + ' · ' : '') + t('char.new_text') : names + ' · ' + t('char.new_many_text'))),
-    h('button', { type: 'button', class: 'btn ter', onclick: () => { S.ap = 'prof'; S.jump = 'prof-found'; refresh(); } }, t('char.new_open')),
-    h('button', { type: 'button', class: 'close', 'aria-label': t('char.new_close'), title: t('char.new_close'), onclick: async () => {
-      for (const x of f) await api('POST', '/api/chars/seen', { name: x.name });
-      refresh();
-    } }, ic('x')))];
 }
 
 // bannerMe is the player's crew profile for the banner, fetched in the background at most once a minute (none
@@ -1308,12 +1412,6 @@ function bannerMe(st) {
 const fmtHM = (secs) => { const m = Math.round(secs / 60); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0') + ' h'; };
 function placeName(rank) {
   return rank >= 1000 ? t('place.endgame') : rank > 200 ? t('place.cruel', { n: rank - 200 }) : rank > 100 ? t('place.interlude', { n: rank - 100 }) : rank ? t('place.act', { n: rank }) : '';
-}
-
-// modrow is one line of "what runs on this PC": icon, name, detail, state, and one action.
-function modrow(icon, name, detail, state, ok, action) {
-  return h('div', { class: 'modrow' + (ok ? '' : ' warn') }, h('span', { class: 'mk f' }, ic(ok ? icon : 'warn')),
-    h('div', {}, h('b', {}, name), h('span', {}, detail)), h('span', { class: 'state ' + (ok ? 'ok' : 'w') }, ok ? '' : ic('warn', 's'), state), action || '');
 }
 
 // clsIcon is the sign of a character's class. The game log names the ascendancy once a character has one, so each
@@ -1453,20 +1551,24 @@ function faultText(fault, p) {
   return [t('alarm.' + fault), t(text), fault === 'refused' ? (p.creator ? '' : t('alarm.refused_btn')) : t(own ? 'alarm.meet_btn' : fault === 'setup' ? 'alarm.setup_btn' : 'crew.to_connection')];
 }
 
-// alarm is the design's big warning (§49): nothing works until this one step is done. First on its page, one at most.
+// alarm is the design's big warning (§49), in the setup and its guides: what a choice would mean.
 function alarm(title, text, label, go) {
   return h('section', { class: 'alarm' }, h('span', { class: 'mk' }, ic('warn')), h('div', {}, h('h2', {}, title), h('p', {}, text)), label ? h('button', { class: 'btn', onclick: go }, label) : '');
 }
 
-// note is a notice for everything else: one line, one button.
+// note is a row with a button inside a question (uninstalling).
 const note = (title, text, action) => h('div', { class: 'modrow warn' }, h('span', { class: 'mk f' }, ic('warn')), h('div', {}, h('b', {}, title), text ? h('span', {}, text) : ''), h('span', {}), action || '');
 
-// heardNote: this app reaches the others, but nobody ever reached it (p2p.heard "no", p2pheard.go; design §99). One can
-// play on, only the others' news comes late: a row, not the big warning. It stays while the app rests, for that is when
-// one reads it, and goes once somebody got through. A crew over Discord only and the built-in Tailscale never have it.
-// The button opens Windows' list of the apps its firewall lets through (/api/open-firewall, firewall_windows.go); the
-// app changes nothing there itself. Other systems have no such place to open: their text names the way.
-const heardNote = (p) => note(t('heard.title'), t(p.creator ? 'heard.late_creator' : 'heard.late') + ' ' + t('heard.fix'),
+// prob is something wrong, said where it is solved: a row like every other in its card, in gold (nixny, 28.12.: one kind of
+// message only, the one at the top; standShow). The page it stands on does not get the message as well.
+const prob = (title, text, action) => h('div', { class: 'setrow probl' }, h('div', {}, h('b', {}, ic('warn', 's'), title), text ? h('small', {}, text) : ''), action || '');
+
+// heardProb: this app reaches the others, but nobody ever reached it (p2p.heard "no", p2pheard.go; design §99). One can
+// play on, only the others' news comes late. It goes once somebody got through. A crew over Discord only and the built-in
+// Tailscale never have it. The button opens Windows' list of the apps its firewall lets through (/api/open-firewall,
+// firewall_windows.go); the app changes nothing there itself. Other systems have no such place to open: their text names
+// the way.
+const heardProb = (p) => prob(t('heard.title'), t(p.creator ? 'heard.late_creator' : 'heard.late') + ' ' + t('heard.fix'),
   (S.state || {}).platform === 'windows' ? h('button', { class: 'btn ter', onclick: async () => {
     const r = await opened(api('POST', '/api/open-firewall', {})); // Windows needs a moment to show it
     if (r.error) msg(t('heard.failed'), true);
@@ -1489,9 +1591,10 @@ function waiting(st, what, busy, load) {
   if (!busy && (!same || Date.now() - f.at > 30000)) load(st);
   const p2p = st.p2p || {}, solo = st.solo || {}, fault = p2pFault(p2p);
   if (!same) return [skel()];
-  if (fault === 'stopped') return [alarm(...faultText(fault, p2p), faultGo(fault))];
+  const card = (...x) => [h('section', { class: 'card' }, prob(...x))];
+  if (fault === 'stopped') { const f = faultText(fault, p2p); return card(f[0], f[1], h('button', { class: 'btn ter', onclick: faultGo(fault) }, f[2])); }
   const k = 'err.' + f.code, why = solo.on && !solo.running ? 'solo.stopped' : f.code === 'server.unreachable' ? 'crew.load_server' : S.dict[k] || S.fallback[k] ? k : '';
-  return [note(t('crew.load_failed'), why ? t(why) : '', h('button', { class: 'btn ter', onclick: () => { delete S.lost[what]; refresh(); } }, t('crew.load_again')))];
+  return card(t('crew.load_failed'), why ? t(why) : '', h('button', { class: 'btn ter', onclick: () => { delete S.lost[what]; refresh(); } }, t('crew.load_again')));
 }
 
 // unknownMe: signed in to a crew server, but the app has no profile of the player: the server has not answered since
@@ -1558,7 +1661,7 @@ function apOverview(st) {
     // Nobody else there is not a fault: only a connection that is not up is shown in gold.
     if (fault) line.push(seg('w', t(fault === 'setup' ? 'ap.s_setup' : 'crew.problem_' + fault)));
     else if (p2p.running && p2p.resting && st.resting) line.push(rest());
-    // One way only (heardNote stands at the top): green would say that all is well (found by the 2.0 session, 25.12.).
+    // One way only (the message says it, standNotes): green would say that all is well (found by the 2.0 session, 25.12.).
     else line.push(p2p.running && !p2p.resting ? seg(p2p.heard === 'no' ? 'w' : 'ok', t(p2p.heard === 'no' ? 'heard.conn' : 'ap.s_conn'), p2p.meet_only ? t('meet.via') : p2p.tried > 0 ? t('ap.conn_peers', { n: p2p.reached, of: p2p.tried }) : t('ap.conn_alone')) : seg('w', t('ap.s_wait')));
   } else if (!solo.on && (st.logged_in || st.server)) {
     const ok = st.logged_in && !st.error && !!st.last_beat;
@@ -1572,51 +1675,6 @@ function apOverview(st) {
     else if (inCrew) line.push(h('span', { class: 'sg akt' }, h('button', { class: 'btn sec', title: t('ap.free_off'), onclick: free(true) }, ic('play', 's'), t('ap.o_start'))));
   }
   out.push(h('div', { class: 'stand' }, ...line));
-
-  // Notices only when something is missing (note). They stand first on the page.
-  const notes = [];
-  // Only once the app has looked: it finds the log about a second after its start, and the warning flashed up at
-  // every start until then (found by the Mac session, 24.12.).
-  const noLog = !!st.log_looked && !st.watcher && !st.log_file;
-  const toConn = () => { S.ap = 'crew'; S.jump = 'crew-conn'; if (fault === 'meet' && p2p.creator) { S.jump = 'crew-meet'; (S.fold = S.fold || {}).dc = true; } if (p2pRefused(p2p) && !p2p.creator) S.jump = 'crew-rejoin'; refresh(); }, toSet = () => { S.ap = 'ein'; refresh(); };
-  if (fault && fault !== 'unreachable') notes.push(alarm(...faultText(fault, p2p), faultGo(fault, toConn)));
-  else if (noLog) notes.push(alarm(t('alarm.log'), t('alarm.log_text'), t('ap.set'), toSet));
-  // The creator's app is newer than this one: what they change in the crew does not arrive here until the update. The
-  // game still counts, so it is a row and not the big warning (design §89).
-  if (p2p.outdated && !tooOld(fault)) notes.push(note(t('alarm.outdated'), t('alarm.outdated_text'), h('button', { class: 'btn ter', onclick: toUpdate }, t('alarm.outdated_btn'))));
-  if (fault === 'unreachable') notes.push(note(t('crew.problem_unreachable'), t('p2p.not_reachable'), h('button', { class: 'btn ter', onclick: toConn }, t('crew.to_connection'))));
-  if (!fault && p2p.heard === 'no') notes.push(heardNote(p2p));
-  notes.push(...crewOutRow(st)); // why the crew is gone; the way to a new one stands below (ap.alone)
-  // The player's own server does not answer: said as the crew pages say it ("under this address no crew server answers"
-  // fits typing an address in); alone with the local server not running, that is the reason (found by the Mac session).
-  // A sign-in that ended at Discord is no standing problem: the page said it once (loginEnded), and "not signed in" is below.
-  // Nor is a sign-in that ran out: the app has forgotten it by then, and the card below says so with its button.
-  const signedOut = !!st.server && !st.logged_in && !p2p.on && !solo.on && !solo.busy;
-  if (st.error && !/^auth\.(cancelled|discord)$/.test(st.error) && !(signedOut && st.error === 'auth.required') && !(fault === 'stopped' && ['p2p.start', 'p2p.outdated'].includes(st.error))) notes.push(note(t('ap.problem'), (st.solo || {}).on && !(st.solo || {}).running ? t('solo.stopped') : st.error === 'server.unreachable' ? t('crew.load_server') : errText(st.error)));
-  if (noLog && fault && fault !== 'unreachable') notes.push(note(t('ap.n_log'), t('ap.n_log_text'), h('button', { class: 'btn ter', onclick: () => { S.ap = 'ein'; refresh(); } }, t('ap.set'))));
-  // A Mac app still where it was unpacked runs from a read-only copy macOS makes (app_copy, macapp_darwin.go): it
-  // cannot update itself, and said nothing about it. Most start it exactly so (found by the Mac session, 26.12.).
-  // One press moves it there and starts it anew (nixny, 26.12.: "beides, knopf direkt in test.6 mit rein"); the way
-  // by hand is named only when that did not work, in the error's text.
-  const moveBtn = () => h('button', { type: 'button', class: 'btn ter', onclick: async () => {
-    msg(t('ap.n_copy_busy'), 'busy');
-    const r = await api('POST', '/api/app-move', {});
-    if (r.error) msg(errText(r.error), true);
-  } }, t('ap.n_copy_btn'));
-  if (st.app_copy) notes.push(note(t('ap.n_copy'), t('ap.n_copy_text'), moveBtn()));
-  // Dragged from the disk image into "Downloads" or onto the desktop it works there (app_loose names the folder), but
-  // who tidies up that folder deletes the app with it. nixny expected a word there (26.12.: "ich bekomme keine
-  // meldung das ich es unter downloads gestartet habe"). No warning, a calm row with the same button.
-  else if (st.app_loose) notes.push(h('div', { class: 'modrow neu' }, h('span', { class: 'mk' }, ic('haus')),
-    h('div', {}, h('b', {}, t('ap.n_loose_' + (st.app_loose === 'desktop' ? 'desktop' : 'downloads'))), h('span', {}, t('ap.n_loose_text'))), moveBtn()));
-  if (st.platform === 'windows' && !st.webview2) {
-    notes.push(note('WebView2', t('webview2.missing'), h('button', { class: 'btn ter', onclick: async () => {
-      const r = await api('POST', '/api/webview2/install', {}); msg(r.error ? errText(r.error) : t('webview2.started'), !!r.error);
-    } }, t('webview2.install'))));
-  }
-  const found = charNotes(st); // after the warnings: a hint, nothing is wrong
-  notes.push(...found);
-  out.splice(top, 0, ...notes);
 
   // Up to four numbers; what there is nothing of yet is left out.
   const d = ownStats(st), me = d && bm ? (d.players || []).find((p) => p.account === bm.id) : null;
@@ -1640,7 +1698,7 @@ function apOverview(st) {
   else if (me && me.last_death && prof) nums.push(num('grab', t('ap.f_last'), agoShort(me.last_death.ts), '', me.last_death.area));
   // The player's best places in the crew, and the other characters. Few rows, so the page fits.
   // Three in the narrow window (its menu lies above the page) and when a notice takes the room, so nothing scrolls.
-  const narrow = NARROW.matches, notice = out.length > 2, rows = narrow || notice ? 3 : 4;
+  const narrow = NARROW.matches, notice = standNow(st).length > 0, rows = narrow || notice ? 3 : 4;
   // The places alone (no other characters) have the card's whole width but not more height. In the narrow window they
   // stand in two columns: four are two rows, and with a notice above only one row fits, so two (three would need the
   // second row all the same; measured by the Mac session). Six where there is room, four with a notice.
@@ -1665,7 +1723,7 @@ function apOverview(st) {
   if (blind) return out;
   // Signed out at the crew's server: neither "you watch the crew" nor "you play alone" is true then. What is missing
   // is the sign-in, so it stands here, with its button.
-  if (signedOut) {
+  if (outOf(st)) {
     out.push(h('section', { class: 'card einl' }, h('span', { class: 'mk' }, ic('spieler')),
       h('div', {}, h('b', {}, t('ap.login')), h('span', {}, t(st.logging_in ? 'login.waiting' : 'ap.login_text'))), loginBtn(st)));
     return out;
@@ -1674,7 +1732,7 @@ function apOverview(st) {
   // No character is added by itself any more, with a server, without one or solo: a found one is suggested in the
   // profile (nixny, 23.12.), and the card says so.
   // Only where the profile page exists (not signed in to a server without a crew): the card's button leads there.
-  else if (!ch && !found.length && apPages(st).some(([id]) => id === 'prof')) out.push(invite('schwerter', 'ap.nochar', 'prof')); // the notice above says it already
+  else if (!ch && !newChars(st).length && apPages(st).some(([id]) => id === 'prof')) out.push(invite('schwerter', 'ap.nochar', 'prof')); // the message says it already
   if (!inCrew) out.push(invite('crew', 'ap.alone', 'crew'));
   return out;
 }
@@ -1686,7 +1744,7 @@ function apCrew(st) {
   if (!p2p.on && !solo.on && !solo.busy && !st.logged_in) return crewChoose(st);
   if (!p2p.on && !solo.on && !solo.busy && st.me && !st.me.crew) { // signed in to a crew server, in no crew yet
     S.join = S.join || {};
-    return [h('h2', {}, t('start.title', { name: st.me.name || '' })), ...crewOutRow(st), h('p', { class: 'lead' }, t('start.intro')), ...serverCrewJoin(st, S.join, 'pri')];
+    return [h('h2', {}, t('start.title', { name: st.me.name || '' })), h('p', { class: 'lead' }, t('start.intro')), ...serverCrewJoin(st, S.join, 'pri')];
   }
   const title = p2p.on ? p2p.crew || t('p2p.title') : solo.on || solo.busy ? t('solo.title') : (st.me && st.me.crew ? st.me.crew.name : t('ap.crew'));
   const out = [h('h2', {}, title)];
@@ -1752,18 +1810,6 @@ function crewLoaded(st) {
   }
   return null;
 }
-// crewOutRow: out of the last crew without having left it (the server says why until the player has seen it: removed
-// or deleted by the creator, or the crew ended because nobody played). Without it the page only said "in no crew
-// yet" to someone who was in one yesterday (found by the Mac session, 23.12.).
-function crewOutRow(st) {
-  const o = (st.me || {}).crew_out;
-  if (!o || !['removed', 'deleted', 'inactive'].includes(o.why)) return [];
-  // "Verstanden" tells the server that the player has read it; the app then fetches the profile anew.
-  const seen = h('button', { type: 'button', class: 'btn ter', onclick: async () => { await crewApi('POST', '/api/v2/me', { crew_out_seen: true }); refresh(); } }, t('crew.out_ok'));
-  return [h('div', { class: 'modrow warn' }, h('span', { class: 'mk f' }, ic('warn')),
-    h('div', {}, h('b', {}, t('crew.out_title', { crew: o.name || '' })), h('span', {}, t('crew.out_' + o.why))), h('span', {}), seen)];
-}
-
 // crewSig is what the app's state knows about the crew: with a server the crew and the own role (the profile is
 // fetched once a minute while the app is awake), without one the players, the crew's version and the last exchange
 // (the crew's copy is on this PC, asking it costs nothing). The version is in the state the moment a change
@@ -1894,8 +1940,11 @@ function crewProfile(st) {
   // names, with a button each (nixny, 28.12.: "charakter hinzufügen würde ich nur auto machen mit was ies wiklich im pc
   // gibt. das es angezeigt wird und man klicken kann auf hinzufügen").
   const chars = h('section', { class: 'card', id: 'prof-chars' }, h('p', { class: 'ch' }, ic('schwerter', 's'), t('profile.chars_title')), h('p', {}, t('profile.chars_intro')));
-  const taken = new Set(P.chars.map((c) => (c.name || '').toLowerCase()));
-  const sugg = (P.suggested || []).filter((sg) => !taken.has((sg.name || '').toLowerCase()));
+  const taken = new Set([...P.theirs, ...P.chars.map((c) => (c.name || '').toLowerCase())]);
+  const sugg = [...P.log, ...(((st.p2p || {}).on ? st.p2p : st.me || {}).suggested || [])].filter((sg) => {
+    const k = (sg.name || '').toLowerCase();
+    return k && !taken.has(k) && taken.add(k);
+  });
   // Added, it is in the profile and saved at once, with what else is open in the list (no extra "save").
   const take = async (sg) => {
     const row = { name: sg.name, class: sg.class || '', main: !P.chars.some((c) => c.main) };
@@ -1916,10 +1965,8 @@ function crewProfile(st) {
   const found = (sg) => h('div', { class: 'charrow' }, h('span', { class: 'mk' }, ic(clsIcon(sg.class))), h('b', {}, sg.name),
     h('span', {}, [sg.class, sg.level ? t('char.new_level', { level: sg.level }) : ''].filter(Boolean).join(' · ')),
     h('button', { type: 'button', class: 'btn ter', disabled: !!P.taking, 'aria-label': t('profile.suggest_take', { name: sg.name }), onclick: () => take(sg) }, t('profile.suggest_add')));
-  // The ones played last; the others, and whose notice was closed (design §71), stand in a fold: the log also names
-  // fellow players.
-  const shut = new Set((st.char_seen || []).map((x) => x.toLowerCase()));
-  const first4 = sugg.filter((sg) => !shut.has(sg.name.toLowerCase())).slice(0, 4), rest = sugg.filter((sg) => !first4.includes(sg));
+  // The four played last; the others stand in a fold.
+  const first4 = sugg.slice(0, 4), rest = sugg.slice(4);
   // One row per character (design §30 .chl/.chr): the list fits its own width, in one, two or four lines.
   const cf = (cls, label, inp) => h('label', { class: 'cf ' + cls }, h('span', {}, label), inp);
   // Each field is named after its character: the rows change places (below), and what was typed must not come back in the
@@ -1935,6 +1982,7 @@ function crewProfile(st) {
       // A saved character goes only on purpose, with its own call: saving never removes one (nixny, 22.12.: only
       // ever add, never replace), and its level, deaths and play time go with it.
       if (!await dialog({ title: t('profile.char_remove'), text: t('profile.char_remove_confirm', { name: ch.name || '…' }), ok: t('profile.char_remove') })) return;
+      await api('POST', '/api/chars/seen', { name: ch.name }); // found again at once, but no news: no notice on the overview
       const r = await crewApi('POST', '/api/v2/me/characters/remove', { id: ch.id });
       if (!r.ok) return msg(crewErr(r), true);
       msg(t('profile.char_removed', { name: ch.name || '' }));
@@ -2128,8 +2176,7 @@ function crewShare(st, D) {
   made.pick = made.pick || { stats: true, feed: true };
   made.sek = made.sek || 10;
   const local = (url) => { try { return (st.dash_url || '') + new URL(url).pathname; } catch (e) { return url; } };
-  const linkBox = (url, label) => (url ? [h('div', { class: 'fld' }, h('label', {}, label), h('input', { class: 'inp', value: url, readonly: true, onclick: (e) => e.target.select() })),
-    h('div', { class: 'arow' }, copyBtn(url))] : []);
+  const linkBox = (url, label) => (url ? [h('div', { class: 'fld' }, h('label', {}, label), h('div', { class: 'linkz' }, h('input', { class: 'inp', value: url, readonly: true, onclick: (e) => e.target.select() }), copyBtn(url)))] : []);
   const viewer = !(st.p2p || {}).on && !(st.solo || {}).on;
   // Whom the link shows (nixny, 23.12.): the whole crew, or only the player who makes it, for who streams and wants
   // only themselves in the picture. The server filters (only_me), so such a link gives away nothing about the others.
@@ -2143,11 +2190,13 @@ function crewShare(st, D) {
   return [h('div', { class: 'cards2' },
     h('section', { class: 'card' }, h('p', { class: 'ch' }, ic('stream', 's'), t('obs.title')), h('p', {}, t('obs.intro')), who,
       // For one player three of them are their own numbers instead of the crew's lists, and are named so (design §45).
-      ...blocks.map((b) => tgl(t(only && ['stats', 'deaths', 'levels'].includes(b) ? 'obs.block_me_' + b : 'obs.block_' + b), !!made.pick[b], (on) => { made.pick[b] = on; })),
-      h('div', { class: 'fld' }, h('label', { for: 'obssek' }, t('obs.sek')), h('input', { id: 'obssek', class: 'inp', type: 'number', min: 4, max: 60, step: 1, value: made.sek, oninput: (e) => { made.sek = e.target.value; },
+      ...blocks.map((b) => tgl(t(only && ['stats', 'deaths', 'levels'].includes(b) ? 'obs.block_me_' + b : 'obs.block_' + b), !!made.pick[b], (on) => { made.pick[b] = on; if (b === 'stats') refresh(); })),
+      // The seconds are the last row of the list, with the field where the others have their switch, and the button stands
+      // at the right as well (nixny, 28.12.). They only say how fast the stats change: without them the field is off.
+      h('label', { class: 'tgl zahl' }, h('span', {}, t('obs.sek')), h('input', { id: 'obssek', class: 'inp', type: 'number', disabled: !made.pick.stats, min: 4, max: 60, step: 1, value: made.sek, oninput: (e) => { made.sek = e.target.value; },
         onchange: (e) => { made.sek = String(Math.min(60, Math.max(4, Math.round(+e.target.value) || 10))); e.target.value = made.sek; } })),
       ...linkBox(made.obs, t('obs.made')),
-      h('div', { class: 'arow' }, h('button', { class: 'btn sec', onclick: async () => {
+      h('div', { class: 'arow rechts' }, h('button', { class: 'btn sec', onclick: async () => {
         // only_me goes along only when chosen: a crew server from before it refuses fields it does not know.
         const r = await crewApi('POST', '/api/v2/crew/obs', only ? { only_me: true } : {});
         if (!r.ok) return msg(only && (r.data || {}).error === 'input.invalid' ? t('obs.only_old') : crewErr(r), true);
@@ -2157,7 +2206,7 @@ function crewShare(st, D) {
         loadCrew(st);
       } }, t('obs.create')))),
     viewer ? h('section', { class: 'card' }, h('p', { class: 'ch' }, ic('auge', 's'), t('viewer.title')), h('p', {}, t('viewer.intro')), ...linkBox(made.viewer, t('viewer.made')),
-      h('div', { class: 'arow' }, h('button', { class: 'btn sec', onclick: async () => {
+      h('div', { class: 'arow rechts' }, h('button', { class: 'btn sec', onclick: async () => {
         const r = await crewApi('POST', '/api/v2/crew/obs', { kind: 'viewer' });
         if (!r.ok) return msg(crewErr(r), true);
         made.viewer = r.data.url;
@@ -3143,18 +3192,30 @@ async function loadProfile(st) {
   if (!me.ok) { S.prof = null; lost('prof', me); return; }
   S.lost = { ...S.lost, prof: null };
   const m = me.data;
-  // What can be added: the finds of the server or the crew, then everyone else the game log on this PC names, the one
-  // played last first (nixny, 28.12.: nothing is typed in any more, so old characters have to be there too). Those a
-  // crew mate lists are left out.
+  // What can be added: everyone the game log on this PC names, the one played last first (nixny, 28.12.: nothing is typed
+  // in any more, so old characters have to be there too), then the finds of the server or the crew. Those a crew mate
+  // lists are left out, and the app leaves out whoever only stood nearby (it saw them join the area). The log's list
+  // stays up to date by itself (scanChars).
   const mates = ((crew.data && crew.data.crew && crew.data.crew.members) || []).filter((x) => x.id !== m.id).flatMap((x) => x.characters || []);
-  const theirs = new Set([].concat(mates).map((c) => (c.name || '').toLowerCase()));
-  const sugg = [...(m.suggested || []), ...((log || {}).characters || [])].filter((sg) => sg.name && !theirs.has(sg.name.toLowerCase()));
   S.prof = { mode: crewMode(st), me: m, name: m.name || '', limits: (info.data || {}).limits || {}, picFile: null,
     members: ((crew.data && crew.data.crew && crew.data.crew.members) || []).length,
     chars: (m.characters || []).map((c) => ({ id: c.id, name: c.name || '', class: c.class || '', main: !!c.main, hidden: !!c.hidden, build_url: c.build_url || '' })),
-    suggested: sugg.filter((sg, i) => sugg.findIndex((x) => x.name.toLowerCase() === sg.name.toLowerCase()) === i), noLog: (log || {}).log === false,
+    theirs: mates.map((c) => (c.name || '').toLowerCase()), log: (log || {}).characters || [], noLog: (log || {}).log === false,
     titleCat: (cat.ok && cat.data) || null, titleWords: { ...twEn, ...tw }, title: m.title_chosen || '' };
   if (S.ap === 'prof') refresh(true);
+}
+
+// scanChars keeps "found on this PC" up to date by itself while the profile is open (nixny, 28.12.: "wenn es sich selbst
+// erneuert brauchen wir den knopf nicht"): a new character stands there seconds after its first level-up. The app only
+// reads what the log got since the last time, and the page is drawn anew only when the list changed.
+async function scanChars() {
+  const P = S.prof;
+  if (!P) return;
+  const r = await api('GET', '/api/log/characters');
+  if (!r.characters || JSON.stringify([r.characters, r.log === false]) === JSON.stringify([P.log, P.noLog])) return;
+  P.log = r.characters;
+  P.noLog = r.log === false;
+  refresh(true);
 }
 
 // saveProfile: name, picture, characters, in that order, each only when it changed; then the profile anew.
@@ -3469,7 +3530,7 @@ async function logTick() {
   S.logAsk = false;
   if (!S.logTimer || !st || st.error) return;
   const L = st.log_read || {}, box = document.querySelector('[data-log]'); // the settings' card
-  if (!L.busy) { clearInterval(S.logTimer); S.logTimer = 0; S.ownAt = 0; return refresh(true); } // ownAt: the overview's numbers are asked for anew
+  if (!L.busy) { clearInterval(S.logTimer); S.logTimer = 0; S.ownAt = S.bannerAt = 0; return refresh(true); } // the overview's numbers and characters are asked for anew
   S.state.log_read = L;
   logNote(L);
   if (!box) return;
@@ -3491,15 +3552,15 @@ function logNote(L) {
   const el = document.getElementById('ban');
   if (!el) return;
   const mine = el.dataset.kind === 'log', on = el.classList.contains('on');
-  if (!L.busy || S.logShut || (S.logHere && S.ap === 'ein') || (S.wiz && S.wiz.active)) { if (mine) el.classList.remove('on'); return; }
-  if (on && !mine) return;
+  if (!L.busy || S.logShut || (S.logHere && S.ap === 'ein') || (S.wiz && S.wiz.active)) { if (mine && on) banOff(el); return; }
+  if (on && !mine && !STANDS.includes(el.dataset.kind)) return;
   if (!on || !el.querySelector('.bar i')) {
     clearTimeout(msg.timer);
     msgHold.sync = null;
     el.classList.remove('hold', 'endgueltig');
     // "mit zahlen wie viel von wie viel" (nixny). The number runs on twice a second: it is not read out, the title is.
     el.replaceChildren(h('span', { class: 'mk' }, ic('zeit')), h('div', {}, h('b', {}, t('settings.read_row')), h('span', { class: 'zahl', 'aria-live': 'off' })),
-      h('button', { class: 'close', 'aria-label': t('ui.close'), onclick: () => { S.logShut = true; el.classList.remove('on'); } }, ic('x')), logBar(L));
+      h('button', { class: 'close', 'aria-label': t('ui.close'), onclick: () => { S.logShut = true; banOff(el); } }, ic('x')), logBar(L));
     el.dataset.kind = 'log';
     el.classList.add('on');
   }
@@ -3687,31 +3748,33 @@ function p2pOverview(p) {
   out.push(h('div', { class: 'arow' }, h('button', { class: 'btn ter', onclick: async () => { await api('POST', '/api/p2p/sync', {}); setTimeout(refresh, 2000); } }, ic('verteilen', 's'), t('p2p.sync_now'))));
   // Problems, each with the way to solve it.
   const toConn = (label) => h('button', { class: 'btn ter', onclick: () => showPart('crew-conn') }, label);
-  if (!p.addr && !p.meet_only) out.push(modrow('warn', t('crew.problem_unreachable'), t('p2p.not_reachable'), t('ap.note'), false, toConn(t('crew.to_connection'))));
-  if (p2pRefused(p)) out.push(modrow('warn', t('crew.problem_refused'), t('p2p.refused'), t('ap.note'), false));
-  if (p.heard === 'no') out.push(heardNote(p));
-  if (p.creator && p.tailnet_lent) out.push(modrow('warn', t('crew.problem_setup_title'), t(p.meet ? 'p2p.tailnet_lent_meet' : 'p2p.tailnet_lent'), t('ap.missing'), false, toConn(t('crew.setup_now'))));
+  if (!p.addr && !p.meet_only) out.push(prob(t('crew.problem_unreachable'), t('p2p.not_reachable'), toConn(t('crew.to_connection'))));
+  if (p2pRefused(p)) out.push(prob(t('crew.problem_refused'), t('p2p.refused')));
+  if (p.heard === 'no') out.push(heardProb(p));
+  if (p.creator && p.tailnet_lent) out.push(prob(t('crew.problem_setup_title'), t(p.meet ? 'p2p.tailnet_lent_meet' : 'p2p.tailnet_lent'), toConn(t('crew.setup_now'))));
   // Over Discord only is a makeshift, and the page keeps saying so (nixny: "eindringlich"), with the way out of it.
-  if (p.meet_only) out.push(modrow('warn', t('meet.only_title'), t(p.creator ? 'meet.only_text' : 'meet.only_text_member'), t('ap.note'), false,
+  if (p.meet_only) out.push(prob(t('meet.only_title'), t(p.creator ? 'meet.only_text' : 'meet.only_text_member'),
     // A member changes over with a code that brings Tailscale: the button leads to the field for it.
     p.creator ? toConn(t('meet.to_tailscale')) : h('button', { class: 'btn ter', onclick: () => { (S.fold = S.fold || {}).rejoin = true; refresh().then(() => showPart('crew-rejoin')); } }, t('alarm.refused_btn'))));
   // What the meeting point last said, if it went wrong (the crew moving on without this player is "refused" above).
-  if (p.meet_error && p.meet_error !== 'p2p.meet_out') out.push(modrow('warn', t('meet.problem'), errText(p.meet_error), t('ap.note'), false, toConn(t('crew.to_connection'))));
+  if (p.meet_error && p.meet_error !== 'p2p.meet_out') out.push(prob(t('meet.problem'), errText(p.meet_error), toConn(t('crew.to_connection'))));
   // What happened lately. (The members are listed once on the crew page, in the list that manages them.)
   const top = out.splice(0);
   const fault = p2pFault(p);
-  // What is wrong, and the makeshift, stand above the numbers: the big warning alone, or else the rows.
-  const rows = top.filter((x) => x.classList.contains('modrow')), rest = top.filter((x) => !rows.includes(x));
+  // What is wrong, and the makeshift, stand above the numbers: the one thing that stops everything alone, or else all.
+  const rows = top.filter((x) => x.classList.contains('probl')), rest = top.filter((x) => !rows.includes(x));
   // Removed: the field for the new code stands open right under the warning, which then needs no button of its own
   // (it was folded away at the end of the page, below the window's edge; found by the Mac session, 23.12.).
   const back = p2pRefused(p) && !p.creator ? p2pRejoinPart(p) : [];
   const text = fault ? faultText(fault, p) : [];
   if (fault === 'refused') text[2] = '';
-  top.splice(0, top.length, ...(fault && fault !== 'unreachable' ? [alarm(...text, () => {
+  const solve = () => {
     if (fault !== 'meet' || !p.creator) return showPart('crew-conn');
     (S.fold = S.fold || {}).dc = true;
     refresh().then(() => showPart('crew-meet'));
-  })] : rows), ...back, ...rest);
+  };
+  const probs = fault && fault !== 'unreachable' ? [prob(text[0], text[1], text[2] ? h('button', { class: 'btn ter', onclick: solve }, text[2]) : '')] : rows;
+  top.splice(0, top.length, ...(probs.length ? [h('section', { class: 'card' }, ...probs)] : []), ...back, ...rest);
   const feed = (p.feed || []).slice(0, 12).map((f) => {
     const ev = FEED_EV[f.type] || ['', 'meldung'];
     return h('div', { class: 'fe ' + ev[0] }, h('span', { class: 'mk' }, ic(ev[1])), h('div', {}, feedLine(f), h('time', {}, new Date(f.at * 1000).toLocaleString(S.lang, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))));
@@ -3734,8 +3797,8 @@ const leaveP2P = (text) => h('button', { class: 'btn ter dangerbtn', onclick: as
 // knows no name, no role, no address and no way in; until 24.12. the page showed all of that anyway, empty or wrong, and
 // "Sync now" (found by the Mac session). What still works is leaving. The app cannot tell whether this is the creator, who
 // otherwise hands the crew over first, so the question says what that would mean.
-const p2pStopped = () => [alarm(...faultText('stopped', {}), faultGo('stopped')),
-  h('section', { class: 'card' }, h('div', { class: 'setrow' }, h('div', {}, h('b', {}, t('crew.leave')), h('small', {}, t('p2p.leave_stopped'))), leaveP2P('p2p.leave_stopped')))];
+const p2pStopped = () => [
+  h('section', { class: 'card' }, prob(...faultText('stopped', {}).slice(0, 2), h('button', { class: 'btn ter', onclick: faultGo('stopped') }, faultText('stopped', {})[2])), h('div', { class: 'setrow' }, h('div', {}, h('b', {}, t('crew.leave')), h('small', {}, t('p2p.leave_stopped'))), leaveP2P('p2p.leave_stopped')))];
 
 // p2pConnection: Tailscale, the meeting point on Discord, the player's key, leaving and (creator) deleting the crew;
 // the setup guide.
@@ -4268,11 +4331,13 @@ async function refresh(quietly) {
     if (!keep || Date.now() - S.viewAt <= 400) { ap.classList.add('enter'); if (S.viewDir) ap.classList.add(S.viewDir); } else ap.style.animation = 'none';
   }
   main.replaceChildren(...nodes);
+  if (!keep && view === 'ap:prof') scanChars();
   uiStamp(main);
   medSeen();
   perfWatch();
   logWatch();
   logNote(st.log_read || {});
+  standShow();
   spinOn(main);
   if (was && (was.log_read || {}).busy && !(st.log_read || {}).busy) logEnded(st.log_read || {});
   if (keep) uiRestore(main, keep);
@@ -4383,5 +4448,6 @@ document.addEventListener('visibilitychange', perfWatch); // a window nobody see
       pending = false;
       refresh(true);
     }
+    if (S.view === 'ap:prof' && tick % 2 === 0 && !typing) scanChars();
   }, 2000);
 })();

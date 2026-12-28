@@ -179,6 +179,14 @@ func (c *Client) Heartbeat(playing, afk bool) error {
 	return err
 }
 
+// Found is a character of the game log that is not in the profile.
+type Found struct {
+	Name   string `json:"name"`
+	Class  string `json:"class,omitempty"`
+	Level  int    `json:"level,omitempty"`
+	Deaths int    `json:"deaths,omitempty"`
+}
+
 // Me is the logged-in account as the app needs it.
 type Me struct {
 	ID   string `json:"id"`
@@ -215,12 +223,7 @@ type Me struct {
 	} `json:"characters"`
 	// Suggested: characters found in the game log that the player has not taken into the profile (and nobody else of
 	// the crew has). The app tells of each once and the profile offers it with a switch.
-	Suggested []struct {
-		Name   string `json:"name"`
-		Class  string `json:"class,omitempty"`
-		Level  int    `json:"level,omitempty"`
-		Deaths int    `json:"deaths,omitempty"`
-	} `json:"suggested,omitempty"`
+	Suggested []Found `json:"suggested,omitempty"`
 	// No crew yet: may this account found one (a closed server lets only its operator), and does a crew moved from
 	// version 1 wait for the player to take over the old one.
 	CanCreateCrew bool `json:"can_create_crew"`

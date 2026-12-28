@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"poecrew/app/core"
+	"poecrew/crewstate"
 	"poecrew/media"
 	"poecrew/p2p"
 	"poecrew/server"
@@ -1068,7 +1069,7 @@ func (a *app) p2pState() map[string]any {
 	// last_sync is not until the round is over, and nothing tells the page then (found by the Mac session, 28.12.).
 	out["rev"] = rev
 	out["me"] = n.ID.ID()
-	out["suggested"] = n.Store.Suggested(n.ID.ID()) // for the notice; with a server it is in "me" (ui.go)
+	out["suggested"] = slices.DeleteFunc(n.Store.Suggested(n.ID.ID()), func(c *crewstate.Character) bool { return isFellow(c.Name) }) // for the notice; with a server it is in "me" (ui.go)
 	out["creator"] = doc.Creator == n.ID.ID()
 	out["players"] = n.Store.Players()
 	out["feed"] = n.Store.Feed(30)

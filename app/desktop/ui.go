@@ -280,6 +280,16 @@ func readBody(r *http.Request, v any) bool {
 	return json.NewDecoder(io.LimitReader(r.Body, 16<<10)).Decode(v) == nil
 }
 
+// withoutFellows is the player's profile for the page, without the found characters that belong to somebody else.
+func withoutFellows(me *core.Me) *core.Me {
+	if me == nil || !slices.ContainsFunc(me.Suggested, func(c core.Found) bool { return isFellow(c.Name) }) {
+		return me
+	}
+	out := *me
+	out.Suggested = slices.DeleteFunc(slices.Clone(me.Suggested), func(c core.Found) bool { return isFellow(c.Name) })
+	return &out
+}
+
 // fetchMe asks the server for the player's profile and tells whether it differs from the one before. A failed
 // refresh keeps the profile shown so far.
 func (a *app) fetchMe(c *core.Client) (changed bool) {
@@ -419,7 +429,7 @@ func (a *app) handleState(w http.ResponseWriter, r *http.Request) any {
 		"server":        a.set.Server,
 		"logged_in":     a.set.Token != "",
 		"logging_in":    a.loggingIn,
-		"me":            a.me,
+		"me":            withoutFellows(a.me),
 		"game":          map[string]bool{"running": playing, "known": known},
 		"resting":       !awake, // nothing is connected until the game starts (live.go)
 		"last_beat":     beat,

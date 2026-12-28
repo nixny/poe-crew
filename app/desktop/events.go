@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	"poecrew/app/core"
@@ -41,6 +42,11 @@ const queueMax = 5000
 // readLine returns what a line of the game log means for the crew: itself, if it is one of sentKinds, and the acts, map
 // runs and crashes it completes. Call with a.mu held.
 func (a *app) readLine(parser *core.LogParser, line string) []*core.LogEvent {
+	if strings.Contains(line, joinedWords) { // somebody else came into the area: not one of the player's own (fellows)
+		if e := parser.Parse(line); e != nil && e.Kind == "joined" {
+			fellows.Store(strings.ToLower(e.Character), true)
+		}
+	}
 	e := parser.Parse(line)
 	if e != nil && e.Kind == "count" { // small things that only count (counters.go)
 		a.countLog(e)
@@ -127,6 +133,10 @@ func (a *app) eventLoop() {
 					run.mu.Unlock()
 				}
 				tail = &core.LogTail{Path: p, Offset: off}
+				go func() { // who only stood nearby is known from the start on (fellows)
+					scanLogChars(p)
+					a.bump()
+				}()
 			}
 		}
 		urgent := false
@@ -195,7 +205,7 @@ func (a *app) eventLoop() {
 						a.lastEvent = e.Kind
 						a.bump()
 					}
-					if e.Kind == "level" && e.Character != "" && e.Level > 0 { // the profile banner shows it
+					if e.Kind == "level" && e.Character != "" && e.Level > 0 && !isFellow(e.Character) { // the profile banner shows it
 						a.set.LastChar = &core.CharSeen{Name: e.Character, Class: e.Class, Level: e.Level}
 						keep = true // written below, once the numbers and the place fit together again
 					}

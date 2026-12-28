@@ -52,6 +52,20 @@ type logCharSeen struct {
 	lines, last int // how many level lines name it, and the number of its last one
 }
 
+// fellows are the characters the game log saw joining the area (lower case). The game writes that of others only, never
+// of the character that is played, so none of them is the player's own (nixny, 28.12.: "auch mitspieler können dabei
+// sein?!?"). It fills with the scan below and while the game runs (eventLoop).
+var fellows sync.Map
+
+func isFellow(name string) bool {
+	_, ok := fellows.Load(strings.ToLower(name))
+	return ok
+}
+
+const joinedWords = " has joined the area."
+
+var joinedLine = []byte(joinedWords)
+
 var levelLine = []byte(" is now level ") // in every line that tells of a level-up (EnglishLogPatterns); cheap to look for
 
 // scanLogChars returns the characters the game log knows, the one that levelled last first, at most 20.
@@ -60,7 +74,7 @@ var levelLine = []byte(" is now level ") // in every line that tells of a level-
 // not found, with no way left to enter it by hand (found by the design session with a 200 MB log, 28.12.). A line is
 // only parsed if it holds the words of a level-up, so that is quick.
 //
-// The log also has the level-ups of everybody who stood nearby. The player's own characters are those it names most
+// The log also has the level-ups of everybody who stood nearby. Whoever it saw joining the area is left out (fellows). The player's own characters are those it names most
 // often, level after level, so of more than 20 the ones with the most level lines stay, and the three that levelled
 // last in any case (a character begun today has few lines yet).
 func scanLogChars(path string) ([]logChar, bool) {
@@ -86,10 +100,14 @@ func scanLogChars(path string) ([]logChar, bool) {
 			break
 		}
 		c.off += int64(len(line))
-		if err != nil || !bytes.Contains(line, levelLine) { // a part of a line longer than the buffer is none
+		if err != nil || !bytes.Contains(line, levelLine) && !bytes.Contains(line, joinedLine) { // a part of a line longer than the buffer is none
 			continue
 		}
 		e := parser.Parse(strings.TrimRight(string(line), "\r\n"))
+		if e != nil && e.Kind == "joined" {
+			fellows.Store(strings.ToLower(e.Character), true)
+			continue
+		}
 		if e == nil || e.Kind != "level" || e.Character == "" {
 			continue
 		}
@@ -103,7 +121,9 @@ func scanLogChars(path string) ([]logChar, bool) {
 	}
 	all := make([]*logCharSeen, 0, len(c.by))
 	for _, v := range c.by {
-		all = append(all, v)
+		if !isFellow(v.Name) {
+			all = append(all, v)
+		}
 	}
 	slices.SortFunc(all, func(a, b *logCharSeen) int { return b.last - a.last }) // who levelled last comes first
 	if len(all) > 20 {

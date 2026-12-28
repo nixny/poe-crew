@@ -1908,11 +1908,9 @@ tr.nw .bar>i,.nwv .bar>i{background:var(--mut);box-shadow:none;opacity:.5}
 .alarm .btn{min-height:48px;padding:0 24px;margin:0;border:0;background:var(--warn);color:#04061A;font-weight:700;box-shadow:none}
 .alarm .btn:hover{background:#FFDC93}
 /* Startseite: Die Warnung nimmt den Platz der Plätze und Charaktere, damit nichts scrollt. */
-@media (max-width:1199px){.ap:has(>.alarm) .duo .wr:nth-of-type(n+3),.ap:has(>.alarm):has(>.modrow.warn)>.duo{display:none}}
-.ap:has(>.alarm):has(>.modrow.warn) .duo .wr:nth-of-type(n+3){display:none}
 /* Ein Hinweis allein: im niedrigen Fenster zwei Zeilen statt drei, dann rollt die Startseite nicht */
-@media (max-height:839px){.ap:has(>.modrow:is(.warn,.neu)) .duo .wr:nth-of-type(n+3){display:none}}
-@media (max-width:900px){.ap:has(>.alarm)>.duo,.ap:has(>.banner.gross):has(>.modrow.warn)>.duo{display:none}
+@media (max-height:839px){#main.steht .duo .wr:nth-of-type(n+3){display:none}}
+@media (max-width:900px){#main.steht .ap:has(>.banner.gross)>.duo{display:none}
  .alarm{grid-template-columns:52px minmax(0,1fr) auto;gap:16px;padding:16px}.alarm>.mk{width:52px;height:52px;border-radius:14px}.alarm>.mk .i{width:30px;height:30px}.alarm h2{font-size:1.3rem}.alarm .btn{padding:0 18px}}
 
 /* Angemeldet im Assistenten: Haken zeichnet sich, ein Ring läuft weg, der Name groß, „trennen“ dicht darunter. .still = schon gezeigt. */
@@ -2442,11 +2440,14 @@ button.addclip{background:none;font-family:inherit;text-align:left}button.addcli
 @media (prefers-reduced-motion:reduce){.auflicht::after{animation:none}}
 /* Eine Markierung für alles, was offen oder gewählt ist (§146; nixny, 28.12.: „den haupt auch besser makieren wie bei medien … generell über app“):
    blauer Rand mit Schein. Rot bleibt für Knöpfe, Aufnahme und die Reiter. */
+/* Stream: „Sekunden je Seite“ ist eine Zeile der Liste, das Feld steht, wo sonst der Schalter sitzt; Knöpfe rechts (§148; nixny, 28.12.) */
+.tgl.zahl{padding-block:7px;cursor:default}.tgl.zahl>.inp{position:static;opacity:1;flex:none;width:76px;height:38px;padding:0 10px;text-align:center;appearance:textfield}.tgl.zahl>.inp::-webkit-inner-spin-button{appearance:none}
+.tgl.zahl:has(:disabled)>*{opacity:.45}.arow.rechts{justify-content:flex-end}.linkz{display:flex;gap:12px}.linkz>.inp{flex:1;min-width:0}.linkz>.btn{flex:none}
 /* Der Hauptcharakter steht oben für sich: Abstand und eine feine Linie, dann die anderen */
 .chr.gleitet{position:relative;z-index:2;background:linear-gradient(160deg,rgba(61,107,255,.16),rgba(61,107,255,.04) 70%),linear-gradient(var(--card2),var(--card2)),linear-gradient(var(--card),var(--card)),var(--bg);box-shadow:0 0 0 1px var(--fill2),0 14px 34px rgba(0,0,0,.55),0 0 34px rgba(61,107,255,.5)}
 .chr.main+.chr{position:relative;margin-top:26px}.chr.main+.chr::before{content:"";position:absolute;left:0;right:0;top:-18px;height:1px;background:linear-gradient(90deg,transparent,rgba(125,150,255,.5) 12%,rgba(125,150,255,.5) 88%,transparent)}
 html.app .card:has(>details.adv[open]:first-child),.chr.main{border-color:var(--fill2);box-shadow:0 0 0 1px var(--fill2),0 0 24px rgba(61,107,255,.3)}
-.choice.on{box-shadow:inset 0 0 0 2px var(--fill2),0 0 24px rgba(61,107,255,.3)}.charrow:has(input:checked){border-color:var(--fill2)}
+.choice.on{box-shadow:inset 0 0 0 2px var(--fill2),0 0 24px rgba(61,107,255,.3)}:is(.charrow:has(input:checked),.charrow:has(input:checked)+.buildfld){border-color:var(--fill2)}.charrow:has(input:checked):has(+.buildfld){border-bottom-color:transparent}
 .seg button[aria-pressed=true]{background:rgba(61,107,255,.28);box-shadow:inset 0 0 0 1px var(--fill2),0 0 12px rgba(61,107,255,.3)}
 .corner button[aria-pressed=true]{background:var(--fill2);border-color:var(--fill2);box-shadow:0 0 14px rgba(61,107,255,.55)}.corner button[aria-pressed=true]:is(:active,.druck){background:#2747C4}
 .keyf.rec{padding-block:0;border-color:var(--fill2);color:var(--fg);box-shadow:0 0 18px rgba(61,107,255,.4)}.keyf.rec:hover{box-shadow:0 0 18px rgba(61,107,255,.4)}
@@ -2467,6 +2468,16 @@ html.app .card:has(>details.adv[open]:first-child),.chr.main{border-color:var(--
 html .ban[data-kind=log]{--lauf:#FFA63D;width:min(440px,calc(100vw - 48px));padding-bottom:22px;border-color:rgba(255,166,61,.6)}.ban[data-kind=log]>div{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 14px}.ban[data-kind=log] .zahl{color:var(--fg);font-variant-numeric:tabular-nums;white-space:nowrap}.ban[data-kind=log] .mk{position:relative;background:rgba(255,166,61,.2)}.ban[data-kind=log] .mk .i{visibility:hidden}
 .ban[data-kind=log] .mk::after{content:"";position:absolute;inset:0;margin:auto;width:16px;height:16px;box-sizing:border-box;border-radius:50%;border:2px solid var(--lauf);border-right-color:transparent;animation:bspin .7s linear infinite}
 .ban[data-kind=log] .bar{position:absolute;left:16px;right:16px;bottom:9px;width:auto;height:3px;margin:0;border-radius:2px;overflow:hidden;background:rgba(242,245,255,.14)}.ban[data-kind=log] .bar i{border-radius:2px;background:var(--lauf);box-shadow:none;transition:width .5s linear}
+/* Eine Art Meldung (§149; nixny, 28.12.: „warum gibt es 2 meldung systeme“, „wir wollten doch nur die oben haben“): Was zu lösen
+   oder zu entscheiden ist, steht am selben Platz wie jede Meldung, bis es erledigt ist. Gold = es fehlt etwas, Blau = Hinweis. Die Seite
+   rückt so weit nach unten, wie die Meldung hoch ist (--bh), verdeckt wird nichts. */
+html.app .ban:is([data-kind=warn],[data-kind=neu]){width:min(664px,calc(100vw - 336px));max-width:none}@media (max-width:900px){html.app .ban:is([data-kind=warn],[data-kind=neu]){width:min(664px,calc(100vw - 106px));min-width:0}}.ban:is([data-kind=warn],[data-kind=neu]) span{line-height:1.4}
+html .ban[data-kind=warn]{border-color:var(--warn);box-shadow:0 0 24px rgba(247,199,103,.22),0 12px 32px rgba(0,0,0,.5)}html .ban[data-kind=neu]{border-color:var(--fill2);box-shadow:0 0 24px rgba(61,107,255,.3),0 12px 32px rgba(0,0,0,.5)}
+.ban[data-kind=warn] .mk{background:var(--warn);color:#04061A}.ban[data-kind=neu] .mk{background:var(--fill);color:#fff}
+.ban .btn{flex:none;min-height:40px;margin:0}.ban .vn{flex:none;font-size:var(--t-xs);color:var(--mut);white-space:nowrap}
+html.app #main.steht .ap{padding-top:calc(var(--bh,72px) + 8px)}
+@media (max-width:640px){.ban:is([data-kind=warn],[data-kind=neu]){flex-wrap:wrap}.ban:is([data-kind=warn],[data-kind=neu])>div{flex:1 1 60%}.ban:is([data-kind=warn],[data-kind=neu]) .btn{order:9;flex:1 1 100%}}
+.setrow.probl b{display:flex;align-items:center;gap:8px}.setrow.probl b .i{flex:none;color:var(--warn)}.setrow.probl .btn{flex:none}.setrow.probl>div{flex:1;min-width:0}
 /* Neun Plätze: eine Reihe, dann drei mal drei. Die Kronen, die dort nicht vorkommen, als Marken darunter. */
 .ptitle .chip2{margin-left:0}
 .ranks2.neun{grid-template-columns:repeat(9,minmax(0,1fr))}.neun .rk3{padding:14px 6px}.neun .rk3 span:last-child{line-height:1.3}.neun .rk3.nw b{font:600 var(--t-xs)/1.35 var(--ui)}

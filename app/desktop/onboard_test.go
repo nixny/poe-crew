@@ -90,6 +90,23 @@ func TestLogCharsFromTheWholeLog(t *testing.T) {
 	if chars, _ = scanLogChars(path); chars[0].Name != "AlterHeld" || chars[0].Level != 96 || !has("NeuerHeld", 30) || logChars.off <= was {
 		t.Errorf("after more lines: %v", chars[:3])
 	}
+	// Who the log saw joining the area is somebody else: left out of the list, and not the banner's character.
+	f, _ = os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
+	f.WriteString("\r\n" + line(n+3, ": Fremder99 has joined the area."))
+	f.Close()
+	if chars, _ = scanLogChars(path); has("Fremder99", 3) || !has("AlterHeld", 96) || !isFellow("fremder99") || isFellow("AlterHeld") {
+		t.Errorf("a fellow player is offered: %v", chars[:3])
+	}
+	a := testApp(t)
+	parser, _ := core.NewLogParser(core.EnglishLogPatterns)
+	a.readLine(parser, strings.TrimSpace(line(n+4, ": Mitläufer has joined the area.")))
+	if !isFellow("Mitläufer") {
+		t.Error("joined while the game runs, and not known as a fellow")
+	}
+	me := &core.Me{Suggested: []core.Found{{Name: "Mitläufer"}, {Name: "AlterHeld"}}}
+	if got := withoutFellows(me); len(got.Suggested) != 1 || got.Suggested[0].Name != "AlterHeld" || len(me.Suggested) != 2 {
+		t.Errorf("the profile for the page: %+v", got.Suggested)
+	}
 	os.WriteFile(path, []byte(line(1, ": Ganzneu (Monk) is now level 2")), 0o600) // the game began a new file
 	if chars, _ = scanLogChars(path); len(chars) != 1 || chars[0].Name != "Ganzneu" {
 		t.Errorf("a new, shorter file: %v", chars)
