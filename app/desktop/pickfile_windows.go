@@ -1,8 +1,10 @@
 package main
 
 import (
+	"fmt"
 	"runtime"
 	"syscall"
+	"unicode/utf16"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -51,10 +53,20 @@ func init() {
 		go func() { // the dialog runs on a thread of its own, in front of the app window
 			runtime.LockOSThread()
 			defer runtime.UnlockOSThread()
+			// Whatever goes wrong in here ends as an error of the dialog, never as the end of the app: then the page
+			// offers its field to type the path into.
+			defer func() {
+				if r := recover(); r != nil {
+					done <- result{"", fmt.Errorf("file dialog: %v", r)}
+				}
+			}()
 			cls, _ := windows.UTF16PtrFromString("PoECrew_app")
 			owner, _, _ := pFindWindowW.Call(uintptr(unsafe.Pointer(cls)), 0)
 			buf := make([]uint16, 4096)
-			filter := windows.StringToUTF16("Client.txt\x00Client.txt;*.txt\x00*.*\x00*.*\x00\x00")
+			// The filter is a list of texts with a NUL between them and two at its end. windows.StringToUTF16 panics on
+			// a NUL inside the text: "choose …" ended the whole app, since the first version (found by the Windows
+			// session with a real click, 28.12.).
+			filter := utf16.Encode([]rune("Client.txt\x00Client.txt;*.txt\x00*.*\x00*.*\x00\x00"))
 			ofn := openFileName{owner: owner, filter: &filter[0], file: &buf[0], maxFile: uint32(len(buf)),
 				flags: 0x00080000 | 0x00001000 | 0x00000800 | 0x00000008} // EXPLORER, FILEMUSTEXIST, PATHMUSTEXIST, NOCHANGEDIR
 			ofn.structSize = uint32(unsafe.Sizeof(ofn))
