@@ -305,6 +305,16 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       for (let i = 0; i < 3; i++) { ahead(31000); seen.push(await tries()); }
       eq(seen, [true, false, true, true, false], 'asked');
     },
+    'overview: the picture shows the higher level of the game log and the profile': async () => {
+      const level = async (log, prof) => {
+        const mine = me('a1', 'Anna', { characters: [{ id: 'k1', name: 'Kaikai', class: 'Titan', level: prof, main: true }] });
+        await at({ ...srv, me: mine, last_char: { name: 'kaikai', class: 'Warrior', level: log } }, 'ueb', { 'GET /api/crew/v2/me': mine });
+        await until(() => doc.querySelector('.lv'), 'the level at the picture');
+        return doc.querySelector('.lv').textContent;
+      };
+      eq(await level(2, 41), '41', 'an old log beside the profile');
+      eq(await level(42, 41), '42', 'a level-up the profile does not know yet');
+    },
     'rest: the open overview does not keep the app awake': async () => {
       await at(srv);
       const profiles = () => asked('GET', '/api/crew/v2/me').length;

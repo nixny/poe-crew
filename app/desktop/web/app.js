@@ -1726,7 +1726,11 @@ function apOverview(st) {
   const name = myName(st);
   const bm = bannerMe(st), own = ((bm || {}).characters || []).filter((c) => !c.hidden);
   const last = st.last_char;
-  let ch = last && ((bm || {}).characters || []).some((c) => (c.name || '').toLowerCase() === (last.name || '').toLowerCase()) ? last : null;
+  const lastProf = last && ((bm || {}).characters || []).find((c) => (c.name || '').toLowerCase() === (last.name || '').toLowerCase());
+  let ch = lastProf ? last : null;
+  // The profile can know a higher level than this computer saw: played on another one, or read from another log file
+  // (found by the Windows session, 28.12.: level 2 at the picture of a character of level 41).
+  if (ch && (lastProf.level || 0) > (last.level || 0)) ch = { ...last, level: lastProf.level, class: lastProf.class || last.class };
   if (!ch) {
     const main = own.find((c) => c.main) || own[0];
     if (main) ch = { name: main.name, class: main.class || '', level: main.level || 0 };
