@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"poecrew/report"
 )
 
 // A crash is in the log: the Windows app has no console, so nobody could ever say why it was gone. The crash happens in
@@ -48,7 +50,7 @@ func TestBigLogIsKeptOnce(t *testing.T) {
 	if st, err := os.Stat(p); err != nil || st.Size() != 0 {
 		t.Fatalf("the new log: %v, %v", st, err)
 	}
-	if !strings.Contains(a.appLog(), "panic: the last line") {
+	if !strings.Contains(a.appLog(report.NewNames(nil, nil)), "panic: the last line") {
 		t.Fatal("a report leaves out what the app said last")
 	}
 }

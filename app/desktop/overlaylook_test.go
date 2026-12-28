@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -62,6 +63,50 @@ func TestOverlayMenu(t *testing.T) {
 	}
 	if a.menuKey("esc") || a.menu.Open {
 		t.Fatal("Esc did not close")
+	}
+}
+
+// On the assistant's page about them the three keys only show that they work: they count, a card says what they do, and
+// the menu changes what stands in it, never a setting. Once the page is gone they work for real, and a menu left open
+// goes.
+func TestOverlayKeysTriedOut(t *testing.T) {
+	a := testApp(t)
+	a.set.Overlay = true
+	before := *a.set
+	events := func() map[string]any {
+		return a.handleOverlayEvents(httptest.NewRecorder(), httptest.NewRequest("GET", "/api/overlay/events?after=0", nil)).(map[string]any)
+	}
+	a.handleOverlayMenu(httptest.NewRecorder(), httptest.NewRequest("GET", "/api/overlay/menu", nil))
+	for _, id := range []int{hotkeyShowID, hotkeySoundID, hotkeyMenuID} {
+		a.hotkey(id)
+	}
+	if want := (menuUse{Show: 1, Sound: 1, Menu: 1}); a.menuUsed != want {
+		t.Fatalf("used: %+v, want %+v", a.menuUsed, want)
+	}
+	for range menuRows {
+		a.menuKey("right")
+		a.menuKey("down")
+	}
+	d := events()
+	cards, m := d["events"].([]overlayEvent), d["menu"].(overlayMenu)
+	if len(cards) != 2 || cards[0].Key != "try_show" || cards[1].Key != "try_sound" {
+		t.Fatalf("cards: %+v", cards)
+	}
+	if !m.Open || m.Look["volume"] != 90 || m.Look["muted"] != true || d["volume"] != 80 || d["muted"] != false {
+		t.Fatalf("the menu shows %+v, the overlay has %v", m, d)
+	}
+	a.menu.Row = slices.Index(menuRows, "defaults")
+	a.menuKey("enter")
+	if !reflect.DeepEqual(*a.set, before) {
+		t.Fatalf("a setting changed: %+v, before %+v", *a.set, before)
+	}
+	a.tryUntil = time.Time{} // the page is gone
+	if m := events()["menu"].(overlayMenu); m.Open || a.menu.Open {
+		t.Fatal("the menu stayed open")
+	}
+	a.hotkey(hotkeySoundID)
+	if !a.set.OverlayMuted {
+		t.Fatal("the key does nothing after the assistant")
 	}
 }
 

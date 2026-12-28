@@ -550,8 +550,8 @@ function buildCard(e, noGif) {
   card.dataset.who = e.name || '';
   if (e.kind === 'title') card.classList.add('r-' + (RARITIES.includes(e.rarity) ? e.rarity : 'G'));
   if (e.key) { // a notice of the app: its text from the language file
-    e.head = t('overlay.info.' + e.key + '_head', { key: e.arg || '' });
-    e.text = t('overlay.info.' + e.key + '_text', { key: e.arg || '' });
+    e.head = t('overlay.info.' + e.key + '_head', { key: keyText(e.arg || '') });
+    e.text = t('overlay.info.' + e.key + '_text', { key: keyText(e.arg || '') });
   }
   if (e.kind === 'info' || e.kind === 'error') {
     const mk = el('span', 'mk');
@@ -848,6 +848,9 @@ function showExample(key) {
 function ovKey(which) {
   const mac = /Mac/.test(navigator.platform || navigator.userAgent);
   const v = (look.keys || {})[which] || { show: mac ? 'Alt+Cmd+O' : 'Shift+F8', sound: mac ? 'Alt+Cmd+M' : 'Shift+F9', menu: mac ? 'Alt+Cmd+P' : 'Shift+F10' }[which];
+  return keyText(v, mac);
+}
+function keyText(v, mac = /Mac/.test(navigator.platform || navigator.userAgent)) {
   if (!mac) return v;
   const sym = { Ctrl: '⌃', Alt: '⌥', Shift: '⇧', Cmd: '⌘' };
   return v.split('+').map((p) => sym[p] || p).join('');
@@ -871,6 +874,7 @@ function applyLook(d) {
   if (!before.known) { // the first answer: no notices for how things already were
     look.known = true;
     s.style.display = look.hidden ? 'none' : '';
+    drawMenu(d.menu || {}); // its key may be what opened this window: there at once, not a second later
     return;
   }
   if (look.hidden !== before.hidden) {
@@ -895,16 +899,26 @@ function drawMenu(m) {
     return;
   }
   if (!box) { box = el('div', 'omenu'); box.id = 'omenu'; document.body.appendChild(box); }
+  const v = m.look || look; // tried out in the assistant: what the keys change is only shown
   box.className = 'omenu ' + look.corner;
   s.classList.add('menuopen');
-  const val = { volume: look.volume + ' %', size: look.size + ' %', opacity: look.opacity + ' %',
-    sounds: t(look.muted ? 'overlay.menu.off' : 'overlay.menu.on'), corner: { tr: '↗', tl: '↖', br: '↘', bl: '↙', tc: '↑', bc: '↓' }[look.corner] || '↗' };
+  const val = { volume: v.volume + ' %', size: v.size + ' %', opacity: v.opacity + ' %',
+    sounds: t(v.muted ? 'overlay.menu.off' : 'overlay.menu.on'), corner: { tr: '↗', tl: '↖', br: '↘', bl: '↙', tc: '↑', bc: '↓' }[v.corner] || '↗' };
   const rows = MENU_ROWS.map((r, i) => {
     const row = el('div', 'omr' + (i === m.row ? ' on' : ''));
     row.append(el('span', '', t('overlay.menu.' + r)), el('b', '', val[r] !== undefined ? val[r] : 'Enter'));
     return row;
   });
-  box.replaceChildren(el('div', 'omh', t('overlay.menu.title')), ...rows, el('div', 'omf', t('overlay.menu.keys', { menu: ovKey('menu') })));
+  let foot = el('div', 'omf', t('overlay.menu.keys', { menu: ovKey('menu') }));
+  if (m.look) { // the first time it is opened, in the assistant: how it is used, large
+    foot = el('div', 'omg');
+    for (const [caps, text] of [['↑ ↓', 'pick'], ['← →', 'change'], ['Enter', 'enter'], ['Esc', 'close']]) {
+      const ks = el('span', 'omk');
+      for (const k of caps.split(' ')) ks.append(el('kbd', '', k));
+      foot.append(ks, el('span', '', t('overlay.menu.g_' + text)));
+    }
+  }
+  box.replaceChildren(el('div', 'omh', t('overlay.menu.title')), ...rows, foot);
 }
 
 // ── Polling the app ─────────────────────────────────────────────────────────────────────────────────────────────

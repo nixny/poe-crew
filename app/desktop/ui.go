@@ -83,6 +83,9 @@ type app struct {
 	afkMax   int64             // the longest pause so far, in seconds (counters.go)
 	afkSent  int64             // the longest pause reported
 	menu     overlayMenu       // the overlay menu (Shift+F10), see windows.go
+	menuUsed menuUse           // the overlay's keys tried out in the assistant (windows.go)
+	tryUntil time.Time         // until then they are only tried out
+	trySet   core.Settings     // what the menu changes meanwhile
 	sounds   *soundCache       // crew sounds from the server, for the overlay
 	host2    *hostTailnet      // connection to a crew server that is only in the tailnet
 	hostMu   sync.Mutex        // one start of that connection at a time (hosttailnet.go startHostTailnet)
@@ -230,6 +233,7 @@ func (a *app) startUI() (string, error) {
 	}))
 	mux.HandleFunc("GET /api/p2p-blob/{sum}", a.handleP2PBlob)
 	mux.HandleFunc("GET /api/overlay/events", a.api(a.handleOverlayEvents))
+	mux.HandleFunc("GET /api/overlay/menu", a.api(a.handleOverlayMenu))
 	mux.HandleFunc("POST /api/overlay/test", a.api(a.handleOverlayTest))
 	mux.HandleFunc("POST /api/webview2/install", a.api(a.handleWebView2Install))
 	mux.HandleFunc("POST /api/update/download", a.api(a.handleUpdateDownload))
@@ -431,12 +435,12 @@ func (a *app) overlayLookView() map[string]any {
 	if scope == "" {
 		scope = "all"
 	}
-	off := map[string]bool{}
-	for _, k := range core.SoundKinds {
-		off[k] = s.SoundOff[k]
+	whose := map[string]string{} // by occasion and by kind of sound: all, me, others or off
+	for _, k := range slices.Concat(core.SoundEvents, core.SoundKinds) {
+		whose[k] = s.SoundWhose(k)
 	}
 	return map[string]any{"corner": corner, "size": size, "opacity": opacity, "volume": volume, "muted": s.OverlayMuted, "hidden": s.OverlayHidden,
-		"keys": a.hotkeysNow(), "scope": scope, "off": off}
+		"keys": a.hotkeysNow(), "scope": scope, "for": whose}
 }
 
 // meRetry is how long after a failed question to the server the page's next look asks again.
@@ -801,6 +805,7 @@ func (a *app) handleSettings(w http.ResponseWriter, r *http.Request) any {
 		Hidden       *bool             `json:"overlay_hidden"`
 		SoundScope   *string           `json:"sound_scope"`   // all, me or others
 		SoundOff     map[string]bool   `json:"sound_off"`     // kind of sound → switched off (only the kinds named change)
+		SoundFor     map[string]string `json:"sound_for"`     // occasion or kind of sound → all, me, others or off (only those named change)
 		Reset        bool              `json:"overlay_reset"` // all overlay settings back to the defaults
 		Hotkeys      map[string]string `json:"hotkeys"`
 		AnyTime      *bool             `json:"overlay_any_time"`
@@ -833,7 +838,7 @@ func (a *app) handleSettings(w http.ResponseWriter, r *http.Request) any {
 	if in.Reset {
 		a.set.OverlayCorner, a.set.OverlaySize, a.set.OverlayOpacity, a.set.OverlayVolume = "", 0, 0, 0
 		a.set.OverlayMuted, a.set.OverlayHidden = false, false
-		a.set.SoundScope, a.set.SoundOff = "", nil
+		a.set.SoundScope, a.set.SoundOff, a.set.SoundFor = "", nil, nil
 		if a.set.Hotkeys != nil {
 			a.set.Hotkeys = nil
 			go hotkeysChanged(a)
@@ -871,19 +876,17 @@ func (a *app) handleSettings(w http.ResponseWriter, r *http.Request) any {
 	}
 	if in.SoundScope != nil && slices.Contains([]string{"all", "me", "others"}, *in.SoundScope) {
 		a.set.SoundScope = strings.TrimPrefix(*in.SoundScope, "all") // everything is the default and is not written
+		a.set.SoundFor, a.set.SoundOff = nil, nil                    // for everything at once: a single choice is over
 	}
-	for k, off := range in.SoundOff {
-		if !slices.Contains(core.SoundKinds, k) {
-			continue
-		}
+	for k, off := range in.SoundOff { // the page sends sound_for; this stays for what was made for it before
 		if off {
-			if a.set.SoundOff == nil {
-				a.set.SoundOff = map[string]bool{}
-			}
-			a.set.SoundOff[k] = true
+			a.set.SetSoundWhose(k, "off")
 		} else {
-			delete(a.set.SoundOff, k)
+			a.set.SetSoundWhose(k, "all")
 		}
+	}
+	for k, whose := range in.SoundFor {
+		a.set.SetSoundWhose(k, whose)
 	}
 	if newCorner, newSize, _, _ := a.set.OverlayLook(); newCorner[1] != oldCorner[1] || newSize != oldSize {
 		go a.stopOverlay()

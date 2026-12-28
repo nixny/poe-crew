@@ -342,6 +342,12 @@ func registerMacKeys(a *app) {
 			macHotkey(extraKeySlot+i, i+1, code, macShift) // silent: these are extra
 		}
 	}
+	a.mu.Lock()
+	open := a.menu.Open
+	a.mu.Unlock()
+	if !open { // the menu went with the overlay's window (menuOver): its keys go back too
+		macMenuKeys(false)
+	}
 }
 
 func init() {

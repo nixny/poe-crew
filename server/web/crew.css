@@ -1025,7 +1025,7 @@ input[type=range]:disabled{cursor:not-allowed;opacity:.45}
 .ban{width:max-content;max-width:min(560px,calc(100vw - 28px));box-sizing:border-box}
 html.app .ban{top:36px;left:0;right:0;margin-inline:auto;width:fit-content;transform:translateY(-12px);min-width:min(340px,calc(100vw - 48px));max-width:min(460px,calc(100vw - 48px));background:linear-gradient(180deg,#141C4E,#0C1236);box-shadow:0 12px 32px rgba(0,0,0,.5)}
 html.app .ban.on{transform:none}
-@media (min-width:901px){html.app:has(.appwin) .ban{left:251px;right:21px}} /* Mitte des Inhalts, nicht des Fensters: links steht die Leiste */
+@media (min-width:901px){html.app:has(.appwin) :is(.ban,.bans){left:251px;right:21px}} /* Mitte des Inhalts, nicht des Fensters: links steht die Leiste */
 @media (max-width:900px){html.app:has(.appwin) .ban{top:148px}}
 .ban>div{flex:1;min-width:0}
 @media (max-width:640px){.ban{gap:10px}.ban b{font-size:1rem}}
@@ -2214,7 +2214,7 @@ html.app:has(.dlg #bugtext) .ban:is([data-kind=ok],[data-kind=err],[data-kind=bu
 html.app:has(.dlg #bugtext):not(:has(.dlg .tgl)) .ban:is([data-kind=ok],[data-kind=err],[data-kind=busy]){top:calc(50vh - 188px)} /* ohne die beiden Schalter ist das Fenster niedriger */
 /* „Problem melden“ passte mit beiden Schaltern nicht in 720 px: Die Knöpfe unten waren halb abgeschnitten. */
 html.app .dlg:has(#bugtext){max-height:calc(100vh - 24px)}
-html.app .dlg:has(#bugtext) .dh{padding:16px 20px 8px}html.app .dlg:has(#bugtext) .df{margin-top:4px;padding:12px 20px 16px}
+html.app .dlg:has(#bugtext) .dh{padding:16px 20px 8px}html.app .dlg:has(#bugtext) .df{margin-top:4px;padding:12px 20px 16px}html.app .dlg:has(#bugtext) .df>.btn{flex:1 1 0;justify-content:center}
 html.app #bugtext{height:calc(3lh + 22px)}
 
 /* ═══ §73 Performance (24.12.; nixny: „als reiter ganz unten als letztes unter einstellungen“) ═══
@@ -2464,11 +2464,12 @@ html .ban[data-kind=log]{--lauf:#FFA63D;width:min(440px,calc(100vw - 48px));padd
 .ban[data-kind=log] .mk::after{content:"";position:absolute;inset:0;margin:auto;width:16px;height:16px;box-sizing:border-box;border-radius:50%;border:2px solid var(--lauf);border-right-color:transparent;animation:bspin .7s linear infinite}
 .ban[data-kind=log] .bar{position:absolute;left:16px;right:16px;bottom:9px;width:auto;height:3px;margin:0;border-radius:2px;overflow:hidden;background:rgba(242,245,255,.14)}.ban[data-kind=log] .bar i{border-radius:2px;background:var(--lauf);box-shadow:none;transition:width .5s linear}
 /* Eine Art Meldung (§149; nixny, 28.12.: „warum gibt es 2 meldung systeme“, „wir wollten doch nur die oben haben“): Was zu lösen
-   oder zu entscheiden ist, steht am selben Platz wie jede Meldung, bis es erledigt ist. Gold = es fehlt etwas, Blau = Hinweis. Die Seite
-   rückt so weit nach unten, wie die Meldung hoch ist (--bh), verdeckt wird nichts. */
+   oder zu entscheiden ist, steht am selben Platz wie jede Meldung, bis es erledigt ist. Orange = es fehlt etwas (nixny, 28.12.: „alle warnungen im orange“), wie beim Einlesen; Blau = Neuigkeit. Die Seite
+   rückt so weit nach unten, wie die Meldung hoch ist (--bh), verdeckt wird nichts. So breit wie der Inhalt: schmal in der Mitte gefiel nixny
+   nicht (28.12.: „dann doch lieber so wie anfangs“). */
 html.app .ban:is([data-kind=warn],[data-kind=neu]){width:min(664px,calc(100vw - 336px));max-width:none}@media (max-width:900px){html.app .ban:is([data-kind=warn],[data-kind=neu]){width:min(664px,calc(100vw - 106px));min-width:0}}.ban:is([data-kind=warn],[data-kind=neu]) span{line-height:1.4}
-html .ban[data-kind=warn]{border-color:var(--warn);box-shadow:0 0 24px rgba(247,199,103,.22),0 12px 32px rgba(0,0,0,.5)}html .ban[data-kind=neu]{border-color:var(--fill2);box-shadow:0 0 24px rgba(61,107,255,.3),0 12px 32px rgba(0,0,0,.5)}
-.ban[data-kind=warn] .mk{background:var(--warn);color:#04061A}.ban[data-kind=neu] .mk{background:var(--fill);color:#fff}
+html .ban[data-kind=warn]{border-color:#FFA63D;box-shadow:0 0 24px rgba(255,166,61,.24),0 12px 32px rgba(0,0,0,.5)}html .ban[data-kind=neu]{border-color:var(--fill2);box-shadow:0 0 24px rgba(61,107,255,.3),0 12px 32px rgba(0,0,0,.5)}
+.ban[data-kind=warn] .mk{background:#FFA63D;color:#04061A}.ban[data-kind=neu] .mk{background:var(--fill);color:#fff}
 .ban .btn{flex:none;min-height:40px;margin:0}.ban .vn{flex:none;font-size:var(--t-xs);color:var(--mut);white-space:nowrap}
 html.app #main.steht .ap{padding-top:calc(var(--bh,72px) + 8px)}
 /* Steht ein Fenster offen, bleiben stehende Meldungen und die vom Einlesen an ihrem Platz, unter dem Schleier (§152; nixny, 28.12.:
@@ -2588,3 +2589,57 @@ table.chtab td small{display:block;color:var(--mut);font-size:var(--t-xs)}table.
 .roh th,.roh td{padding:12px;text-align:left;border-bottom:1px solid var(--line)}
 .roh th{color:var(--mut);font-weight:600;background:var(--card2)}
 .roh tr:last-child td{border-bottom:0}
+
+/* Kurztest, zwei Seiten. Erste: der eigene Bildschirm in klein, die Karte liegt dort, wo sie kommt. Die freien Plätze sind
+   gestrichelt und tragen ihren Namen, damit man sieht, dass man sie wählen kann. Darunter wessen Töne und wie laut. „Testen“ steht im Fuß. */
+.sfrage{margin:0;font-size:var(--t-s);font-weight:600;color:var(--fg)}
+.schirm{position:relative;display:grid;grid-template:1fr 1fr/repeat(3,1fr);height:188px;margin-top:16px;padding:10px;gap:8px;border:1px solid var(--line2);border-radius:14px;background:radial-gradient(90% 120% at 50% 110%,rgba(61,107,255,.28),transparent 70%),var(--bg);box-shadow:inset 0 0 0 4px rgba(4,6,26,.6)}
+.sort{display:flex;padding:8px;border:1px dashed var(--line2);border-radius:10px;background:none;cursor:pointer;transition:border-color .15s,background .15s}
+.sort:nth-child(3n+2){justify-content:center}.sort:nth-child(3n){justify-content:flex-end}.sort:nth-child(n+4){align-items:flex-end}.sort:nth-child(-n+3){align-items:flex-start}
+.sfrei{font-size:var(--t-xs);color:var(--mut)}
+.sort:hover{border-color:var(--fill2);background:var(--sel)}.sort:hover .sfrei{color:var(--fg)}
+.sort[aria-pressed=true]{cursor:default;border:1px solid transparent;padding:0;background:none}
+.skarte{display:grid;grid-template-columns:26px 1fr;gap:5px 9px;width:132px;padding:9px 10px;border-radius:8px;background:var(--sel);border:1px solid var(--fill2);box-shadow:0 0 18px rgba(61,107,255,.35)}
+.skarte i{grid-row:span 2;width:26px;height:26px;border-radius:50%;background:var(--fill2)}
+.skarte b,.skarte u{height:7px;border-radius:4px;background:var(--fg)}.skarte u{width:62%;background:var(--mut)}
+.schirm.laeuft .skarte{animation:skpuls 1.1s ease-in-out infinite}
+@keyframes skpuls{50%{box-shadow:0 0 30px 4px rgba(61,107,255,.75);transform:scale(1.05)}}
+.slaut{display:flex;align-items:center;gap:20px;margin-top:16px}
+.slaut .sl{flex:1;min-width:0;margin:0;grid-template-columns:auto minmax(0,1fr) 52px;align-items:center;gap:16px}
+.slaut .tgl{flex:none;padding:0;border:0}.slaut:has(>.tgl input:not(:checked)) .sl{opacity:.4}
+.swen{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 16px;margin-top:16px}
+.swen .hlp{flex:1 0 100%;margin:0;color:var(--mut)}
+/* Zweite: die drei Tasten zum Ausprobieren. .dran ist die nächste, .ok kommt, wenn die App die Taste gesehen hat. */
+.lern{list-style:none;display:grid;grid-template-columns:max-content max-content minmax(0,1fr) max-content;gap:10px;margin:20px 0 0;padding:0}
+.lern li{display:grid;grid-column:1/-1;grid-template-columns:subgrid;column-gap:16px;align-items:center;min-height:76px;padding:10px 16px;border:1px solid var(--line);border-radius:var(--r-card);background:var(--bg);transition:border-color .2s,background .2s}
+.lwas{display:grid;gap:2px;min-width:0}.lwas b{font-size:var(--t-m);font-weight:600}.lwas small{color:var(--mut);font-size:var(--t-s)}
+.lern li.dran{border-color:var(--fill2);background:var(--sel)}
+.lern .keyf{min-width:92px;min-height:36px;padding:0 12px;font-size:var(--t-s);white-space:nowrap}
+.kaps{display:flex;gap:6px}
+.kaps kbd{display:grid;place-items:center;min-width:40px;height:40px;padding:0 10px;font-size:var(--t-m);border-radius:8px;background:var(--card2);border:1px solid var(--line2);box-shadow:0 3px 0 var(--line2)}
+.lern li.dran kbd{border-color:var(--fokus);box-shadow:0 3px 0 var(--fill)}
+.lern li.ok .tstate{border:0;background:var(--ok) center/16px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230B1020' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E");animation:pop .35s ease-out}
+.lern.still li.ok .tstate{animation:none}
+@media (max-height:640px){.schirm{height:128px;margin-top:6px;padding:8px}.sort{padding:5px 8px}.skarte{padding:6px 8px;grid-template-columns:22px 1fr;gap:4px 8px;width:116px}.skarte i{width:22px;height:22px}.skarte b,.skarte u{height:6px}.slaut{margin-top:8px}.swen{margin-top:6px}.lern{gap:6px;margin-top:10px}.lern li{min-height:60px;padding-block:6px;column-gap:12px}.kaps kbd{min-width:32px;height:32px;font-size:var(--t-s)}}
+@media (prefers-reduced-motion:reduce){.schirm.laeuft .skarte,.lern li.ok .tstate{animation:none}}
+@media (max-height:640px){.swen .seg{padding:2px}.swen .seg button{min-height:28px;padding-block:3px}.swen{gap:2px 16px}}
+/* Was du hörst: je Anlass und Art des Tons eine Zeile, links was, rechts wessen. */
+.hoer{display:flex;align-items:center;justify-content:space-between;gap:6px 16px;padding:10px 0;border-top:1px solid var(--line)}
+.hoer>span{flex:1 1 auto;min-width:0}.hoer b{display:block;font-size:var(--t-m)}.hoer small{display:block;margin-top:2px;font-size:var(--t-xs);color:var(--mut)}
+.hoer .seg{flex:none}.tsub+.hoer{border-top:0}
+/* „Alles auf einmal“ gilt für alle Anlässe darunter: eigenes blaues Feld, größer als die Zeilen. */
+.hoer.alles{margin:4px 0 24px;padding:16px;border:1px solid rgba(61,107,255,.6);border-radius:12px;background:linear-gradient(100deg,rgba(61,107,255,.34),rgba(61,107,255,.12));box-shadow:0 0 24px rgba(61,107,255,.2)}
+.hoer.alles b{font-size:var(--t-l,18px)}.hoer.alles small{margin-top:4px;font-size:var(--t-s);color:var(--fg)}
+.hoer.alles .seg{background:var(--bg)}.hoer.alles .seg button{min-height:36px;color:var(--fg)}
+.hoer.alles .seg button[aria-pressed=true]{background:var(--fill2);color:#fff}
+@media (max-width:640px){.hoer{flex-wrap:wrap}.hoer>span{flex-basis:100%}}
+.fld>.schirm{margin-top:0;max-width:640px}
+/* Mehrere Meldungen, die stehen bleiben, liegen untereinander (nixny, 28.12.: „meldungen können und dürfen sich ja stacken“): #bans am Platz
+   von #ban. Kommt oben eine dazu, die von selbst geht, rückt der Stapel so lange um ihre Höhe nach unten (--ab). */
+.bans{position:fixed;top:36px;left:0;right:0;z-index:7;display:grid;gap:8px;justify-items:center;pointer-events:none;transform:translateY(var(--ab,0));transition:transform .3s ease-out}
+@media (max-width:900px){html.app:has(.appwin) .bans{top:148px}}
+html.app .bans>.ban{position:relative;inset:auto;margin:0;transform:none;animation:bans .3s ease-out}
+@keyframes bans{from{opacity:0;transform:translateY(-12px)}}
+@media (prefers-reduced-motion:reduce){.bans{transition:none}html.app .bans>.ban{animation:none}}
+/* Nachfrage: Der Satz „gedrückt halten“ steht über den Knöpfen. */
+.dlg>.df:has(>.halt){flex-wrap:wrap}.df>.halt{flex:1 0 100%;margin:0;font-size:var(--t-s);color:var(--fg)}

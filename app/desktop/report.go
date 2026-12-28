@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -37,21 +38,62 @@ var reportClient = countedClient("other", 20*time.Second)
 // reportsPerDay: at most this many reports a day from one app.
 const reportsPerDay = 5
 
-// dashReportInfo answers /local/report: which ways there are, and the name the app knows from its own Discord
-// sign-in, as a suggestion for the contact field. The dashboard cannot tell that by itself: a solo account or one
-// taken over from version 1 has a name but no Discord (found in the Mac test, 23.12.: the solo name stood there as
-// "from your Discord sign-in").
+// dashReportInfo answers /local/report: which ways there are.
 func (a *app) dashReportInfo(w http.ResponseWriter) {
+	writeJSONStatus(w, http.StatusOK, map[string]any{"discord": reportWebhook != "", "support_url": supportURL, "issues_url": issuesRepo + "/issues"})
+}
+
+// reportNames is everybody the app knows by name: the player and their characters, the crew and its members, and where
+// the crew's server is. The logs of a report carry numbers instead (report.Names).
+func (a *app) reportNames() *report.Names {
 	a.mu.Lock()
-	contact := a.set.DiscordName
+	run := a.p2p
+	own := []string{a.set.DiscordName, a.set.P2PName, a.set.SoloName}
+	var others []string
+	if c := a.set.LastChar; c != nil {
+		own = append(own, c.Name)
+	}
+	if u, err := url.Parse(a.set.Server); err == nil && !a.set.Solo {
+		others = append(others, u.Hostname())
+	}
+	if me := a.me; me != nil {
+		own = append(own, me.Name)
+		for _, c := range me.Characters {
+			own = append(own, c.Name)
+		}
+		for _, c := range me.Suggested {
+			own = append(own, c.Name)
+		}
+		if me.Crew != nil {
+			others = append(others, me.Crew.Name)
+		}
+	}
 	a.mu.Unlock()
-	writeJSONStatus(w, http.StatusOK, map[string]any{"discord": reportWebhook != "", "support_url": supportURL,
-		"issues_url": issuesRepo + "/issues", "contact": contact})
+	if run != nil {
+		others = append(others, p2pNames(run)...)
+	}
+	return report.NewNames(own, others)
+}
+
+// p2pNames are the members of a crew without a server, their characters and the crew's name.
+func p2pNames(run *p2pRun) (names []string) {
+	if run.node == nil {
+		return nil
+	}
+	doc, _ := run.node.Store.Doc()
+	names = append(names, doc.Name)
+	for _, p := range run.node.Store.Players() {
+		names = append(names, p.Name)
+		for c := range p.Characters {
+			names = append(names, c)
+		}
+	}
+	return names
 }
 
 // appLog is the app's own log, made fit to send (report.CleanLog: no keys, invitations, addresses, home folder
 // or user name). The game's log is never part of a report: it holds the chat.
-func (a *app) appLog() string {
+func (a *app) appLog(names *report.Names) string {
 	p := filepath.Join(filepath.Dir(a.settingsPath), "app.log")
 	b, err := os.ReadFile(p)
 	if err != nil {
@@ -62,12 +104,12 @@ func (a *app) appLog() string {
 		b = append(old, b...)
 	}
 	home, name := whoami()
-	return report.CleanLog(string(b), home, name)
+	return report.CleanLog(names.Hide(string(b)), home, name)
 }
 
-// gameLog is the newest part of the game's log without any chat line (report.FilterGameLog), to compare with the
+// gameLog is the newest part of the game's log without any chat (report.FilterGameLog), to compare with the
 // app's log: what the game wrote against what the app made of it.
-func (a *app) gameLog() string {
+func (a *app) gameLog(names *report.Names) string {
 	a.mu.Lock()
 	userPath := a.set.LogPath
 	a.mu.Unlock()
@@ -89,7 +131,7 @@ func (a *app) gameLog() string {
 		return ""
 	}
 	home, name := whoami()
-	return report.FilterGameLog(string(b), home, name)
+	return report.FilterGameLog(string(b), home, name, names)
 }
 
 // whoami is the home folder and user name the logs must not show.
@@ -104,27 +146,40 @@ func whoami() (home, name string) {
 	return home, name
 }
 
+// reportLogs reads both logs with the same numbers for the same names. The game's log goes first: it names players the
+// app does not know, and they are to be missing in the app's log too.
+func (a *app) reportLogs(names *report.Names, withApp, withGame bool) (appText, gameText string) {
+	gameText = a.gameLog(names)
+	if withApp {
+		appText = a.appLog(names)
+	}
+	if !withGame {
+		gameText = ""
+	}
+	return appText, gameText
+}
+
 // dashReportLog answers /local/report/log: the app's log and the game's log (without chat) as they would go with
 // a report, to look at first.
 func (a *app) dashReportLog(w http.ResponseWriter) {
-	writeJSONStatus(w, http.StatusOK, map[string]string{"log": a.appLog(), "game_log": a.gameLog()})
+	appText, gameText := a.reportLogs(a.reportNames(), true, true)
+	writeJSONStatus(w, http.StatusOK, map[string]string{"log": appText, "game_log": gameText})
 }
 
-// dashReport sends a report from the dashboard: {"text", "contact", "with_log", "with_game_log", "log"} → {"ok",
+// dashReport sends a report from the dashboard: {"text", "with_log", "with_game_log"} → {"ok",
 // "sent", "issue_url"}. with_log (on unless false): the app's own log goes along; with_game_log (on unless false):
-// the game's log without chat, to compare; both as /local/report/log shows them. log: text the player pasted.
+// the game's log without chat, to compare; both as /local/report/log shows them. Nothing else can go along: a log pasted by the player would not pass the
+// chat's filter. Known names, addresses and keys are replaced in all of it, the text included.
 // github: only prepare the public issue, also where Discord is possible (the player's choice). When it cannot go to Discord, the answer still carries the prepared issue (which
 // never has a log: it is public).
 func (a *app) dashReport(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Text     string `json:"text"`
-		Log      string `json:"log"`
-		Contact  string `json:"contact"`
 		WithLog  *bool  `json:"with_log"`
 		WithGame *bool  `json:"with_game_log"`
 		GitHub   bool   `json:"github"` // the player chose the public issue instead (no log, nothing is sent)
 	}
-	if err := json.NewDecoder(io.LimitReader(r.Body, report.MaxLog+64<<10)).Decode(&in); err != nil {
+	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&in); err != nil {
 		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "input.invalid"})
 		return
 	}
@@ -136,38 +191,29 @@ func (a *app) dashReport(w http.ResponseWriter, r *http.Request) {
 	case a.set.Solo:
 		mode = "solo"
 	}
-	// The contact is still the name of the player's Discord sign-in (the app's own, or the server's): the report
-	// links that profile. Any other contact, or none, goes without it.
-	discordID := ""
-	if c := strings.TrimSpace(in.Contact); c != "" && !in.GitHub {
-		switch {
-		case a.set.DiscordID != "" && strings.EqualFold(c, a.set.DiscordName):
-			discordID = a.set.DiscordID
-		case a.me != nil && a.me.DiscordID != "" && strings.EqualFold(c, a.me.Name):
-			discordID = a.me.DiscordID
-		}
-	}
 	a.mu.Unlock()
 	if in.GitHub {
 		off := false
-		in.Log, in.WithLog, in.WithGame = "", &off, &off
+		in.WithLog, in.WithGame = &off, &off
 	}
-	logText := strings.TrimSpace(in.Log)
-	if in.WithLog == nil || *in.WithLog {
-		own := a.appLog()
-		if logText != "" {
-			own = "--- pasted by the player ---\n" + logText + "\n\n--- app log ---\n" + own
+	names := a.reportNames()
+	home, user := whoami()
+	logText, gameText := "", ""
+	withLog, withGame := in.WithLog == nil || *in.WithLog, in.WithGame == nil || *in.WithGame
+	if withLog || withGame {
+		logText, gameText = a.reportLogs(names, withLog, withGame)
+	}
+	text := in.Text
+	if n := len([]rune(text)); n <= report.MaxText { // the player's words too: names the app knows, addresses, keys
+		text = report.CleanLog(names.Hide(text), home, user)
+		if r := []rune(text); len(r) > report.MaxText {
+			text = string(r[:report.MaxText])
 		}
-		logText = own
 	}
 	if len(logText) > report.MaxLog {
 		logText = logText[len(logText)-report.MaxLog:]
 	}
-	gameText := ""
-	if in.WithGame == nil || *in.WithGame {
-		gameText = a.gameLog()
-	}
-	rep, err := report.Report{Text: in.Text, Log: logText, GameLog: gameText, Contact: in.Contact, DiscordID: discordID, Version: version,
+	rep, err := report.Report{Text: text, Log: logText, GameLog: gameText, Version: version,
 		Mode: mode, OS: runtime.GOOS}.Clean()
 	if err != nil {
 		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "bug.too_short"})

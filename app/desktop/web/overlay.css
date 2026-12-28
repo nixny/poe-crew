@@ -184,6 +184,10 @@ body { color: var(--fg); font: 400 16px/1.35 var(--body); }
 .omr b { font-weight: 600; color: var(--mut); white-space: nowrap; }
 .omr.on b { color: var(--fg); }
 .omf { margin: 8px 4px 0; font-size: var(--t-xs); color: var(--mut); }
+/* Beim Ausprobieren im Assistenten erklärt sich das Menü selbst: Tasten groß, daneben, was sie tun. */
+.omg { display: grid; grid-template-columns: max-content 1fr; align-items: center; gap: 6px 12px; margin: 10px 0 0; padding: 12px 10px 2px; border-top: 1px solid var(--line2); }
+.omk { display: flex; gap: 4px; }
+.omk kbd { display: grid; place-items: center; min-width: 26px; height: 26px; box-sizing: border-box; padding: 0 7px; border-radius: 6px; border: 1px solid #3D6BFF; background: #16295A; font: 600 var(--t-xs)/1 var(--body, inherit); color: var(--fg); }
 @media (max-width: 380px) {
   .omenu { width: calc(100% - 16px); padding: 10px 6px; }
   .omenu.tr, .omenu.br { right: 8px; } .omenu.tl, .omenu.bl { left: 8px; }

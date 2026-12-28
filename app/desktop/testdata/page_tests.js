@@ -45,6 +45,113 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       await q;
       eq(asked('POST', '/api/server').length, 2, 'after going back');
     },
+    'wizard: the overlay keys are a page of their own, and each one pressed gets its check': async () => {
+      const keys = { show: 'Alt+Cmd+O', sound: 'Alt+Cmd+M', menu: 'Alt+Cmd+P' }, used = { show: 0, sound: 2, menu: 3 };
+      await at({ overlay: true, overlay_look: { keys } }, 'ueb', { 'GET /api/overlay/menu': () => ({ used: { ...used } }) });
+      await wiz({ step: 6, mode: 'solo', applied: 'solo' });
+      ok(byId('wtest').className.includes('pri') && !byId('wnext'), 'before the card: the test stands where "Next" will be');
+      ok(!look().includes(T('wiz.card_scope')), 'whose sounds, playing alone');
+      byId('wtest').click();
+      await until(() => why() === T('wiz.test_running'), 'the test runs');
+      byId('wtest').click();
+      eq(asked('POST', '/api/overlay/test').length, 1, 'tests at a time');
+      run('S.wiz.testRun = false; S.wiz.testDone = true');
+      await run('refresh()');
+      eq([why(), byId('wtest').className.includes('pri'), !!byId('wnext')], ['', false, true], 'after the card');
+      const step = () => look().match(/\d+ of \d+/)[0], before = step();
+      await next();
+      ok(look().includes(T('wiz.keys_title')) && step() !== before, 'no page about the keys, or it does not count as a step');
+      const lines = (c) => doc.querySelectorAll('.lern li').filter((x) => x.classList.contains(c)).map((x) => x.dataset.lern);
+      eq(doc.querySelectorAll('.lern li')[2].querySelectorAll('kbd').map((k) => k.textContent), ['⌥', '⌘', 'P'], 'caps');
+      await until(() => run('!!S.wiz.menuFrom && !S.menuAsk'), 'the first answer');
+      await run('menuTick()');
+      eq([lines('ok'), lines('dran')], [[], ['show']], 'what was pressed before counts');
+      eq(why(), T('wiz.need_keys'), 'the keys first');
+      await next();
+      ok(look().includes(T('wiz.keys_title')), 'goes on without the keys');
+      used.show++; used.menu++;
+      await run('menuTick()');
+      eq([lines('ok'), lines('dran')], [['show', 'menu'], ['sound']], 'after two keys');
+      await run('refresh()');
+      eq(lines('ok'), ['show', 'menu'], 'drawn again');
+      used.sound++;
+      await run('menuTick()');
+      eq([lines('ok').length, byId('lernlead').textContent], [3, T('wiz.keys_done')], 'all done');
+      await run('refresh()');
+      eq(why(), '', 'after all three keys');
+      byId('key-menu').click();
+      await run('refresh()');
+      ok(byId('key-menu').textContent.includes(T('wiz.key_rec')), 'does not wait for the new key');
+      press('l', { code: 'KeyL', altKey: true, metaKey: true });
+      await until(() => asked('POST', '/api/settings').length, 'the new key');
+      eq(asked('POST', '/api/settings')[0][2], { hotkeys: { menu: 'Alt+Cmd+L' } }, 'sent');
+      await byId('wback').click();
+      ok(look().includes(T('wiz.card_title')), '"Back" does not lead to the card');
+      run('S.wiz.active = false');
+      await run('refresh()');
+      ok(!run('S.menuTimer'), 'still asks');
+      run("S.wiz.active = true; S.wiz.mode = S.wiz.applied = 'p2p'");
+      await run('refresh()');
+      doc.querySelectorAll('.swen button')[2].click();
+      await until(() => asked('POST', '/api/settings').length > 1, 'whose sounds');
+      eq(asked('POST', '/api/settings')[1][2], { sound_scope: 'others' }, 'whose sounds');
+    },
+    'overlay page: whose sounds, by occasion and by kind': async () => {
+      const all = { death: 'others', level: 'me', progress: 'all', map: 'all', record: 'all', music: 'off', lines: 'all', fun: 'all', streak: 'all' };
+      const rows = () => doc.querySelectorAll('.hoer');
+      const on = (r) => r.querySelectorAll('button').filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent);
+      await at({ overlay: true, overlay_look: { for: all } }, 'ovt');
+      eq([rows().length, on(rows()[0]), on(rows()[1]), on(rows()[2]), on(rows()[6])], [10, [], [T('ovt.scope_others')], [T('ovt.scope_me')], [T('ovt.scope_off')]], 'what is chosen');
+      ok(look().includes(T('ovt.scope_hint_mixed')), 'does not say that they differ');
+      rows()[2].querySelectorAll('button')[3].click();
+      rows()[0].querySelectorAll('button')[1].click();
+      await until(() => asked('POST', '/api/settings').length > 1, 'both choices');
+      eq(asked('POST', '/api/settings').map((x) => x[2]), [{ sound_for: { level: 'off' } }, { sound_scope: 'me' }], 'sent');
+      eq(doc.querySelectorAll('.schirm button').length, 6, 'the places');
+      // Alone there is nobody else: each is on or off.
+      await at({ overlay: true, overlay_look: { for: all }, solo: { on: true, running: true }, logged_in: true, me: me('s', 'Solo') }, 'ovt');
+      eq(rows().length, 0, 'whose sounds, alone');
+      ok(look().includes(T('ovt.k_death')) && look().includes(T('ovt.k_streak')), 'the switches');
+    },
+    'one question before something ends, and its button is held': async () => {
+      await at({ platform: 'windows', solo: { on: true, running: true }, logged_in: true, me: me('s', 'Solo') }, 'ein');
+      const dlgs = () => doc.querySelectorAll('.dlg.on'), red = () => dlgs()[0].querySelector('.btn.pri');
+      const fire = (type) => red().dispatchEvent({ type, button: 0, preventDefault() {} });
+      for (const [label, path] of [['reset.all_btn', '/api/reset'], ['uninstall.btn', '/api/uninstall']]) {
+        button(T(label)).click();
+        await until(() => dlgs().length === 1, 'the question of ' + path);
+        ok(dlgs()[0].textContent.includes(T('ui.hold')) && !dlgs()[0].querySelector('.tgl'), 'does not say to hold it');
+        red().click(); fire('pointerdown'); fire('pointerup');
+        await wait(1300);
+        eq([dlgs().length, asked('POST', path).length], [1, 0], 'a plain click did it: ' + path);
+        fire('pointerdown');
+        await until(() => asked('POST', path).length === 1, 'after holding: ' + path);
+        eq(dlgs().length, 0, 'asks again: ' + path);
+        run('S.wiz = null'); run("S.ap = 'ein'");
+        await run('refresh()');
+      }
+    },
+    'messages that stand are one under the other': async () => {
+      const titles = () => doc.querySelectorAll('#bans .ban b').map((x) => x.textContent);
+      const solo = { solo: { on: true, running: true }, logged_in: true, me: me('s', 'Solo') }, last = { last_char: { name: 'Mondklinge', class: 'Monk', level: 9 } };
+      const stand = async (st) => { await at({ ...solo, ...st }); run("S.standOff = {}; S.bannerMe = { characters: [] }; S.bannerAt = Date.now()"); await run('refresh()'); };
+      await stand({ log_file: '', ...last });
+      eq(titles(), [T('alarm.log')], 'without a log only the log is missing');
+      await stand({});
+      eq(titles(), [], 'a log that names nobody: nothing to press');
+      await stand({ ...last, app_loose: 'downloads' });
+      eq(titles(), [T('ap.n_loose_downloads'), T('ap.nochar')], 'both');
+      eq(doc.querySelectorAll('#bans .ban').map((x) => x.dataset.kind), ['warn', 'warn'], 'one colour for all that is missing');
+      ok(!look().includes(T('ap.nochar')), 'on the page as well');
+      run("msg('x')");
+      eq([said(), titles().length], ['x', 2], 'a short one beside them');
+      await doc.querySelectorAll('#bans .close')[0].click();
+      eq(titles(), [T('ap.nochar')], 'one put away');
+      button(T('ap.nochar_btn')).click();
+      await run('refresh()');
+      eq([run('S.ap'), titles()], ['prof', []], 'where it is solved');
+      run("msg('')");
+    },
     'wizard: no other way while in a crew without a server': async () => {
       const crew = { on: true, running: true, crew: 'Wölfe', me: 'n1', players: [], addr: 'x' };
       for (const [mode, p2p, stays] of [['server', crew, true], ['solo', crew, true], ['p2p', crew, false], ['p2p', { ...crew, tried: 2, refused: 2 }, true]]) {
@@ -387,6 +494,16 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       await until(() => look().includes(T('err.crew.blocked')), 'the reason');
     },
     // ── dialogs ──
+    'dialogs: a report names nobody, and the way to the developer is a button in it': async () => {
+      await at({ ...srv, support: true });
+      run('void bugDialog()');
+      await until(() => doc.querySelector('.dlg.on'), 'the dialog');
+      button(T('bug.contact')).click();
+      await until(() => asked('POST', '/api/open-support').length === 1, 'the invitation');
+      eq(!!doc.querySelector('.dlg.on'), true, 'what was typed is gone');
+      doc.querySelector('.dlg .close').click();
+      await until(() => !doc.querySelector('.dlg'), 'closed');
+    },
     'dialogs: Esc closes and Tab stays, wherever the focus is': async () => {
       await at(srv);
       const open = { privacy: 'privacyDialog()', numbers: 'numbersDialog()', bug: 'bugDialog()', question: "dialog({ title: 'x', text: 'y' })", giphy: "medGiphyLink(S.state, { kind: 'gif' }, new Set())" };

@@ -962,13 +962,14 @@ async function pageHome(args, params) {
   return pageCampaign();
 }
 
-// dialog is the design's dialog (.dlg + .scrim) instead of confirm(): resolves true when the main button is
-// pressed. With input, the main button stays off until the text matches.
+// dialog is the design's dialog (.dlg + .scrim) instead of confirm(): resolves true when the main button was
+// held for a moment, as in the app: a plain click does nothing. With input, it stays off until the text matches.
+const HOLD = 1200;
 function dialog({ title, text, ok, input }) {
   return new Promise((resolve) => {
     const scrim = h('div', { class: 'scrim on' });
     let field = null;
-    const okBtn = h('button', { class: 'btn pri' }, ok);
+    const okBtn = h('button', { class: 'btn pri halten' }, ok);
     const close = (v) => { dlg.classList.remove('on'); scrim.classList.remove('on'); pageStill(); setTimeout(() => { dlg.remove(); scrim.remove(); }, 250); resolve(v); };
     if (input) {
       field = h('input', { class: 'inp', autocomplete: 'off', 'aria-label': input.label });
@@ -978,8 +979,14 @@ function dialog({ title, text, ok, input }) {
     const dlg = h('div', { class: 'dlg', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
       h('div', { class: 'dh' }, h('div', {}, h('h3', {}, title)), h('button', { class: 'close', 'aria-label': t('ui.close'), onclick: () => close(false) }, ic('x'))),
       h('div', { class: 'db' }, h('p', {}, text), field ? h('div', { class: 'fld' }, h('label', {}, input.label), field) : ''),
-      h('div', { class: 'df' }, okBtn, h('button', { class: 'btn ter', 'data-klick': 'back', onclick: () => close(false) }, t('ui.cancel'))));
-    okBtn.onclick = () => close(field ? field.value.trim() : true);
+      h('div', { class: 'df' }, h('p', { class: 'halt' }, t('ui.hold')), okBtn, h('button', { class: 'btn ter', 'data-klick': 'back', onclick: () => close(false) }, t('ui.cancel'))));
+    let held = 0;
+    const press = () => { if (held || okBtn.disabled) return; okBtn.classList.add('drueckt'); held = setTimeout(() => { held = 0; close(field ? field.value.trim() : true); }, HOLD); };
+    const release = () => { clearTimeout(held); held = 0; okBtn.classList.remove('drueckt'); };
+    okBtn.style.setProperty('--ms', HOLD + 'ms');
+    okBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) press(); });
+    for (const ev of ['pointerup', 'pointerleave', 'pointercancel', 'blur', 'keyup']) okBtn.addEventListener(ev, release);
+    okBtn.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) press(); } });
     scrim.onclick = () => close(false);
     dlgKeys(dlg, () => close(false));
     document.body.append(scrim, dlg);
@@ -1355,14 +1362,13 @@ async function pageBug() {
   const info = ri.ok ? ri.data : { discord: false, support_url: '', issues_url: S.info.issues_url };
   out.push(h('p', { class: 'lead' }, t(info.discord ? 'bug.intro' : 'bug.intro_github')));
   const result = h('div', {});
-  const talk = () => info.support_url ? h('a', { class: 'lnk', href: info.support_url, rel: 'noopener', target: '_blank' }, t('bug.talk')) : '';
+  const talk = () => info.support_url ? h('a', { class: 'btn ter breit', href: info.support_url, rel: 'noopener', target: '_blank' }, ic('chat', 's'), t('bug.contact')) : '';
   const github = (url) => h('a', { class: info.discord ? 'lnk' : 'btn pri', href: url, rel: 'noopener', target: '_blank' }, t('bug.github_open'));
   // What goes out, shown before sending (design .preview): only what the player wrote or pasted, plus the app's
   // version, kind of crew and system.
   const item = (key) => h('li', {}, ic('check', 's'), t(key));
   const pv = h('ul', {});
   const text = h('textarea', { id: 'bugtext', class: 'inp', name: 'text', rows: 5, required: true, minlength: 10, maxlength: 1500 });
-  const contact = h('input', { id: 'bugcontact', class: 'inp', name: 'contact', maxlength: 100, value: (info.contact || (S.me.discord ? S.me.name : '')).slice(0, 100) });
   // The app's own log and the game's log without any chat line go along unless switched off (decided 21.12.),
   // both cleaned by the app; the player sees exactly those texts before sending.
   const logView = (summary) => {
@@ -1385,20 +1391,19 @@ async function pageBug() {
   const logOn = () => info.discord && withLog.querySelector('input').checked;
   const gameOn = () => info.discord && withGame.querySelector('input').checked;
   const showPv = () => {
-    pv.replaceChildren(item('bug.pv_text'), contact.value.trim() ? item('bug.pv_contact') : '', logOn() ? item('bug.pv_log') : '',
+    pv.replaceChildren(item('bug.pv_text'), logOn() ? item('bug.pv_log') : '',
       gameOn() ? item('bug.pv_game_log') : '', item('bug.pv_app'));
     appView.el.hidden = !logOn();
     gameView.el.hidden = !gameOn();
   };
-  contact.oninput = showPv;
   showPv();
   out.push(h('section', { class: 'card' }, form(async (v) => {
-    const r = await api('POST', '/api/v2/bug', { text: v.text, contact: v.contact, with_log: logOn(), with_game_log: gameOn() });
+    const r = await api('POST', '/api/v2/bug', { text: v.text, with_log: logOn(), with_game_log: gameOn() });
     const url = (r.data && r.data.issue_url) || info.issues_url + '/new';
     if (r.ok && r.data.sent) {
       text.value = ''; showPv();
       msg(t('bug.sent'));
-      result.replaceChildren(h('div', { class: 'arow' }, h('span', {}, ic('check', 's'), ' ', t('bug.sent')), talk()));
+      result.replaceChildren(h('div', { class: 'arow' }, h('span', {}, ic('check', 's'), ' ', t('bug.sent'))));
       return;
     }
     if (r.ok) { // this build has no way to Discord: the prepared issue
@@ -1408,13 +1413,12 @@ async function pageBug() {
     msg(errText(r), true);
     result.replaceChildren(h('div', { class: 'arow' }, h('span', {}, t('bug.not_sent_hint')), github(url)));
   },
-  h('div', { class: 'fld' }, h('label', { for: 'bugtext' }, t('bug.text_label')), text, h('small', { class: 'hlp' }, t('bug.text_hint'))),
-  h('div', { class: 'fld' }, h('label', { for: 'bugcontact' }, t('bug.contact_label')), contact, h('small', { class: 'hlp' }, t(contact.value ? 'bug.contact_known' : 'bug.contact_hint'))),
+  h('div', { class: 'fld' }, h('label', { for: 'bugtext' }, t('bug.text_label')), text, h('small', { class: 'hlp' }, t('bug.text_hint') + ' ' + t('bug.no_names'))),
   // The GitHub issue is public and goes without the log: the switch is only there when the report goes to Discord.
   info.discord ? [withLog, withGame] : '',
   h('div', { class: 'preview' }, h('p', { class: 'ch' }, ic('auge', 's'), t('bug.pv_title')), pv, appView.el, gameView.el, h('p', {}, t(info.discord ? 'bug.privacy' : 'bug.privacy_github'))),
   h('div', { class: 'arow' }, h('button', { class: 'btn pri' }, t(info.discord ? 'bug.send' : 'bug.prepare')),
-    info.discord ? h('a', { class: 'lnk', href: info.issues_url + '/new', rel: 'noopener', target: '_blank' }, t('bug.github')) : '', talk())), result));
+    info.discord ? h('a', { class: 'lnk', href: info.issues_url + '/new', rel: 'noopener', target: '_blank' }, t('bug.github')) : '')), result, talk()));
   return out;
 }
 

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 )
 
 // DefaultServer is empty on purpose: there is no public server (decision 18.12.). The first-start wizard asks for
@@ -42,7 +43,10 @@ type Settings struct {
 	// (SoundKinds). A card that loses its sound still shows.
 	SoundScope string          `json:"sound_scope,omitempty"`
 	SoundOff   map[string]bool `json:"sound_off,omitempty"`
-	SoloName   string          `json:"solo_name,omitempty"`
+	// SoundFor: whose sounds, for one occasion (SoundEvents: instead of SoundScope) or one kind of sound (SoundKinds:
+	// on top of it): "all", "me", "others" or "off" (nixny, 28.12.: not the own death, but the own level-up).
+	SoundFor map[string]string `json:"sound_for,omitempty"`
+	SoloName string            `json:"solo_name,omitempty"`
 	// SoloDiscord: this sign-in's Discord name and picture were handed to the solo server. Once each: what the player
 	// changes in the profile afterwards is theirs.
 	SoloDiscord bool `json:"solo_discord,omitempty"`
@@ -181,6 +185,47 @@ func DefaultSettings() *Settings { return defaultSettings() }
 // SoundKinds are the kinds of sound a player can switch off for themselves: the songs, the lines read aloud, the
 // crew's random fun sounds and the crew's announcer playlists of a death streak.
 var SoundKinds = []string{"music", "lines", "fun", "streak"}
+
+// SoundEvents are the occasions whose cards a player can hear from everyone, only themselves, only the others or not.
+var SoundEvents = []string{"death", "level", "progress", "map", "record"}
+
+// SoundWhose is whose sounds the player hears for one of SoundEvents or SoundKinds: "all", "me", "others" or "off".
+func (s *Settings) SoundWhose(key string) string {
+	if v := s.SoundFor[key]; v != "" {
+		return v
+	}
+	if s.SoundOff[key] {
+		return "off"
+	}
+	if s.SoundScope != "" { // the choice for everything at once
+		return s.SoundScope
+	}
+	return "all"
+}
+
+// SetSoundWhose keeps that choice; a kind of sound switched off stays where version 2.0.0-test.13 looks for it.
+func (s *Settings) SetSoundWhose(key, whose string) {
+	kind := slices.Contains(SoundKinds, key)
+	if (!kind && !slices.Contains(SoundEvents, key)) || !slices.Contains([]string{"all", "me", "others", "off"}, whose) {
+		return
+	}
+	delete(s.SoundFor, key)
+	delete(s.SoundOff, key)
+	if s.SoundWhose(key) == whose {
+		return // as without a choice of its own
+	}
+	if kind && whose == "off" {
+		if s.SoundOff == nil {
+			s.SoundOff = map[string]bool{}
+		}
+		s.SoundOff[key] = true
+		return
+	}
+	if s.SoundFor == nil {
+		s.SoundFor = map[string]string{}
+	}
+	s.SoundFor[key] = whose
+}
 
 func defaultSettings() *Settings {
 	return &Settings{Server: DefaultServer, Overlay: true, UpdateMode: "auto"}

@@ -98,12 +98,13 @@ function msg(text, isError) {
   el.classList.add('on');
   if (window.crewKlick && !busy) crewKlick.play(isError ? 'bad' : 'ok'); // heard and felt as well (klick.js)
   if (!busy) msgTime(el, isError ? 8000 : 4000);
+  standShow(); // those that stand make room
 }
 
-// banOff puts a message away; one that stands until it is dealt with (standShow) then comes back in its place.
+// banOff puts a message away; those that stand (standShow) move up again. The orange one of the log comes back after it.
 function banOff(el) {
   el.classList.remove('on', 'hold');
-  setTimeout(standShow, 320);
+  standShow();
 }
 
 // msgTime lets a message stand for ms and shows how long with the bar (.bant runs in --ms, the design's). While the
@@ -188,9 +189,11 @@ function tgl(label, checked, onchange, opts = {}) {
 // first: a notice above everything else, built with the function that closes the dialog (its button leads away).
 // danger: red, for what is gone for good afterwards (nixny, 25.12.): uninstalling, deleting the crew or the account.
 // Resetting too, by his word ("das zurück setzen poup auch rot"), though its old data stays in a folder of its own.
-// hold (ms): the main button must be held that long, a plain click or a short key press does nothing (nixny, 25.12.:
-// "eine doppelte abfrage ... ob man sich wirklich sicher ist die man kurz halten muss"). While it is held the button
-// carries .drueckt and fills in --ms (the design's); letting go, leaving it or losing the focus starts over.
+// hold: the question "are you sure" is asked once, and its main button must be held for a moment; a plain click or a
+// short key press does nothing (nixny, 28.12.: "das nachfrage menü ist immer mit halten"; before, some asked twice).
+// While it is held the button carries .drueckt and fills in --ms (the design's); letting go, leaving it or losing the
+// focus starts over. Without hold: what asks for a consent or a text, or only informs.
+const HOLD = 1200;
 function dialog({ title, text, ok, cancel, list, tick, input, first, danger, hold }) {
   return new Promise((resolve) => {
     const scrim = h('div', { class: 'scrim on' });
@@ -211,13 +214,13 @@ function dialog({ title, text, ok, cancel, list, tick, input, first, danger, hol
     const dlg = h('div', { class: danger ? 'dlg endgueltig' : 'dlg', role: 'dialog', 'aria-modal': 'true', 'aria-label': title, tabindex: '-1' },
       h('div', { class: 'dh' }, danger ? h('span', { class: 'mk' }, ic('warn')) : '', h('div', {}, h('h3', {}, title)), h('button', { class: 'close', 'aria-label': t('ui.close'), onclick: () => close(false) }, ic('x'))),
       h('div', { class: 'db' }, first ? first(() => close(false)) : '', h('p', {}, text), list ? h('ul', {}, ...list.map((x) => h('li', {}, x))) : '', tick ? '' : sw),
-      h('div', { class: 'df' }, tick ? sw : '', okBtn, cancel === false ? '' : h('button', { class: 'btn ter', 'data-klick': 'back', onclick: () => close(false) }, cancel || t('ui.cancel'))));
+      h('div', { class: 'df' }, tick ? sw : '', hold ? h('p', { class: 'halt' }, t('ui.hold')) : '', okBtn, cancel === false ? '' : h('button', { class: 'btn ter', 'data-klick': 'back', onclick: () => close(false) }, cancel || t('ui.cancel'))));
     if (hold) {
       let held = 0;
-      const press = () => { if (held || okBtn.disabled) return; okBtn.classList.add('drueckt'); held = setTimeout(() => { held = 0; close(true); }, hold); };
+      const press = () => { if (held || okBtn.disabled) return; okBtn.classList.add('drueckt'); held = setTimeout(() => { held = 0; close(field ? field.value.trim() : true); }, HOLD); };
       const release = () => { clearTimeout(held); held = 0; okBtn.classList.remove('drueckt'); };
       okBtn.classList.add('halten');
-      okBtn.style.setProperty('--ms', hold + 'ms');
+      okBtn.style.setProperty('--ms', HOLD + 'ms');
       okBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) press(); });
       for (const ev of ['pointerup', 'pointerleave', 'pointercancel', 'blur', 'keyup']) okBtn.addEventListener(ev, release);
       okBtn.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) press(); } });
@@ -347,6 +350,7 @@ function wizard(st) {
   const srvMe = w.mode === 'server' && st.logged_in && !solo.on ? st.me : null; // the player's profile at the server: it goes before the app's own Discord sign-in
   const body = [];
   let missing = ''; // the reason "Next" waits, '' = may go on
+  let tester = ''; // the quick test's own button beside or instead of "Next"
   let target = null; // the element that is missing
   let nextLabel = t('wiz.next');
   const choice = (label, sub, on, click, mark) => h('button', { type: 'button', class: 'choice' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: click },
@@ -429,8 +433,10 @@ function wizard(st) {
   let netTitle = t('wiz.ts_title'), netLeave = [t('wiz.ts_later'), () => { w.tsLater = true; refresh(); }];
   // "How do you connect?" is a page of the crew step and counts as a step of its own (design §63).
   const wayStep = w.mode === 'p2p' && w.crewPick === 'new' && !gone(4) ? 1 : 0;
-  const total = WIZ_STEPS + (w.wvShown ? 1 : 0) + wayStep - [4, 5, 6].filter(gone).length;
-  const shownStep = (showWV || step < 2 || !w.wvShown ? step : step + 1) + (wayStep && (step > 4 || (step === 4 && (w.wayPage || w.dcGuide))) ? 1 : 0) - [4, 5, 6].filter((n) => n < step && gone(n)).length;
+  // The overlay's keys are a page of their own after the card, and count as well.
+  const menuStep = st.webview2 && !gone(6) ? 1 : 0;
+  const total = WIZ_STEPS + (w.wvShown ? 1 : 0) + wayStep + menuStep - [4, 5, 6].filter(gone).length;
+  const shownStep = (showWV || step < 2 || !w.wvShown ? step : step + 1) + (wayStep && (step > 4 || (step === 4 && (w.wayPage || w.dcGuide))) ? 1 : 0) + (menuStep && (step > 6 || (step === 6 && w.menuPage)) ? 1 : 0) - [4, 5, 6].filter((n) => n < step && gone(n)).length;
   if (showWV) {
     if (w.wvOn === undefined) w.wvOn = true;
     body.push(h('h2', {}, t('wiz.wv_title')), h('p', { class: 'lead' }, t('wiz.wv_lead')),
@@ -645,37 +651,41 @@ function wizard(st) {
     });
     body.push(list, w.chars.length ? h('p', { class: 'hlp' }, t('wiz.chars_main')) : '');
   } else if (step === 6) {
-    body.push(h('h2', {}, t('wiz.test_title')));
+    // Two pages, one thing on each (nixny, 28.12., of the page that had it all at once: "das ui ist hässlich
+    // unverständlich"): first where the cards come and whose sounds
+    // to hear, then the three keys, each pressed once.
+    const look = st.overlay_look || {};
     if (!st.webview2) { // no overlay window on this system (Windows without WebView2, Linux); the Mac has one
-      body.push(h('p', { class: 'lead' }, t('wiz.test_none')));
-    } else {
-      body.push(h('p', { class: 'lead' }, t('wiz.test_lead')));
-      const look = st.overlay_look || {};
-      const runTest = async () => {
-        if (w.testRun && !w.testDone) return; // one test at a time, however often "again" is clicked
-        w.testRun = true; w.testDone = false; w.ok = w.okShown = false; refresh(); // played again: to be confirmed again
+      body.push(h('h2', {}, t('wiz.test_title')), h('p', { class: 'lead' }, t('wiz.test_none')));
+    } else if (!w.menuPage) {
+      // The test's button stands where "Next" will be; once a card was shown it moves aside for it (testMoves).
+      const showCards = async () => {
+        if (w.testRun) return; // one test at a time, however often it is clicked
+        w.testRun = true; refresh();
         await api('POST', '/api/overlay/test', { kind: 'death' });
         setTimeout(() => api('POST', '/api/overlay/test', { kind: 'level' }), 2500);
-        setTimeout(() => { w.testDone = true; refresh(); }, 5000);
+        setTimeout(async () => { const first = !w.testDone; w.testRun = false; w.testDone = true; await refresh(); if (first) testMoves(); }, 5000);
       };
-      // Green means "it works", and only the player can say that: the rows turn green with the switch below, not
-      // because the test ran through (nixny, 23.12.).
-      const state = w.testRun && !w.testDone ? ' run' : w.ok ? ' ok' : w.testDone ? ' da' : '';
-      const test = (name, ...kids) => h('div', { class: 'test' + state }, h('span', { class: 'tstate' }), h('b', {}, name), ...kids);
-      const keyf = (k, label) => h('div', { class: 'fld' }, h('label', { for: 'key-' + k }, t(label)),
-        h('button', { type: 'button', id: 'key-' + k, class: 'keyf' + (S.recKey === k ? ' rec' : ''), 'aria-pressed': String(S.recKey === k), onclick: () => { S.recKey = S.recKey === k ? '' : k; refresh(); } }, S.recKey === k ? t('overlay.key_press') : keyName(k)));
-      body.push(h('div', { class: 'tests' + (w.ok && w.okShown ? ' still' : ''), id: w.testDone ? null : 'wtarget' },
-        test(t('wiz.test_sound'), h('div', { class: 'stell' }, lookSlider(t('overlay.volume'), 'overlay_volume', look.volume || 80, 1, 100, 1), tgl(t('overlay.sounds'), !look.muted, (on) => setSetting({ overlay_muted: !on }), { solo: true }))),
-        test(t('wiz.test_card'), h('div', { class: 'stell' }, cornerPick(look), h('span', {}, t('overlay.corner_' + (look.corner || 'tr'))))),
-        test(t('wiz.test_keys'), h('div', { class: 'stell keys' }, keyf('show', 'ap.key_overlay'), keyf('sound', 'ap.key_sound')))));
-      if (!w.testDone) body.push(h('p', {}, h('button', { type: 'button', class: 'btn sec', 'aria-disabled': w.testRun ? 'true' : null, onclick: runTest }, ic('play', 's'), t('wiz.test_start'))));
-      if (w.testDone) {
-        body.push(h('div', { class: 'tconf', id: 'wtarget' }, h('button', { type: 'button', class: 'btn ter', onclick: runTest }, ic('play', 's'), t('wiz.test_again_all')),
-          h('label', { class: 'tgl solo' }, h('span', {}, h('b', {}, t('wiz.test_ok')), h('small', {}, t('wiz.test_ok_sub'))),
-            h('input', { type: 'checkbox', role: 'switch', checked: !!w.ok, onchange: (e) => { w.ok = e.target.checked; if (w.ok && window.crewKlick) setTimeout(() => crewKlick.play('done'), 160); refresh(); } }), h('i', { 'aria-hidden': 'true' }))));
-        w.okShown = !!w.ok;
-        if (!w.ok) { missing = t('wiz.need_ok'); target = 'wtarget'; }
-      } else { missing = w.testRun ? t('wiz.test_running') : t('wiz.need_test'); target = 'wtarget'; }
+      const where = t('overlay.corner_' + (look.corner || 'tr')), alone = w.mode === 'solo' || (st.solo || {}).on, scope = look.scope || 'all';
+      tester = h('button', { type: 'button', id: 'wtest', class: w.testDone ? 'btn sec' : 'btn pri', 'aria-disabled': w.testRun ? 'true' : null, onclick: showCards }, t(w.testDone ? 'wiz.card_again' : 'wiz.card_show'));
+      body.push(h('h2', {}, t('wiz.card_title')), h('p', { class: 'lead', id: 'wplace' }, t(w.testRun ? 'wiz.card_look' : w.testDone ? 'wiz.card_after' : 'wiz.card_lead', { where })),
+        placePick(look, w.testRun),
+        // Playing alone, all cards are one's own.
+        alone ? '' : h('div', { class: 'swen' }, h('p', { class: 'sfrage', id: 'wscope' }, t('wiz.card_scope')), h('div', { class: 'seg', role: 'group', 'aria-labelledby': 'wscope' }, ...['all', 'me', 'others'].map((v) =>
+          h('button', { type: 'button', 'aria-pressed': String(scope === v), onclick: () => setSetting({ sound_scope: v }) }, ic('check', 's'), t('ovt.scope_' + v)))),
+        h('p', { class: 'hlp' }, t('wiz.scope_' + scope))),
+        h('div', { class: 'slaut' }, lookSlider(t('overlay.volume'), 'overlay_volume', look.volume || 80, 1, 100, 1), tgl(t('overlay.sounds'), !look.muted, (on) => setSetting({ overlay_muted: !on }), { solo: true })));
+      if (w.testRun) missing = t('wiz.test_running');
+    } else {
+      // The app holds these keys for the whole computer, so this page never sees them: the app says which were pressed
+      // (menuWatch), and each line gets its check then. While this page is open they change nothing (windows.go trying);
+      // how the menu is used, the open menu says itself.
+      const line = (k) => { const rec = S.recKey === k; return h('li', { 'data-lern': k }, h('span', { class: 'tstate' }), h('span', { class: 'kaps' }, ...keyCaps(k).map((c) => h('kbd', {}, c))),
+        h('span', { class: 'lwas' }, h('b', {}, t('wiz.key_' + k)), h('small', {}, t('wiz.key_' + k + '_sub'))),
+        h('button', { type: 'button', id: 'key-' + k, class: 'keyf' + (rec ? ' rec' : ''), 'aria-pressed': String(rec), 'aria-label': t('wiz.key_other') + ': ' + t('wiz.key_' + k), onclick: () => { S.recKey = rec ? '' : k; refresh(); } }, t(rec ? 'wiz.key_rec' : 'wiz.key_other'))); };
+      body.push(h('h2', {}, t('wiz.keys_title')), h('p', { class: 'lead', id: 'lernlead' }, t('wiz.keys_lead')),
+        h('ol', { class: 'lern still keys', id: 'wlern' }, line('show'), line('sound'), line('menu')));
+      if (!keysDone(w)) { missing = t('wiz.need_keys'); target = 'wlern'; }
     }
   } else if (!w.setupDone) {
     // The summary (wish from the Mac test, 21.12.): nothing is set up before the player says yes here.
@@ -935,6 +945,7 @@ function wizard(st) {
         // One that leads in over Discord: a page of its own says what that means, or lets the player choose.
         if (i.discord && !w.dcJoin) { w.dcJoin = true; return refresh(); }
       }
+      if (step === 6 && st.webview2 && !w.menuPage) { w.menuPage = true; w.menuFrom = null; w.menuDone = {}; return refresh(); }
       if (step === WIZ_STEPS) return wizHold(w, apply); // "Yes, set it up"
       let n = step + 1;
       if (n === 4 && gone(4)) n = 5;
@@ -970,12 +981,13 @@ function wizard(st) {
     // The characters' choices go back to how the step begins. Which characters there are is no choice: it stays
     // known, so the count of steps does not jump while going back (seen by the design: "4 von 6" became "4 von 7").
     5: () => { (w.chars || []).forEach((c, i) => { c.on = i === 0 && !(w.have || []).length; c.build = ''; }); },
-    6: () => { w.testRun = false; w.testDone = false; w.ok = w.okShown = false; },
+    6: () => { w.testRun = w.testDone = w.menuPage = false; },
   };
   const back = h('button', { type: 'button', class: 'btn ter', id: 'wback', hidden: step === 1 || !!w.setupDone, disabled: w.applying || null, onclick: async (e) => {
     if (w.applying) return; // "Yes" is being carried out: no way back into a step meanwhile (the Mac session, 26.12.)
     if (step === 4 && w.dcJoin) { w.dcJoin = false; return refresh(); }
     if (step === 4 && w.wayPage) { w.wayPage = false; return refresh(); } // from the choice back to the crew's name
+    if (step === 6 && w.menuPage) { w.menuPage = false; return refresh(); }
     const b = e.currentTarget;
     if (b.disabled) return;
     w.backTo = 0; // going back from a step opened from the summary: the usual way again
@@ -992,8 +1004,9 @@ function wizard(st) {
   const cancel = w.again ? h('button', { type: 'button', class: 'btn ter wcancel', 'data-klick': 'back', disabled: w.applying || null, onclick: () => (w.applying ? null : finish(true)) }, ic('x', 's'), t('ui.cancel')) : '';
   // The step slides in when it changes, not each time the window is drawn again (every change, every 30 s).
   const pane = h('div', { class: 'wpane' }, ...body);
-  if (S.wizDrawn === step) pane.style.animation = 'none';
-  S.wizDrawn = step;
+  const page = step === 6 && w.menuPage ? 'menu' : step;
+  if (S.wizDrawn === page) pane.style.animation = 'none';
+  S.wizDrawn = page;
   // "All ready" is no step: no counter (it jumped from 7 of 7 to 5 of 5, the steps left out for an existing crew do not
   // count) and no foot, only the success and what follows (design §75).
   if (step === WIZ_STEPS && w.setupDone && !net) return [h('div', { class: 'wiz' }, art, h('div', { class: 'wizmain fertig' }, pane))];
@@ -1001,7 +1014,17 @@ function wizard(st) {
     h('div', { class: 'wtop' }, h('span', {}, net ? netTitle : t('wiz.step', { n: shownStep, of: total })), net ? net.path : prog),
     pane,
     net ? h('div', { class: 'wfoot' }, ...net.acts, h('button', { type: 'button', class: 'lnk wcancel', onclick: netLeave[1] }, netLeave[0]))
-    : h('div', { class: 'wfoot' }, cancel, back, why, next)))];
+    : h('div', { class: 'wfoot' }, cancel, back, why, tester, tester && !w.testDone ? '' : next)))];
+}
+
+// testMoves: the first card was shown. The test's button moves from the place of "Next" to its left and turns from red to
+// white, and "Next" pops up where it stood (nixny, 28.12.).
+function testMoves() {
+  const test = document.getElementById('wtest'), next = document.getElementById('wnext');
+  if (!test || !next || !test.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const red = getComputedStyle(next).backgroundColor;
+  test.animate([{ transform: `translateX(${next.getBoundingClientRect().right - test.getBoundingClientRect().right}px)`, backgroundColor: red, color: '#fff' }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.7,.3,1)' });
+  next.animate([{ transform: 'scale(0)', opacity: 0 }, { transform: 'scale(1.14)', opacity: 1, offset: 0.65 }, { transform: 'none', opacity: 1 }], { duration: 380, delay: 280, fill: 'backwards', easing: 'ease-out' });
 }
 
 // unhint takes the markings of what is missing away again.
@@ -1043,18 +1066,13 @@ function bigWait(icon, title, ...under) {
   return h('div', { class: 'done', role: 'status' }, h('div', { class: 'wartemk' }, ic(icon), h('span', { class: 'spin' })), h('h3', {}, title), ...under);
 }
 
-// bugDialog reports a problem right in the app window (wish from the Mac test, 21.12.): text, contact, the two
-// logs, then to the developer's Discord (report.go). A build without the Discord way prepares a GitHub issue.
+// bugDialog reports a problem right in the app window (wish from the Mac test, 21.12.): text and the two
+// logs, without a name (report.go), then to the developer's Discord. A build without the Discord way prepares a GitHub issue.
 async function bugDialog() {
   const opener = document.activeElement;
   const info = await api('GET', '/api/report');
   const viaDiscord = !!info.discord;
   const text = h('textarea', { id: 'bugtext', class: 'inp', rows: 4, maxlength: 1500, placeholder: t('bug.text_hint') });
-  // Signed in with Discord (in the app, or at a server that signs in with it): the name stands in the field already
-  // (nixny, 23.12.: "gerne auto fillen"), as in the dashboard. It is sent only if it stays there, and the line under
-  // the field says so.
-  const st = S.state || {}, known = ((st.discord || {}).name || ((st.me || {}).discord ? st.me.name : '') || '').slice(0, 100);
-  const contact = h('input', { id: 'bugcontact', class: 'inp', maxlength: 100, value: known, placeholder: t('bug.contact_hint') });
   const opts = { log: true, game: true };
   const send = h('button', { class: 'btn pri' }, ic(viaDiscord ? 'meldung' : 'pfeil', 's'), t(viaDiscord ? 'bug.send' : 'bug.prepare'));
   const scrim = h('div', { class: 'scrim on' });
@@ -1065,7 +1083,7 @@ async function bugDialog() {
   const go = async (toGithub) => {
     send.disabled = true;
     if (viaGithub) viaGithub.disabled = true;
-    const r = await api('POST', '/api/report', { text: text.value, contact: contact.value, with_log: opts.log, with_game_log: opts.game, github: toGithub });
+    const r = await api('POST', '/api/report', { text: text.value, with_log: opts.log, with_game_log: opts.game, github: toGithub });
     send.disabled = false;
     if (viaGithub) viaGithub.disabled = false;
     if (r.sent) { close(); return msg(t('bug.sent')); }
@@ -1079,10 +1097,11 @@ async function bugDialog() {
   const dlg = h('div', { class: 'dlg', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('bug.title') },
     h('div', { class: 'dh' }, h('div', {}, h('h3', {}, t('bug.title'))), h('button', { class: 'close', 'aria-label': t('ui.close'), onclick: close }, ic('x'))),
     h('div', { class: 'db' }, h('p', {}, t(viaDiscord ? 'bug.intro_short' : 'bug.intro_github')),
-      h('div', { class: 'fld' }, h('label', { for: 'bugtext' }, t('bug.text_label')), text),
-      h('div', { class: 'fld' }, h('label', { for: 'bugcontact' }, t('bug.contact_label')), contact, known ? h('small', { class: 'hlp' }, t('bug.contact_known')) : ''),
+      h('div', { class: 'fld' }, h('label', { for: 'bugtext' }, t('bug.text_label')), text, h('small', { class: 'hlp' }, t('bug.no_names'))),
       viaDiscord ? [tgl(t('bug.with_log'), true, (on) => { opts.log = on; }), tgl(t('bug.with_game_log'), true, (on) => { opts.game = on; })] : '',
-      h('p', { class: 'hlp' }, t(viaDiscord ? 'bug.privacy_both' : 'bug.privacy_github'))),
+      h('p', { class: 'hlp' }, t(viaDiscord ? 'bug.privacy_both' : 'bug.privacy_github')),
+      // The report names nobody, so who wants an answer writes themself (nixny, 28.12.: "mit uns in verbindung setzen").
+      S.state.support ? h('button', { type: 'button', class: 'btn ter breit', title: t('ap.discord_join'), onclick: () => opened(api('POST', '/api/open-support', {})) }, ic('chat', 's'), t('bug.contact')) : ''),
     // Two ways fit the footer only without "Cancel"; the dialog still closes with ✕, Esc and a click beside it.
     h('div', { class: 'df' }, send, viaGithub || h('button', { class: 'btn ter', 'data-klick': 'back', onclick: close }, t('ui.cancel'))));
   scrim.onclick = close;
@@ -1172,6 +1191,8 @@ function keyLabel(v) {
   const sym = { Ctrl: '⌃', Alt: '⌥', Shift: '⇧', Cmd: '⌘' };
   return v.split('+').map((p) => sym[p] || p).join('');
 }
+// keyCaps is that key as single caps, one per key to hold.
+const keyCaps = (which) => { const v = (((S.state || {}).overlay_look || {}).keys || {})[which] || ''; return v.split('+').filter(Boolean).map(keyLabel); };
 function keyName(which) { return keyLabel((((S.state || {}).overlay_look || {}).keys || {})[which]); }
 
 // Choosing an overlay key ends by itself when the player turns to something else: a click anywhere but on a key
@@ -1353,10 +1374,10 @@ function render() {
 // The app has one kind of message, the one at the top of the window (nixny, 28.12.: "warum gibt es 2 meldung systeme", "wir
 // wollten doch nur die oben haben"; design §149). What only informs goes by itself (msg). What the player has to solve or
 // decide stands there until then (standShow): the same shape, no running bar, with the button that leads on. It stands on
-// every page but the one where it is solved. Of several the most important comes first, and says how many there are.
+// every page but the one where it is solved. Several stand one under the other (nixny, 28.12.: "meldungen können und dürfen
+// sich ja stacken"), the most important first, in a place of their own (#bans) under what only informs (#ban).
 // X puts one away until the app starts again; how things stand is in the line on the overview anyway. The button puts it
 // away as long as the player is on the page it leads to.
-const STANDS = ['warn', 'neu'];
 
 // outOf: signed out at the crew's server.
 const outOf = (st) => !!st.server && !st.logged_in && !(st.p2p || {}).on && !(st.solo || {}).on && !(st.solo || {}).busy;
@@ -1410,13 +1431,19 @@ function standNotes(st) {
   if (st.app_copy) add('copy', t('ap.n_copy'), t('ap.n_copy_text'), t('ap.n_copy_btn'), move);
   // Dragged from the disk image into "Downloads" or onto the desktop it works there (app_loose names the folder), but
   // who tidies up that folder deletes the app with it. nixny expected a word there (26.12.: "ich bekomme keine
-  // meldung das ich es unter downloads gestartet habe"). No warning, a calm one with the same button.
-  else if (st.app_loose) add('loose', t('ap.n_loose_' + (st.app_loose === 'desktop' ? 'desktop' : 'downloads')), t('ap.n_loose_text'), t('ap.n_copy_btn'), move, { kind: 'neu', icon: 'haus' });
+  // meldung das ich es unter downloads gestartet habe"). The same button.
+  else if (st.app_loose) add('loose', t('ap.n_loose_' + (st.app_loose === 'desktop' ? 'desktop' : 'downloads')), t('ap.n_loose_text'), t('ap.n_copy_btn'), move, { icon: 'haus' });
   if (st.platform === 'windows' && !st.webview2) {
     add('webview2', t('webview2.none'), t('webview2.none_text'), t('webview2.get'), async () => {
       const r = await api('POST', '/api/webview2/install', {});
       msg(r.error ? errText(r.error) : t('webview2.started'), !!r.error);
     });
+  }
+  // Nobody plays here yet, though the game log names characters: none is added by itself (nixny, 23.12.), they wait in the
+  // profile. Without a log, or with none in it, there is nothing to press: the log has its message, and the first
+  // level-up brings its own (nixny, 28.12.: "der text ist veraltet").
+  if (S.bannerMe && !(S.bannerMe.characters || []).length && st.log_file && st.last_char && !st.watcher && !unknownMe(st) && !newChars(st).length && apPages(st).some(([id]) => id === 'prof')) {
+    add('nochar', t('ap.nochar'), t('ap.nochar_text'), t('ap.nochar_btn'), page('prof', 'prof-found'), { icon: 'schwerter', on: ['prof'] });
   }
   // After an update: stays until the player confirms it (decision B), at the top like every message (nixny, 28.12.).
   const done = (st.update || {}).just_updated;
@@ -1447,9 +1474,9 @@ function standNow(st) {
   return all.filter((n) => !off[n.key] && !n.on.includes(S.ap));
 }
 
-// standRoom moves the page down by the height of a message that stays, so that it covers nothing (#main.steht, --bh): one
-// that stands, and the orange one while the log is read (it lay over the tabs of the media page; found by the Windows
-// session, 28.12.). What only informs for a moment covers what is under it; room that is there already stays meanwhile.
+// standRoom moves the page down by the height of the messages that stay, so that they cover nothing (#main.steht, --bh):
+// those that stand, and the orange one while the log is read (it lay over the tabs of the media page; found by the
+// Windows session, 28.12.). What only informs for a moment pushes them down and covers what is under them meanwhile.
 function standRoom(px) {
   const main = document.getElementById('main'), was = S.room || 0, ap = main.querySelector('.ap');
   main.classList.toggle('steht', px > 0);
@@ -1459,29 +1486,27 @@ function standRoom(px) {
   ap.animate([{ paddingTop: (was ? was + 8 : 0) + 'px' }, {}], { duration: 260, easing: 'ease-out' }); // it glides, it does not jump
 }
 
-// standShow puts the first of them into the place at the top, unless another message is there: it comes back after that
-// one (banOff).
+// standShow puts them into their place, as many as the window has room for; the last one says how many more there are.
 function standShow() {
-  const el = document.getElementById('ban'), main = document.getElementById('main');
-  if (!el || !main || !S.state) return;
-  const list = standNow(S.state), n = list[0], on = el.classList.contains('on'), mine = STANDS.includes(el.dataset.kind);
-  if (on && !mine) return standRoom(el.dataset.kind === 'log' ? el.offsetHeight : S.room || 0);
-  if (!n) { el.classList.remove('on'); return standRoom(0); }
-  const sig = [n.key, n.title, n.text, list.length, S.lang].join('|');
-  if (!on || el.dataset.sig !== sig) {
+  const ban = document.getElementById('ban'), box = document.getElementById('bans'), main = document.getElementById('main');
+  if (!ban || !box || !main || !S.state) return;
+  const all = standNow(S.state), max = innerHeight < 600 ? 2 : 3, list = all.slice(0, max), more = all.length - list.length;
+  const sig = (n, i) => [n.key, n.title, n.text, n.label, i === max - 1 ? more : 0, S.lang].join('|');
+  const old = [...box.children];
+  const cards = list.map((n, i) => {
+    const s = sig(n, i), was = old.find((x) => x.dataset.sig === s);
+    if (was) return was; // it stays as it is: no new animation, and the focus on its button is kept
     const away = (how) => { S.standOff[n.key] = how; standShow(); };
-    clearTimeout(msg.timer);
-    msgHold.sync = null;
-    el.classList.remove('hold', 'endgueltig');
-    el.replaceChildren(h('span', { class: 'mk' }, ic(n.icon)), h('div', {}, h('b', {}, n.title), n.text ? h('span', {}, n.text) : ''),
-      n.label ? h('button', { type: 'button', class: 'btn ter', onclick: () => { const was = S.ap; n.go(); if (S.ap !== was) away(S.ap); } }, n.label) : '',
-      list.length > 1 ? h('small', { class: 'vn' }, t('ui.of', { n: 1, of: list.length })) : '',
+    return h('div', { class: 'ban on', 'data-kind': n.kind, 'data-sig': s }, h('span', { class: 'mk' }, ic(n.icon)), h('div', {}, h('b', {}, n.title), n.text ? h('span', {}, n.text) : ''),
+      n.label ? h('button', { type: 'button', class: 'btn ter', onclick: () => { const at = S.ap; n.go(); if (S.ap !== at) away(S.ap); } }, n.label) : '',
+      i === max - 1 && more ? h('small', { class: 'vn' }, t('ui.more', { n: more })) : '',
       h('button', { type: 'button', class: 'close', 'aria-label': t('ui.close'), onclick: () => { if (n.close) n.close(); away(true); } }, ic('x')));
-    el.dataset.kind = n.kind;
-    el.dataset.sig = sig;
-    el.classList.add('on');
-  }
-  standRoom(el.offsetHeight);
+  });
+  if (cards.length !== old.length || cards.some((c, i) => c !== old[i])) box.replaceChildren(...cards);
+  const top = ban.classList.contains('on') ? ban.offsetHeight + 8 : 0;
+  box.style.setProperty('--ab', top + 'px'); // data: how high the message above is (allowed exception)
+  const stays = ban.dataset.kind === 'log' ? top : 0;
+  standRoom(cards.length ? stays + box.offsetHeight : Math.max(0, stays - 8));
 }
 
 // newChars: the characters the game log found that are not in the profile yet (the server's or the crew's list of
@@ -1839,10 +1864,6 @@ function apOverview(st) {
     return out;
   }
   if (st.watcher) { if (!ch) out.push(invite('auge', 'ap.view', 'crew')); }
-  // No character is added by itself any more, with a server, without one or solo: a found one is suggested in the
-  // profile (nixny, 23.12.), and the card says so.
-  // Only where the profile page exists (not signed in to a server without a crew): the card's button leads there.
-  else if (!ch && !newChars(st).length && apPages(st).some(([id]) => id === 'prof')) out.push(invite('schwerter', 'ap.nochar', 'prof')); // the message says it already
   if (!inCrew) out.push(invite('crew', 'ap.alone', 'crew'));
   return out;
 }
@@ -2103,7 +2124,7 @@ function crewProfile(st) {
       if (!ch.id) { P.chars.splice(i, 1); refresh(); return; } // not saved yet: just the row
       // A saved character goes only on purpose, with its own call: saving never removes one (nixny, 22.12.: only
       // ever add, never replace), and its level, deaths and play time go with it.
-      if (!await dialog({ title: t('profile.char_remove'), text: t('profile.char_remove_confirm', { name: ch.name || '…' }), ok: t('profile.char_remove') })) return;
+      if (!await dialog({ title: t('profile.char_remove'), text: t('profile.char_remove_confirm', { name: ch.name || '…' }), ok: t('profile.char_remove'), hold: true })) return;
       await api('POST', '/api/chars/seen', { name: ch.name }); // found again at once, but no news: no notice on the overview
       const r = await crewApi('POST', '/api/v2/me/characters/remove', { id: ch.id });
       if (!r.ok) return msg(crewErr(r), true);
@@ -2138,7 +2159,7 @@ function crewProfile(st) {
     out.push(h('h3', { class: 'h3' }, t('profile.account')), h('section', { class: 'card' },
       c ? setrow(t('crew.leave_title'), sole ? t('crew.leave_creator_app') : c.role === 'creator' ? t('crew.leave_last') : t('crew.leave_intro'),
         sole ? '' : h('button', { class: 'btn ter dangerbtn', onclick: async () => {
-          if (!await dialog({ title: t('crew.leave_title'), text: t('crew.leave_confirm', { crew: c.name }), ok: t('crew.leave_button') })) return;
+          if (!await dialog({ title: t('crew.leave_title'), text: t('crew.leave_confirm', { crew: c.name }), ok: t('crew.leave_button'), hold: true })) return;
           const r = await crewApi('POST', '/api/v2/crew/leave', {});
           if (!r.ok) return msg(crewErr(r), true);
           msg(t('crew.left'));
@@ -2146,7 +2167,7 @@ function crewProfile(st) {
           refresh();
         } }, t('crew.leave_button'))) : '',
       setrow(t('profile.delete_title'), t('profile.delete_intro'), h('button', { class: 'btn ter dangerbtn', onclick: async () => {
-        const v = await dialog({ danger: true, title: t('profile.delete_title'), text: t('profile.delete_intro'), ok: t('profile.delete_button'),
+        const v = await dialog({ danger: true, title: t('profile.delete_title'), text: t('profile.delete_intro'), ok: t('profile.delete_button'), hold: true,
           input: { label: t('profile.delete_label', { name: me.name }), match: me.name } });
         if (!v) return;
         const r = await crewApi('POST', '/api/v2/me/delete', { confirm: v });
@@ -2231,7 +2252,7 @@ function crewMembers(st, D, p2p) {
         const then = ['admin.kick_code', ...(!p2p ? ['admin.kick_links'] : (st.p2p || {}).meet ? ['admin.kick_meet', 'admin.kick_meet_sure'] : [])].map((k) => t(k, { name: m.name }));
         // What follows from it stands as a list, a single point in the sentence (design: with Discord it was one block of text).
         const one = then.length === 1;
-        if (!await dialog({ title: t('admin.kick'), text: t('admin.kick_confirm', { name: m.name }) + (one ? ' ' + then[0] : ''), list: one ? null : then, ok: t('admin.kick') })) return;
+        if (!await dialog({ title: t('admin.kick'), text: t('admin.kick_confirm', { name: m.name }) + (one ? ' ' + then[0] : ''), list: one ? null : then, ok: t('admin.kick'), hold: true })) return;
         if (p2p) {
           const r = await api('POST', '/api/p2p/remove', { id: m.id });
           if (r.error) msg(errText(r.error), true); else if (r.warning) msg(errText(r.warning), true); else msg(r.tailnet_removed ? t('p2p.tailnet_removed') : t('admin.kicked'));
@@ -2240,7 +2261,7 @@ function crewMembers(st, D, p2p) {
       } }, t('admin.kick')),
       // Not to a player from version 1 nobody has taken over yet: they cannot sign in, the crew would be without anyone to manage it.
       m.unclaimed ? '' : h('button', { class: 'lnk', onclick: async () => {
-        if (await dialog({ title: t('admin.transfer'), text: t('admin.transfer_confirm', { name: m.name }), ok: t('admin.transfer') })) crewAct(st, '/api/v2/crew/transfer', { account: m.id }, t('admin.transferred'));
+        if (await dialog({ title: t('admin.transfer'), text: t('admin.transfer_confirm', { name: m.name }), ok: t('admin.transfer'), hold: true })) crewAct(st, '/api/v2/crew/transfer', { account: m.id }, t('admin.transferred'));
       } }, t('admin.transfer')));
     }
     const main = (m.characters || []).find((x) => x.main) || (m.characters || [])[0];
@@ -2263,7 +2284,7 @@ function crewMembers(st, D, p2p) {
       h('div', { class: 'arow' }, h('button', { class: 'btn ter', onclick: () => { D.showCode = !shown; if (!shown) stay(); refresh(); } }, t(shown ? 'admin.joincode_hide' : 'admin.joincode_show')),
         copy,
         h('button', { class: 'lnk', onclick: async () => {
-          if (await dialog({ title: t('admin.joincode_renew'), text: t('admin.joincode_renew_confirm'), ok: t('admin.joincode_renew') })) crewAct(st, '/api/v2/crew/code/renew', {}, t('admin.joincode_renewed'));
+          if (await dialog({ title: t('admin.joincode_renew'), text: t('admin.joincode_renew_confirm'), ok: t('admin.joincode_renew'), hold: true })) crewAct(st, '/api/v2/crew/code/renew', {}, t('admin.joincode_renewed'));
         } }, t('admin.joincode_renew')))));
   }
   if (adm) { // Diagnose: which app version each member runs and when they were last seen
@@ -2278,7 +2299,7 @@ function crewMembers(st, D, p2p) {
     // Without a server the crew is left and deleted in the connection's last card (it also tidies up Tailscale).
     if (!p2p) out.del.push(h('div', { class: 'danger' }, h('div', {}, h('b', {}, t('admin.delete_title')), h('span', {}, t('admin.delete_intro'))),
       h('button', { class: 'btn ter dangerbtn', onclick: async () => {
-        const v = await dialog({ danger: true, title: t('admin.delete_title'), text: t('admin.delete_intro'), ok: t('admin.delete_button'), input: { label: t('admin.delete_label', { crew: c.name }), match: c.name } });
+        const v = await dialog({ danger: true, title: t('admin.delete_title'), text: t('admin.delete_intro'), ok: t('admin.delete_button'), hold: true, input: { label: t('admin.delete_label', { crew: c.name }), match: c.name } });
         if (!v) return;
         const r = await crewApi('POST', '/api/v2/crew/delete', { confirm: v });
         if (!r.ok) return msg(crewErr(r), true);
@@ -2542,8 +2563,8 @@ function stdOff(c) {
 
 // medStandard is a tab's field for what the app brings along to it (nixny, 27.12.: "alle standartsachen auszumachen …
 // aus und an beides mit doppelter bestätigung", for the whole crew; 28.12.: each tab its own): sounds and songs with the
-// app's built-in tones; GIFs with its animation; the reading of standard lines. The creator switches, asked twice either
-// way, the second answer held; members see how it stands. The click itself changes nothing: the switch moves when the
+// app's built-in tones; GIFs with its animation; the reading of standard lines. The creator switches, asked either way
+// (once, the answer held); members see how it stands. The click itself changes nothing: the switch moves when the
 // crew's setting did.
 function medStandard(st, M, part) {
   if (!M.std || M.std.one) return '';
@@ -2558,8 +2579,7 @@ function medStandard(st, M, part) {
     if (busy) return;
     busy = true;
     const list = isOff ? null : ['std.' + part + '_l1', alone ? '' : 'std.off_l2', 'std.off_l3'].filter(Boolean).map((k) => t(k));
-    if (await dialog({ title: t('std.' + way + '_title', { what }), text: t('std.' + part + '_' + way + '_text'), list, ok: t('std.' + way + '_btn') })
-      && await dialog({ title: t('std.sure'), text: t('std.' + way + '_sure'), ok: t('std.' + way + '_btn'), hold: 1200 })) await medAct(st, '/api/v2/crew/standard', { part, off: !isOff }, t('std.now_' + way, { what }));
+    if (await dialog({ title: t('std.' + way + '_title', { what }), text: t('std.' + part + '_' + way + '_text'), list, ok: t('std.' + way + '_btn'), hold: true })) await medAct(st, '/api/v2/crew/standard', { part, off: !isOff }, t('std.now_' + way, { what }));
     busy = false;
   };
   return h('label', { class: 'tgl' + (isOff ? ' aus' : '') }, text, state, inp, h('i', { 'aria-hidden': 'true' }));
@@ -3579,8 +3599,14 @@ function lookSlider(label, key, val, min, max, step) {
   fill(input, val);
   return h('div', { class: 'sl' }, h('label', { for: id }, label), input, outp);
 }
-const cornerPick = (o) => h('div', { class: 'corner' }, ...['tl', 'tc', 'tr', 'bl', 'bc', 'br'].map((c) =>
-  h('button', { type: 'button', 'aria-pressed': String((o.corner || 'tr') === c), 'aria-label': t('overlay.corner_' + c), title: t('overlay.corner_' + c), onclick: () => setSetting({ overlay_corner: c }) })));
+// placePick is the player's screen in small, in the assistant and in the settings (nixny, 28.12.): the card lies where it
+// comes, the other places say that they can be chosen.
+function placePick(o, runs) {
+  return h('div', { class: 'schirm' + (runs ? ' laeuft' : ''), role: 'group', 'aria-label': t('overlay.corner') }, ...['tl', 'tc', 'tr', 'bl', 'bc', 'br'].map((c) => {
+    const on = (o.corner || 'tr') === c, name = t('overlay.corner_' + c);
+    return h('button', { type: 'button', class: 'sort', 'aria-pressed': String(on), 'aria-label': name, onclick: () => setSetting({ overlay_corner: c }) }, on ? h('span', { class: 'skarte', 'aria-hidden': 'true' }, h('i', {}), h('b', {}), h('u', {})) : h('span', { class: 'sfrei' }, name));
+  }));
+}
 
 // S.std says whether the crew plays only its own sounds (true), also the app's standard ones (false), or that it is not
 // known (undefined: no crew, or a server that does not know the setting). The media page learns it with its list;
@@ -3613,21 +3639,28 @@ function apOverlay(st) {
   const sound = card('ton', 'ovt.g_sound', main,
     tgl([h('b', {}, t('overlay.sounds')), h('small', {}, t('overlay.sounds_hint'))], !o.muted, (on) => setSetting({ overlay_muted: !on })), tgl([h('b', {}, t('overlay.shown'))], !o.hidden, (on) => setSetting({ overlay_hidden: !on })),
     h('div', { class: 'sliders' }, slider(t('overlay.volume'), 'overlay_volume', o.volume || 80, 1, 100, 1)));
-  // What the player hears, for themselves only (as version 1 had it; nixny, 23.12.): whose cards have sound, and the
-  // kinds of sound that get on one's nerves, each with its own switch. A card without its sound still shows.
-  // Playing alone all cards are one's own: no choice of whose (the app then takes no notice of it, windows.go).
-  const scope = o.scope || 'all', off = o.off || {}, solo = (st.solo || {}).on;
+  // What the player hears, for themselves only: for each occasion and each kind of sound from everyone, only their own,
+  // only the others' or not at all (nixny, 28.12.). A card without its sound still shows. Playing alone all cards are
+  // one's own: there it is on or off.
+  const whose = o.for || {}, solo = (st.solo || {}).on, events = ['death', 'level', 'progress', 'map', 'record'], kinds = ['music', 'lines', 'fun', 'streak'];
+  const seg = (now, vals, label, set, big) => h('div', { class: big ? 'seg' : 'seg sm', role: 'group', 'aria-label': label }, ...vals.map((v) =>
+    h('button', { type: 'button', 'aria-pressed': String(now === v), onclick: () => set(v) }, ic('check', 's'), t('ovt.scope_' + v))));
+  const hrow = (k) => {
+    const name = t('ovt.k_' + k), hint = h('small', {}, t('ovt.k_' + k + '_hint')), set = (v) => setSetting({ sound_for: { [k]: v } });
+    if (solo) return tgl([h('b', {}, name), hint], whose[k] !== 'off', (on) => set(on ? 'all' : 'off'));
+    return h('div', { class: 'hoer' }, h('span', {}, h('b', {}, name), hint), seg(whose[k] || 'all', ['all', 'me', 'others', 'off'], name, set));
+  };
+  const same = [...events, ...kinds].every((k) => whose[k] === whose.death) ? whose.death || 'all' : '';
   const hear = card('musik', 'ovt.g_hear',
-    solo ? '' : h('div', { class: 'fld' }, h('label', {}, t('ovt.scope')), h('div', { class: 'seg' }, ...['all', 'me', 'others'].map((v) =>
-      h('button', { 'aria-pressed': String(scope === v), onclick: () => setSetting({ sound_scope: v }) }, ic('check', 's'), t('ovt.scope_' + v)))),
-    h('small', { class: 'hlp' }, t('ovt.scope_hint_' + scope))),
-    solo ? '' : h('h3', { class: 'tsub' }, t('ovt.single')),
-    ...['music', 'lines', 'fun', 'streak'].map((k) => tgl([h('b', {}, t('ovt.k_' + k)), h('small', {}, t('ovt.k_' + k + '_hint'))], !off[k], (on) => setSetting({ sound_off: { [k]: !on } }))),
-    h('p', { class: 'hlp' }, t(S.std ? 'ovt.hear_hint_off' : 'ovt.hear_hint')));
+    solo ? '' : h('div', { class: 'hoer alles' }, h('span', {}, h('b', {}, t('ovt.scope')), h('small', {}, t(same ? 'ovt.scope_hint_' + same : 'ovt.scope_hint_mixed'))),
+      seg(same, ['all', 'me', 'others'], t('ovt.scope'), (v) => setSetting({ sound_scope: v }), true)),
+    h('h3', { class: 'tsub' }, t('ovt.events')), ...events.map(hrow),
+    h('h3', { class: 'tsub' }, t('ovt.single')), ...kinds.map(hrow),
+    S.std ? h('p', { class: 'hlp' }, t('ovt.hear_hint_off')) : '');
   if (o.muted) hear.classList.add('stumm'); // all sound off: the card pales but can still be used
   const look = card('auge', 'ovt.g_look',
     h('div', { class: 'sliders' }, slider(t('overlay.size'), 'overlay_size', o.size || 100, 50, 200, 10), slider(t('overlay.opacity'), 'overlay_opacity', o.opacity || 100, 30, 100, 5)),
-    h('div', { class: 'fld' }, h('label', {}, t('overlay.corner')), cornerPick(o)),
+    h('div', { class: 'fld' }, h('p', { class: 'sfrage' }, t('ovt.place')), placePick(o)),
     // The window variant is a tool for Windows (how the overlay lets clicks through); hidden behind "Advanced".
     // Without a choice the app takes variant 3 (webwin_windows.go).
     st.platform === 'windows' ? h('details', { class: 'adv' }, h('summary', {}, t('crew.advanced')), h('p', { class: 'hlp' }, t('overlay.style_hint')),
@@ -3644,11 +3677,11 @@ function apOverlay(st) {
   const tryit = card('play', 'ovt.g_try', h('div', { class: 'btns' },
     h('button', { class: 'btn ter', onclick: () => opened(api('POST', '/api/overlay/test', { kind: 'death' })) }, ic('play', 's'), t('overlay.test_death')),
     h('button', { class: 'btn ter', onclick: () => opened(api('POST', '/api/overlay/test', { kind: 'level' })) }, ic('play', 's'), t('overlay.test_level')),
-    h('button', { class: 'btn ter', onclick: () => setSetting({ overlay_reset: true }) }, t('overlay.reset'))),
+    h('button', { class: 'btn pri', onclick: () => setSetting({ overlay_reset: true }) }, t('overlay.reset'))),
   // Every kind of overlay card with its sound, in its own window (works without the game and on every system).
   h('div', { class: 'arow' }, h('a', { class: 'lnk', href: 'overlay-demo.html?lang=' + encodeURIComponent(S.lang || 'en'), target: '_blank', rel: 'noopener' }, t('overlay.examples'))));
-  // Two stacks (design §44), or a gap would open beside the shorter cards.
-  return out.concat(h('div', { class: 'cards2' }, h('div', { class: 'cstack' }, sound, hear), h('div', { class: 'cstack' }, look, keys, tryit)));
+  // What is heard needs the whole width for its four choices; it follows the sound it belongs to.
+  return out.concat(sound, hear, h('div', { class: 'cards2' }, look, h('div', { class: 'cstack' }, keys, tryit)));
 }
 
 // apPerf is the page "Performance" (design §73): what the app needs now, as a whole (four tiles), per part, and the
@@ -3733,6 +3766,39 @@ function logWatch() {
   if (run === !!S.logTimer) return;
   if (run) S.logTimer = setInterval(logTick, 500); else { clearInterval(S.logTimer); S.logTimer = 0; }
 }
+// menuWatch: on the assistant's page about the overlay's keys, the lines get their checks as the keys are used. The app
+// counts them; what counted before the page came does not matter. Asking keeps the overlay's window ready as well, so
+// the menu is there at once. The page is not drawn anew for it.
+function menuWatch() {
+  const w = S.wiz || {}, run = !!(w.active && w.step === 6 && w.menuPage && (S.state || {}).webview2) && !document.hidden;
+  if (run) menuPaint(true);
+  if (run === !!S.menuTimer) return;
+  if (run) { S.menuTimer = setInterval(menuTick, 300); menuTick(); } else { clearInterval(S.menuTimer); S.menuTimer = 0; }
+}
+const keysDone = (w) => ['show', 'sound', 'menu'].every((k) => (w.menuDone || {})[k]);
+async function menuTick() {
+  if (S.menuAsk) return; // the last question is still on its way
+  S.menuAsk = true;
+  let d = null;
+  try { d = await api('GET', '/api/overlay/menu'); } catch (e) { /* the app is restarting */ }
+  S.menuAsk = false;
+  const w = S.wiz || {};
+  if (!d || !d.used || !w.menuPage) return;
+  if (!w.menuFrom) { w.menuFrom = d.used; w.menuDone = {}; }
+  const before = keysDone(w);
+  for (const k of ['show', 'sound', 'menu']) if (d.used[k] > (w.menuFrom[k] || 0)) w.menuDone[k] = true;
+  menuPaint();
+  if (!before && keysDone(w)) setTimeout(refresh, 400); // "Next" is free, after the last check has popped up
+}
+function menuPaint(still) {
+  const list = document.querySelector('.lern'), done = (S.wiz || {}).menuDone || {};
+  if (!list) return;
+  const lines = [...list.querySelectorAll('li')], next = lines.find((x) => !done[x.dataset.lern]);
+  if (!still) list.classList.remove('still'); // a check that comes now jumps in, one drawn again does not
+  for (const x of lines) { x.classList.toggle('ok', !!done[x.dataset.lern]); x.classList.toggle('dran', x === next); }
+  const lead = document.getElementById('lernlead'), text = t(next ? 'wiz.keys_lead' : 'wiz.keys_done');
+  if (lead && lead.textContent !== text) { lead.textContent = text; if (!next && !still && window.crewKlick) crewKlick.play('done'); }
+}
 async function logTick() {
   if (S.logAsk) return; // the last question is still on its way
   S.logAsk = true;
@@ -3764,7 +3830,7 @@ function logNote(L) {
   if (!el) return;
   const mine = el.dataset.kind === 'log', on = el.classList.contains('on');
   if (!L.busy || S.logShut || (S.logHere && S.ap === 'ein') || (S.wiz && S.wiz.active)) { if (mine && on) banOff(el); return; }
-  if (on && !mine && !STANDS.includes(el.dataset.kind)) return;
+  if (on && !mine) return;
   if (!on || !el.querySelector('.bar i')) {
     clearTimeout(msg.timer);
     msgHold.sync = null;
@@ -3911,9 +3977,7 @@ function apSettings(st) {
       h('button', { class: 'btn ter', onclick: () => again(true) }, t('reset.wizard_btn'))),
     h('div', { class: 'setrow' }, h('div', {}, h('b', {}, t('reset.all')), h('small', {}, t('reset.all_hint'))),
       h('button', { class: 'btn ter dangerbtn', onclick: async () => {
-        if (!await dialog({ danger: true, title: t('reset.all'), text: t('reset.all_confirm'), list: [t('reset.all_l1'), t('reset.all_l2'), t('reset.all_l3')], ok: t('reset.all_btn') })) return;
-        // Asked a second time, and this answer has to be held (nixny, 25.12.): no slip of the finger resets the app.
-        if (!await dialog({ danger: true, title: t('reset.sure'), text: t('reset.sure_text'), ok: t('reset.sure_btn'), hold: 1200 })) return;
+        if (!await dialog({ danger: true, title: t('reset.sure'), text: t('reset.all_confirm'), list: [t('reset.all_l1'), t('reset.all_l2'), t('reset.all_l3')], ok: t('reset.all_btn'), hold: true })) return;
         const r = await api('POST', '/api/reset', {});
         if (r.error) return msg(errText(r.error), true);
         again();
@@ -3931,7 +3995,7 @@ function apSettings(st) {
         const first = p.on && p.creator && others ? (shut) => note(t('uninstall.give'), t('uninstall.give_sub', { crew: p.crew || '' }),
           h('button', { class: 'btn ter', onclick: () => { shut(); S.ap = 'crew'; (S.fold = S.fold || {}).members = true; S.jump = 'fold-members'; refresh(); } }, t('uninstall.give_btn'))) : null;
         if (!await dialog({ danger: true, title: t('uninstall.title'), text: t('uninstall.confirm', { device: dev }), first,
-          list: [t('uninstall.l1'), t('uninstall.l2', { device: dev }), st.platform === 'windows' && t('uninstall.l_firewall'), stays].filter(Boolean), tick: t('uninstall.tick'), ok: t('uninstall.btn') })) return;
+          list: [t('uninstall.l1'), t('uninstall.l2', { device: dev }), st.platform === 'windows' && t('uninstall.l_firewall'), stays].filter(Boolean), ok: t('uninstall.btn'), hold: true })) return;
         // One run: leaving the crew's network can take up to 20 seconds, and the button must not start a second one.
         if (S.uninstalling) return;
         S.uninstalling = true;
@@ -4006,7 +4070,7 @@ function p2pOverview(p) {
 
 // leaveP2P is the button that leaves a crew without a server, after a question (text).
 const leaveP2P = (text) => h('button', { class: 'btn ter dangerbtn', onclick: async () => {
-  if (!await dialog({ title: t('crew.leave'), text: t(text), ok: t('crew.leave') })) return;
+  if (!await dialog({ title: t('crew.leave'), text: t(text), ok: t('crew.leave'), hold: true })) return;
   const r = await api('POST', '/api/p2p/leave', {});
   if (r.error) return msg(errText(r.error), true);
   await refresh();
@@ -4048,7 +4112,7 @@ function p2pConnection(p) {
     // A deleted crew that meets on Discord is passed on there as well, to those who play again later: its webhook
     // has to stay that long, and the question says so (the infrastructure session, 23.12.).
     p.creator ? row(t('crew.delete'), t('crew.delete_sub'), h('button', { class: 'btn ter dangerbtn', onclick: async () => {
-      const v = await dialog({ danger: true, title: t('crew.delete'), text: t('crew.delete_sub'), list: [t('crew.delete_pass'), p.meet && t('meet.delete_hint')].filter(Boolean), ok: t('crew.delete'), input: { label: t('crew.delete_label', { crew: p.crew }), match: p.crew } });
+      const v = await dialog({ danger: true, title: t('crew.delete'), text: t('crew.delete_sub'), list: [t('crew.delete_pass'), p.meet && t('meet.delete_hint')].filter(Boolean), ok: t('crew.delete'), hold: true, input: { label: t('crew.delete_label', { crew: p.crew }), match: p.crew } });
       if (!v) return;
       const r = await api('POST', '/api/p2p/end', { name: v });
       if (r.error) return msg(errText(r.error), true);
@@ -4399,7 +4463,7 @@ function p2pMeetPart(p) {
     else msg(t(p.meet ? 'meet.replaced' : 'meet.saved'));
   }, t(p.meet ? 'meet.replace' : 'meet.save'));
   const off = async () => {
-    if (!await dialog({ title: t('meet.off_btn'), text: t('meet.off_confirm'), ok: t('meet.off_btn') })) return;
+    if (!await dialog({ title: t('meet.off_btn'), text: t('meet.off_confirm'), ok: t('meet.off_btn'), hold: true })) return;
     const r = await api('POST', '/api/p2p/meet_off', {});
     if (r.error) return msg(errText(r.error), true);
     await refresh();
@@ -4587,6 +4651,7 @@ async function refresh(quietly) {
   medSeen();
   perfWatch();
   logWatch();
+  menuWatch();
   logNote(st.log_read || {});
   standShow();
   spinOn(main);
@@ -4659,6 +4724,7 @@ function uiRestore(root, keep) {
 window.crewReopened = () => { S.ap = 'ueb'; S.ownWant = true; refresh(); };
 // Coming back to the window is the player's doing: the start page may ask for its numbers once more.
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.state) { S.ownWant = true; refresh(true); } });
+document.addEventListener('visibilitychange', menuWatch);
 document.addEventListener('visibilitychange', perfWatch); // a window nobody sees takes no readings
 
 (async function start() {

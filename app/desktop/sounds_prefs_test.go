@@ -24,13 +24,13 @@ func TestSoundPrefsTune(t *testing.T) {
 			t.Errorf("no choice made: %+v became %+v", c, got)
 		}
 	}
-	if !(soundPrefs{scope: "me"}).tune(plain, false).Silent || (soundPrefs{scope: "me"}).tune(plain, true).Silent {
+	if !(soundPrefs{"level": "me"}).tune(plain, false).Silent || (soundPrefs{"level": "me"}).tune(plain, true).Silent {
 		t.Error("only me: the others' card must be silent, the own one not")
 	}
-	if !(soundPrefs{scope: "others"}).tune(plain, true).Silent || (soundPrefs{scope: "others"}).tune(plain, false).Silent {
+	if !(soundPrefs{"level": "others"}).tune(plain, true).Silent || (soundPrefs{"level": "others"}).tune(plain, false).Silent {
 		t.Error("only the others: the own card must be silent, the others' not")
 	}
-	off := soundPrefs{off: map[string]bool{"music": true, "fun": true, "streak": true}}
+	off := soundPrefs{"music": "off", "fun": "off", "streak": "off"}
 	if got := off.tune(song, false); got.Song != "" || got.File != "" || got.Gif != "" || got.Silent {
 		t.Errorf("music off: the card keeps a song, its file or its GIF, or went silent: %+v", got)
 	}
@@ -48,8 +48,57 @@ func TestSoundPrefsTune(t *testing.T) {
 		t.Errorf("announcer playlists off: %+v", got)
 	}
 	// Only the kind switched off goes: with music off the fun sound stays.
-	if got := (soundPrefs{off: map[string]bool{"music": true}}).tune(fun, false); got != fun {
+	if got := (soundPrefs{"music": "off"}).tune(fun, false); got != fun {
 		t.Errorf("music off touched a fun sound: %+v", got)
+	}
+}
+
+// Whose sounds, by occasion and by kind: the own death silent but the own level-up heard, the songs only for the others.
+// The choice for everything at once takes back the single ones, and what version test.13 wrote still counts.
+func TestSoundWhose(t *testing.T) {
+	a := &app{settingsPath: filepath.Join(t.TempDir(), "settings.json"), set: &core.Settings{SoundScope: "me", SoundOff: map[string]bool{"fun": true}}, wake: make(chan struct{}, 1), cards: &overlayQueue{}}
+	post := func(body string) map[string]string {
+		t.Helper()
+		a.handleSettings(httptest.NewRecorder(), httptest.NewRequest("POST", "/api/settings", strings.NewReader(body)))
+		saved, err := core.LoadSettings(a.settingsPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return hearsNow(saved)
+	}
+	if p := post(`{}`); p["death"] != "me" || p["record"] != "me" || p["fun"] != "off" || p["music"] != "me" {
+		t.Fatalf("from test.13: %v", p)
+	}
+	p := soundPrefs(post(`{"sound_scope":"all","sound_for":{"death":"others","music":"others","lines":"me","nonsense":"me","level":"loud"}}`))
+	if _, ok := a.set.SoundFor["nonsense"]; ok || p["level"] != "all" {
+		t.Fatalf("took something unknown: %v", a.set.SoundFor)
+	}
+	song := triggers.Card{Kind: "level", Song: "35", File: "abc"}
+	for _, c := range []struct {
+		card   triggers.Card
+		mine   bool
+		silent bool
+		song   string
+	}{
+		{triggers.Card{Kind: "death"}, true, true, ""}, {triggers.Card{Kind: "streak"}, true, true, ""}, {triggers.Card{Kind: "death"}, false, false, ""},
+		{song, true, false, ""}, {song, false, false, "35"}, {triggers.Card{Kind: "title"}, true, false, ""},
+	} {
+		if got := p.tune(c.card, c.mine); got.Silent != c.silent || got.Song != c.song {
+			t.Errorf("%s, mine %v: silent %v, song %q", c.card.Kind, c.mine, got.Silent, got.Song)
+		}
+	}
+	line := []triggers.Card{{Kind: "level", Line: &triggers.Line{}}}
+	if a.cardEvents(true, "a", "Lena", "", "", 0, "", line)[0].NoSay || !a.cardEvents(false, "a", "Tim", "", "", 0, "", line)[0].NoSay {
+		t.Error("lines read aloud only for the own cards")
+	}
+	if p := post(`{"sound_scope":"others"}`); p["death"] != "others" || p["level"] != "others" || p["music"] != "others" || p["lines"] != "others" || a.set.SoundFor != nil {
+		t.Fatalf("everything at once: %v", p)
+	}
+	if p := post(`{"sound_for":{"death":"off","music":"off"}}`); p["death"] != "off" || !a.set.SoundOff["music"] {
+		t.Fatalf("off: %v", p)
+	}
+	if post(`{"overlay_reset":true}`); a.set.SoundFor != nil {
+		t.Fatal("back to the defaults")
 	}
 }
 

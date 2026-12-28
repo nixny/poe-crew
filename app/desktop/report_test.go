@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"poecrew/app/core"
 )
 
 type hostRewrite struct {
@@ -39,7 +41,7 @@ func TestDashReport(t *testing.T) {
 	reportClient = &http.Client{Transport: hostRewrite{dc.Client().Transport, u.Host}}
 
 	a := testApp(t)
-	os.WriteFile(filepath.Join(filepath.Dir(a.settingsPath), "app.log"), []byte("overlay started\njoined with tskey-auth-secret\n"), 0o600)
+	os.WriteFile(filepath.Join(filepath.Dir(a.settingsPath), "app.log"), []byte("overlay started\njoined with tskey-auth-secret\nnixny signed in\n"), 0o600)
 	key := a.dashKey()
 	h := a.dashHandler(key, &dashRun{})
 	do := func(method, target, body string) *httptest.ResponseRecorder {
@@ -66,17 +68,13 @@ func TestDashReport(t *testing.T) {
 	}
 	var info map[string]any
 	json.Unmarshal(do("GET", "/local/report", "").Body.Bytes(), &info)
-	if info["discord"] != false || info["contact"] != "" {
+	if info["discord"] != false {
 		t.Fatalf("info: %v", info)
 	}
-	// The name from the app's own Discord sign-in is offered for the contact field; without one there is none.
+	// The report names nobody, not even with an old page that still sends a contact.
 	a.mu.Lock()
-	a.set.DiscordName = "nixny"
+	a.set.DiscordName, a.set.DiscordID = "nixny", "123456789012345678"
 	a.mu.Unlock()
-	json.Unmarshal(do("GET", "/local/report", "").Body.Bytes(), &info)
-	if info["contact"] != "nixny" {
-		t.Fatalf("contact: %v", info)
-	}
 
 	reportWebhook = "https://discord.com/api/webhooks/1/test"
 	for i := range reportsPerDay {
@@ -92,7 +90,7 @@ func TestDashReport(t *testing.T) {
 			t.Fatalf("report %d: %d %s", i, w.Code, w.Body)
 		}
 	}
-	if len(posted) != reportsPerDay || !strings.Contains(posted[0], "Kontakt: kai") || !strings.Contains(posted[0], "server") {
+	if len(posted) != reportsPerDay || strings.Contains(posted[0], "kai") || strings.Contains(posted[0], "nixny") || strings.Contains(posted[0], "123456789012345678") || !strings.Contains(posted[0], "server") {
 		t.Fatalf("posted: %v", posted)
 	}
 	// The app's own log goes along unless switched off, cleaned of keys.
@@ -111,17 +109,6 @@ func TestDashReport(t *testing.T) {
 	}
 	if w := do("POST", "/api/v2/bug", `{"text":"kurz"}`); w.Code != 400 {
 		t.Fatalf("too short: %d", w.Code)
-	}
-	// Left as the name of the Discord sign-in, the contact links that profile; another contact does not.
-	a.mu.Lock()
-	a.set.ReportTimes, a.set.DiscordID = nil, "123456789012345678"
-	a.mu.Unlock()
-	do("POST", "/api/v2/bug", `{"text":"Das Overlay zeigt nach dem Tod keine Karte mehr an.","contact":" Nixny "}`)
-	do("POST", "/api/v2/bug", text)
-	n := len(posted)
-	if n != reportsPerDay+2 || !strings.Contains(posted[n-2], `Kontakt: [Nixny](https://discord.com/users/123456789012345678)`) ||
-		strings.Contains(posted[n-1], "discord.com/users") {
-		t.Fatalf("profile link: %d %.300s | %.300s", n, posted[n-2], posted[n-1])
 	}
 }
 
@@ -155,6 +142,15 @@ func TestDashReportWithoutLog(t *testing.T) {
 	if !strings.Contains(lg.Log, "overlay started") || strings.Contains(lg.Log, "abc") {
 		t.Fatalf("preview: %q", lg.Log)
 	}
+	// What the player writes goes the same way: without the names, addresses and keys the app can tell. A pasted log (an old
+	// page) does not go at all.
+	a.mu.Lock()
+	a.set.LastChar = &core.CharSeen{Name: "Mondklinge"}
+	a.mu.Unlock()
+	if w := do("POST", "/api/v2/bug", `{"text":"Bei Mondklinge fehlt die Karte, Server 93.184.216.34.","log":"Lena: eingefügt"}`); w.Code != 200 ||
+		!strings.Contains(posted, "fehlt die Karte") || strings.Contains(strings.ToLower(posted), "mondklinge") || strings.Contains(posted, "93.184") || strings.Contains(posted, "Lena") {
+		t.Fatalf("the player's own words: %d %s", w.Code, posted)
+	}
 	if w := do("POST", "/api/v2/bug", `{"text":"Das Overlay zeigt keine Karte mehr an.","with_log":false}`); w.Code != 200 ||
 		strings.Contains(posted, "diagnose.txt") || strings.Contains(posted, "overlay started") {
 		t.Fatalf("without log: %d %s", w.Code, posted)
@@ -177,6 +173,7 @@ func TestDashReportGameLog(t *testing.T) {
 	a := testApp(t)
 	game := filepath.Join(t.TempDir(), "Client.txt")
 	os.WriteFile(game, []byte("2026/12/21 18:00:00 1 a [INFO Client 4] : You have entered Clearfell.\n"+
+		"2026/12/21 18:00:01 1 a [INFO Client 4] : Mondklinge has been slain.\n"+
 		"2026/12/21 18:00:01 1 a [INFO Client 4] @From Ben: geheime Nachricht\n"), 0o600)
 	a.set.LogPath = game
 	key := a.dashKey()
@@ -191,7 +188,7 @@ func TestDashReportGameLog(t *testing.T) {
 	}
 	if w := do(`{"text":"Die Karte kam beim Tod nicht.","with_log":false}`); w.Code != 200 ||
 		!strings.Contains(posted, "spiel-log.txt") || !strings.Contains(posted, "You have entered Clearfell") ||
-		strings.Contains(posted, "geheime Nachricht") {
+		strings.Contains(posted, "geheime Nachricht") || strings.Contains(posted, "Mondklinge") || !strings.Contains(posted, "> has been slain") {
 		t.Fatalf("game log: %d %s", w.Code, posted)
 	}
 	if w := do(`{"text":"Die Karte kam beim Tod nicht.","with_log":false,"with_game_log":false}`); w.Code != 200 ||

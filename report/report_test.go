@@ -48,7 +48,7 @@ func TestSend(t *testing.T) {
 	u, _ := url.Parse(srv.URL)
 	client.Transport = rewrite{tr, u.Host}
 
-	r, err := Report{Text: "  Overlay bleibt schwarz @everyone ```x```  ", Version: "2.0.1", Mode: "p2p", OS: "windows", Contact: "kai#1"}.Clean()
+	r, err := Report{Text: "  Overlay bleibt schwarz @everyone ```x```  ", Version: "2.0.1", Mode: "p2p", OS: "windows"}.Clean()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func TestSend(t *testing.T) {
 		AllowedMentions struct{ Parse []string } `json:"allowed_mentions"`
 	}
 	json.Unmarshal([]byte(got.payload), &msg)
-	if !strings.HasPrefix(msg.Content, "Crew 2.0.1 · p2p · windows · Kontakt: kai#1\n```\nOverlay bleibt schwarz @everyone '''x'''\n```") ||
+	if !strings.HasPrefix(msg.Content, "Crew 2.0.1 · p2p · windows\n```\nOverlay bleibt schwarz @everyone '''x'''\n```") ||
 		msg.AllowedMentions.Parse == nil || len(msg.AllowedMentions.Parse) != 0 {
 		t.Fatalf("message: %q %+v", msg.Content, msg.AllowedMentions)
 	}
@@ -71,31 +71,6 @@ func TestSend(t *testing.T) {
 	}
 	if Send(context.Background(), client, "https://example.org/hook", r) == nil {
 		t.Fatal("sent to something that is not a Discord webhook")
-	}
-}
-
-// The contact stands outside the code block: nothing in it formats or hides a link. With the player's Discord ID it
-// is a link to that profile; the public issue never carries the ID.
-func TestContactInDiscord(t *testing.T) {
-	text := "Das Overlay zeigt nach dem Tod keine Karte mehr an."
-	r, _ := Report{Text: text, Contact: "[klick](https://example.org) **x** <@1> a_b@example.org"}.Clean()
-	if h := r.discordHeader(); !strings.HasSuffix(h, `Kontakt: \[klick\]\(https://example.org\) \*\*x\*\* \<@1\> a\_b@example.org`) {
-		t.Fatalf("typed contact: %s", h)
-	}
-	r, _ = Report{Text: text, Contact: "kai_x", DiscordID: "123456789012345678"}.Clean()
-	if h := r.discordHeader(); !strings.HasSuffix(h, `Kontakt: [kai\_x](https://discord.com/users/123456789012345678)`) {
-		t.Fatalf("with a profile: %s", h)
-	}
-	if u := IssueURL("https://github.com/nixny/poe-crew", r); strings.Contains(u, "123456789012345678") || !strings.Contains(u, "kai_x") {
-		t.Fatalf("issue: %s", u)
-	}
-	for _, bad := range []string{"12345", "dev:kai", "123456789012345678) [x](https://example.org"} {
-		if r, _ := (Report{Text: text, Contact: "kai", DiscordID: bad}).Clean(); r.DiscordID != "" {
-			t.Fatalf("ID %q taken", bad)
-		}
-	}
-	if r, _ := (Report{Text: text, DiscordID: "123456789012345678"}).Clean(); r.DiscordID != "" {
-		t.Fatal("a profile without a contact")
 	}
 }
 
@@ -150,7 +125,7 @@ hook https://discord.com/api/webhooks/1/secret code POECREW1.eyJpIjp7Im access P
 
 // The game's log goes without what players wrote: every kind of chat line is dropped, the game's own lines stay.
 func TestFilterGameLog(t *testing.T) {
-	in := strings.Join([]string{
+	in := strings.Join([]string{ // chat in every form there is, and in some the game may never write: nothing of it is recognised, so nothing gets through
 		`2026/12/21 18:00:00 123 abc [INFO Client 42] : You have entered Clearfell.`,
 		`2026/12/21 18:00:01 123 abc [INFO Client 42] Anna: hallo zusammen`,
 		`2026/12/21 18:00:02 123 abc [INFO Client 42] #Ben: WTS chaos`,
@@ -162,14 +137,28 @@ func TestFilterGameLog(t *testing.T) {
 		`2026/12/21 18:00:08 123 abc [INFO Client 42] : Anna has been slain.`,
 		`2026/12/21 18:00:09 123 abc [DEBUG Client 42] Generating level 12 area "G1_2" with seed 1`,
 		`2026/12/21 18:00:10 123 abc [INFO Client 42] [SCENE] Set Source [Clearfell]`,
+		`2026/12/21 18:00:11 123 abc [INFO Client 42] Anna:dicht dran`,
+		`2026/12/21 18:00:12 123 abc [INFO Client 42] [AFK] Ben: bin weg`,
+		`2026/12/21 18:00:13 123 abc [INFO Client 42] #Ben：breiter Doppelpunkt`,
+		`2026/12/21 18:00:14 123 abc [INFO Client 42] An Dave: ohne Zeichen`,
+		`2026/12/21 18:00:15 123 abc [INFO Client 42] [SCENE] Dave: mit Marke`,
+		`2026/12/21 18:00:16 123 abc [INFO Client 42] Connected: ein Name wie ein Anfang`,
+		`2026/12/21 18:00:17 123 abc [DEBUG Client 42] Joined guild named Nachtgilde  with 7 members`,
+		`2026/12/21 18:00:18 Dave: ohne Vorspann`,
+		`2026/12/21 18:00:19 ***** LOG FILE OPENING *****`,
+		`2026/12/21 18:00:20 123 abc [INFO Client 42] Abnormal disconnect: An unexpected disconnection occurred.`,
+		`2026/12/21 18:00:21 123 abc [INFO Client 42] [WINDOW] Lost focus`,
+		`2026/12/21 18:00:22 123 abc [INFO Client 42] Connected to fra.login.example.com in 31ms.`,
 	}, "\n")
-	out := FilterGameLog(in, "", "")
-	for _, chat := range []string{"hallo", "WTS", "gleich da", "geheim", "gilde", "trade"} {
+	out := FilterGameLog(in, "", "", NewNames(nil, nil))
+	for _, chat := range []string{"hallo", "WTS", "gleich da", "geheim", "gilde", "trade", "GILDE",
+		"dicht dran", "bin weg", "breiter", "ohne", "mit Marke", "ein Name", "Anna:", "Ben", "Cleo", "Dave", "Eva", "Finn"} {
 		if strings.Contains(out, chat) {
 			t.Fatalf("chat %q left in:\n%s", chat, out)
 		}
 	}
-	for _, game := range []string{"You have entered Clearfell", "has been slain", "Generating level 12", "[SCENE] Set Source"} {
+	for _, game := range []string{"You have entered Clearfell", "has been slain", "Generating level 12", "[SCENE] Set Source", "LOG FILE OPENING",
+		"Abnormal disconnect", "[WINDOW] Lost focus", "Connected to fra.login"} {
 		if !strings.Contains(out, game) {
 			t.Fatalf("game line %q dropped:\n%s", game, out)
 		}
@@ -190,5 +179,42 @@ func TestCleanLogKeys(t *testing.T) {
 	}
 	if !strings.Contains(out, "http://127.0.0.1:50449/") || !strings.Contains(out, "app page") {
 		t.Fatalf("too much cut:\n%s", out)
+	}
+}
+
+// The game's log goes without a name: known messages carry a number, the same for the same name, unknown ones only their
+// place, and lines that are not the game's own not at all.
+func TestGameLogNames(t *testing.T) {
+	const p = "2026/12/28 18:00:00 1 a [INFO Client 4] "
+	in := strings.Join([]string{
+		p + ": Mondklinge has been slain.", p + ": Mondklinge (Witch) is now level 42", p + ": Falkenauge_1987 has joined the area.",
+		p + ": Falkenauge_1987 has been slain.", p + ": Ed has left the area.", p + ": You have entered Clearfell.", p + ": You have died 12 times.",
+		p + ": 3 Items identified", p + ": You have played for 2 days, 3 hours, and 1 second.", p + ": Falkenauge_1987 invited you to the guild Nachtwache.",
+		p + ": AFK mode is now ON. Autoreply \"bin bei Lena\"", p + "@From Lena: geheim", p + "Lena: hallo", p + "$<WACHE> Lena: wts",
+		p + "Generating level 65 area \"MapX\" with seed 1", p + "Connecting to instance server at 93.184.216.34 [2001:db8::1] FALKENAUGE_1987", "a line without a date from Lena",
+	}, "\r\n")
+	out := FilterGameLog(in, "", "", NewNames([]string{"mondklinge", ""}, []string{"Nachtwache"}))
+	low := strings.ToLower(out)
+	for _, bad := range []string{"mondklinge", "falkenauge", "lena", "nachtwache", "geheim", "wache", ": ed ", "93.184", "2001:db8"} {
+		if strings.Contains(low, bad) {
+			t.Errorf("%q left in:\n%s", bad, out)
+		}
+	}
+	for _, want := range []string{": <me1> has been slain.", ": <me1> (Witch) is now level 42", ": <player2> has joined the area.", ": <player2> has been slain.",
+		": You have entered Clearfell.", ": You have died 12 times.", ": 3 Items identified", "2 days, 3 hours, and 1 second.", ": <left out>", "with seed 1", "instance server at <hidden> [<hidden>] <player2>", "2026/12/28 18:00:00"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("%q missing in:\n%s", want, out)
+		}
+	}
+	names := NewNames([]string{"Kai Ito", "Al"}, []string{"Kai", "crew.example.org"})
+	if got := names.Hide("Kai Ito, KAI,kai all kaiser https://crew.example.org/x"); got != "<me1>, <player1>,<player1> all kaiser https://<player2>/x" {
+		t.Errorf("names: %s", got)
+	}
+}
+
+func TestCleanLogAddresses(t *testing.T) {
+	in := "2026/12/28 10:00:00 listening on 127.0.0.1:47822, peer 192.168.178.20:1, fe80::1, 2003:ea:1:2:3:4:5:6, WebView2 143.0.3650.96, version 2.0.0, user 221589951123456789"
+	if got := CleanLog(in, "", ""); got != "2026/12/28 10:00:00 listening on 127.0.0.1:47822, peer <hidden>:1, <hidden>, <hidden>, WebView2 143.0.3650.96, version 2.0.0, user <hidden>" {
+		t.Fatal(got)
 	}
 }

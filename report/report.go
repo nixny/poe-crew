@@ -18,11 +18,13 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
 
-// Report is one problem report.
+// Report is one problem report. It names nobody (nixny, 28.12.): no contact, no account, and the logs without names
+// (Names). Who wants an answer writes to the developer themself.
 type Report struct {
 	Text    string // what happened, in the player's words
 	Log     string // optional: the app's own diagnosis, which the player saw before sending
@@ -30,11 +32,6 @@ type Report struct {
 	Version string // app version
 	Mode    string // server, solo, p2p
 	OS      string // windows, darwin, linux
-	Contact string // optional: how the developer can reach the player (e.g. their Discord name)
-	// DiscordID: optional, the player's own Discord user ID, set only when the contact they left is the name of
-	// their Discord sign-in. The message then links the name to that profile, one click for the developer
-	// (nixny, 25.12.). It never goes into a GitHub issue: that one is public.
-	DiscordID string
 }
 
 // Limits of what one report carries.
@@ -42,7 +39,7 @@ const (
 	MinText = 10
 	MaxText = 1500      // fits one Discord message with the header
 	MaxLog  = 256 << 10 // the attached diagnosis
-	MaxMeta = 100       // version, mode, system, contact
+	MaxMeta = 100       // version, mode, system
 )
 
 // ErrInput: the report is too short or too long.
@@ -55,45 +52,18 @@ func (r Report) Clean() (Report, error) {
 	if n < MinText || n > MaxText || len(r.Log) > MaxLog || len(r.GameLog) > MaxGameLog {
 		return r, ErrInput
 	}
-	for _, s := range []*string{&r.Version, &r.Mode, &r.OS, &r.Contact} {
+	for _, s := range []*string{&r.Version, &r.Mode, &r.OS} {
 		*s = strings.TrimSpace(*s)
 		if rs := []rune(*s); len(rs) > MaxMeta {
 			*s = string(rs[:MaxMeta])
 		}
 	}
-	if n := len(r.DiscordID); n < 15 || n > 20 || strings.Trim(r.DiscordID, "0123456789") != "" || r.Contact == "" {
-		r.DiscordID = "" // Discord's IDs are numbers; without a contact the player wanted no name on the report
-	}
 	return r, nil
 }
 
-// header is the line above the text: version, mode, system, contact. For the public issue: plain, without a profile.
+// header is the line above the text: version, mode, system.
 func (r Report) header() string {
-	return r.headerWith(r.Contact)
-}
-
-func (r Report) headerWith(contact string) string {
-	parts := []string{"Crew " + orDash(r.Version), orDash(r.Mode), orDash(r.OS)}
-	if contact != "" {
-		parts = append(parts, "Kontakt: "+contact)
-	}
-	return strings.Join(parts, " · ")
-}
-
-// noMarkdown takes Discord's formatting out of a text the player typed (it stands outside the code block): no
-// hidden link, no bold, no mention. An address written out (https://…) still shows as what it is.
-var noMarkdown = strings.NewReplacer(`\`, `\\`, "*", `\*`, "_", `\_`, "~", `\~`, "`", "\\`", "|", `\|`, "[", `\[`, "]", `\]`,
-	"(", `\(`, ")", `\)`, "<", `\<`, ">", `\>`)
-
-// discordHeader is the header for the developer's channel: the contact as typed, and with a Discord ID as a link
-// to that profile (https://discord.com/users/<id> opens it in Discord). Other contacts stay text: Discord makes no
-// link of an e-mail address or a name.
-func (r Report) discordHeader() string {
-	contact := noMarkdown.Replace(r.Contact)
-	if r.DiscordID != "" {
-		contact = "[" + contact + "](https://discord.com/users/" + r.DiscordID + ")"
-	}
-	return r.headerWith(contact)
+	return strings.Join([]string{"Crew " + orDash(r.Version), orDash(r.Mode), orDash(r.OS)}, " · ")
 }
 
 func orDash(s string) string {
@@ -113,7 +83,7 @@ func Send(ctx context.Context, client *http.Client, webhook string, r Report) er
 		return errors.New("report: no webhook")
 	}
 	text := strings.ReplaceAll(r.Text, "```", "'''")
-	head := r.discordHeader()
+	head := r.header()
 	if room := maxMessage - len([]rune(head)) - 9; room < len([]rune(text)) { // Discord refuses a longer message whole
 		text = string([]rune(text)[:max(room, 0)])
 	}
@@ -177,20 +147,22 @@ func IssueURL(repo string, r Report) string {
 
 var (
 	logSecrets = []*regexp.Regexp{
-		regexp.MustCompile(`tskey-[A-Za-z0-9_-]+`),                                   // Tailscale keys
-		regexp.MustCompile(`(?i)(bearer|token|secret|key|password|code)([=: ]+)\S+`), // anything named like a secret
-		regexp.MustCompile(`https?://(?:discord(?:app)?\.com)/api/webhooks/\S+`),     // webhooks
-		regexp.MustCompile(`POECREW(?:SRV)?1\.[A-Za-z0-9_-]+`),                       // invitation codes, access codes
-		regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`),         // e-mail addresses
-		regexp.MustCompile(`\b100\.(?:\d{1,3}\.){2}\d{1,3}\b`),                       // tailnet addresses
-		regexp.MustCompile(`#[0-9A-Za-z_-]{16,}`),                                    // a key after # in an address (the app page's)
-		regexp.MustCompile(`\b[0-9a-fA-F]{24,}\b`),                                   // long hex: keys, tokens, fingerprints
-		regexp.MustCompile(`\b[A-Za-z0-9_-]{32,}\b`),                                 // long random strings: tokens
+		regexp.MustCompile(`tskey-[A-Za-z0-9_-]+`),                                                                          // Tailscale keys
+		regexp.MustCompile(`(?i)(bearer|token|secret|key|password|code)([=: ]+)\S+`),                                        // anything named like a secret
+		regexp.MustCompile(`https?://(?:discord(?:app)?\.com)/api/webhooks/\S+`),                                            // webhooks
+		regexp.MustCompile(`POECREW(?:SRV)?1\.[A-Za-z0-9_-]+`),                                                              // invitation codes, access codes
+		regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`),                                                // e-mail addresses
+		regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}\b`),                                                                   // addresses of a device or a home
+		regexp.MustCompile(`(?i)\b(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}\b|\b(?:[0-9a-f]{1,4}:){1,6}(?::[0-9a-f]{1,4}){1,6}\b`), // the same, IPv6
+		regexp.MustCompile(`#[0-9A-Za-z_-]{16,}`),                                                                           // a key after # in an address (the app page's)
+		regexp.MustCompile(`\b[0-9a-fA-F]{24,}\b`),                                                                          // long hex: keys, tokens, fingerprints
+		regexp.MustCompile(`\b\d{17,20}\b`),                                                                                 // Discord's numbers for accounts and servers
+		regexp.MustCompile(`\b[A-Za-z0-9_-]{32,}\b`),                                                                        // long random strings: tokens
 	}
 )
 
 // CleanLog makes the app's own log fit to send: only its last MaxLog bytes, the player's home folder and user
-// name replaced, and everything that looks like a key, token, invitation, webhook, e-mail or tailnet address cut
+// name replaced, and everything that looks like a key, token, invitation, webhook, Discord number, e-mail or network address cut
 // out. The game's log is never part of it (it holds the chat).
 func CleanLog(s, home, user string) string {
 	if len(s) > MaxLog {
@@ -204,7 +176,12 @@ func CleanLog(s, home, user string) string {
 			s = re.ReplaceAllString(s, "$1$2<hidden>")
 			continue
 		}
-		s = re.ReplaceAllString(s, "<hidden>")
+		s = re.ReplaceAllStringFunc(s, func(m string) string {
+			if strings.HasPrefix(m, "127.0.0.") { // this computer itself
+				return m
+			}
+			return "<hidden>"
+		})
 	}
 	if home != "" && len(home) > 3 {
 		s = strings.ReplaceAll(s, home, "~")
@@ -219,20 +196,108 @@ func CleanLog(s, home, user string) string {
 // MaxGameLog is how much of the game's log a report carries (its newest part).
 const MaxGameLog = 512 << 10
 
-// chatLine: a line someone wrote in the game's chat (local, # global, % party, & guild, $ trade, @ whisper), as
-// the game logs it after its "[… Client n] " prefix: a name (maybe with a guild tag) and a colon. The game's own
-// messages begin with ": " or a bracket instead.
-var chatLine = regexp.MustCompile(`^[^\[]*\[[A-Z]+ Client \d+\] [#%&$@]?(?:(?:From|To) )?(?:<[^>]*> ?)?[^:\s\[][^:]*: `)
+// Names replaces names in the logs of one report by numbers: "<me1>" for the player's own, "<player1>" for anybody
+// else, the same number for the same name, so a reader still sees who is who.
+type Names struct {
+	tag map[string]string // name in lower case → what stands for it
+	n   map[string]int
+}
 
-// FilterGameLog makes the game's log fit to send: its newest MaxGameLog bytes without any chat line (they hold
-// what players wrote), then cleaned like the app's log (CleanLog).
-func FilterGameLog(s, home, user string) string {
+// NewNames knows the player's own names (account, characters) and others (crew, members, a server's address).
+func NewNames(own, others []string) *Names {
+	n := &Names{tag: map[string]string{}, n: map[string]int{}}
+	for _, s := range own {
+		n.of(s, "me")
+	}
+	for _, s := range others {
+		n.of(s, "player")
+	}
+	return n
+}
+
+func (n *Names) of(name, kind string) string {
+	k := strings.ToLower(strings.TrimSpace(name))
+	if k == "" {
+		return name
+	}
+	if n.tag[k] == "" {
+		n.n[kind]++
+		n.tag[k] = "<" + kind + strconv.Itoa(n.n[kind]) + ">"
+	}
+	return n.tag[k]
+}
+
+// Hide replaces every name known by now, wherever it stands as a word of its own. Names of one or two letters stay:
+// they would cut up the text, and the lines that name a player are done by FilterGameLog.
+func (n *Names) Hide(s string) string {
+	var known []string
+	for k := range n.tag {
+		if len([]rune(k)) > 2 {
+			known = append(known, regexp.QuoteMeta(k))
+		}
+	}
+	if len(known) == 0 {
+		return s
+	}
+	slices.SortFunc(known, func(a, b string) int { return len(b) - len(a) }) // "Kai Ito" before "Kai"
+	re := regexp.MustCompile(`(?i)(^|[^\p{L}\p{N}_<])(` + strings.Join(known, "|") + `)($|[^\p{L}\p{N}_>])`)
+	for range 2 { // two names with one sign between them share it: the second round finds the second
+		s = re.ReplaceAllStringFunc(s, func(m string) string {
+			g := re.FindStringSubmatch(m)
+			return g[1] + n.tag[strings.ToLower(g[2])] + g[3]
+		})
+	}
+	return s
+}
+
+var (
+	// gameLine: a line the game wrote, with its date; systemLine: one of its messages to the player.
+	gameLine   = regexp.MustCompile(`^\d{4}/\d\d/\d\d \d\d:\d\d:\d\d `)
+	systemLine = regexp.MustCompile(`^: (.*)$`)
+	// clientLine: what stands before the text of every line of the game's client.
+	clientLine = regexp.MustCompile(`^([^\[]*\[[A-Z]+ Client \d+\] )(.*)$`)
+	// techLine: the engine's own lines that help to understand an error, by how they begin. Taken from a real log of
+	// 8,700 lines (28.12.); the marks and beginnings missing here on purpose name a guild or a file of the player's.
+	techLine = regexp.MustCompile(`^(?:\[SCENE\] Set Source \[|\[(?:ENGINE|STREAMLINE|RENDER|D3D1[12]|VULKAN|WINDOW|TEXTURE|STARTUP|MAT|JOB|SOUND|FMOD|LOADING SCREEN|GRAPH|MESH|` +
+		`STORAGE|BUNDLE|RESOURCE|SHADER|DXC|PARTICLE|TRAILS|ENTITY2|HTTP2|LMDB|MEMORY|VIDEO|EXCEPTION)\] |` +
+		`Generating level \d+ area "|(?:Tile|Doodad) hash: \d|Client-Safe Instance ID = \d|Got Instance Details from |Connecting to instance server at |` +
+		`Connect time to instance server was |Async connecting to |Connected to \S+ in \d|Abnormal disconnect: |Enumerated (?:adapter: |device for adapter|output for adapter )|` +
+		`Failed to (?:resize swapchain|create effect graph node|preload UI assets)|Tried to issue a MoveTo |Matching object found for InstanceClient|` +
+		`Atlas input suspension |Closing game gracefully|Deadlock detected|Unable to load steam stats)`)
+	// namedLine: the messages that begin with a character's name.
+	namedLine = regexp.MustCompile(`^(\S+)( (?:has been slain|has committed suicide|has joined the area|has left the area)\.| \([^)]+\) is now level \d+)\s*$`)
+	// plainLine: the messages without a name that the app reads or that help to understand it.
+	plainLine = regexp.MustCompile(`^(?:You have entered [^:]+\.|You have played for [\d a-z,]+\.|(?:You have died|Deaths?|Total deaths)[: ]*\d+(?: times?)?\.?|` +
+		`\d+ Items? identified|Collected an? .+ Key|Trade accepted\.|Failed to apply item:.*|Not enough room for item\.|Error: You can only Respawn at Checkpoint.*|` +
+		`.* in your inventory has been consumed.*)\s*$`)
+)
+
+// FilterGameLog makes the game's log fit to send: its newest MaxGameLog bytes, the characters' names replaced (names) and
+// then cleaned like the app's log (CleanLog). Only what is known goes along: the game's messages to the player and the
+// engine's lines named above. Of everything else, all chat among it whatever its form, only the time stays. It is not
+// looked for chat: a form of it nobody has thought of would get through (proposed by the Infra session, 28.12.).
+func FilterGameLog(s, home, user string, names *Names) string {
 	var b strings.Builder
 	for _, line := range strings.Split(s, "\n") {
-		if !chatLine.MatchString(line) {
-			b.WriteString(line)
-			b.WriteByte('\n')
+		line = strings.TrimRight(line, "\r")
+		if !gameLine.MatchString(line) {
+			continue
 		}
+		if m := clientLine.FindStringSubmatch(line); m == nil {
+			if !strings.HasSuffix(line, " ***** LOG FILE OPENING *****") { // the game was started
+				continue
+			}
+		} else if said := systemLine.FindStringSubmatch(m[2]); said != nil {
+			if who := namedLine.FindStringSubmatch(said[1]); who != nil {
+				line = m[1] + ": " + names.of(who[1], "player") + who[2]
+			} else if !plainLine.MatchString(said[1]) {
+				line = m[1] + ": <left out>"
+			}
+		} else if !techLine.MatchString(m[2]) {
+			line = m[1] + "<left out>"
+		}
+		b.WriteString(line)
+		b.WriteByte('\n')
 	}
 	out := b.String()
 	if len(out) > MaxGameLog {
@@ -241,5 +306,5 @@ func FilterGameLog(s, home, user string) string {
 			out = out[i+1:]
 		}
 	}
-	return CleanLog(out, home, user)
+	return CleanLog(names.Hide(out), home, user)
 }

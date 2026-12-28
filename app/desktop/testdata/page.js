@@ -34,6 +34,7 @@ const matches = (el, sel) => parts(sel).some((s) => chain(el, s.replace(/>/g, ' 
 class El {
   constructor(tag) { this.tagName = tag.toUpperCase(); this.childNodes = []; this.attrs = {}; this.on = {}; this.parentElement = null; this.value = ''; this.scrollTop = 0; this.style = { setProperty() {}, removeProperty() {} }; }
   get children() { return this.childNodes.filter((x) => x instanceof El); }
+  get firstChild() { return this.childNodes[0] || null; }
   get id() { return this.attrs.id || ''; }
   get name() { return this.attrs.name || ''; }
   get type() { return this.attrs.type || (this.tagName === 'INPUT' ? 'text' : ''); }
@@ -85,7 +86,7 @@ doc.documentElement = new El('html');
 doc.body = new El('body');
 doc.documentElement.append(doc.body);
 doc.activeElement = doc.body;
-for (const [t, id] of [['div', 'ban'], ['main', 'main']]) { const e = new El(t); e.setAttribute('id', id); doc.body.append(e); }
+for (const [t, id] of [['div', 'ban'], ['div', 'bans'], ['main', 'main']]) { const e = new El(t); e.setAttribute('id', id); doc.body.append(e); }
 
 // ── The app behind the page ──
 const app = { state: {}, changes: 1, calls: [], answers: {} };
@@ -104,7 +105,7 @@ async function fetch(url, opt = {}) {
   const r = typeof a === 'function' ? await a(body) : a;
   return r === undefined ? answer(200, { ok: true }) : r.status ? answer(r.status, r.data) : answer(200, r);
 }
-const ctx = vm.createContext({ console, fetch, document: doc, location: { hash: '#key' }, navigator: {}, innerWidth: 1000, Date: Clock, URL: Object.assign(function (u) { return new URL(u); }, { createObjectURL: () => 'blob:x', revokeObjectURL() {} }),
+const ctx = vm.createContext({ console, fetch, document: doc, location: { hash: '#key' }, navigator: {}, innerWidth: 1000, innerHeight: 720, Date: Clock, URL: Object.assign(function (u) { return new URL(u); }, { createObjectURL: () => 'blob:x', revokeObjectURL() {} }),
   setTimeout, clearTimeout, setInterval: (f, ms) => { tickers.push([f, ms]); return tickers.length; }, clearInterval() {}, requestAnimationFrame: (f) => setTimeout(f, 0), addEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }), Image: class {}, Event: class { constructor(type) { this.type = type; } } });
 ctx.window = ctx;
 const run = (code) => vm.runInContext(code, ctx);

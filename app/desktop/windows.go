@@ -7,12 +7,12 @@ import (
 	"cmp"
 	"errors"
 	"log"
-	"maps"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -204,6 +204,9 @@ func (a *app) overlayLoop(pageURL string) {
 			time.Sleep(2 * time.Second)
 			continue
 		}
+		a.mu.Lock()
+		corner, size, _, _ := a.set.OverlayLook()
+		a.mu.Unlock()
 		cmd, err := a.startChild("overlay", pageURL)
 		if err != nil {
 			log.Printf("overlay: %v", err)
@@ -212,7 +215,13 @@ func (a *app) overlayLoop(pageURL string) {
 		}
 		a.mu.Lock()
 		a.overlayCmd = cmd
+		corner2, size2, _, _ := a.set.OverlayLook()
 		a.mu.Unlock()
+		// Changed while it was starting (places clicked quickly one after another): stopOverlay found no window to close
+		// then, and this one would stay on the side of before.
+		if corner2[1] != corner[1] || size2 != size {
+			a.stopOverlay()
+		}
 		t0 := time.Now()
 		err = cmd.Wait()
 		perfNote(cmd.Process.Pid, "")
@@ -243,6 +252,18 @@ func (a *app) overlayLoop(pageURL string) {
 func (a *app) hotkey(id int) {
 	a.gate.seen(&a.gate.show) // outside the game the overlay window comes for the key (live.go)
 	a.mu.Lock()
+	if try := a.trying(); try && (id == hotkeyShowID || id == hotkeySoundID) {
+		e := overlayEvent{Kind: "info", Key: "try_show", Arg: a.hotkeysNow()["show"]}
+		if id == hotkeyShowID {
+			a.menuUsed.Show++
+		} else {
+			a.menuUsed.Sound++
+			e.Key, e.Arg = "try_sound", a.hotkeysNow()["sound"]
+		}
+		a.mu.Unlock()
+		a.cards.push(e) // a card says that the key works and what it does in the game
+		return
+	}
 	switch id {
 	case hotkeyShowID:
 		a.set.OverlayHidden = !a.set.OverlayHidden
@@ -252,6 +273,11 @@ func (a *app) hotkey(id int) {
 		// Only where its window can come: open without one, it held the arrow keys, Enter and Esc of the whole computer,
 		// also in the game's chat, and nothing on the screen said why.
 		a.menu = overlayMenu{Open: !a.menu.Open && a.set.Overlay && (runtime.GOOS != "windows" || webView2Version() != "")}
+		if a.menu.Open && a.trying() {
+			a.menuUsed.Menu++
+			a.menu.try = true
+			a.trySet = *a.set
+		}
 	default:
 		a.mu.Unlock()
 		return
@@ -281,8 +307,34 @@ const hotkeyShowID, hotkeySoundID, hotkeyMenuID = 1, 2, 3
 var menuRows = []string{"volume", "size", "opacity", "sounds", "corner", "defaults", "dashboard", "app"}
 
 type overlayMenu struct {
-	Open bool `json:"open"`
-	Row  int  `json:"row"`
+	Open bool           `json:"open"`
+	Row  int            `json:"row"`
+	Look map[string]any `json:"look,omitempty"` // opened to try it out: the values to show in it
+	try  bool
+}
+
+// menuUse counts the overlay's keys pressed on the assistant's page about them: the app holds these keys for the whole
+// computer, so the page cannot see them itself.
+type menuUse struct {
+	Show  int `json:"show"`
+	Sound int `json:"sound"`
+	Menu  int `json:"menu"`
+}
+
+// tryTime: the assistant's page asks every 300 ms; this long after its last question the keys work for real again.
+const tryTime = 2 * time.Second
+
+// trying tells whether the assistant's page about the keys is open: then they only show that they work, and the menu
+// changes nothing but what stands in it (nixny, 28.12.). a.mu is held.
+func (a *app) trying() bool { return time.Now().Before(a.tryUntil) }
+
+// handleOverlayMenu answers that page. While it asks, the overlay's window stays, so cards and menu come at once.
+func (a *app) handleOverlayMenu(w http.ResponseWriter, r *http.Request) any {
+	a.gate.seen(&a.gate.show)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.tryUntil = time.Now().Add(tryTime)
+	return map[string]any{"used": a.menuUsed}
 }
 
 // menuKey handles a key while the menu is open: up, down, left, right, enter, esc. It returns whether the menu is
@@ -290,9 +342,19 @@ type overlayMenu struct {
 func (a *app) menuKey(key string) bool {
 	a.gate.seen(&a.gate.show) // used: its window stays (live.go)
 	a.mu.Lock()
-	defer func() { a.save(); a.mu.Unlock(); a.changes.Add(1) }()
-	m := &a.menu
-	corner, size, opacity, volume := a.set.OverlayLook()
+	m, set := &a.menu, a.set
+	stop := func() { go a.stopOverlay() } // a new width or side: the window is made again
+	if m.try {
+		set, stop = &a.trySet, func() {}
+	}
+	defer func() {
+		if set == a.set {
+			a.save()
+		}
+		a.mu.Unlock()
+		a.changes.Add(1)
+	}()
+	corner, size, opacity, volume := set.OverlayLook()
 	step := 0
 	switch key {
 	case "up":
@@ -308,13 +370,16 @@ func (a *app) menuKey(key string) bool {
 	case "enter":
 		switch menuRows[m.Row] {
 		case "sounds":
-			a.set.OverlayMuted = !a.set.OverlayMuted
+			set.OverlayMuted = !set.OverlayMuted
 		case "defaults":
-			a.set.OverlayCorner, a.set.OverlaySize, a.set.OverlayOpacity, a.set.OverlayVolume = "", 0, 0, 0
-			a.set.OverlayMuted = false
-			go a.stopOverlay()
+			set.OverlayCorner, set.OverlaySize, set.OverlayOpacity, set.OverlayVolume = "", 0, 0, 0
+			set.OverlayMuted = false
+			stop()
 		case "dashboard": // without a crew or a server there is none yet: then the app window, where one is set up
 			m.Open = false
+			if m.try {
+				break
+			}
 			go func() {
 				if a.openDashboard("") != "" {
 					a.openWindow()
@@ -322,20 +387,22 @@ func (a *app) menuKey(key string) bool {
 			}()
 		case "app":
 			m.Open = false
-			go a.openWindow()
+			if !m.try {
+				go a.openWindow()
+			}
 		}
 	}
 	if step != 0 {
 		switch menuRows[m.Row] {
 		case "volume":
-			a.set.OverlayVolume = min(max(volume+10*step, 1), 100)
+			set.OverlayVolume = min(max(volume+10*step, 1), 100)
 		case "size":
-			a.set.OverlaySize = min(max(size+10*step, 50), 200)
-			go a.stopOverlay() // a new width: the window is made again
+			set.OverlaySize = min(max(size+10*step, 50), 200)
+			stop()
 		case "opacity":
-			a.set.OverlayOpacity = min(max(opacity+10*step, 30), 100)
+			set.OverlayOpacity = min(max(opacity+10*step, 30), 100)
 		case "sounds":
-			a.set.OverlayMuted = !a.set.OverlayMuted
+			set.OverlayMuted = !set.OverlayMuted
 		case "corner":
 			order := []string{"tr", "br", "bc", "bl", "tl", "tc"}
 			i := 0
@@ -344,9 +411,9 @@ func (a *app) menuKey(key string) bool {
 					i = k
 				}
 			}
-			a.set.OverlayCorner = order[(i+len(order)+step)%len(order)]
-			if a.set.OverlayCorner[1] != corner[1] {
-				go a.stopOverlay()
+			set.OverlayCorner = order[(i+len(order)+step)%len(order)]
+			if set.OverlayCorner[1] != corner[1] {
+				stop()
 			}
 		}
 	}
@@ -395,7 +462,7 @@ type overlayEvent struct {
 	Num       int            `json:"num,omitempty"`
 	Was       int            `json:"was,omitempty"`
 	With      string         `json:"with,omitempty"`       // best time equalled: whose it is, if somebody else's
-	Silent    bool           `json:"silent,omitempty"`     // the card without sound (SoundScope)
+	Silent    bool           `json:"silent,omitempty"`     // the card without sound (soundPrefs)
 	NoSay     bool           `json:"no_say,omitempty"`     // the player switched the lines read aloud off: the line shows, unread
 	NoStd     bool           `json:"no_std,omitempty"`     // the crew switched the app's sounds off (its setting): no sound or song of the app's
 	NoStdGif  bool           `json:"no_std_gif,omitempty"` // and its GIFs: no picture of the app's, nor its animation
@@ -415,10 +482,7 @@ type overlayEvent struct {
 // me: this player's ID, for cards meant for one other player ("you were overtaken").
 func (a *app) cardEvents(own bool, me, name, pic, character string, level int, area string, cards []triggers.Card) []overlayEvent {
 	a.mu.Lock()
-	hears := soundPrefs{scope: a.set.SoundScope, off: maps.Clone(a.set.SoundOff)}
-	if a.set.Solo { // alone every card is one's own: "only others", chosen in a crew, would silence them all
-		hears.scope = "all"
-	}
+	hears := hearsNow(a.set)
 	noSounds, noGifs, noLines := a.stdOff.Has(media.StdSounds), a.stdOff.Has(media.StdGifs), a.stdOff.Has(media.StdLines)
 	lang := "en" // the overlay's language (overlay.js langFor): what was chosen, else English
 	if a.set.Lang == "de" {
@@ -430,8 +494,9 @@ func (a *app) cardEvents(own bool, me, name, pic, character string, level int, a
 		if (c.Own && !own) || (c.For != "" && c.For != me) {
 			continue
 		}
-		c = hears.tune(c, own || c.Own || c.For != "")
-		e := overlayEvent{NoSay: hears.off["lines"], Kind: c.Kind, Name: name, Pic: pic, Character: character, Level: level, Area: area, Count: c.Count,
+		mine := own || c.Own || c.For != ""
+		c = hears.tune(c, mine)
+		e := overlayEvent{NoSay: !hears.hears("lines", mine), Kind: c.Kind, Name: name, Pic: pic, Character: character, Level: level, Area: area, Count: c.Count,
 			Milestone: c.Milestone, Tone: c.Tone, Song: c.Song, Line: c.Line, Part: c.Part, First: c.First, Msg: c.Msg,
 			Num: c.Num, Was: c.Was, With: c.With, Solo: c.Solo, TitleID: c.TitleID, Title: c.Title, Rarity: c.Rarity, Icon: c.Icon}
 		if c.Area != "" {
@@ -487,28 +552,70 @@ func (a *app) setStdOff(off media.StdOff) {
 	a.mu.Unlock()
 }
 
-// soundPrefs is what the player hears (settings SoundScope and SoundOff).
-type soundPrefs struct {
-	scope string
-	off   map[string]bool
+// soundPrefs is whose sounds the player hears, by occasion and by kind of sound (core.SoundEvents, core.SoundKinds; "" for
+// a card that belongs to no occasion): "all" (or nothing), "me", "others" or "off".
+type soundPrefs map[string]string
+
+func hearsNow(set *core.Settings) soundPrefs {
+	p := soundPrefs{"": set.SoundScope}
+	for _, k := range slices.Concat(core.SoundEvents, core.SoundKinds) {
+		p[k] = set.SoundWhose(k)
+	}
+	if set.Solo { // alone every card is one's own: "only others", chosen in a crew, would silence them all
+		for k, v := range p {
+			if v != "off" {
+				p[k] = "all"
+			}
+		}
+	}
+	return p
+}
+
+func (p soundPrefs) hears(key string, mine bool) bool {
+	switch p[key] {
+	case "off":
+		return false
+	case "me":
+		return mine
+	case "others":
+		return !mine
+	}
+	return true
+}
+
+// soundEvent is the occasion a card belongs to (core.SoundEvents), "" if to none.
+func soundEvent(card string) string {
+	switch card {
+	case "death", "streak", "crew":
+		return "death"
+	case "level":
+		return "level"
+	case "act", "ascend":
+		return "progress"
+	case "map", "crash":
+		return "map"
+	case "record", "overtake", "title":
+		return "record"
+	}
+	return ""
 }
 
 // tune applies the player's own choices to one decided card. mine: the card is about the player themselves.
-// Outside the chosen scope the card is silent. A kind of sound switched off is taken from the card, which then
+// Where the player does not want to hear the occasion the card is silent. A kind of sound not wanted is taken from the card, which then
 // plays what it would play without it: no songs means no GIFs either, also where the crew has no song, and the card's
 // short tone; no fun sound or announcer playlist means the app's own tone for the occasion.
 func (p soundPrefs) tune(c triggers.Card, mine bool) triggers.Card {
-	if (p.scope == "me" && !mine) || (p.scope == "others" && mine) {
+	if !p.hears(soundEvent(c.Kind), mine) {
 		c.Silent = true
 		return c
 	}
-	if p.off["music"] && c.Kind != "test" && (c.Song != "" || c.Gif != "") {
+	if !p.hears("music", mine) && c.Kind != "test" && (c.Song != "" || c.Gif != "") {
 		c.Song, c.File, c.Gif, c.GifAlt = "", "", "", ""
 	}
-	if p.off["fun"] && c.Fun {
+	if !p.hears("fun", mine) && c.Fun {
 		c.Fun, c.File = false, ""
 	}
-	if p.off["streak"] && c.Playlist {
+	if !p.hears("streak", mine) && c.Playlist {
 		c.Playlist, c.File = false, ""
 	}
 	return c
@@ -696,10 +803,16 @@ func (a *app) handleOverlayEvents(w http.ResponseWriter, r *http.Request) any {
 	a.mu.Lock()
 	lang, hidden, muted, menu := a.set.Lang, a.set.OverlayHidden, a.set.OverlayMuted, a.menu
 	corner, size, opacity, volume := a.set.OverlayLook()
+	keys, over := a.hotkeysNow(), menu.try && !a.trying()
+	if menu.try {
+		c, s, o, v := a.trySet.OverlayLook()
+		menu.Look = map[string]any{"corner": c, "size": s, "opacity": o, "volume": v, "muted": a.trySet.OverlayMuted}
+	}
 	a.mu.Unlock()
-	a.mu.Lock()
-	keys := a.hotkeysNow()
-	a.mu.Unlock()
+	if over { // the assistant went on with the menu still open
+		a.menuOver()
+		menu = overlayMenu{}
+	}
 	return map[string]any{"events": a.cards.after(after), "lang": lang, "corner": corner, "size": size,
 		"opacity": opacity, "volume": volume, "muted": muted, "hidden": hidden, "menu": menu, "keys": keys,
 		"net": a.overlayNet(time.Now())}
