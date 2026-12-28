@@ -518,7 +518,7 @@ function wizard(st) {
       body.push(h('div', { id: 'wtarget' }, st.logged_in ? bigOk(t('wiz.logged_in'), myCrew ? h('p', { class: 'alt' }, t('wiz.in_crew', { crew: myCrew })) : '')
         : st.logging_in ? waitBig('/api/login/cancel')
           : h('button', { type: 'button', class: 'btn sec big', onclick: async () => {
-            if (w.server && w.server !== st.server && !(await useServer(w.server))) return;
+            if (w.applying || (w.server && w.server !== st.server && !(await wizHold(w, () => useServer(w.server))))) return;
             const r = await api('POST', '/api/login', {});
             if (r.error) msg(errText(r.error), true);
             refresh();
@@ -609,7 +609,10 @@ function wizard(st) {
     } else {
       const crew = (st.me || {}).crew;
       if (crew) body.push(h('div', { id: 'wtarget' }, bigOk(t('wiz.in_crew', { crew: crew.name || '' }))));
-      else if (!st.me) { // the profile has not come yet: whether there is a crew nobody knows
+      else if (!st.logged_in) { // the sign-in ran out meanwhile: "Back" leads to it
+        body.push(h('p', { class: 'lead', id: 'wtarget' }, t('wiz.need_login')));
+        missing = t('wiz.need_login'); target = 'wtarget';
+      } else if (!st.me) { // the profile has not come yet: whether there is a crew nobody knows
         body.push(h('div', { id: 'wtarget' }, st.error ? bigWait('verteilen', t('crew.load_server')) : skel()));
         missing = t(st.error ? 'crew.load_server' : 'crew.loading'); target = 'wtarget';
       } else { // creating or joining right here (wish 22.12.: everything in the app, nothing through the dashboard)
@@ -872,6 +875,7 @@ function wizard(st) {
   // finish keeps what the assistant made (last step); skipped undoes all of it first.
   const finish = async (skipped) => {
     await api('POST', skipped ? '/api/wizard/undo' : '/api/wizard/done', {});
+    if (skipped) S.accessDone = null;
     await api('POST', '/api/onboarded', { done: true });
     S.wiz = { active: false };
     if (!skipped) S.ap = 'ueb'; // set up: the overview, not the page the assistant was started from (after a reset that was "Settings")
@@ -902,6 +906,7 @@ function wizard(st) {
         if (w.applied && w.applied !== w.mode) {
           msg(t('wiz.undoing'), 'busy');
           await api('POST', '/api/wizard/undo', { keep_identity: true });
+          S.accessDone = null;
           msg('');
         }
         // The characters were read for another way to play: its profile is not this one's.
@@ -911,7 +916,8 @@ function wizard(st) {
       // An access code is redeemed by the button of the next step. Signed in already (at another server, or alone) that
       // step has no button: "signed in" stood there, and the code was never used.
       if (step === 2 && w.mode === 'server' && (!/^POECREW/i.test((w.server || srvKnown || '').trim()) || st.logged_in || st.logging_in)) {
-        const r = await useServer(w.server || srvKnown);
+        if (w.applying) return;
+        const r = await wizHold(w, () => useServer(w.server || srvKnown));
         if (!r) return;
         if (r.discord === false) return msg(errText('login.no_discord'), true); // nobody can sign in there: said here, where the address can be changed
       }
@@ -929,12 +935,7 @@ function wizard(st) {
         // One that leads in over Discord: a page of its own says what that means, or lets the player choose.
         if (i.discord && !w.dcJoin) { w.dcJoin = true; return refresh(); }
       }
-      if (step === WIZ_STEPS) { // "Yes, set it up". Meanwhile there is no cancelling: what is half made cannot be told
-        // apart from what is done, and the message of the setup stood on after it (found by the Mac session, 26.12.).
-        const locked = (on) => { w.applying = on; document.querySelectorAll('.wfoot .wcancel, #wback, .wpane button.lnk').forEach((x) => { x.disabled = on; }); };
-        locked(true);
-        try { return await apply(); } finally { locked(false); }
-      }
+      if (step === WIZ_STEPS) return wizHold(w, apply); // "Yes, set it up"
       let n = step + 1;
       if (n === 4 && gone(4)) n = 5;
       if (n === 5) { // before the characters' step: is there anything to show?
@@ -959,6 +960,7 @@ function wizard(st) {
       msg(t('wiz.undoing'), 'busy');
       if (disc.state === 'waiting') await api('POST', '/api/discord/cancel', {});
       await api('POST', '/api/wizard/undo', { keep_lang: true });
+      S.accessDone = null; // the access that code gave is taken back too: it has to be taken again
       msg('');
       w.applied = '';
       S.discordURL = '';
@@ -1028,6 +1030,15 @@ function waitBig(path, url) {
     h('div', { class: 'arow' }, url ? h('a', { class: 'btn sec', href: url, target: '_blank', rel: 'noopener' }, t('discord.reopen')) : '', stopBtn(path)));
 }
 // bigWait: the ring itself, for everything the player only has to wait for.
+// wizHold: no "Back" and no "Cancel" while fn runs. What is half made cannot be told apart from what is done, and the
+// message of the setup stood on after it (found by the Mac session, 26.12.); an access code being tried works in the
+// folder that going back would restore, and threw the assistant forward again.
+async function wizHold(w, fn) {
+  const set = (on) => { w.applying = on; document.querySelectorAll('.wfoot .wcancel, #wback, .wpane button.lnk').forEach((x) => { x.disabled = on; }); };
+  set(true);
+  try { return await fn(); } finally { set(false); }
+}
+
 function bigWait(icon, title, ...under) {
   return h('div', { class: 'done', role: 'status' }, h('div', { class: 'wartemk' }, ic(icon), h('span', { class: 'spin' })), h('h3', {}, title), ...under);
 }
@@ -1231,7 +1242,7 @@ const AP = [['ueb', 'haus', 'ap.overview'], ['prof', 'spieler', 'crew.tab_profil
 // apPages: the pages this player has. Profile, media and stream need a way to play (a crew, or alone).
 function apPages(st) {
   const p2p = st.p2p || {}, solo = st.solo || {};
-  const playing = !solo.busy && (p2p.on || solo.on || (st.logged_in && !(st.me && !st.me.crew)));
+  const playing = solo.on || (!solo.busy && (p2p.on || (st.logged_in && !(st.me && !st.me.crew))));
   return AP.filter(([id]) => playing || !['prof', 'med', 'teil'].includes(id));
 }
 
@@ -1278,7 +1289,8 @@ function wizPic(w, file) {
 function resumeWizard(st) {
   const p2p = st.p2p || {}, solo = st.solo || {};
   // Run once more, the crew or solo there is may be the one from before: only the player knows how far they were.
-  if (st.onboarded) return { active: true, step: 1, mode: '', applied: '', began: true, again: true };
+  // What stands there counts as this run's: another way chosen now takes it back.
+  if (st.onboarded) return { active: true, step: 1, mode: '', applied: p2p.on ? 'p2p' : solo.on ? 'solo' : st.server ? 'server' : '', began: true, again: true };
   const mode = p2p.on ? 'p2p' : solo.on ? 'solo' : st.logged_in ? 'server' : '';
   const w = { active: true, step: 1, mode, applied: mode, began: true };
   if (p2p.on || solo.on) { w.step = WIZ_STEPS; w.setupDone = true; w.crewHere = true; w.crewPick = p2p.on ? (p2p.creator ? 'new' : 'join') : ''; }
@@ -1430,8 +1442,8 @@ function standNotes(st) {
 // page the button led to (its name).
 function standNow(st) {
   const off = S.standOff = S.standOff || {};
-  const all = standNotes(st);
-  for (const k of Object.keys(off)) if ((off[k] !== true && off[k] !== S.ap) || !all.some((n) => n.key === k)) delete off[k]; // solved: the next time it is news again
+  const all = standNotes(st), again = (st.solo || {}).busy; // solo is tried once more: its error is only away for that moment
+  for (const k of Object.keys(off)) if ((off[k] !== true && off[k] !== S.ap) || (!all.some((n) => n.key === k) && !(again && k.startsWith('err:')))) delete off[k]; // solved: the next time it is news again
   return all.filter((n) => !off[n.key] && !n.on.includes(S.ap));
 }
 
@@ -3373,7 +3385,10 @@ async function profAnew(st) {
   if (name) N.name = P.name;
   if (title) N.title = P.title;
   N.picFile = P.picFile;
+  const main = N.chars.find((c) => c.main) || {}; // the server's, unless another one was switched on here
   N.chars = N.chars.map((c) => typed.find((x) => x.id === c.id) || c).concat(typed.filter((c) => !c.id));
+  const one = N.chars.find((c) => c.main && typed.includes(c)) || N.chars.find((c) => c.id === main.id);
+  if (one) N.chars.forEach((c) => { c.main = c === one; });
   N.dirty = name || title || !!P.picFile || N.chars.some((c) => typed.includes(c));
   if (N.dirty && S.ap === 'prof') refresh(true);
 }
@@ -3454,7 +3469,7 @@ function loginEnded(st) {
   if (!S.loginRan) return;
   S.loginRan = false;
   // In the assistant no other place says what went wrong: there every reason is said.
-  const why = S.wiz && S.wiz.active ? st.error && st.error !== 'auth.required' : /^auth\.(cancelled|discord|expired)$/.test(st.error || '');
+  const why = S.wiz && S.wiz.active ? /^(?!auth\.required$|settings\.|p2p\.|solo\.)./.test(st.error || '') : /^auth\.(cancelled|discord|expired)$/.test(st.error || '');
   if (!st.logged_in && why) msg(errText(st.error), true); // nothing else: an older "sign in again" is not this sign-in's news
 }
 
@@ -4527,6 +4542,7 @@ async function refresh(quietly) {
   S.state = st;
   if (st.version) ownerCheck(st);
   if ((was || {}).error && !st.error && !S.bannerMe) S.bannerAt = 0; // it did not answer then: asked once more
+  if (was && was.game && was.game.running && st.game && !st.game.running) S.bannerAt = S.ownAt = 0; // the game has ended: its last deaths and levels are asked for once
   loginEnded(st); // wherever the sign-in was started: the setup, the crew page, the overview
   // The click sounds and trackpad pulses (klick.js) follow their own switches, the overlay's sound switch and its volume.
   if (window.crewKlick && st.overlay_look) {

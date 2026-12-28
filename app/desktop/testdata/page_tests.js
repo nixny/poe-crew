@@ -130,6 +130,59 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       await run('refresh()');
       eq(said(), T('err.server.unreachable'), 'said');
     },
+    'wizard: a cancelled sign-in is not told as damaged settings': async () => {
+      await at({ server: 'https://x.example', logging_in: true, error: 'settings.reset' });
+      await wiz({ step: 3, mode: 'server', applied: 'server' });
+      app.state = { ...app.state, logging_in: false };
+      await run('refresh()');
+      eq(said(), '', 'said');
+    },
+    'wizard: no going back while an access code is tried': async () => {
+      for (const [step, press] of [[2, () => next()], [3, () => button(T('discord.login')).click()]]) {
+        await at(step === 2 ? srv : { server: 'https://old.example' });
+        let done;
+        app.answers['POST /api/server'] = () => new Promise((r) => { done = r; });
+        await wiz({ step, mode: 'server', applied: 'server', server: code });
+        const p = press();
+        await answerTailnet();
+        await until(() => done, 'the code on its way');
+        await run('refresh()');
+        const cancel = doc.querySelector('.wcancel');
+        await cancel.click(); await byId('wback').click();
+        eq([cancel.disabled, byId('wback').disabled, run('S.wiz.active'), run('S.wiz.step'), asked('POST', '/api/wizard/undo').length], [true, true, true, step, 0], 'step ' + step);
+        next(); // a second press sends nothing either
+        await wait(20);
+        eq(asked('POST', '/api/server').length, 1, 'codes sent');
+        done({ error: 'server.tailnet' });
+        await p;
+        eq([doc.querySelector('.wcancel').disabled, byId('wback').disabled], [false, false], 'after it');
+      }
+    },
+    'wizard: a renewed code for the same server is taken again after "Back"': async () => {
+      await at({ server: 'http://100.64.0.1:8090' });
+      takesCode();
+      await wiz({ step: 3, mode: 'server', applied: 'server', server: code });
+      const p = button(T('discord.login')).click();
+      await answerTailnet(); await p;
+      eq(asked('POST', '/api/server').length, 1, 'codes sent');
+      await byId('wback').click(); // the app has its old access again, at the same address
+      await wiz({ step: 3, mode: 'server', applied: 'server', server: code });
+      const q = button(T('discord.login')).click();
+      await answerTailnet(); await q;
+      eq(asked('POST', '/api/server').length, 2, 'codes sent after it');
+    },
+    'wizard: closed in the middle, another way still takes back what was set up': async () => {
+      await at({ wizard_open: true, ...srv });
+      run("S.wiz.step = 2; S.wiz.mode = 'solo'");
+      await run('refresh()');
+      await next();
+      eq(asked('POST', '/api/wizard/undo').length, 1, 'taken back');
+    },
+    'wizard: signed out meanwhile, the crew step says so': async () => {
+      await at({ server: 'https://x.example', error: 'auth.required' });
+      await wiz({ step: 4, mode: 'server', applied: 'server' });
+      eq([why(), look().includes(T('crew.load_server'))], [T('wiz.need_login'), false], 'says');
+    },
 
     // ── owner ──
     'owner: another account never sees or saves the profile before': async () => {
@@ -182,6 +235,21 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       run("S.prof.name = 'Anna'; S.prof.chars[0].class = ''; S.prof.chars[0].main = true; S.prof.dirty = false");
       await run('profAnew(S.state)');
       eq(run('[S.prof.name, S.prof.dirty]'), ['Anna', false], 'nothing typed');
+    },
+    'owner: removing a character leaves one main character, the one chosen here': async () => {
+      let list = [{ id: '1', name: 'Eins', main: true }, { id: '2', name: 'Zwei' }, { id: '3', name: 'Drei' }];
+      const mains = () => run('S.prof.chars.filter((c) => c.main).map((c) => c.id)');
+      await at(srv, 'prof', { 'GET /api/crew/v2/me': () => me('a1', 'Anna', { characters: list }) });
+      await until(() => run('!!S.prof'), 'the profile');
+      run('S.prof.chars.forEach((c) => { c.main = c.id === "3"; }); S.prof.dirty = true');
+      list = [{ id: '2', name: 'Zwei', main: true }, { id: '3', name: 'Drei' }];
+      await run('profAnew(S.state)');
+      eq([mains(), run('S.prof.dirty')], [['3'], true], 'chosen here');
+      run("S.prof = null"); await run('loadProfile(S.state)');
+      run("S.prof.chars[1].build_url = 'https://x'; S.prof.dirty = true");
+      list = [{ id: '3', name: 'Drei', main: true }];
+      await run('profAnew(S.state)');
+      eq(mains(), ['3'], 'chosen by the server');
     },
     'owner: the name of the profile is shown, not the one from Discord': async () => {
       await at({ ...srv, discord: { id: '1', name: 'DiscordName' } });
@@ -246,6 +314,11 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       app.state = { ...app.state, game: { known: true, running: true } };
       ahead(61000); await run('refresh()'); await wait(20);
       eq(profiles(), 1, 'asked while playing');
+      app.state = { ...app.state, game: { known: true, running: false } };
+      ahead(5000); await run('refresh()'); await wait(20);
+      eq(profiles(), 2, 'asked once when the game has ended');
+      ahead(61000); await run('refresh()'); await wait(20);
+      eq(profiles(), 2, 'and no more');
     },
 
     // ── notes ──
@@ -263,6 +336,18 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       eq(errs(), 0, 'while it starts');
       await at({ solo: { on: true, running: false, busy: false }, error: 'server.unreachable' });
       eq(errs(), 1, 'when it does not run');
+    },
+    'notes: solo that never starts can be put away, and the page stays': async () => {
+      const solo = (busy) => { app.state = { ...app.state, solo: { on: true, running: false, busy } }; return run('refresh()'); };
+      await at({ solo: { on: true, running: false, busy: false }, error: 'solo.start' }, 'med');
+      run("S.standOff = { 'err:solo.start': true }");
+      await solo(true); // tried once more
+      eq(run('S.ap'), 'med', 'the page');
+      await solo(false);
+      eq(run('standNow(S.state)').length, 0, 'the note is back');
+      app.state = { ...app.state, error: '', solo: { on: true, running: true } };
+      await run('refresh()');
+      eq(run('Object.keys(S.standOff)').length, 0, 'over: the next time it is news again');
     },
     'notes: the log\'s progress goes on beside an error': async () => {
       await at({ log_read: { busy: true, done: 1, total: 10 }, error: 'network' });
