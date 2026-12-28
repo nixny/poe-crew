@@ -334,7 +334,8 @@ function playFor(e, on) {
 }
 
 function builtIn(e, on) {
-  // no_std: the crew plays only its own (its setting). The card keeps its time, but no sound of the app's is heard,
+  // no_std: the crew switched the app's sounds off (its setting; the GIFs have their own, no_std_gif). The card keeps
+  // its time, but no sound of the app's is heard,
   // also not in place of a file of the crew's that did not start.
   const fn = e.no_std ? null : e.song ? SONGS[e.song] : SOUNDS[e.tone || e.kind];
   let secs = 0;
@@ -494,7 +495,7 @@ function gifBox(e) {
     const img = new Image();
     img.alt = '';
     img.onload = () => g.classList.remove('load');
-    img.onerror = () => { img.remove(); g.classList.remove('load'); if (e.no_std) g.hidden = true; else confetti(g, e); }; // no_std: no animation of the app's either
+    img.onerror = () => { img.remove(); g.classList.remove('load'); if (e.no_std_gif) g.hidden = true; else confetti(g, e); }; // no_std_gif: the crew switched the app's GIFs off, so no animation of the app's either
     const giphy = /^giphy:([A-Za-z0-9]{5,40})$/.exec(e.gif);
     // A file of the crew's (its fingerprint) or of the starter pack ("std:<id>"): fetched from the app with the page secret.
     const own = (ref) => fetch('/api/p2p-blob/' + encodeURIComponent(ref), { headers: { 'X-PoeCrew-UI': SECRET } }).then((r) => (r.ok ? r.blob() : Promise.reject()))
@@ -756,6 +757,18 @@ function present(e, next) {
   }
   if (look.muted || look.volume <= 0 || e.silent) { next(Q_QUICK); return; }
   let gifUntil = 0, gifAt = 0;
+  // A GIF whose card has no song (the crew emptied the song list, or switched the app's sounds off and has no song of
+  // its own): it comes with the card and stays its time, the next card waits. Only while the overlay's sound is on:
+  // without it no GIF shows, as with a song. (nixny, 28.12.: "wenn man jeden song gelöscht hat und der pool leer ist
+  // soll das gif trotzdem kommen".)
+  if (e.gif && !e.song && e.kind !== 'test' && card.isConnected && !card.classList.contains('gif')) {
+    stack().querySelectorAll('.oc2:not(.out)').forEach((c) => { if (c !== card) drop(c); }); // it stands alone
+    card.classList.remove('dim');
+    card.classList.add('gif');
+    card.append(gifBox(e));
+    keep(card, GIF_MIN);
+    gifUntil = Date.now() + GIF_MIN + 460;
+  }
   playFor(e, {
     start() {
       if (!e.gif || !card.isConnected || card.classList.contains('gif')) return;

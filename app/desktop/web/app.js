@@ -3275,7 +3275,7 @@ function apOverlay(st) {
   if (!st.overlay) return out.concat(h('div', { class: 'cards2' }, card('ton', 'ovt.g_sound', main)));
   const slider = lookSlider;
   const sound = card('ton', 'ovt.g_sound', main,
-    tgl(t('overlay.sounds'), !o.muted, (on) => setSetting({ overlay_muted: !on })), tgl(t('overlay.shown'), !o.hidden, (on) => setSetting({ overlay_hidden: !on })),
+    tgl([h('b', {}, t('overlay.sounds')), h('small', {}, t('overlay.sounds_hint'))], !o.muted, (on) => setSetting({ overlay_muted: !on })), tgl([h('b', {}, t('overlay.shown'))], !o.hidden, (on) => setSetting({ overlay_hidden: !on })),
     h('div', { class: 'sliders' }, slider(t('overlay.volume'), 'overlay_volume', o.volume || 80, 1, 100, 1)));
   // What the player hears, for themselves only (as version 1 had it; nixny, 23.12.): whose cards have sound, and the
   // kinds of sound that get on one's nerves, each with its own switch. A card without its sound still shows.
