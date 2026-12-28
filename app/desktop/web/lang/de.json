@@ -575,7 +575,7 @@
   "ap.none": "Noch kein Charakter",
   "ap.nochar": "Dein Charakter fehlt noch",
   "ap.nochar_text": "Nach deinem ersten Level-up in PoE2 fragt die App, ob er dir gehört.",
-  "ap.nochar_btn": "Selbst eintragen",
+  "ap.nochar_btn": "Zum Profil",
   "char.new_title": "Neuer Charakter entdeckt: {name}",
   "char.new_text": "Gehört er dir?",
   "char.new_many": "{n} neue Charaktere entdeckt",

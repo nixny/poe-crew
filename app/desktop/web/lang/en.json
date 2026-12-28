@@ -575,7 +575,7 @@
   "ap.none": "No character yet",
   "ap.nochar": "Your character is still missing",
   "ap.nochar_text": "After your first level-up in PoE2 the app asks whether it is yours.",
-  "ap.nochar_btn": "Enter it myself",
+  "ap.nochar_btn": "To the profile",
   "char.new_title": "New character found: {name}",
   "char.new_text": "Is it yours?",
   "char.new_many": "{n} new characters found",

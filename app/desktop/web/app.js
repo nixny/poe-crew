@@ -336,7 +336,6 @@ function wizard(st) {
   let nextLabel = t('wiz.next');
   const choice = (label, sub, on, click, mark) => h('button', { type: 'button', class: 'choice' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: click },
     h('span', { class: 'mk big' + (typeof mark === 'string' && mark.length === 2 ? ' code' : '') }, typeof mark === 'string' && mark.length === 2 ? mark : ic(mark)), h('b', {}, label), h('span', {}, sub));
-  const okline = (...kids) => h('div', { class: 'okline' }, ic('check'), h('span', {}, ...kids));
   const toField = (id) => { const el = document.getElementById(id); if (el) { el.scrollIntoView({ block: 'nearest' }); el.focus(); } };
   // Done, to be seen at a glance (nixny, 23.12.: a big animated check instead of the small line): the design's big
   // check of the last step. It pops once, not at every redraw of the step.
@@ -505,9 +504,10 @@ function wizard(st) {
     const sub = w.mode === 'p2p' && !p2p.on && ((w.crewPick === 'new' && (w.wayPage || w.dcGuide)) || (w.crewPick === 'join' && w.dcJoin));
     if (!sub) body.push(h('h2', {}, t('wiz.crew_title'))); // a page within the step has its own heading
     if (w.mode === 'solo') { // set up only after "Yes" on the last step
-      body.push(h('p', { class: 'lead' }, t('solo.intro')), solo.on ? okline(solo.running ? t('solo.running') : t('solo.starting')) : h('p', { class: 'hlp' }, t('wiz.at_end')));
+      body.push(h('p', { class: 'lead' }, t('solo.intro')), !solo.on ? h('p', { class: 'hlp' }, t('wiz.at_end'))
+        : solo.running ? bigOk(t('solo.running')) : h('div', { class: 'wait' }, h('span', { class: 'spin' }), h('span', {}, t('solo.starting'))));
     } else if (w.mode === 'p2p') {
-      if (p2p.on) body.push(okline(t('wiz.in_crew', { crew: p2p.crew || '' })));
+      if (p2p.on) body.push(bigOk(t('wiz.in_crew', { crew: p2p.crew || '' })));
       else if (w.crewPick === 'new' && w.dcGuide && w.way === 'dc') {
         // The way to the webhook's address stands in the step's place, its path where the steps were and its buttons
         // in the foot (as the network guide after the setup). The address is kept only here, in the page, until
@@ -581,7 +581,7 @@ function wizard(st) {
       }
     } else {
       const crew = (st.me || {}).crew;
-      if (crew) body.push(h('div', { id: 'wtarget' }, okline(t('wiz.in_crew', { crew: crew.name || '' }))));
+      if (crew) body.push(h('div', { id: 'wtarget' }, bigOk(t('wiz.in_crew', { crew: crew.name || '' }))));
       else { // creating or joining right here (wish 22.12.: everything in the app, nothing through the dashboard)
         body.push(h('p', { class: 'lead' }, t(crewClosed(st) ? 'start.intro_closed' : 'start.intro')), h('div', { id: 'wtarget' }, ...serverCrewJoin(st, w, 'sec')));
         missing = t(crewClosed(st) ? 'wiz.need_join' : 'wiz.need_crew'); target = 'wtarget';
@@ -1330,6 +1330,12 @@ function standNotes(st) {
       msg(r.error ? errText(r.error) : t('webview2.started'), !!r.error);
     });
   }
+  // After an update: stays until the player confirms it (decision B), at the top like every message (nixny, 28.12.).
+  const done = (st.update || {}).just_updated;
+  if (done) {
+    const seen = async () => { await api('POST', '/api/update/seen', {}); refresh(); };
+    add('updated:' + done, t('update.done_title', { v: done }), t('update.done_text'), t('update.done_ok'), seen, { kind: 'neu', icon: 'check', close: seen });
+  }
   // A new character is only suggested (nixny, 23.12.: "diese meldung bleibt in der app oben bis diese eigenhändig
   // weggeklickt wurde und dann kommt diese meldung nicht mehr wieder für diesen cha"), several share one message. It is a
   // hint and no warning: blue, and last. The app keeps the names of those the player put away. The button leads to the
@@ -1613,13 +1619,7 @@ const unknownMe = (st) => !!st.logged_in && !st.me && !(st.p2p || {}).on && !(st
 // apOverview is the start page (design §46): the player's own character, does everything run, the overlay's button.
 function apOverview(st) {
   const out = [];
-  const up = st.update || {}, p2p = st.p2p || {}, solo = st.solo || {}, disc = st.discord || {};
-  // Special notice after an update (decision B): stays until the user confirms it.
-  if (up.just_updated) {
-    out.push(h('div', { class: 'pending' }, h('span', { class: 'mk' }, ic('check')), h('div', {}, h('b', {}, t('update.done_title', { v: up.just_updated })), h('span', {}, t('update.done_text'))),
-      h('button', { class: 'btn sec', onclick: async () => { await api('POST', '/api/update/seen', {}); refresh(); } }, t('update.done_ok'))));
-  }
-  const top = out.length; // what is missing comes here, above everything else (nixny, 23.12.: "ganz oben")
+  const p2p = st.p2p || {}, solo = st.solo || {}, disc = st.discord || {};
   // Who: picture in the level tier's frame, name in the worn title's colour, the title, the character with its class sign.
   // The character of the last level-up, if it is one of the player's own; else the main character from the profile.
   // The log also names fellow players, and a character that was only found is not the player's yet: the head showed
@@ -3350,7 +3350,7 @@ function soloPage(st) {
   const solo = st.solo || {};
   const out = [];
   const soloRow = h('div', { class: 'setrow' }, h('div', {}, h('b', {}, t('solo.title')), h('small', {}, solo.busy ? t('solo.starting') : solo.running ? t('solo.running') : t('solo.stopped'))),
-    h('span', { class: 'state' + (solo.running || solo.busy ? ' ok' : '') }, solo.running ? t('ap.connected') : t('ap.stopped')));
+    solo.busy && !solo.running ? h('span', { class: 'spin' }) : h('span', { class: 'state' + (solo.running ? ' ok' : '') }, solo.running ? t('ap.connected') : t('ap.stopped')));
   // Discord for the picture and name in the solo profile (the app hands them to its solo server).
   const disc = st.discord || {};
   const discAct = disc.id ? h('button', { class: 'btn ter', 'data-klick': 'back', onclick: async () => { await api('POST', '/api/discord/logout', {}); refresh(); } }, t('discord.logout'))
