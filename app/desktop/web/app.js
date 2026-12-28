@@ -422,7 +422,9 @@ function wizard(st) {
   } else if (step === 1) {
     body.push(h('h2', {}, t('wiz.welcome')), h('p', { class: 'lead' }, 'Choose your language. · Wähle deine Sprache.'),
       h('div', { class: 'choices two' }, choice('English', 'Default · also for the announcements', S.lang === 'en', () => setLang('en'), 'EN'),
-        choice('Deutsch', 'Alles auf Deutsch, auch die Ansagen', S.lang === 'de', () => setLang('de'), 'DE')));
+        choice('Deutsch', 'Alles auf Deutsch, auch die Ansagen', S.lang === 'de', () => setLang('de'), 'DE')),
+      // Before anything is signed in; to read, not to agree to (design §157).
+      h('p', { class: 'hlp dsgz' }, t('privacy.wiz'), ' ', h('button', { type: 'button', class: 'lnk', onclick: privacyDialog }, t('privacy.link')), '.'));
   } else if (step === 2) {
     body.push(h('h2', {}, t('wiz.mode_title')), h('p', { class: 'lead' }, t('wiz.mode_lead')));
     const pick = (m) => { w.mode = m; refresh(); };
@@ -1098,6 +1100,27 @@ async function numbersDialog() {
   document.body.append(scrim, dlg);
   pageStill();
   requestAnimationFrame(() => { dlg.classList.add('on'); dlg.focus({ preventScroll: true }); });
+}
+
+// privacyDialog shows the privacy policy (design §157): from the setup's first page and from the settings. The text comes
+// with the app, so it is there without a network: privacy.h1 and privacy.p1, h2 and p2, ... as far as they go; an empty
+// line starts a new paragraph, an address becomes a link.
+function privacyDialog() {
+  if (document.querySelector('.dsg')) return;
+  const opener = document.activeElement, has = (k) => k in S.dict || k in S.fallback;
+  const para = (x) => h('p', {}, ...x.split(/(https:\/\/[^\s]*[^\s.,;:)])/).map((y, i) => (i % 2 ? h('a', { class: 'lnk', href: y, target: '_blank', rel: 'noopener noreferrer' }, y.slice(8)) : y)));
+  const parts = [];
+  for (let i = 1; has('privacy.h' + i); i++) parts.push(h('section', {}, h('h4', {}, t('privacy.h' + i)), ...t('privacy.p' + i).split('\n\n').map(para)));
+  const scrim = h('div', { class: 'scrim' });
+  const close = () => { dlg.classList.remove('on'); scrim.classList.remove('on'); pageStill(); setTimeout(() => { dlg.remove(); scrim.remove(); }, 250); focusBack(opener); };
+  const body = h('div', { class: 'db', tabindex: '0', role: 'region', 'aria-label': t('privacy.title') }, ...parts); // the arrow keys scroll it
+  const dlg = h('div', { class: 'dlg dsg', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('privacy.title') },
+    h('div', { class: 'dh' }, h('div', {}, h('h3', {}, t('privacy.title')), h('p', {}, t('privacy.asof'))),
+      h('button', { class: 'close', 'data-klick': 'back', 'aria-label': t('ui.close'), title: t('ui.close'), onclick: close }, ic('x'))), body);
+  scrim.onclick = close;
+  dlg.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); else tabInside(dlg, e); });
+  document.body.append(scrim, dlg);
+  requestAnimationFrame(() => { scrim.classList.add('on'); dlg.classList.add('on'); pageStill(); body.focus({ preventScroll: true }); });
 }
 
 // keyLabel writes a key as the app keeps it ("Ctrl+Alt+Shift+Cmd+K", hotkeys.go) the way this system shows keys:
@@ -3750,6 +3773,8 @@ function apSettings(st) {
   const K = window.crewKlick, loud = !(st.overlay_look || {}).muted;
   gen.push(sw(t('settings.klick'), t('settings.klick_hint'), st.ui_sound, (on) => { if (on && K) { K.set({ sound: loud }); K.play('on'); } setSetting({ ui_sound: on }); }));
   if (st.platform === 'darwin') gen.push(sw(t('settings.haptic'), t('settings.haptic_hint'), st.ui_haptic, (on) => { if (on && K) { K.set({ haptic: true }); K.pulse('level'); } setSetting({ ui_haptic: on }); }));
+  gen.push(h('div', { class: 'setrow' }, h('div', {}, h('b', {}, t('privacy.title')), h('small', {}, t('privacy.hint'))),
+    h('button', { type: 'button', class: 'btn ter', onclick: privacyDialog }, t('privacy.open'))));
   // WebView2 (decision B, point H): needed for the app window and the overlay on Windows.
   if (st.platform === 'windows') gen.push(h('p', { class: 'hlp' }, st.webview2 ? t('webview2.ok', { v: st.webview2 }) : t('webview2.missing')));
   if (!st.self_update) upd.push(h('p', { class: 'hlp' }, t('settings.update_none'))); // no self-update on this platform (yet)
