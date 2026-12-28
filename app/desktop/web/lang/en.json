@@ -77,6 +77,8 @@
   "solo.or": "… or with a crew:",
   "solo.starting": "Setting up solo …",
   "solo.running": "Solo mode runs on this {pc}. The app suggests new characters in your profile.",
+  "solo.done": "Solo runs on this {pc}",
+  "solo.done_text": "The app suggests new characters in your profile.",
   "solo.stopped": "Solo mode is on, but the local server is not running right now.",
   "solo.leave": "End solo (data is kept)",
   "err.solo.start": "The solo server could not be started.",

@@ -502,10 +502,10 @@ function wizard(st) {
   } else if (step === 4) {
     if (w.mode === 'server' ? !(st.me || {}).crew : !p2p.on) w.crewHere = true; // chosen on this step: it stays, as its confirmation
     const sub = w.mode === 'p2p' && !p2p.on && ((w.crewPick === 'new' && (w.wayPage || w.dcGuide)) || (w.crewPick === 'join' && w.dcJoin));
-    if (!sub) body.push(h('h2', {}, t('wiz.crew_title'))); // a page within the step has its own heading
+    if (!sub) body.push(h('h2', {}, t(w.mode === 'solo' ? 'solo.title' : 'wiz.crew_title'))); // a page within the step has its own heading
     if (w.mode === 'solo') { // set up only after "Yes" on the last step
-      body.push(h('p', { class: 'lead' }, t('solo.intro')), !solo.on ? h('p', { class: 'hlp' }, t('wiz.at_end'))
-        : solo.running ? h('div', { id: 'wtarget' }, bigOk(t('solo.running'))) : h('div', { class: 'wait' }, h('span', { class: 'spin' }), h('span', {}, t('solo.starting'))));
+      if (!solo.on) body.push(h('p', { class: 'lead' }, t('solo.intro')), h('p', { class: 'hlp' }, t('wiz.at_end')));
+      else body.push(h('div', { id: 'wtarget' }, solo.running ? bigOk(t('solo.done'), h('p', { class: 'alt' }, t('solo.done_text'))) : bigWait('spieler', t('solo.starting'))));
     } else if (w.mode === 'p2p') {
       if (p2p.on) body.push(h('div', { id: 'wtarget' }, bigOk(t('wiz.in_crew', { crew: p2p.crew || '' }))));
       else if (w.crewPick === 'new' && w.dcGuide && w.way === 'dc') {
@@ -991,9 +991,12 @@ function stopBtn(path) {
 // waitBig: waiting for the sign-in in the browser, as large as the check that comes after it and in the same place
 // (design §153; nixny, 28.12.: "auch hier ist das alte hässliche ui. das musst du überall durchgehen und fixen").
 function waitBig(path, url) {
-  return h('div', { class: 'done', role: 'status' }, h('div', { class: 'wartemk' }, ic('spieler'), h('span', { class: 'spin' })), h('h3', {}, t('discord.wait_title')),
-    h('p', { class: 'alt' }, t('discord.wait_text')),
+  return bigWait('spieler', t('discord.wait_title'), h('p', { class: 'alt' }, t('discord.wait_text')),
     h('div', { class: 'arow' }, url ? h('a', { class: 'btn sec', href: url, target: '_blank', rel: 'noopener' }, t('discord.reopen')) : '', stopBtn(path)));
+}
+// bigWait: the ring itself, for everything the player only has to wait for.
+function bigWait(icon, title, ...under) {
+  return h('div', { class: 'done', role: 'status' }, h('div', { class: 'wartemk' }, ic(icon), h('span', { class: 'spin' })), h('h3', {}, title), ...under);
 }
 
 // bugDialog reports a problem right in the app window (wish from the Mac test, 21.12.): text, contact, the two
