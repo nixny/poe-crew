@@ -158,6 +158,7 @@ var (
 		regexp.MustCompile(`\b[0-9a-fA-F]{24,}\b`),                                                                          // long hex: keys, tokens, fingerprints
 		regexp.MustCompile(`\b\d{17,20}\b`),                                                                                 // Discord's numbers for accounts and servers
 		regexp.MustCompile(`\b[A-Za-z0-9_-]{32,}\b`),                                                                        // long random strings: tokens
+		regexp.MustCompile(`(?i)\b[A-Z0-9]{4}(?:-[A-Z0-9]{4}){2,}\b`),                                                       // join codes of a crew at a server
 	}
 )
 

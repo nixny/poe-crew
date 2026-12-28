@@ -218,3 +218,17 @@ func TestCleanLogAddresses(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// A join code is a way into somebody's crew: it goes neither into the logs nor into the player's words, which a public
+// issue shows.
+func TestCleanLogJoinCode(t *testing.T) {
+	for in, want := range map[string]string{
+		"Einladung ABCD-EFGH-JKMN-PQRS geht nicht": "Einladung <hidden> geht nicht",
+		"mit abcd-efgh-jkmn-pqrs komme ich":        "mit <hidden> komme ich",
+		"2026-12-28 20:00, Version 2.0.0-test.13":  "2026-12-28 20:00, Version 2.0.0-test.13",
+	} {
+		if got := CleanLog(in, "", ""); got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+}
