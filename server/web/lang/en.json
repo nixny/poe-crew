@@ -730,13 +730,5 @@
   "st.and_n": "and {n} more",
   "st.camp_done_at": "campaign finished at level {n}",
   "feed.n_crew_solo": "your death no. {n}",
-  "profile.d_nowhere": "no place noted",
-  "ui.copy": "Copy",
-  "ui.copied": "Copied",
-  "ui.copy_by_hand": "Copying did not work here. The command is selected, copy it by hand.",
-  "profile.cmd_title": "Add missing deaths and play time",
-  "profile.cmd_text": "Type the commands into the chat in the game. The app reads the answer and adds it to the character you are playing.",
-  "profile.cmd_deaths": "Raises your deaths to the game's number",
-  "profile.cmd_played": "Enters your play time",
-  "profile.cmd_note": "Best right after a level-up or a death: then the app is sure who you are playing. Before that the numbers wait. If you go back to the character selection until then, type the commands again."
+  "profile.d_nowhere": "no place noted"
 }

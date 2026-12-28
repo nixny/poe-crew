@@ -3410,6 +3410,15 @@ function apSettings(st) {
       if (r.path) { await refresh(); msg(t('settings.saved')); }
     } }, t('settings.log_pick'))),
     st.log_path ? h('small', { class: 'hlp' }, h('button', { type: 'button', class: 'lnk', onclick: async () => { await api('POST', '/api/settings', { log_path: '' }); await refresh(); msg(t('settings.log_auto_on')); } }, t('settings.log_auto_btn'))) : ''));
+  // The two commands of the game whose answers the app reads, to copy (design §129). They stood in the dashboard's
+  // profile; nixny, 28.12.: "die buttons würde ich bei einstellungen bei spiellog machen. und dashbaord rausnehmen".
+  const cmd = (c, key) => {
+    const code = h('code', { id: 'cmd-' + key }, c), btn = copyBtn(c);
+    btn.setAttribute('aria-describedby', 'cmd-' + key);
+    return h('div', {}, code, h('span', {}, t('settings.cmd_' + key)), btn);
+  };
+  game.push(h('section', { class: 'befehle', 'aria-labelledby': 'cmd-t' }, h('h3', { id: 'cmd-t' }, ic('chat', 's'), t('settings.cmd_title')), h('p', {}, t('settings.cmd_text')),
+    h('div', {}, cmd('/deaths', 'deaths'), cmd('/played', 'played')), h('p', { class: 'hlp' }, t('settings.cmd_note'))));
   // How the app runs: closing the window keeps it in the menu bar or tray, and starting with the system. They stood
   // on the overview before (nixny, 23.12.: settings belong here).
   // Each a row with a short name, a small line under it and the switch at the right (the long texts in brackets are gone).

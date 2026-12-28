@@ -730,13 +730,5 @@
   "st.and_n": "und {n} weitere",
   "st.camp_done_at": "Kampagne geschafft mit Level {n}",
   "feed.n_crew_solo": "dein {n}. Tod",
-  "profile.d_nowhere": "ohne Ort",
-  "ui.copy": "Kopieren",
-  "ui.copied": "Kopiert",
-  "ui.copy_by_hand": "Kopieren ging hier nicht. Der Befehl ist markiert, kopiere ihn von Hand.",
-  "profile.cmd_title": "Tode und Spielzeit nachtragen",
-  "profile.cmd_text": "Tippe die Befehle im Spiel in den Chat. Die App liest die Antwort mit und trägt sie bei dem Charakter ein, den du gerade spielst.",
-  "profile.cmd_deaths": "Hebt deine Tode auf die Zahl des Spiels an",
-  "profile.cmd_played": "Trägt deine Spielzeit ein",
-  "profile.cmd_note": "Am besten gleich nach einem Levelaufstieg oder Tod: Dann weiß die App sicher, wen du spielst. Vorher warten die Zahlen. Gehst du bis dahin zurück zur Charakterauswahl, tippe die Befehle noch einmal."
+  "profile.d_nowhere": "ohne Ort"
 }
