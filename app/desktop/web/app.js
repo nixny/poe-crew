@@ -3325,6 +3325,12 @@ function dashBtn(label, page, cls) {
 function loginEnded(st) {
   // The app's own sign-in at Discord says why it ended in the same way (design §153; it was a small red line under the button).
   const disc = st.discord || {};
+  // A new try starts clean: how the one before ended is no news beside it (found by the Mac session, 28.12.: the red
+  // "cancelled" still stood next to the big check).
+  if ((disc.state === 'waiting' && !S.discordRan) || (st.logging_in && !S.loginRan)) {
+    const ban = document.getElementById('ban');
+    if (ban && ban.classList.contains('on') && ban.dataset.kind === 'err') msg('');
+  }
   if (disc.state === 'waiting') S.discordRan = true;
   else if (S.discordRan) {
     S.discordRan = false;

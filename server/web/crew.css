@@ -2482,10 +2482,12 @@ details.adv{scroll-margin-bottom:16px} /* aufgeklappt am unteren Rand: nicht in 
 .done>.arow{justify-content:center;margin-top:24px;gap:12px}
 .wpane>.skel{margin-top:20px}.done+.adv{margin-top:28px}
 h2+.done:has(>.wartemk){padding-top:32px}
+.wizmain:not(.fertig) .wpane>div>.done{min-height:284px;align-content:start} /* Kreis und Haken am selben Platz, egal was darunter steht (Mac, 28.12.) */
 /* Kleine Warnzeile unter einem Feld oder in einer Karte: Gold wie jede Warnung, das Zeichen an der ersten Zeile. */
 .hlp.warnt{display:flex;align-items:flex-start;gap:8px;color:var(--warn)}.hlp.warnt>.i{flex:none;margin-top:2px}
 .alarm+.choices{margin-top:16px}.wpane>h2+.alarm{margin-top:14px}.setrow>.spin{flex:none;margin-left:auto}
-@media (max-height:640px){.wartemk{width:88px;height:88px;margin-bottom:14px}.wartemk>.i{width:38px;height:38px}h2+.done:has(>.wartemk){padding-top:16px}.wpane .done>.arow{margin-top:18px}.wpane>div>.done:has(>.wartemk){padding-bottom:8px}
+@media (max-height:640px){.wartemk{width:88px;height:88px;margin-bottom:14px}.wartemk>.i{width:38px;height:38px}h2+.done:has(>.wartemk){padding-top:16px}.wpane .done>.arow{margin-top:18px}
+ .wizmain:not(.fertig) .wpane>div>.done{min-height:234px;padding-bottom:8px}.wizmain:not(.fertig) .wpane>div>.done>.donemk{width:88px;height:88px;margin-bottom:14px}.wizmain:not(.fertig) .wpane>div>.done>.donemk .i{width:44px;height:44px}
  .wpane>.alarm+.choices .choice{padding:14px 16px}.wpane>.alarm+.choices .choice>.mk{display:none}} /* kleines Fenster: Warnung und beide Wege ohne Rollen */
 @media (max-width:640px){.ban:is([data-kind=warn],[data-kind=neu]){flex-wrap:wrap}.ban:is([data-kind=warn],[data-kind=neu])>div{flex:1 1 60%}.ban:is([data-kind=warn],[data-kind=neu]) .btn{order:9;flex:1 1 100%}}
 .setrow.probl b{display:flex;align-items:center;gap:8px}.setrow.probl b .i{flex:none;color:var(--warn)}.setrow.probl .btn{flex:none}.setrow.probl>div{flex:1;min-width:0}
