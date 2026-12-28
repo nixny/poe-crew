@@ -439,6 +439,21 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
     },
 
     // ── notes ──
+    'notes: "still missing" goes when the character is added, and never comes for one put away': async () => {
+      const has = () => run('standNow(S.state)').some((x) => x.key === 'nochar');
+      const none = me('a1', 'Anna', { characters: [] });
+      await at({ ...srv, me: none, log_file: 'Client.txt', last_char: { name: 'Kai' }, char_seen: [] }, 'crew');
+      run(`S.bannerMe = ${JSON.stringify(none)}`);
+      ok(has(), 'the note is missing');
+      app.answers['GET /api/crew/v2/me'] = none;
+      run("S.prof = { chars: [{ id: '', name: 'Kai', class: '', main: true }] }");
+      await run('saveChars(S.state)');
+      ok(!has(), 'still there on the other pages');
+      run(`S.bannerMe = ${JSON.stringify(none)}`);
+      app.state = { ...app.state, char_seen: ['kai'] };
+      await run('refresh()');
+      ok(!has(), 'a second note for one put away');
+    },
     'notes: out of a server\'s crew is no news in another one': async () => {
       const out = me('a1', 'Anna', { crew: null, crew_out: { name: 'Alt', why: 'removed' } });
       const has = () => run('standNotes(S.state)').some((x) => x.key === 'out:Alt');

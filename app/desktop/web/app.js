@@ -1442,7 +1442,8 @@ function standNotes(st) {
   // Nobody plays here yet, though the game log names characters: none is added by itself (nixny, 23.12.), they wait in the
   // profile. Without a log, or with none in it, there is nothing to press: the log has its message, and the first
   // level-up brings its own (nixny, 28.12.: "der text ist veraltet").
-  if (S.bannerMe && !(S.bannerMe.characters || []).length && st.log_file && st.last_char && !st.watcher && !unknownMe(st) && !newChars(st).length && apPages(st).some(([id]) => id === 'prof')) {
+  const seen = st.last_char && (st.char_seen || []).includes((st.last_char.name || '').toLowerCase()); // put away as "found": no second message for it
+  if (S.bannerMe && !(S.bannerMe.characters || []).length && st.log_file && st.last_char && !seen && !st.watcher && !unknownMe(st) && !newChars(st).length && apPages(st).some(([id]) => id === 'prof')) {
     add('nochar', t('ap.nochar'), t('ap.nochar_text'), t('ap.nochar_btn'), page('prof', 'prof-found'), { icon: 'schwerter', on: ['prof'] });
   }
   // After an update: stays until the player confirms it (decision B), at the top like every message (nixny, 28.12.).
@@ -3457,6 +3458,7 @@ async function saveChars(st) {
   const r = await crewApi('POST', '/api/v2/me/characters', { characters: list });
   if (!r.ok) { msg(crewErr(r), true); return false; } // what the player typed stays as it is
   S.bannerAt = 0; // the overview has the character at once, not after its minute
+  if (S.bannerMe && !(S.bannerMe.characters || []).length) S.bannerMe.characters = list; // and "still missing" goes on every page
   await loadProfile(st);
   return true;
 }
