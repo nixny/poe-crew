@@ -1816,8 +1816,9 @@ function crewPic(url, name) {
 
 // charsMove draws the characters anew after "Haupt" was switched and lets the rows glide from where they stood to where
 // they now are, the page scrolling along in the same movement, so the eye keeps the one that moved (nixny, 28.12.:
-// "kannst du das verschiebe animieren? sonst verliert man das aus den augen"). There it lights up. A click, a key or the
-// wheel ends the way at once; with reduced motion there is none.
+// "kannst du das verschiebe animieren? sonst verliert man das aus den augen"). There it lights up. Who scrolls
+// on the way has the page at once, only the rows go on to their places ("wenn man anfängt zu scrollen bugged es").
+// With reduced motion nothing glides.
 async function charsMove(ch, i, lights) {
   const rows = () => new Map([...document.querySelectorAll('.chr')].map((el) => [el.querySelector('input').name, el]));
   const top = (el) => el.getBoundingClientRect().top;
@@ -1830,29 +1831,28 @@ async function charsMove(ch, i, lights) {
   const way = [...now].map(([k, x]) => [x, from.has(k) ? from.get(k) - top(x) : 0]).filter(([, d]) => d);
   const s0 = box.scrollTop, b = box.getBoundingClientRect();
   const s1 = Math.max(0, Math.min(box.scrollHeight - box.clientHeight, s0 + top(el) - b.top - Math.max(24, (b.height - el.offsetHeight) / 2 - 40)));
-  const ms = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : Math.min(900, 480 + Math.abs(from.get('cn-' + (ch.id || i)) - top(el)) * .5);
+  const ms = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : Math.min(420, 280 + Math.abs(from.get('cn-' + (ch.id || i)) - top(el)) * .2);
+  let mine = true; // the page is ours to scroll until the player does
   const at = (p) => { // p: how much of the way is done
     for (const [x, d] of way) x.style.translate = p < 1 ? '0 ' + d * (1 - p) + 'px' : ''; // data: where the row is just now (allowed exception)
-    box.scrollTop = s0 + (s1 - s0) * p;
+    if (mine) box.scrollTop = s0 + (s1 - s0) * p;
   };
   if (ms) {
-    let stop = false;
-    const halt = () => { stop = true; }, on = ['pointerdown', 'wheel', 'keydown'];
-    on.forEach((e) => addEventListener(e, halt, { capture: true, passive: true }));
+    const free = () => { mine = false; }, on = ['wheel', 'pointerdown', 'keydown'];
+    on.forEach((e) => addEventListener(e, free, { capture: true, passive: true }));
     glide = Date.now() + ms + 40; // nothing is drawn anew on the way
     el.classList.add('gleitet');
     at(0);
     const t0 = performance.now();
-    for (let p = 0; p < 1 && !stop;) {
+    for (let p = 0; p < 1;) {
       await new Promise((done) => { requestAnimationFrame(done); setTimeout(done, 100); }); // a hidden window has no frames
       p = Math.min(1, (performance.now() - t0) / ms);
-      at(p < .5 ? 4 * p ** 3 : 1 - (2 - 2 * p) ** 3 / 2);
+      at(1 - (1 - p) ** 3);
     }
-    on.forEach((e) => removeEventListener(e, halt, { capture: true }));
+    on.forEach((e) => removeEventListener(e, free, { capture: true }));
     el.classList.remove('gleitet');
     glide = 0;
-  }
-  at(1);
+  } else at(1);
   if (lights) { S.lit = { name: ch.name, at: Date.now() }; el.classList.add('auflicht'); }
 }
 
