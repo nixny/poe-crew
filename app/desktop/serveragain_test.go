@@ -57,4 +57,25 @@ func TestKnownTailnetServerIsAskedThroughTailscale(t *testing.T) {
 	code := tailnet.EncodeServerAccess(tailnet.ServerAccess{Server: node.Addr(8080), Key: "tskey-auth-test", Control: control.HTTPTestServer.URL})
 	set("the access code", `{"consent":true,"server":"`+code+`"}`)
 	set("the address it left in the field", `{"server":"`+a.set.Server+`"}`)
+
+	// Moved on to a crew without a server, the access stays for the way back. Uninstalling then still connects, to log
+	// this device out of the operator's network.
+	a.stopHostTailnet()
+	a.set.P2P = true
+	a.quitHostTailnet()
+	if a.host2 == nil {
+		t.Fatal("not connected for the logout")
+	}
+
+	// Playing alone, an access code is taken like any other address and ends solo. It was refused every time: the
+	// connection just made counted as one nobody wants any more.
+	b := testApp(t)
+	t.Cleanup(b.stopDash)
+	t.Cleanup(b.stopHostTailnet)
+	b.set.Solo, b.set.Server, b.set.Token = true, "http://127.0.0.1:1", "solotoken"
+	a = b
+	set("the access code while playing alone", `{"consent":true,"server":"`+code+`"}`)
+	if b.set.Solo || b.set.Server != node.Addr(8080) || b.set.Token != "" {
+		t.Fatalf("solo %v, server %q, token %q", b.set.Solo, b.set.Server, b.set.Token)
+	}
 }

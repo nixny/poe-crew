@@ -35,17 +35,26 @@ type hostTailnet struct {
 	tn *tailnet.Node
 }
 
+// tailnetStart is tailnet.Start; a test looks at what happens while it runs.
+var tailnetStart = tailnet.Start
+
 // startHostTailnet joins the server's tailnet. Safe to call again. The dashboard is the app's own on this PC
 // (dash.go), as for every crew with a server.
 func (a *app) startHostTailnet() error {
 	a.hostMu.Lock() // one at a time: the assistant and netLoop (live.go) may both ask
 	defer a.hostMu.Unlock()
+	return a.startHostTailnetLocked()
+}
+
+// startHostTailnetLocked is startHostTailnet with a.hostMu held.
+func (a *app) startHostTailnetLocked() error {
 	a.mu.Lock()
 	if a.host2 != nil {
 		a.mu.Unlock()
 		return nil
 	}
 	key, control, server, name := a.set.ServerTSKey, a.set.ServerTSControl, a.set.Server, a.set.P2PName
+	solo, crew := a.set.Solo, a.set.P2P // an access code is taken, and uninstalling logs out, beside solo too
 	a.mu.Unlock()
 	dir := a.hostTailnetDir()
 	if key == "" && !dirExists(dir) {
@@ -65,12 +74,12 @@ func (a *app) startHostTailnet() error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	tn, err := tailnet.Start(ctx, tailnet.Options{Dir: dir, Hostname: device, AuthKey: key, ControlURL: control, Logf: tailnetLog()})
+	tn, err := tailnetStart(ctx, tailnet.Options{Dir: dir, Hostname: device, AuthKey: key, ControlURL: control, Logf: tailnetLog()})
 	if err != nil {
 		return err
 	}
 	a.mu.Lock()
-	if a.set.Server != server || a.set.ServerTSKey != key || !a.tailnetServerLocked() { // another way to play since this began: up to a minute ago
+	if a.set.Server != server || a.set.ServerTSKey != key || a.set.Solo != solo || a.set.P2P != crew { // another way to play since this began: up to a minute ago
 		a.mu.Unlock()
 		tn.Close()
 		return errors.New("tailnet: the server changed while connecting")
@@ -165,13 +174,18 @@ func (a *app) quitHostTailnet() {
 
 // resumeHostTailnet connects if the app uses a tailnet-only server: whenever the app wakes (live.go netLoop).
 func (a *app) resumeHostTailnet() {
+	a.hostMu.Lock() // first: an access code just being tried may be refused, and then the old server counts again
+	defer a.hostMu.Unlock()
 	if !a.tailnetServer() {
 		return
 	}
-	if err := a.startHostTailnet(); err != nil {
+	a.mu.Lock()
+	server, key := a.set.Server, a.set.ServerTSKey
+	a.mu.Unlock()
+	if err := a.startHostTailnetLocked(); err != nil {
 		log.Printf("tailnet server: %v", err)
 		a.mu.Lock()
-		if a.tailnetServerLocked() { // still that way to play
+		if a.tailnetServerLocked() && a.set.Server == server && a.set.ServerTSKey == key { // still that way to play
 			a.lastErr = "server.tailnet"
 			if tailnet.IsKeyRefused(err) {
 				a.lastErr = "server.access_expired"
@@ -182,12 +196,15 @@ func (a *app) resumeHostTailnet() {
 	}
 }
 
-// useAccessCode takes an operator's access code: remembers server and key and connects.
+// useAccessCode takes an operator's access code: remembers server and key and connects. Until a refused one is taken
+// back nobody else starts the connection (hostMu): netLoop's start went on with the refused key in the old folder.
 func (a *app) useAccessCode(code string) error {
 	acc, err := tailnet.DecodeServerAccess(code)
 	if err != nil {
 		return err
 	}
+	a.hostMu.Lock()
+	defer a.hostMu.Unlock()
 	a.stopHostTailnet()
 	a.hostTailnetAside() // a new code is a fresh start
 	a.mu.Lock()
@@ -201,22 +218,21 @@ func (a *app) useAccessCode(code string) error {
 	a.set.Server, a.set.ServerTSKey, a.set.ServerTSControl = acc.Server, acc.Key, acc.Control
 	a.save()
 	a.mu.Unlock()
-	err = a.startHostTailnet()
+	err = a.startHostTailnetLocked()
 	if err == nil {
 		a.hostTailnetDone()
 		return nil
 	}
-	if keep { // back to what worked until now
+	a.mu.Lock()
+	if keep && a.set.Server == acc.Server && a.set.ServerTSKey == acc.Key { // back to what worked until now, unless "Cancel" did that already
 		os.RemoveAll(a.hostTailnetDir()) // what the refused code left; a server on the home network has none
 		a.hostTailnetBack()
-		a.mu.Lock()
-		if a.set.Server == acc.Server && a.set.ServerTSKey == acc.Key { // nothing else was set meanwhile
-			a.set.Server, a.set.Token, a.set.ServerTSKey, a.set.ServerTSControl = was.Server, was.Token, was.ServerTSKey, was.ServerTSControl
-			a.save()
-		}
-		a.mu.Unlock()
-		a.gate.poke()
+		a.set.Server, a.set.Token, a.set.ServerTSKey, a.set.ServerTSControl = was.Server, was.Token, was.ServerTSKey, was.ServerTSControl
+		a.save()
+		a.bump() // signed in again: the page may have looked while it was tried
 	}
+	a.mu.Unlock()
+	a.gate.poke()
 	return err
 }
 
