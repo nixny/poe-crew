@@ -24,7 +24,7 @@ func TestP2PFileNames(t *testing.T) {
 	}
 	t.Cleanup(a.p2pStop)
 	run := a.p2p
-	if _, err := run.node.UpdateCrew(func(d *p2p.CrewDoc) error { d.NoStandard = true; return nil }); err != nil { // three places free
+	if _, err := run.node.UpdateCrew(func(d *p2p.CrewDoc) error { return d.SetStdOff("", true) }); err != nil { // three places free
 		t.Fatal(err)
 	}
 	put := func(name, more string) string {

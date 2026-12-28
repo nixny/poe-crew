@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"poecrew/triggers"
 )
 
 // What a member, one who was removed, or whoever has an old code can do to a crew (security review, 24.12.).
@@ -128,38 +130,69 @@ func TestSkippedHandOver(t *testing.T) {
 	}
 }
 
-// The crew's switch for what the app brings along reaches everybody with the crew document, stays with the next change
-// and over a hand-over, and only the creator can set it.
-func TestNoStandard(t *testing.T) {
+// The crew's switches for what the app brings along reach everybody with the crew document, stay with the next change
+// and over a hand-over, and only the creator can set them. An app from before there were three switches off all or none.
+func TestStandardOff(t *testing.T) {
 	a, b, c := crewOfThree(t)
 	mustSync(t, a, c)
-	sees := func(x *peer, off bool) {
+	sees := func(x *peer, off ...string) {
 		t.Helper()
-		if i := x.n.Store.APICrew(x.n.ID.ID(), t0.Unix(), nil); i.NoStandard != off {
-			t.Fatalf("%v, want %v", i.NoStandard, off)
+		if i := x.n.Store.APICrew(x.n.ID.ID(), t0.Unix(), nil); i.StdOff == nil || !slices.Equal(i.StdOff, off) || i.NoStandard != (len(off) == 3) {
+			t.Fatalf("%v (all: %v), want %v", i.StdOff, i.NoStandard, off)
 		}
 	}
-	set := func(x *peer, off bool) error {
-		_, err := x.n.UpdateCrew(func(d *CrewDoc) error { d.NoStandard = off; return nil })
+	set := func(x *peer, part string, off bool) error {
+		_, err := x.n.UpdateCrew(func(d *CrewDoc) error { return d.SetStdOff(part, off) })
 		return err
 	}
-	if err := set(b, true); err != errNotCreatr {
+	if err := set(b, "", true); err != errNotCreatr {
 		t.Fatalf("a member: %v", err)
 	}
-	if err := set(a, true); err != nil {
+	if err := set(a, "", true); err != nil {
 		t.Fatal(err)
 	}
 	a.n.HandOver(b.n.ID.ID())
 	mustSync(t, b, a)
 	b.n.UpdateCrew(func(d *CrewDoc) error { d.Name = "Neu"; return nil })
 	mustSync(t, c, b)
-	sees(b, true)
-	sees(c, true)
-	if err := set(b, false); err != nil {
+	sees(b, "gifs", "lines", "sounds")
+	sees(c, "gifs", "lines", "sounds")
+	if err := set(b, "gifs", false); err != nil {
 		t.Fatal(err)
 	}
 	mustSync(t, c, b)
-	sees(c, false)
+	sees(c, "lines", "sounds")
+	rules := func(x *peer) (gifs, sounds int, lines bool) {
+		x.n.Store.mu.Lock()
+		defer x.n.Store.mu.Unlock()
+		g := x.n.Store.replay().game
+		for _, f := range g.Files {
+			if strings.HasPrefix(f.List, "gif:") {
+				gifs++
+			} else {
+				sounds++
+			}
+		}
+		return gifs, sounds, len(triggers.RoastPool(g.Lines)) > 0
+	}
+	if gifs, sounds, lines := rules(c); gifs == 0 || sounds != 0 || lines {
+		t.Fatalf("drawn from: %d GIFs, %d sounds, lines %v", gifs, sounds, lines)
+	}
+	if err := set(b, "", false); err != nil {
+		t.Fatal(err)
+	}
+	mustSync(t, c, b)
+	sees(c)
+	if gifs, sounds, lines := rules(c); gifs == 0 || sounds == 0 || !lines {
+		t.Fatalf("back on: %d GIFs, %d sounds, lines %v", gifs, sounds, lines)
+	}
+	// The creator's app is one from before: it writes its one switch and drops the parts.
+	for _, off := range []bool{true, false} {
+		doc := CrewDoc{NoStandard: off}
+		if doc.settle(); doc.StdOff.All() != off || doc.NoStandard != off || !off && len(doc.StdOff) != 0 {
+			t.Fatalf("from before, off %v: %v", off, doc.StdOff)
+		}
+	}
 }
 
 // A former creator signs two different documents with one number. Whoever got the wrong one cannot follow the crew's

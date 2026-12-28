@@ -748,8 +748,8 @@ func (a *app) p2pCards(run *p2pRun, seen map[string]bool, since int64) {
 		seen[key] = true
 	}
 	me := run.node.ID.ID()
-	doc, _ := run.node.Store.Doc() // the crew's setting "only our own" (cardEvents)
-	a.setNoStandard(doc.NoStandard)
+	doc, _ := run.node.Store.Doc() // what the crew switched off (cardEvents)
+	a.setStdOff(doc.StdOff)
 	for _, it := range lastCards(fresh) {
 		for _, e := range a.cardEvents(it.Player == me, me, it.Name, pics[it.Player], it.Character, it.Level, it.Area, it.Cards) {
 			a.cards.push(e)

@@ -264,9 +264,11 @@ type CrewInfo struct {
 	MaxMembers       int          `json:"max_members"`
 	Blocked          bool         `json:"blocked"`
 	InactiveDeleteAt int64        `json:"inactive_delete_at,omitempty"` // nobody played for long: deleted then
-	// NoStandard: the crew switched off what the app brings along (sounds, songs, pictures, the reading of standard
-	// lines); only its own plays. Always sent: a server that does not know the setting leaves it out.
-	NoStandard bool `json:"no_standard"`
+	// StdOff: the parts of what the app brings along that the crew switched off, "sounds", "gifs", "lines" (package
+	// media). NoStandard: all of them, for apps from before there were three switches. Always sent: a server that does
+	// not know a setting leaves it out.
+	StdOff     []string `json:"std_off"`
+	NoStandard bool     `json:"no_standard"`
 }
 
 // MemberView is one member in the crew's list.
@@ -368,14 +370,14 @@ func GiphyFiles(gifs []media.Giphy) []triggers.File {
 	return out
 }
 
-// StdFiles are the standard files that play for a crew as the rules draw them: none if it switched them off. They are
+// StdFiles are the standard files that play for a crew as the rules draw them: without those it switched off. They are
 // older than anything of the crew's: in a list with one file, its own plays.
-func StdFiles(changed map[string]string, off bool) []triggers.File {
-	if off {
-		return nil
-	}
+func StdFiles(changed map[string]string, off media.StdOff) []triggers.File {
 	var out []triggers.File
 	for slot, it := range media.StdIn(changed) {
+		if gif := it.Kind == "gif"; gif && off.Has(media.StdGifs) || !gif && off.Has(media.StdSounds) {
+			continue
+		}
 		out = append(out, triggers.File{Sum: it.Ref(), Name: it.ID, List: slot, Pos: it.Pos, Created: -1})
 	}
 	return out

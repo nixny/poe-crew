@@ -20,6 +20,8 @@ type LineSet struct {
 	Off  []string  `json:"off,omitempty"` // standard lines switched off, by LineID
 	Own  []OwnLine `json:"own,omitempty"`
 	Last int       `json:"last,omitempty"` // the highest number an own line got (numbers are not given again)
+
+	ownOnly bool // OwnOnly
 }
 
 // OwnLine is a line the crew wrote.
@@ -65,7 +67,28 @@ func LineID(pot, key string, idx int) string {
 	return pot + "/" + strconv.Itoa(idx)
 }
 
-func (ls *LineSet) isOff(id string) bool { return ls != nil && slices.Contains(ls.Off, id) }
+func (ls *LineSet) isOff(id string) bool {
+	return ls != nil && (ls.ownOnly || slices.Contains(ls.Off, id))
+}
+
+// OwnOnly is the choice as it counts while the crew has the standard lines switched off as a whole (media.StdLines):
+// only its own are drawn, and a card without one has no line.
+func (ls *LineSet) OwnOnly() *LineSet {
+	out := &LineSet{}
+	if ls != nil {
+		*out = *ls
+	}
+	out.ownOnly = true
+	return out
+}
+
+// general is a standard line that stands where no other is ("Level {Zahl}!"); nil if the standard ones are off.
+func (ls *LineSet) general(l *Line) *Line {
+	if ls != nil && ls.ownOnly {
+		return nil
+	}
+	return l
+}
 
 func (ls *LineSet) own(group string) []OwnLine {
 	if ls == nil {

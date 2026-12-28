@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"poecrew/crewstate"
+	"poecrew/media"
 	"poecrew/triggers"
 )
 
@@ -200,6 +201,9 @@ func (s *Server) game(cr *Crew, a *Account) *crewstate.Game {
 		return g
 	}
 	g.Crew, g.Lines = &cr.Crew, &cr.Lines
+	if cr.StdOff.Has(media.StdLines) {
+		g.Lines = cr.Lines.OwnOnly()
+	}
 	ids := make([]string, 0, len(cr.Members))
 	for id := range cr.Members {
 		if s.st.Accounts[id] != nil {
@@ -216,7 +220,7 @@ func (s *Server) game(cr *Crew, a *Account) *crewstate.Game {
 		}
 	}
 	g.Files = append(g.Files, crewstate.GiphyFiles(cr.Giphy)...)
-	g.Files = append(g.Files, crewstate.StdFiles(cr.Std, cr.NoStandard)...)
+	g.Files = append(g.Files, crewstate.StdFiles(cr.Std, cr.StdOff)...)
 	return g
 }
 
@@ -251,6 +255,6 @@ func (s *Server) handleFeed(w http.ResponseWriter, r *http.Request, c *reqCtx) e
 			out = append(out, item{f, n})
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"feed": out, "rev": s.crewRev(cr), "no_standard": cr.NoStandard})
+	writeJSON(w, http.StatusOK, map[string]any{"feed": out, "rev": s.crewRev(cr), "std_off": cr.StdOff.List(), "no_standard": cr.StdOff.All()})
 	return nil
 }

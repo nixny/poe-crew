@@ -55,8 +55,8 @@ func TestStarterPackOnTheCard(t *testing.T) {
 			t.Errorf("%q is behind the GIF", not)
 		}
 	}
-	a.setNoStandard(true)
-	if e := show(card); e.GifAlt != "" {
+	a.setStdOff(media.StdOff{media.StdGifs})
+	if e := show(card); e.Gif != onGiphy || e.GifAlt != "" {
 		t.Errorf("only the crew's own: %q behind the GIF", e.GifAlt)
 	}
 }

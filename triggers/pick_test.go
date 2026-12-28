@@ -124,13 +124,13 @@ func TestGifStages(t *testing.T) {
 	// A GIF from Giphy brings the standard one shown if it does not come: of the same stage, one the crew has there, else
 	// one it took out. None if the crew plays nothing of the app's.
 	const onGiphy = "giphy:o14YPU6vooy0o"
-	std := File{Sum: "std:song-trauer", List: "song_death"}
+	std, cake := File{Sum: "std:song-trauer", List: "song_death"}, File{Sum: "std:gif-cakewalk", List: "gif:level60"}
 	for n, stage := range map[int]string{100: "gif:tod100", 400: "gif:tod400", 700: "gif:tod700", 69: "gif:tod69", 35: "gif:tod35"} {
 		c := Card{Kind: "death", Milestone: n, Song: "death"}
 		if n == 69 {
 			c.Song = "nice"
 		}
-		got := pick(c, 0, File{Sum: onGiphy, List: stage}, std)
+		got := pick(c, 0, File{Sum: onGiphy, List: stage}, std, cake)
 		if it := media.StdOf(got.GifAlt); got.Gif != onGiphy || it == nil || it.List != stage {
 			t.Errorf("the %dth: %+v", n, got)
 		}
@@ -140,6 +140,9 @@ func TestGifStages(t *testing.T) {
 		if got := pick(c, 0, File{Sum: "own", List: stage}, std); got.Gif != "own" || got.GifAlt != "" {
 			t.Errorf("a file, the %dth: %+v", n, got)
 		}
+	}
+	if got := pick(Card{Kind: "death", Milestone: 100, Song: "death"}, 0, File{Sum: onGiphy, List: "gif:tod100"}, std); got.GifAlt != "" {
+		t.Errorf("the app's GIFs are off, its songs are not: %+v", got)
 	}
 	moved := File{Sum: "std:gif-cakewalk", List: "gif:tod700"} // the crew put it there
 	for range 20 {

@@ -210,7 +210,7 @@ func ForDeath(d Death) []Card {
 			case len(own) > 0: // where the length has no line (from 21, or switched off): the crew's own in turn
 				c.Line = ls.line("streak", "", OwnBase+own[i%len(own)].N)
 			default:
-				c.Line = &Line{Pot: "streak", Idx: -1} // the general "{Zahl} in a row!"
+				c.Line = ls.general(&Line{Pot: "streak", Idx: -1}) // the general "{Zahl} in a row!"
 			}
 		} else if key := strconv.Itoa(n); pots["fix/"+key] > 0 && !ls.isOff(LineID("fix", key, 0)) { // 42, 67
 			c.Line = &Line{Pot: "fix", Key: key}
@@ -257,7 +257,7 @@ func ForLevelWith(name string, level int, rnd Rand, ls *LineSet) (c Card, ok boo
 			c.Line = ls.line("level", key, pool[rnd.or().pick(len(pool))])
 			c.Line.Name, c.Line.N = name, level
 		} else {
-			c.Line = &Line{Pot: "level", Idx: -1, Name: name, N: level} // the general "Level {Zahl}!"
+			c.Line = ls.general(&Line{Pot: "level", Idx: -1, Name: name, N: level}) // the general "Level {Zahl}!"
 		}
 		return c, true
 	}

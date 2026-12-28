@@ -186,7 +186,7 @@ func (s *Store) addCrew(r Record) (bool, error) {
 		return false, errOtherCrew
 	}
 	if len(d.Creator) != 43 || !hasMember(d.Members, d.Creator) || !validMembers(d.Members) || !validMedia(d.Media) || !media.ValidGiphy(d.Giphy) || !validMeet(d.Meet) ||
-		!triggers.ValidLineSet(d.Lines) || !media.ValidStd(d.Std) {
+		!triggers.ValidLineSet(d.Lines) || !media.ValidStd(d.Std) || !media.ValidStdOff(d.StdOff) {
 		return false, ErrNewer // the creator's own app checked it before it signed: its rules are newer than these
 	}
 	if last := len(s.chain) - 1; last > 0 && s.chain[last].Author == s.doc.Creator { // no hand-over: has done its part

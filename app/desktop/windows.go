@@ -375,12 +375,13 @@ type overlayEvent struct {
 	Msg       string         `json:"msg,omitempty"`   // map card: deadly, tier, unique, maps, best; crash: reason
 	Num       int            `json:"num,omitempty"`
 	Was       int            `json:"was,omitempty"`
-	With      string         `json:"with,omitempty"`    // best time equalled: whose it is, if somebody else's
-	Silent    bool           `json:"silent,omitempty"`  // the card without sound (SoundScope)
-	NoSay     bool           `json:"no_say,omitempty"`  // the player switched the lines read aloud off: the line shows, unread
-	NoStd     bool           `json:"no_std,omitempty"`  // the crew plays only its own (its setting): no sound, song or picture of the app's
-	GifAlt    string         `json:"gif_alt,omitempty"` // with a GIF from Giphy: the standard GIF shown if that one does not come
-	Solo      bool           `json:"solo,omitempty"`    // solo mode: the card's words do not speak of a crew (overlay.js)
+	With      string         `json:"with,omitempty"`       // best time equalled: whose it is, if somebody else's
+	Silent    bool           `json:"silent,omitempty"`     // the card without sound (SoundScope)
+	NoSay     bool           `json:"no_say,omitempty"`     // the player switched the lines read aloud off: the line shows, unread
+	NoStd     bool           `json:"no_std,omitempty"`     // the crew switched the app's sounds off (its setting): no sound or song of the app's
+	NoStdGif  bool           `json:"no_std_gif,omitempty"` // and its GIFs: no picture of the app's, nor its animation
+	GifAlt    string         `json:"gif_alt,omitempty"`    // with a GIF from Giphy: the standard GIF shown if that one does not come
+	Solo      bool           `json:"solo,omitempty"`       // solo mode: the card's words do not speak of a crew (overlay.js)
 	// Title card: the title's id (the overlay names it in the player's language), version 1's name as a fallback,
 	// its rarity and version 1's icon name.
 	TitleID string `json:"title_id,omitempty"`
@@ -399,7 +400,7 @@ func (a *app) cardEvents(own bool, me, name, pic, character string, level int, a
 	if a.set.Solo { // alone every card is one's own: "only others", chosen in a crew, would silence them all
 		hears.scope = "all"
 	}
-	noStd := a.noStandard
+	noSounds, noGifs, noLines := a.stdOff.Has(media.StdSounds), a.stdOff.Has(media.StdGifs), a.stdOff.Has(media.StdLines)
 	lang := "en" // the overlay's language (overlay.js langFor): what was chosen, else English
 	if a.set.Lang == "de" {
 		lang = "de"
@@ -417,11 +418,11 @@ func (a *app) cardEvents(own bool, me, name, pic, character string, level int, a
 		if c.Area != "" {
 			e.Area = c.Area
 		}
-		// The crew plays only its own (nixny, 27.12.: "alle standartsachen ausmachen", for the whole crew): the card
-		// still comes, but nothing the app brings along goes with it. A standard line (one without the crew's own
-		// text) is neither shown nor read.
-		e.NoStd = noStd
-		if noStd && c.Line != nil && c.Line.Text == "" {
+		// What the app brings along, off for the whole crew (nixny, 27.12.), its sounds, GIFs and lines each by itself
+		// (28.12.): the card still comes, without them. A standard line (one without the crew's own text) is neither
+		// shown nor read.
+		e.NoStd, e.NoStdGif = noSounds, noGifs
+		if noLines && c.Line != nil && c.Line.Text == "" {
 			e.Line = nil
 		}
 		if c.Silent {
@@ -436,16 +437,16 @@ func (a *app) cardEvents(own bool, me, name, pic, character string, level int, a
 			// A GIF the crew keeps on Giphy is no file of the crew's: the overlay fetches it there by its id. It used
 			// to be looked up as a file and never reached the card (found by the Mac session in 2.0.0-test.11).
 			e.Gif = c.Gif
-			if !noStd {
+			if !noGifs {
 				e.GifAlt = a.mediaSum(c.GifAlt) // a standard GIF of the same stage (triggers.Pick)
 			}
 		} else if g := a.mediaSum(c.Gif); g != "" {
 			e.Gif = g
 		}
 		switch {
-		case noStd && e.Sound == "":
+		case noSounds && c.Song != "" && e.Sound == "":
 			e.Song, e.Gif = "", "" // no song of the crew's own (or not here yet): a plain card, and no GIF without a song
-		case c.Song != "" && e.Gif == "" && !noStd && (c.Gif != "" || c.File == ""):
+		case c.Song != "" && e.Gif == "" && !noGifs && (c.Gif != "" || c.File == ""):
 			// The built-in animation stands in where a GIF was named and is not there, or where no song was named
 			// at all. A stage the crew emptied stays empty, as the media page says (the infrastructure session).
 			e.Gif = "builtin" // a GIF only comes with a song (design rule)
@@ -460,10 +461,10 @@ func (a *app) cardEvents(own bool, me, name, pic, character string, level int, a
 	return out
 }
 
-// setNoStandard keeps the crew's setting "only our own" as the feed last told it.
-func (a *app) setNoStandard(off bool) {
+// setStdOff keeps what the crew switched off of what the app brings along, as the feed last told it.
+func (a *app) setStdOff(off media.StdOff) {
 	a.mu.Lock()
-	a.noStandard = off
+	a.stdOff = off
 	a.mu.Unlock()
 }
 
@@ -585,7 +586,7 @@ func (a *app) feedOnce(st *feedState) {
 		clear(st.seen)
 	}
 	a.refreshServerSounds(c) // at most every five minutes
-	items, rev, noStd, err := c.FeedAll()
+	items, rev, stdOff, err := c.FeedAll()
 	if err != nil {
 		// "No crew" while the profile still names one: removed, or the crew was deleted. There is no feed to carry
 		// a revision any more, so the profile is fetched at once, and the page and the overlay know.
@@ -613,7 +614,7 @@ func (a *app) feedOnce(st *feedState) {
 			a.bump()
 		}
 	}
-	a.setNoStandard(noStd) // before this answer's cards are made
+	a.setStdOff(stdOff) // before this answer's cards are made
 	show := a.cardsNow() && a.setupDone()
 	var fresh []core.FeedItem
 	keys := feedKeys(len(items))

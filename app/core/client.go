@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"poecrew/media"
 	"poecrew/triggers"
 )
 
@@ -273,16 +274,17 @@ func (c *Client) Feed() (items []FeedItem, rev string, err error) {
 	return items, rev, err
 }
 
-// FeedAll is Feed with the crew's setting that comes with it: noStandard, the crew switched off everything the app
-// brings along and only its own files play (a server that does not know the setting never says so).
-func (c *Client) FeedAll() (items []FeedItem, rev string, noStandard bool, err error) {
+// FeedAll is Feed with the crew's setting that comes with it: off, the parts it switched off of what the app brings along.
+// A server from before there were three switches knows only all of it or nothing.
+func (c *Client) FeedAll() (items []FeedItem, rev string, off media.StdOff, err error) {
 	var out struct {
-		Feed       []FeedItem `json:"feed"`
-		Rev        string     `json:"rev"`
-		NoStandard bool       `json:"no_standard"`
+		Feed       []FeedItem   `json:"feed"`
+		Rev        string       `json:"rev"`
+		StdOff     media.StdOff `json:"std_off"`
+		NoStandard bool         `json:"no_standard"`
 	}
 	err = c.Do("GET", "/api/v2/crew/feed", nil, &out)
-	return out.Feed, out.Rev, out.NoStandard, err
+	return out.Feed, out.Rev, out.StdOff.Settled(out.NoStandard), err
 }
 
 // MediaItem is one of the crew's files on the server.

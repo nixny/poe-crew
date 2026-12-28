@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -281,6 +282,17 @@ func TestLocalDashboardP2PStandard(t *testing.T) {
 		h.ServeHTTP(w, r)
 		return w
 	}
+	parts := func() string {
+		var c struct{ Crew map[string]any }
+		var f map[string]any
+		json.Unmarshal(do("GET", "/api/v2/crew", "").Body.Bytes(), &c)
+		json.Unmarshal(do("GET", "/api/v2/crew/feed", "").Body.Bytes(), &f)
+		crew, feed := fmt.Sprint(c.Crew["std_off"]), fmt.Sprint(f["std_off"])
+		if crew != feed {
+			t.Fatalf("crew %s, feed %s", crew, feed)
+		}
+		return crew
+	}
 	sees := func(off bool) {
 		t.Helper()
 		var c struct{ Crew map[string]any }
@@ -306,6 +318,15 @@ func TestLocalDashboardP2PStandard(t *testing.T) {
 		} else {
 			rev = now
 		}
+	}
+	for _, s := range [][2]string{{`{"part":"gifs","off":true}`, "[gifs]"}, {`{"part":"lines","off":true}`, "[gifs lines]"}, {`{"part":"gifs","off":false}`, "[lines]"}, {`{"off":false}`, "[]"}} {
+		if w := do("POST", "/api/v2/crew/standard", s[0]); w.Code != 200 || parts() != s[1] {
+			t.Fatalf("%s: %d, off %s, want %s", s[0], w.Code, parts(), s[1])
+		}
+		sees(false)
+	}
+	if w := do("POST", "/api/v2/crew/standard", `{"part":"titles","off":true}`); w.Code != 400 || !strings.Contains(w.Body.String(), "input.invalid") || parts() != "[]" {
+		t.Fatalf("an unknown part: %d %s, off %s", w.Code, w.Body, parts())
 	}
 }
 

@@ -8,8 +8,11 @@ import (
 	"testing"
 
 	"poecrew/app/core"
+	"poecrew/media"
 	"poecrew/triggers"
 )
+
+var allOff = media.StdOff{media.StdGifs, media.StdLines, media.StdSounds}
 
 // The crew's setting "only our own" (nixny, 27.12.): the cards still come, but nothing the app brings along goes with
 // them. A card with a file of the crew's keeps it; one without is a plain, soundless card with no song and no GIF; a
@@ -33,7 +36,7 @@ func TestCardsWithoutTheAppsOwn(t *testing.T) {
 		t.Fatalf("with the app's own: %+v", on)
 	}
 
-	a.setNoStandard(true)
+	a.setStdOff(allOff)
 	off := show()
 	if len(off) != 4 {
 		t.Fatalf("%d cards, want 4: the cards themselves stay", len(off))
@@ -56,7 +59,23 @@ func TestCardsWithoutTheAppsOwn(t *testing.T) {
 		t.Errorf("a plain card stays a card (the overlay plays nothing for it): %+v", e)
 	}
 
-	a.setNoStandard(false)
+	// One switch each (nixny, 28.12.).
+	standard := triggers.Card{Kind: "death", Song: "death", File: "std:song-trauer", Gif: "std:gif-the-devil-dances", Line: &triggers.Line{Pot: "death", Idx: 3}}
+	cards = append(cards, standard, triggers.Card{Kind: "level", Song: "level"}, triggers.Card{Kind: "test", Gif: gif})
+	a.setStdOff(media.StdOff{media.StdSounds})
+	if e := show(); !e[0].NoStd || e[0].NoStdGif || e[1].Line == nil || e[2].Song != "" || e[2].Gif != "" || e[5].Song != "" || e[6].Gif != gif {
+		t.Errorf("no sounds of the app's: %+v", e)
+	}
+	a.setStdOff(media.StdOff{media.StdGifs})
+	if e := show(); e[0].NoStd || !e[0].NoStdGif || e[0].Gif != gif || e[1].Line == nil || e[2].Song != "level" || e[4].Sound != standard.File || e[5].Song != "level" || e[5].Gif != "" {
+		t.Errorf("no GIFs of the app's: %+v", e)
+	}
+	a.setStdOff(media.StdOff{media.StdLines})
+	if e := show(); e[0].NoStd || e[0].NoStdGif || e[0].Line == nil || e[1].Line != nil || e[4].Line != nil || e[4].Gif != standard.Gif || e[5].Gif != "builtin" {
+		t.Errorf("no lines of the app's: %+v", e)
+	}
+
+	a.setStdOff(nil)
 	if again := show(); again[2].Song != "level" || again[1].Line == nil || again[0].NoStd {
 		t.Errorf("switched on again: %+v", again[2])
 	}
@@ -71,20 +90,24 @@ func TestFeedTellsTheCrewsSetting(t *testing.T) {
 	}))
 	defer srv.Close()
 	c := core.NewClient(srv.URL, "token", "test")
-	if _, rev, off, err := c.FeedAll(); err != nil || rev != "r1" || !off {
+	if _, rev, off, err := c.FeedAll(); err != nil || rev != "r1" || !off.All() {
 		t.Errorf("a server with the setting on: %q %v %v", rev, off, err)
 	}
+	answer = `{"feed":[],"rev":"r1","no_standard":false,"std_off":["gifs"]}`
+	if _, _, off, err := c.FeedAll(); err != nil || len(off) != 1 || !off.Has(media.StdGifs) {
+		t.Errorf("one of the three: %v %v", off, err)
+	}
 	answer = `{"feed":[],"rev":"r2"}` // an older server
-	if _, _, off, err := c.FeedAll(); err != nil || off {
+	if _, _, off, err := c.FeedAll(); err != nil || len(off) != 0 {
 		t.Errorf("a server that does not know the setting: %v %v", off, err)
 	}
 	if items, rev, err := c.Feed(); err != nil || rev != "r2" || items == nil && false {
 		t.Errorf("Feed as before: %q %v", rev, err)
 	}
-	// The event the overlay gets names it as no_std.
-	b, _ := json.Marshal(overlayEvent{Kind: "death", NoStd: true})
+	// The event the overlay gets names them as no_std and no_std_gif.
+	b, _ := json.Marshal(overlayEvent{Kind: "death", NoStd: true, NoStdGif: true})
 	var m map[string]any
-	if json.Unmarshal(b, &m); m["no_std"] != true {
+	if json.Unmarshal(b, &m); m["no_std"] != true || m["no_std_gif"] != true {
 		t.Errorf("the overlay's event: %s", b)
 	}
 }
@@ -116,7 +139,7 @@ func TestGiphyGifReachesTheCard(t *testing.T) {
 			t.Errorf("%q reached the card as %q", bad, e.Gif)
 		}
 	}
-	a.setNoStandard(true)
+	a.setStdOff(allOff)
 	if e := show(triggers.Card{Kind: "death", Song: "death", File: song, Gif: gif}); e.Gif != gif {
 		t.Errorf("only the crew's own, with its own song: gif %q", e.Gif)
 	}

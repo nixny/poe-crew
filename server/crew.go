@@ -17,7 +17,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"io"
 	"maps"
 	"net/http"
 	"os"
@@ -58,7 +57,7 @@ func (s *Server) handleCrewGet(w http.ResponseWriter, r *http.Request, c *reqCtx
 	myRole := s.st.roleOf(c.acc)
 	isAdm := myRole == RoleCreator // only the creator manages (decided 21.12., the same without a server)
 	out := &crewstate.CrewInfo{ID: cr.ID, Name: cr.Name, Created: cr.Created, MyRole: myRole, Members: []memberView{},
-		MaxMembers: s.lim.MaxMembers, Blocked: cr.Blocked, NoStandard: cr.NoStandard}
+		MaxMembers: s.lim.MaxMembers, Blocked: cr.Blocked, StdOff: cr.StdOff.List(), NoStandard: cr.StdOff.All()}
 	for id, m := range cr.Members {
 		a := s.st.Accounts[id]
 		if a == nil {
@@ -244,9 +243,6 @@ func (s *Server) crewRev(cr *Crew) string {
 			fmt.Fprintf(h, " %q %q %q %q %q %v", id, cr.Members[id].Role, a.Name, a.Avatar, a.DiscordPic, a.unclaimed())
 		}
 	}
-	if cr.NoStandard {
-		io.WriteString(h, " no standard")
-	}
 	return hex.EncodeToString(h.Sum(nil)[:6])
 }
 
@@ -280,12 +276,17 @@ func (s *Server) handleCrewStandard(w http.ResponseWriter, r *http.Request, c *r
 		return err
 	}
 	var in struct {
-		Off bool `json:"off"`
+		Part string `json:"part"` // package media; none (an older app): all of them
+		Off  bool   `json:"off"`
 	}
 	if err := readJSON(r, &in); err != nil {
 		return err
 	}
-	cr.NoStandard = in.Off
+	to, err := cr.StdOff.Set(in.Part, in.Off)
+	if err != nil {
+		return fail(http.StatusBadRequest, err.Error())
+	}
+	cr.StdOff, cr.NoStandard = to, to.All()
 	s.settleStd(cr) // the crew may have filled their places meanwhile
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 	return nil

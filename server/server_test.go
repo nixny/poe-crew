@@ -1053,8 +1053,68 @@ func TestCrewStandard(t *testing.T) {
 		t.Fatalf("not in the data file: %v", err)
 	}
 	anna.must("/api/v2/crew/standard", map[string]any{"off": false})
-	rev = "" // back to the first one
 	sees(false)
+	// One switch each for the sounds, the GIFs and the lines (nixny, 28.12.).
+	rules := func() (gifs, sounds, lines bool) {
+		ts.s.mu.Lock()
+		defer ts.s.mu.Unlock()
+		g := ts.s.game(ts.s.st.crewOf(ts.s.st.Accounts[anna.id]), nil)
+		for _, f := range g.Files {
+			if strings.HasPrefix(f.List, "gif:") {
+				gifs = true
+			} else {
+				sounds = true
+			}
+		}
+		return gifs, sounds, len(triggers.RoastPool(g.Lines)) > 0
+	}
+	off := map[string]bool{}
+	for _, s := range []struct {
+		part string
+		off  bool
+	}{{"sounds", true}, {"lines", true}, {"sounds", false}, {"gifs", true}, {"sounds", true}, {"gifs", false}, {"lines", false}, {"sounds", false}} {
+		anna.must("/api/v2/crew/standard", map[string]any{"part": s.part, "off": s.off})
+		off[s.part] = s.off
+		sees(off["sounds"] && off["gifs"] && off["lines"])
+		var want []any
+		for _, p := range []string{"gifs", "lines", "sounds"} {
+			if off[p] {
+				want = append(want, p)
+			}
+		}
+		_, f := ben.get("/api/v2/crew/feed")
+		if got := crewOf(ben)["std_off"]; fmt.Sprint(got) != fmt.Sprint(want) || fmt.Sprint(f["std_off"]) != fmt.Sprint(want) {
+			t.Fatalf("%+v: crew %v, feed %v, want %v", s, got, f["std_off"], want)
+		}
+		if gifs, sounds, lines := rules(); gifs == off["gifs"] || sounds == off["sounds"] || lines == off["lines"] {
+			t.Fatalf("%+v: drawn from GIFs %v, sounds %v, lines %v", s, gifs, sounds, lines)
+		}
+	}
+	anna.wantErr("/api/v2/crew/standard", map[string]any{"part": "titles", "off": true}, "input.invalid")
+	// Only the GIFs take a place: with the sounds off a full stage stays full.
+	gif := func() string {
+		_, out := anna.do("POST", "/api/v2/crew/media?kind=gif&slot=gif:tod100&name=x", bytes.NewReader([]byte("GIF89a-own-test-content")), nil)
+		code, _ := out["error"].(string)
+		return code
+	}
+	anna.must("/api/v2/crew/standard", map[string]any{"part": "sounds", "off": true})
+	if code := gif(); code != "media.list_full" {
+		t.Fatalf("sounds off: %q", code)
+	}
+	anna.must("/api/v2/crew/standard", map[string]any{"part": "gifs", "off": true})
+	if code := gif(); code != "" {
+		t.Fatalf("GIFs off: %q", code)
+	}
+	// A data file from before knows one switch.
+	ts.s.mu.Lock()
+	old := ts.s.st.crewOf(ts.s.st.Accounts[anna.id])
+	old.StdOff, old.NoStandard = nil, true
+	ts.s.settleOld()
+	all := old.StdOff.All() && old.NoStandard
+	ts.s.mu.Unlock()
+	if !all {
+		t.Fatalf("from before: %v", old.StdOff)
+	}
 }
 
 // The app asks only while the game runs, so its login must outlast a break between leagues; a browser's does not.

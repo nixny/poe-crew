@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -132,5 +133,33 @@ func TestSettleGifs(t *testing.T) {
 	}
 	if len(SettleGifs([]GifAt{{Key: "a", Slot: "gif:akt"}})) != 0 {
 		t.Error("nothing to settle, and something moves")
+	}
+}
+
+// Three switches for what the app brings along, and the one from before for all of it.
+func TestStdOff(t *testing.T) {
+	var o StdOff
+	step := func(part string, off bool, want ...string) {
+		t.Helper()
+		var err error
+		if o, err = o.Set(part, off); err != nil || !slices.Equal(o, want) || o.All() != (len(want) == 3) || !ValidStdOff(o) {
+			t.Fatalf("%q off %v: %v %v, want %v", part, off, o, err, want)
+		}
+	}
+	step(StdSounds, true, StdSounds)
+	step(StdSounds, true, StdSounds)
+	step(StdGifs, true, StdGifs, StdSounds)
+	step(StdLines, true, StdGifs, StdLines, StdSounds)
+	step(StdGifs, false, StdLines, StdSounds)
+	step("", true, StdGifs, StdLines, StdSounds)
+	step("", false)
+	if to, err := o.Set("titles", true); err != ErrInput || len(to) != 0 {
+		t.Errorf("an unknown part: %v %v", to, err)
+	}
+	if !o.Settled(true).All() || len(o.Settled(false)) != 0 || !(StdOff{StdGifs}).Settled(true).All() || len((StdOff{StdGifs}).Settled(false)) != 1 {
+		t.Error("the switch from before")
+	}
+	if o.List() == nil || ValidStdOff(StdOff{""}) || !ValidStdOff(StdOff{"of-a-later-version"}) {
+		t.Error("list or check")
 	}
 }

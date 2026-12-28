@@ -186,7 +186,9 @@ func (d *CrewDoc) settle() {
 		}
 	}
 	d.Media = files
-	if !d.NoStandard { // switched off they are in nobody's way
+	d.StdOff = d.StdOff.Settled(d.NoStandard)
+	d.NoStandard = d.StdOff.All()
+	if !d.StdOff.Has(media.StdGifs) { // switched off they are in nobody's way
 		d.Std = media.SettleStd(d.Std, d.OwnIn())
 	}
 }
@@ -205,7 +207,16 @@ func (d *CrewDoc) OwnIn() func(slot string) int {
 
 // GifRoom is how many GIFs a list of the crew still takes (package media).
 func (d *CrewDoc) GifRoom(slot string) int {
-	return media.GifRoom(slot, d.OwnIn()(slot), d.Std, d.NoStandard)
+	return media.GifRoom(slot, d.OwnIn()(slot), d.Std, d.StdOff.Has(media.StdGifs))
+}
+
+// SetStdOff switches a part of what the app brings along off or on for the crew; "" is all of it (package media).
+func (d *CrewDoc) SetStdOff(part string, off bool) error {
+	to, err := d.StdOff.Set(part, off)
+	if err == nil {
+		d.StdOff, d.NoStandard = to, to.All()
+	}
+	return err
 }
 
 // Remove takes a player out of the crew. Their events up to now stay. All open invitations stop counting (so the

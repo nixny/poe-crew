@@ -38,6 +38,9 @@ func (s *Store) replay() *replayed {
 	}
 	rp := &replayed{game: &crewstate.Game{Crew: &crewstate.Crew{}, Lines: s.doc.Lines},
 		stats: map[string]map[string]int64{}, lastAt: map[string]int64{}, playerAt: map[string]int64{}, afk: map[string]bool{}}
+	if s.doc.StdOff.Has(media.StdLines) {
+		rp.game.Lines = s.doc.Lines.OwnOnly()
+	}
 	for _, key := range sortedKeys(s.doc.Media) {
 		it := s.doc.Media[key]
 		if list := media.Now(ListOfKey(key)); list != "" {
@@ -45,7 +48,7 @@ func (s *Store) replay() *replayed {
 		}
 	}
 	rp.game.Files = append(rp.game.Files, crewstate.GiphyFiles(s.doc.Giphy)...)
-	rp.game.Files = append(rp.game.Files, crewstate.StdFiles(s.doc.Std, s.doc.NoStandard)...)
+	rp.game.Files = append(rp.game.Files, crewstate.StdFiles(s.doc.Std, s.doc.StdOff)...)
 	ids := map[string]bool{}
 	for _, m := range s.doc.Members {
 		ids[m.ID] = true
@@ -316,7 +319,7 @@ func (s *Store) APICrew(self string, now int64, pic func(sum string) string) *cr
 	}
 	rp := s.replay()
 	out := &crewstate.CrewInfo{ID: s.doc.CrewID, Name: s.doc.Name, Created: s.created(), MyRole: s.roleOf(self),
-		MaxMembers: MaxMembers, Members: []crewstate.MemberView{}, NoStandard: s.doc.NoStandard}
+		MaxMembers: MaxMembers, Members: []crewstate.MemberView{}, StdOff: s.doc.StdOff.List(), NoStandard: s.doc.NoStandard}
 	for _, m := range rp.game.Members {
 		if m.Gone {
 			continue

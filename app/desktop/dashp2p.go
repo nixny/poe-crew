@@ -73,7 +73,7 @@ func (a *app) dashP2P(w http.ResponseWriter, r *http.Request, run *p2pRun) {
 				feed = slices.DeleteFunc(feed, func(f crewstate.FeedEntry) bool { return f.Account != only })
 			}
 			doc, _ := st.Doc()
-			writeJSONStatus(w, http.StatusOK, map[string]any{"feed": feed, "no_standard": doc.NoStandard})
+			writeJSONStatus(w, http.StatusOK, map[string]any{"feed": feed, "std_off": doc.StdOff.List(), "no_standard": doc.NoStandard})
 		case "/api/v2/crew/media":
 			writeJSONStatus(w, http.StatusOK, st.APIMedia(dashP2PFile))
 		case "/api/v2/crew/obs":
@@ -115,6 +115,7 @@ func (a *app) dashP2P(w http.ResponseWriter, r *http.Request, run *p2pRun) {
 		Kind       string        `json:"kind"`
 		Confirm    string        `json:"confirm"`
 		Off        bool          `json:"off"`
+		Part       string        `json:"part"` // of what the app brings along (package media)
 		Group      string        `json:"group"`
 		Text       string        `json:"text"`
 		OnlyMe     bool          `json:"only_me"` // an OBS link that shows only this player
@@ -168,8 +169,8 @@ func (a *app) dashP2P(w http.ResponseWriter, r *http.Request, run *p2pRun) {
 			break
 		}
 		_, err = run.node.UpdateCrew(func(d *p2p.CrewDoc) error { d.Name = name; return nil })
-	case "/api/v2/crew/standard": // only the crew's own plays, for everyone (as on a server)
-		_, err = run.node.UpdateCrew(func(d *p2p.CrewDoc) error { d.NoStandard = in.Off; return nil })
+	case "/api/v2/crew/standard": // what the app brings along, off or on for everyone (as on a server)
+		_, err = run.node.UpdateCrew(func(d *p2p.CrewDoc) error { return d.SetStdOff(in.Part, in.Off) })
 	case "/api/v2/crew/kick":
 		_, err = a.p2pAction("remove", p2pIn{ID: in.Account})
 	case "/api/v2/crew/transfer":

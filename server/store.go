@@ -97,7 +97,8 @@ type Crew struct {
 	Feed       []FeedItem         `json:"feed,omitempty"`        // latest game events of the members (events.go)
 	Obs        []*ObsLink         `json:"obs,omitempty"`         // read-only links for OBS (obs.go)
 	Lines      triggers.LineSet   `json:"lines,omitempty"`       // the crew's choice of lines (lines.go)
-	NoStandard bool               `json:"no_standard,omitempty"` // only the crew's own plays (crewstate.CrewInfo)
+	StdOff     media.StdOff       `json:"std_off,omitempty"`     // what it switched off of what the app brings along
+	NoStandard bool               `json:"no_standard,omitempty"` // all of that: what a server until test.11 knows (setStdOff)
 	Giphy      []media.Giphy      `json:"giphy,omitempty"`       // GIFs kept by their id on Giphy
 	Std        map[string]string  `json:"std,omitempty"`         // what it changed about the app's own files (package media: std.go)
 	// What the crew remembers between game events (package crewstate: roast lines, best times, milestones, picks).
@@ -348,6 +349,10 @@ func dataPath(base string, parts ...string) (string, error) {
 // reports go to the developer, so the server keeps none (the old ones and their logs go). And from before 24.12.: the
 // lists the crews' files are in, and from before 28.12. the two GIF pools (settleLists).
 func (s *Server) settleOld() {
+	for _, cr := range s.st.Crews { // from before 28.12.: one switch for everything the app brings along
+		cr.StdOff = cr.StdOff.Settled(cr.NoStandard)
+		cr.NoStandard = cr.StdOff.All()
+	}
 	s.settleDrafts()
 	s.settleLists()
 	if p, err := dataPath(s.cfg.DataDir, "bugs"); err == nil {

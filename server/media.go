@@ -196,13 +196,13 @@ func (s *Server) ownIn(cr *Crew) func(slot string) int {
 
 // gifRoom is how many GIFs a list of the crew still takes (package media).
 func (s *Server) gifRoom(cr *Crew, slot string) int {
-	return media.GifRoom(slot, s.ownIn(cr)(slot), cr.Std, cr.NoStandard)
+	return media.GifRoom(slot, s.ownIn(cr)(slot), cr.Std, cr.StdOff.Has(media.StdGifs))
 }
 
 // settleStd takes standard files out of lists the crew's own have filled. While the crew has them switched off they are
 // in nobody's way.
 func (s *Server) settleStd(cr *Crew) {
-	if !cr.NoStandard {
+	if !cr.StdOff.Has(media.StdGifs) {
 		cr.Std = media.SettleStd(cr.Std, s.ownIn(cr))
 	}
 }

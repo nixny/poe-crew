@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"maps"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -76,6 +77,58 @@ func StdOf(ref string) *StdItem {
 		return nil
 	}
 	return stdByID[id]
+}
+
+// StdOff are the parts of what the app brings along that a crew switched off for everybody (nixny, 28.12.: a switch each).
+// What it changed about single files and lines stays for when they come back.
+type StdOff []string
+
+// The parts. Sounds are the songs too, and the tones built into the app; GIFs its built-in animation too.
+const (
+	StdSounds = "sounds"
+	StdGifs   = "gifs"
+	StdLines  = "lines"
+)
+
+func (o StdOff) Has(part string) bool { return slices.Contains(o, part) }
+
+// All tells whether nothing of the app's is left: what versions before the three switches know as "no_standard".
+func (o StdOff) All() bool { return o.Has(StdSounds) && o.Has(StdGifs) && o.Has(StdLines) }
+
+// Set returns the parts with one more or one less; "" are all of them (an app from before the three switches).
+func (o StdOff) Set(part string, off bool) (StdOff, error) {
+	parts := []string{part}
+	switch part {
+	case "":
+		parts = []string{StdGifs, StdLines, StdSounds}
+	case StdSounds, StdGifs, StdLines:
+	default:
+		return o, ErrInput
+	}
+	out := slices.DeleteFunc(slices.Clone(o), func(p string) bool { return slices.Contains(parts, p) })
+	if off {
+		out = append(out, parts...)
+		slices.Sort(out)
+	}
+	return out, nil
+}
+
+// Settled are the parts as they count where a version before the three switches may have written: with noStandard it
+// switched off everything, and it knows no parts.
+func (o StdOff) Settled(noStandard bool) StdOff {
+	if noStandard && !o.All() {
+		o, _ = o.Set("", true)
+	}
+	return o
+}
+
+// List is never nil: a page tells by it that whoever answers knows the three switches.
+func (o StdOff) List() []string { return append([]string{}, o...) }
+
+// ValidStdOff checks what comes from elsewhere (a crew document without a server); a part this version does not know is
+// a newer one's.
+func ValidStdOff(o StdOff) bool {
+	return len(o) <= 20 && !slices.ContainsFunc(o, func(p string) bool { return p == "" || len(p) > 20 })
 }
 
 // StdPlace is where a crew has a standard file: the list it plays in, or "" if it took it out.
@@ -154,7 +207,7 @@ func ChangeStd(changed map[string]string, ids []string, out bool, slot string, o
 }
 
 // GifRoom tells how many GIFs a list still takes: own of the crew's are in it, and the standard ones count too unless
-// the crew switched them off (off).
+// the crew switched its GIFs off (off).
 func GifRoom(slot string, own int, changed map[string]string, off bool) int {
 	if !isStage(slot) {
 		return 1 << 30
