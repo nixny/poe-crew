@@ -358,9 +358,44 @@ func TestNotesThatAreOver(t *testing.T) {
 	if l := state(); l != nil {
 		t.Fatalf("still there in a crew: %+v", l)
 	}
+	a.logAgain = &logReadState{Error: "network"}
+	if l := state(); l != nil {
+		t.Fatalf("the server has answered: %+v", l)
+	}
 	a.lastErr = "settings.reset"
 	a.handleWizardDone(httptest.NewRecorder(), postJSON("/api/wizard/done", "{}"))
 	if a.lastErr != "" {
 		t.Fatalf("after the assistant: %q", a.lastErr)
+	}
+}
+
+// Signed in, but the server does not answer: the reading of the game's log does not claim that there is no crew.
+func TestLogReadWithoutAnswer(t *testing.T) {
+	a := testApp(t)
+	a.set.Server, a.set.Token = "http://127.0.0.1:1", "tok"
+	a.logAgain = &logReadState{Busy: true}
+	a.logReadRun(filepath.Join(t.TempDir(), "Client.txt"), false)
+	if a.logAgain.Error != "network" {
+		t.Fatalf("no answer: %q", a.logAgain.Error)
+	}
+	a.set.Server, a.set.Token = "", ""
+	a.logReadRun(filepath.Join(t.TempDir(), "Client.txt"), false)
+	if a.logAgain.Error != "log.no_crew" {
+		t.Fatalf("no crew: %q", a.logAgain.Error)
+	}
+}
+
+// Solo started again without a name (the assistant run once more) keeps the one it had.
+func TestSoloKeepsItsName(t *testing.T) {
+	a := testApp(t)
+	a.soloBusy = true // nothing is really started here
+	for _, c := range [][2]string{{"Anna", "Anna"}, {"", "Anna"}, {"Bert", "Bert"}} {
+		a.handleSolo(httptest.NewRecorder(), postJSON("/api/solo", `{"on":true,"name":"`+c[0]+`"}`))
+		a.mu.Lock()
+		name := a.set.SoloName
+		a.mu.Unlock()
+		if name != c[1] {
+			t.Fatalf("started as %q: %q", c[0], name)
+		}
 	}
 }

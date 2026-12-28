@@ -197,6 +197,13 @@ func (a *app) logReadRun(path string, fresh bool) {
 	}
 	switch {
 	case crew == "":
+		a.mu.Lock()
+		unknown := a.p2p == nil && a.me == nil && a.set.Token != ""
+		a.mu.Unlock()
+		if unknown { // signed in, but the server has not answered: nobody can say that there is no crew
+			end(logReadState{Error: "network"})
+			return
+		}
 		end(logReadState{Error: "log.no_crew"})
 		return
 	case len(names) == 0:

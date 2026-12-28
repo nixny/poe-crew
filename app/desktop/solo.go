@@ -240,7 +240,9 @@ func (a *app) handleSolo(w http.ResponseWriter, r *http.Request) any {
 		return map[string]bool{"ok": true}
 	}
 	a.mu.Lock()
-	a.set.SoloName = in.Name
+	if in.Name != "" { // started again without one, the name from before stays
+		a.set.SoloName = in.Name
+	}
 	run := a.soloRun
 	a.mu.Unlock()
 	go func() {

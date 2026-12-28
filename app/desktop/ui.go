@@ -482,8 +482,8 @@ func (a *app) handleState(w http.ResponseWriter, r *http.Request) any {
 	if (a.lastErr == "p2p.start" || a.lastErr == "p2p.outdated") && (!a.set.P2P || a.p2p != nil) {
 		a.lastErr = ""
 	}
-	// The same for a reading of the game's log that found no crew, once there is one.
-	if l := a.logAgain; l != nil && !l.Busy && l.Error == "log.no_crew" && (a.p2p != nil || a.me != nil && a.me.Crew != nil) {
+	// The same for a reading of the game's log that found no crew (or no answer about it), once there is one.
+	if l := a.logAgain; l != nil && !l.Busy && (l.Error == "log.no_crew" || l.Error == "network") && (a.p2p != nil || a.me != nil && a.me.Crew != nil) {
 		a.logAgain = nil
 	}
 	return map[string]any{
