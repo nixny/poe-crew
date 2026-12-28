@@ -38,7 +38,11 @@ type SoloServer struct {
 	Key   string
 	cmd   *exec.Cmd
 	stdin io.WriteCloser // closing it (or the app ending) stops the server
+	ended chan struct{}  // closed once the process is over
 }
+
+// Ended is closed once the server's process is over, asked for (Stop) or not.
+func (s *SoloServer) Ended() <-chan struct{} { return s.ended }
 
 // PID is the server's process (0 if there is none), for the app's page "Performance".
 func (s *SoloServer) PID() int {
@@ -83,7 +87,8 @@ func StartSolo(cmdline []string, dataDir string) (*SoloServer, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &SoloServer{URL: "http://" + addr, cmd: cmd, stdin: stdin}
+	s := &SoloServer{URL: "http://" + addr, cmd: cmd, stdin: stdin, ended: make(chan struct{})}
+	go func() { cmd.Wait(); close(s.ended) }()
 	hc := &http.Client{Timeout: time.Second}
 	for i := 0; i < 100; i++ { // up to 10 seconds
 		if resp, err := hc.Get(s.URL + "/healthz"); err == nil {
@@ -124,10 +129,8 @@ func (s *SoloServer) Stop() {
 	if s.stdin != nil {
 		s.stdin.Close()
 	}
-	done := make(chan struct{})
-	go func() { s.cmd.Wait(); close(done) }()
 	select {
-	case <-done:
+	case <-s.ended:
 	case <-time.After(5 * time.Second):
 		s.cmd.Process.Kill()
 	}

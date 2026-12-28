@@ -90,6 +90,7 @@ type app struct {
 	mir      *mirror           // the app's copy of the crew's data on its server (mirror.go)
 	solo     *core.SoloServer  // running local server in solo mode
 	soloBusy bool
+	soloRun  int // counts the times solo mode ended: a start still on its way then is not wanted any more
 
 	cards          *overlayQueue // cards for the overlay page
 	stdOff         media.StdOff  // what the crew switched off of what the app brings along (cardEvents); told with the feed
@@ -129,7 +130,7 @@ func (a *app) client() *core.Client {
 		return nil
 	}
 	c := core.NewClient(a.set.Server, a.set.Token, a.version)
-	if a.host2 != nil { // the server is only in the tailnet: talk through the built-in Tailscale
+	if a.host2 != nil && a.tailnetServerLocked() { // the server is only in the tailnet: talk through the built-in Tailscale
 		c.HTTP = a.host2.tn.HTTPClient(20 * time.Second)
 		c.HTTP.Transport = overTailscale(c.HTTP.Transport)
 		c.BrowserBase = dashURL()
@@ -142,6 +143,10 @@ func (a *app) save() {
 	if err := a.set.Save(a.settingsPath); err != nil {
 		a.lastErr = "settings.save"
 		return
+	}
+	if a.lastErr == "settings.save" { // one held up by a virus scanner, say: this one went through
+		a.lastErr = ""
+		a.bump()
 	}
 	a.queueNew = false // the queue for the server is part of the file (events.go)
 }
@@ -313,6 +318,25 @@ func (a *app) serverSaid(c *core.Client, err error) bool {
 	return true
 }
 
+// serverErrOver takes a problem with the crew's server, the sign-in there or solo off the page: the player has signed
+// out, moved on, or the server has just answered. Nobody else did: signed out, the app asks no server any more, and
+// "no connection" stood there until the app was started anew. What is not about a server stays. a.mu is held.
+func (a *app) serverErrOver() {
+	if a.lastErr == "" || strings.HasPrefix(a.lastErr, "p2p.") || strings.HasPrefix(a.lastErr, "settings.") {
+		return
+	}
+	a.lastErr = ""
+	a.bump()
+}
+
+// infoErr is why a server did not say what it offers: this app may be too old for it, which no other address cures.
+func infoErr(err error) map[string]string {
+	if err == core.ErrOutdated {
+		return map[string]string{"error": "app.outdated"}
+	}
+	return map[string]string{"error": "server.unreachable"}
+}
+
 // fetchMe asks the server for the player's profile and tells whether it differs from the one before. A failed
 // refresh keeps the profile shown so far.
 func (a *app) fetchMe(c *core.Client) (changed bool) {
@@ -419,7 +443,7 @@ func (a *app) handleState(w http.ResponseWriter, r *http.Request) any {
 	awake, ready := a.awake(), a.serverReady()
 	a.mu.Lock()
 	c := a.client()
-	in := c != nil && c.Token != ""
+	in := c != nil && c.Token != "" && !a.set.P2P // in a crew without a server an old sign-in rests (online)
 	first := in && a.me == nil
 	every := time.Minute
 	if a.lastErr != "" { // the page says that something is wrong: look sooner whether it is over
@@ -540,9 +564,12 @@ func (a *app) handleServer(w http.ResponseWriter, r *http.Request) any {
 		a.mu.Lock()
 		c := a.client()
 		a.mu.Unlock()
+		if c == nil { // "Back" in the assistant while the built-in Tailscale was still connecting
+			return map[string]string{"error": "server.missing"}
+		}
 		info, err := c.Info()
 		if err != nil {
-			return map[string]string{"error": "server.unreachable"}
+			return infoErr(err)
 		}
 		return map[string]any{"ok": true, "discord": info.Discord}
 	}
@@ -571,18 +598,25 @@ func (a *app) handleServer(w http.ResponseWriter, r *http.Request) any {
 	}
 	info, err := c.Info()
 	if err != nil {
-		return map[string]string{"error": "server.unreachable"}
+		return infoErr(err)
 	}
 	a.mu.Lock()
 	other := a.set.Server != u
 	if other { // another server: the old login does not apply there
 		a.endLogin() // nor does one that still waits: its token would be the old server's
 		a.set.Token, a.me = "", nil
+		// Nor does the way through the old server's tailnet: with it left open the sign-in went through the app's own
+		// address, where the new server's cookie was lost, and never came back.
+		a.set.ServerTSKey, a.set.ServerTSControl = "", ""
 	}
 	a.set.Server = u
+	a.serverErrOver()
 	a.save()
 	a.mu.Unlock()
 	if other {
+		a.stopHostTailnet()
+		a.hostTailnetAside()
+		a.hostTailnetDone()
 		a.soloGivesWay(true) // not the solo server's address: a crew's server now (solo.go)
 	}
 	return map[string]any{"ok": true, "discord": info.Discord}
@@ -607,9 +641,13 @@ func (a *app) handleLogin(w http.ResponseWriter, r *http.Request) any {
 	a.wakeForPage()
 	a.mu.Lock()
 	c := a.client()
-	if c == nil || a.loggingIn {
+	if c == nil {
 		a.mu.Unlock()
 		return map[string]string{"error": "server.missing"}
+	}
+	if a.loggingIn { // asked twice: it waits already, and the page shows that
+		a.mu.Unlock()
+		return map[string]bool{"ok": true}
 	}
 	a.loggingIn = true
 	a.loginRun++
@@ -627,7 +665,7 @@ func (a *app) handleLogin(w http.ResponseWriter, r *http.Request) any {
 		}
 		a.mu.Unlock()
 		if err != nil {
-			return map[string]string{"error": "server.unreachable"}
+			return infoErr(err)
 		}
 		return map[string]string{"error": "login.no_discord"}
 	}
@@ -644,6 +682,7 @@ func (a *app) handleLogin(w http.ResponseWriter, r *http.Request) any {
 		return map[string]bool{"ok": true}
 	}
 	a.loginStop = cancel
+	a.serverErrOver() // the server has just answered
 	lang := a.set.Lang
 	a.mu.Unlock()
 	// The browser gets the same page as after the login without a server, in the app's language (Design, 26.12.).
@@ -702,8 +741,14 @@ func (a *app) handleCode(w http.ResponseWriter, r *http.Request) any {
 		return map[string]string{"error": errText(err)}
 	}
 	a.mu.Lock()
+	if strings.TrimRight(a.set.Server, "/") != c.Server { // another one was set while this one was asked
+		a.mu.Unlock()
+		go c.Logout()
+		return map[string]string{"error": "auth.cancelled"}
+	}
 	a.endLogin() // it still waited for the browser: at its end it said "no connection" to a player who was signed in (Mac session, 28.12.)
-	a.set.Token, a.me, a.lastErr = tok, nil, ""
+	a.set.Token, a.me = tok, nil
+	a.serverErrOver()
 	a.save()
 	a.mu.Unlock()
 	a.nudge()
@@ -714,9 +759,12 @@ func (a *app) handleLogout(w http.ResponseWriter, r *http.Request) any {
 	a.wakeForPage()
 	a.mu.Lock()
 	c := a.client()
+	a.endLogin()
 	a.set.Token, a.me = "", nil
+	a.serverErrOver()
 	a.save()
 	a.mu.Unlock()
+	a.bump() // a server that does not answer takes its time to hear of it; the page need not wait for that
 	if c != nil && c.Token != "" {
 		c.Logout()
 	}

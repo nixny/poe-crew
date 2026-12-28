@@ -19,7 +19,6 @@ import (
 	"log"
 	"net/url"
 	"os"
-	"path/filepath"
 	"sync/atomic"
 	"time"
 
@@ -130,12 +129,21 @@ func (a *app) awaitOverlay() {
 // tailnetServer tells whether the crew's server is reached through the built-in Tailscale (hosttailnet.go).
 func (a *app) tailnetServer() bool {
 	a.mu.Lock()
-	key, server := a.set.ServerTSKey, a.set.Server
-	a.mu.Unlock()
-	if u, err := url.Parse(server); err != nil || u.Scheme != "http" {
+	defer a.mu.Unlock()
+	return a.tailnetServerLocked()
+}
+
+// tailnetServerLocked is tailnetServer with a.mu held. The access to a server the player has left for solo or a crew
+// without a server stays in the settings, but nothing waits for it any more: solo did not talk to its own server until
+// the old one's Tailscale was up, and its "access code has expired" stood over both.
+func (a *app) tailnetServerLocked() bool {
+	if a.set.Solo || a.set.P2P {
 		return false
 	}
-	return key != "" || dirExists(filepath.Join(filepath.Dir(a.settingsPath), "tailnet-server"))
+	if u, err := url.Parse(a.set.Server); err != nil || u.Scheme != "http" {
+		return false
+	}
+	return a.set.ServerTSKey != "" || dirExists(a.hostTailnetDir())
 }
 
 // serverReady tells whether a call to the crew's server can get through: with a tailnet-only server only once the
@@ -150,8 +158,14 @@ func (a *app) serverReady() bool {
 }
 
 // online tells whether the app talks to its crew server now. Ask before a.client(), so the client already goes
-// through the built-in Tailscale when that is what just came up.
-func (a *app) online() bool { return a.awake() && a.serverReady() }
+// through the built-in Tailscale when that is what just came up. With a crew without a server it does not, also if the
+// player is still signed in at a server from before (serverGivesWay).
+func (a *app) online() bool {
+	a.mu.Lock()
+	p2p := a.set.P2P
+	a.mu.Unlock()
+	return !p2p && a.awake() && a.serverReady()
+}
 
 // awaitServer lets a dashboard read after a rest wait for the built-in Tailscale, a few seconds, instead of
 // showing "server out of reach" first. It waits only while a start runs or is about to (the app woke within the
@@ -255,6 +269,9 @@ func (a *app) netStep(n *netRun) {
 	changed := g.on.Swap(on) != on
 	a.mu.Lock()
 	up := a.host2 != nil
+	if changed && !on && a.lastErr == "network" { // at rest nobody asks the server: whether it answers now is not known
+		a.lastErr = ""
+	}
 	a.mu.Unlock()
 	switch {
 	case !on && up:

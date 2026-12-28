@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"path/filepath"
+	"time"
 
 	"poecrew/app/core"
 )
@@ -17,12 +18,12 @@ func (a *app) soloDir() string { return filepath.Join(filepath.Dir(a.settingsPat
 // startSolo makes sure the local server runs and the app is logged in to it. Safe to call again.
 func (a *app) startSolo() error {
 	a.mu.Lock()
-	if a.solo != nil {
+	if a.solo != nil || a.soloBusy { // it runs, or is just being started
 		a.mu.Unlock()
 		return nil
 	}
 	a.soloBusy = true
-	name := a.set.SoloName
+	name, run := a.set.SoloName, a.soloRun
 	a.mu.Unlock()
 	defer func() { a.mu.Lock(); a.soloBusy = false; a.mu.Unlock() }()
 
@@ -43,10 +44,20 @@ func (a *app) startSolo() error {
 		return err
 	}
 	a.mu.Lock()
+	if a.soloRun != run { // the player went another way while it started: its address and sign-in stay as they are
+		a.mu.Unlock()
+		srv.Stop()
+		perfNote(srv.PID(), "")
+		return nil
+	}
+	a.endLogin() // one that still waited at a crew's server would bring its token here
 	a.solo = srv
+	go a.soloWatch(srv)
 	a.set.Solo, a.set.Server, a.set.Token, a.me = true, srv.URL, tok, nil
+	a.serverErrOver()
 	a.save()
 	a.mu.Unlock()
+	a.stopHostTailnet()
 	go a.soloDiscord()
 	a.nudge()
 	return nil
@@ -105,10 +116,12 @@ func (a *app) soloOff(keepServer bool) {
 	a.mu.Lock()
 	srv := a.solo
 	a.solo = nil
+	a.soloRun++
 	a.set.Solo, a.me = false, nil
 	if !keepServer {
 		a.set.Server, a.set.Token = "", ""
 	}
+	a.serverErrOver() // "solo could not start" is no news on another way to play
 	a.save()
 	a.mu.Unlock()
 	if srv != nil {
@@ -136,30 +149,81 @@ func (a *app) soloGivesWay(keepServer bool) {
 }
 
 // handleP2PLeavingSolo is the crew's route without a server (handleP2P) with one addition: a crew made or joined
-// ends solo mode.
+// ends solo mode, and a crew's server is asked for nothing any more.
 func (a *app) handleP2PLeavingSolo(w http.ResponseWriter, r *http.Request) any {
 	out := a.handleP2P(w, r)
 	if act := r.PathValue("action"); act == "create" || act == "join" {
 		if m, failed := out.(map[string]string); !failed || m["error"] == "" {
 			a.soloGivesWay(false)
+			a.serverGivesWay()
 		}
 	}
 	return out
 }
 
-// resumeSolo starts the local server at app start if solo mode was on.
-func (a *app) resumeSolo() {
+// serverGivesWay leaves the crew's server alone once the player has a crew without one: it used to go on being asked,
+// its "no connection" or "sign in again" stood over the new crew for good, and the old crew's cards came up beside the
+// new one's. The sign-in stays for the way back; until then nobody asks that server (online).
+func (a *app) serverGivesWay() {
 	a.mu.Lock()
-	on := a.set.Solo
+	a.endLogin()
+	a.serverErrOver()
+	a.me, a.meAt = nil, time.Time{} // asked for anew after the way back
 	a.mu.Unlock()
-	if !on {
-		return
-	}
-	if err := a.startSolo(); err != nil {
-		log.Printf("solo: %v", err)
+	a.bump()
+	a.stopHostTailnet()
+}
+
+// soloRetry is the first pause before a solo server that did not start is tried again; it doubles up to 5 minutes.
+var soloRetry = 15 * time.Second
+
+// resumeSolo starts the local server at app start if solo mode was on. One that does not come up in time (the computer
+// is just starting, a virus scanner looks at the program) is tried again: there was no way on but starting the app anew.
+func (a *app) resumeSolo() {
+	for pause := soloRetry; ; {
 		a.mu.Lock()
-		a.lastErr = "solo.start"
+		want, run := a.set.Solo && a.solo == nil, a.soloRun
 		a.mu.Unlock()
+		if !want {
+			return
+		}
+		if err := a.startSolo(); err != nil {
+			a.soloFailed(err, run)
+			time.Sleep(pause)
+			pause = min(2*pause, 5*time.Minute)
+		} else {
+			time.Sleep(100 * time.Millisecond) // it runs, or another start was on its way: look again
+		}
+	}
+}
+
+// soloWatch waits for the solo server's end. One nobody asked for (a crash, a virus scanner, the task manager) starts
+// it again: the page went on saying that it runs, beside "no connection to the server".
+func (a *app) soloWatch(srv *core.SoloServer) {
+	<-srv.Ended()
+	a.mu.Lock()
+	gone := a.solo == srv
+	if gone {
+		a.solo = nil
+		a.bump()
+	}
+	a.mu.Unlock()
+	if gone {
+		log.Printf("solo: the server ended by itself, starting it again")
+		perfNote(srv.PID(), "")
+		time.Sleep(time.Second)
+		a.resumeSolo()
+	}
+}
+
+// soloFailed notes for the page that the solo server did not start, unless the player has gone another way meanwhile.
+func (a *app) soloFailed(err error, run int) {
+	log.Printf("solo: %v", err)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.soloRun == run {
+		a.lastErr = "solo.start"
+		a.bump()
 	}
 }
 
@@ -177,13 +241,11 @@ func (a *app) handleSolo(w http.ResponseWriter, r *http.Request) any {
 	}
 	a.mu.Lock()
 	a.set.SoloName = in.Name
+	run := a.soloRun
 	a.mu.Unlock()
 	go func() {
 		if err := a.startSolo(); err != nil {
-			log.Printf("solo: %v", err)
-			a.mu.Lock()
-			a.lastErr = "solo.start"
-			a.mu.Unlock()
+			a.soloFailed(err, run)
 		}
 	}()
 	return map[string]bool{"ok": true}

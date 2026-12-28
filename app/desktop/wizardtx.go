@@ -63,6 +63,7 @@ func (a *app) handleWizardBegin(w http.ResponseWriter, r *http.Request) any {
 	if a.loadWizardBegin() != nil {
 		return map[string]bool{"ok": true}
 	}
+	a.hostTailnetDone() // nothing of an earlier time is brought back
 	dir := filepath.Dir(a.settingsPath)
 	wb := wizardBegin{Existed: map[string]bool{}}
 	for _, d := range wizardDirs {
@@ -108,6 +109,7 @@ func (a *app) handleWizardUndo(w http.ResponseWriter, r *http.Request) any {
 // handleWizardDone keeps what the assistant made.
 func (a *app) handleWizardDone(w http.ResponseWriter, r *http.Request) any {
 	os.Remove(a.wizardBeginPath())
+	a.hostTailnetDone()
 	go a.soloDiscord() // held back while the assistant ran (solo.go)
 	a.charFromLog()
 	return map[string]bool{"ok": true}
@@ -163,6 +165,11 @@ func (a *app) wizardUndo(keep string, running bool) {
 	}
 
 	dir := filepath.Dir(a.settingsPath)
+	if wb.Existed["tailnet-server"] {
+		a.hostTailnetBack()
+	} else {
+		os.RemoveAll(a.hostTailnetDir() + ".old")
+	}
 	for _, d := range wizardDirs {
 		if wb.Existed[d] {
 			continue

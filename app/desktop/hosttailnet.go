@@ -47,7 +47,7 @@ func (a *app) startHostTailnet() error {
 	}
 	key, control, server, name := a.set.ServerTSKey, a.set.ServerTSControl, a.set.Server, a.set.P2PName
 	a.mu.Unlock()
-	dir := filepath.Join(filepath.Dir(a.settingsPath), "tailnet-server")
+	dir := a.hostTailnetDir()
 	if key == "" && !dirExists(dir) {
 		return nil
 	}
@@ -70,6 +70,11 @@ func (a *app) startHostTailnet() error {
 		return err
 	}
 	a.mu.Lock()
+	if a.set.Server != server || a.set.ServerTSKey != key || !a.tailnetServerLocked() { // another way to play since this began: up to a minute ago
+		a.mu.Unlock()
+		tn.Close()
+		return errors.New("tailnet: the server changed while connecting")
+	}
 	a.host2 = &hostTailnet{tn: tn}
 	a.mu.Unlock()
 	log.Printf("tailnet server: connected")
@@ -78,6 +83,41 @@ func (a *app) startHostTailnet() error {
 	}
 	a.nudge()
 	return nil
+}
+
+// hostTailnetDir is where the built-in Tailscale to a tailnet-only server keeps who it is there.
+func (a *app) hostTailnetDir() string {
+	return filepath.Join(filepath.Dir(a.settingsPath), "tailnet-server")
+}
+
+// hostTailnetAside puts who the app is in a server's tailnet aside when another server takes its place: an access code
+// the tailnet refuses would otherwise cost the connection that still worked, and "Cancel" in the assistant could not
+// bring the old server back. While the assistant runs the first one put aside stays there, the one from before it.
+func (a *app) hostTailnetAside() {
+	dir := a.hostTailnetDir()
+	if a.loadWizardBegin() == nil {
+		os.RemoveAll(dir + ".old")
+	}
+	if dirExists(dir + ".old") {
+		os.RemoveAll(dir)
+	} else {
+		os.Rename(dir, dir+".old")
+	}
+}
+
+// hostTailnetBack takes back what hostTailnetAside put aside, if anything.
+func (a *app) hostTailnetBack() {
+	if dir := a.hostTailnetDir(); dirExists(dir + ".old") {
+		os.RemoveAll(dir)
+		os.Rename(dir+".old", dir)
+	}
+}
+
+// hostTailnetDone: the new server is here to stay, what was put aside goes. The assistant keeps it until it is done.
+func (a *app) hostTailnetDone() {
+	if a.loadWizardBegin() == nil {
+		os.RemoveAll(a.hostTailnetDir() + ".old")
+	}
 }
 
 // localOnly refuses requests that were not addressed to the local dashboard (DNS rebinding from websites).
@@ -125,12 +165,18 @@ func (a *app) quitHostTailnet() {
 
 // resumeHostTailnet connects if the app uses a tailnet-only server: whenever the app wakes (live.go netLoop).
 func (a *app) resumeHostTailnet() {
+	if !a.tailnetServer() {
+		return
+	}
 	if err := a.startHostTailnet(); err != nil {
 		log.Printf("tailnet server: %v", err)
 		a.mu.Lock()
-		a.lastErr = "server.tailnet"
-		if tailnet.IsKeyRefused(err) {
-			a.lastErr = "server.access_expired"
+		if a.tailnetServerLocked() { // still that way to play
+			a.lastErr = "server.tailnet"
+			if tailnet.IsKeyRefused(err) {
+				a.lastErr = "server.access_expired"
+			}
+			a.bump()
 		}
 		a.mu.Unlock()
 	}
@@ -143,15 +189,35 @@ func (a *app) useAccessCode(code string) error {
 		return err
 	}
 	a.stopHostTailnet()
-	os.RemoveAll(filepath.Join(filepath.Dir(a.settingsPath), "tailnet-server")) // a new code is a fresh start
+	a.hostTailnetAside() // a new code is a fresh start
 	a.mu.Lock()
+	was := *a.set
+	keep := was.Token != "" || dirExists(a.hostTailnetDir()+".old")
+	a.endLogin() // one that still waits went through the connection just closed
+	a.serverErrOver()
 	if a.set.Server != acc.Server {
 		a.set.Token, a.me = "", nil
 	}
 	a.set.Server, a.set.ServerTSKey, a.set.ServerTSControl = acc.Server, acc.Key, acc.Control
 	a.save()
 	a.mu.Unlock()
-	return a.startHostTailnet()
+	err = a.startHostTailnet()
+	if err == nil {
+		a.hostTailnetDone()
+		return nil
+	}
+	if keep { // back to what worked until now
+		os.RemoveAll(a.hostTailnetDir()) // what the refused code left; a server on the home network has none
+		a.hostTailnetBack()
+		a.mu.Lock()
+		if a.set.Server == acc.Server && a.set.ServerTSKey == acc.Key { // nothing else was set meanwhile
+			a.set.Server, a.set.Token, a.set.ServerTSKey, a.set.ServerTSControl = was.Server, was.Token, was.ServerTSKey, was.ServerTSControl
+			a.save()
+		}
+		a.mu.Unlock()
+		a.gate.poke()
+	}
+	return err
 }
 
 // randHex returns n random bytes as hex text (for device names).
