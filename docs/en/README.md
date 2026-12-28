@@ -26,7 +26,7 @@ Only the app talks to the server. You need the **Funnel** variant (public addres
 [Hetzner](hetzner.md#other-variants)) only if your crewmates should join without an access code, or if viewer links
 should work on other devices. OBS on the same PC as the app works in every variant.
 
-Read once: [Your duties as operator](duties.md) · [Running it: updates, backup, removal](operation.md)
+Read once: [Your duties as operator](duties.md) · [Privacy policy](privacy.md) · [Running it: updates, backup, removal](operation.md)
 
 ## What the server needs
 

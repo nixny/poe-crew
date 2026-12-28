@@ -15,14 +15,17 @@ That is the normal case for Crew. Your crew is private:
 - **Data protection (GDPR):** There is an exception for purely personal use. Whether a group of friends falls under it
   is not entirely clear, so simply do it properly:
   - **Tell your crew what is stored.** That is the Discord ID, name and avatar, characters and game events
-    (levels, deaths, areas). Your server keeps no problem reports: the app sends them straight to the app's
+    (levels, deaths, areas). Everything else is in the [privacy policy](privacy.md), the same text is in the app.
+    Your server keeps no problem reports: the app sends them straight to the app's
     developer, so you never see them and need not look after them.
-  - **Delete on request.** Everyone can choose "Delete my account" in the app. It deletes immediately.
+  - **Delete on request.** Everyone can choose "Delete account for good" in the profile. It deletes immediately.
   - **Keep the server updated** (see [Running it](operation.md)).
   - **Keep credentials to yourself:** Discord secret, Tailscale key, SSH key, backups.
     Only your crew gets the access code for the apps, and only privately.
 - **Services you use:** Hetzner (server), Tailscale (access) and Discord (login) process data for technical reasons.
   At Hetzner you can sign a data processing agreement in your account. It doesn't hurt.
+  The app loads the profile pictures of players without a picture of their own straight from Discord, and Discord sees
+  the IP address of whoever looks at them.
   The trailer in the dashboard comes from YouTube. Only those who play it load it there and show YouTube their IP address.
 - **Your own sounds and pictures:** only upload what you are allowed to use, e.g. made by yourself or freely licensed.
   You are responsible for content on your server. If you stream with the overlay, strangers hear and see it too: well-known

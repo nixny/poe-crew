@@ -1,0 +1,71 @@
+# Datenschutzerklärung
+
+Welche Daten Crew verarbeitet, wohin sie gehen und wie du sie löschst. Derselbe Text steht in der App.
+
+## Kurz gesagt
+
+Crew zeigt keine Werbung und verfolgt dich nicht. Deine Spieldaten liegen auf deinem Computer und bei deiner Crew,
+nicht beim Entwickler. Er bekommt nur, was du ihm selbst über „Problem melden“ schickst.
+
+## Anmeldung mit Discord
+
+Discord gibt nur deine Discord-ID, deinen Namen und dein Bild weiter, keine E-Mail-Adresse und kein Passwort. Daran
+erkennt dich deine Crew. Den Zugang zu Discord selbst vergisst Crew danach gleich wieder.
+
+## Dein Spiel-Log
+
+Die App liest die Log-Datei des Spiels auf deinem Computer. An deine Crew gehen daraus nur Spielereignisse, zum
+Beispiel Level, Tode, Gebiete, Karten, Spielzeit und Abstürze. Dabei können auch Charakternamen von Mitspielern
+stehen. Chat wertet die App nicht aus und schickt ihn nicht an die Crew.
+
+## Crew mit Server
+
+Auf dem Server deiner Crew liegen Discord-ID, Name, Bild, Sprache, App-Version, Charaktere, Spielereignisse,
+Statistiken und hochgeladene Töne, Songs, GIFs und Bilder. Das meiste davon sieht deine Crew, einen Teil auch, wer
+einen Stream- oder Zuschauer-Link hat. Wer den Server betreibt, kommt an alles heran. Deine IP-Adresse speichert das
+Server-Programm nicht.
+
+## Ohne Server und solo
+
+In einer Crew ohne Server liegen die Daten der Crew auf den Computern aller Mitglieder, die sie untereinander
+verschlüsselt austauschen. Gleicht sich deine Crew über einen Discord-Kanal ab, liegen sie auch dort verschlüsselt;
+lesen kann sie, wer den Einladungscode hat. Spielst du solo, bleiben deine Spieldaten auf deinem Computer.
+
+## Problem melden
+
+Eine Meldung ist freiwillig und geht an den Discord-Server des Entwicklers, damit er den Fehler beheben kann. Darin
+stehen dein Text, die App-Version, dein System, die Art deiner Crew und, wenn du das Kontaktfeld nicht leerst, dein
+Discord-Name. Das App-Log und das Spiel-Log ohne Chat gehen mit, wenn du die Schalter dafür anlässt. Auf Wunsch löscht
+der Entwickler deine Meldung.
+
+## Wer deine IP-Adresse sieht
+
+Einiges holt deine App direkt aus dem Internet, und der Anbieter sieht dann deine IP-Adresse: Discord (Anmeldung,
+Profilbilder, Abgleich, Problem melden), Giphy (GIFs) und GitHub (Updates). YouTube kommt nur dazu, wenn du den
+Trailer abspielst, Microsoft nur, wenn du unter Windows WebView2 laden lässt. Diese Anbieter können Daten auch
+außerhalb der EU verarbeiten.
+
+## Tailscale
+
+Verbindet sich deine Crew über Tailscale, sieht Tailscale deine IP-Adresse, den Gerätenamen der App mit deinem
+Spielernamen und technische Protokolle der Verbindung. Was deine Crew austauscht, kann Tailscale nicht lesen. Auch
+Tailscale kann Daten außerhalb der EU verarbeiten.
+
+## Löschen auf einem Crew-Server
+
+Auf einem Crew-Server löscht „Konto endgültig löschen“ in deinem Profil sofort dein Konto, deine Charaktere und deine
+Statistiken. Was du für die Crew hochgeladen hast und Zahlen ohne deinen Namen bleiben. Spielt eine Crew 90 Tage
+nicht, löscht der Server sie ganz, wenn der Betreiber nichts anderes einstellt. In seinen Sicherungen können ältere
+Stände länger liegen.
+
+## Löschen auf deinem Computer
+
+„Deinstallieren“ in der App entfernt alle ihre Daten von deinem Computer, auf dem Mac in den Papierkorb. Dein Konto
+auf einem Crew-Server löschst du vorher im Profil. In einer Crew ohne Server behalten die anderen, was sie schon
+haben, wenn du gehst.
+
+## Deine Rechte und Kontakt
+
+Für einen Crew-Server ist verantwortlich, wer ihn betreibt, für „Problem melden“ der Entwickler. Du kannst Auskunft,
+Berichtigung und Löschung deiner Daten verlangen und dich bei einer Datenschutzbehörde beschweren. Den Entwickler
+erreichst du auf Discord: [nixnyApps](https://discord.gg/PHszYkgMQy).

@@ -15,14 +15,17 @@ Das ist der Normalfall bei Crew. Deine Crew ist privat:
 - **Datenschutz (DSGVO):** Für rein private Zwecke gibt es eine Ausnahme. Ob eine Freundesgruppe darunter fällt,
   ist nicht ganz eindeutig. Mach es deshalb einfach ordentlich:
   - **Sag deiner Crew, was gespeichert wird.** Das sind Discord-ID, Name und Bild, Charaktere und Spielereignisse
-    (Level, Tode, Gebiete). Problemmeldungen speichert dein Server nicht: Die App schickt sie direkt an den
+    (Level, Tode, Gebiete). Alles Weitere steht in der [Datenschutzerklärung](datenschutz.md), derselbe Text
+    ist in der App. Problemmeldungen speichert dein Server nicht: Die App schickt sie direkt an den
     Entwickler der App, das siehst du nicht und musst dich nicht darum kümmern.
-  - **Lösch auf Wunsch.** Jeder kann in der App „Mein Konto löschen“ wählen. Das löscht sofort.
+  - **Lösch auf Wunsch.** Jeder kann im Profil „Konto endgültig löschen“ wählen. Das löscht sofort.
   - **Halte den Server aktuell** (Updates, siehe [Betrieb](betrieb.md)).
   - **Gib Zugangsdaten nicht weiter:** Discord-Secret, Tailscale-Schlüssel, SSH-Schlüssel, Sicherungen.
     Den Zugangscode für die Apps bekommt nur deine Crew, und zwar privat.
 - **Dienste, die du nutzt:** Hetzner (Server), Tailscale (Zugang) und Discord (Anmeldung) verarbeiten technisch bedingt Daten.
   Bei Hetzner kannst du im Konto einen Vertrag zur Auftragsverarbeitung abschließen. Das schadet nicht.
+  Profilbilder von Mitspielern ohne eigenes Bild lädt die App direkt bei Discord, und Discord sieht dabei die IP-Adresse
+  dessen, der sie anschaut.
   Der Trailer im Dashboard kommt von YouTube. Erst wer ihn abspielt, lädt ihn dort und zeigt YouTube seine IP-Adresse.
 - **Eigene Töne und Bilder:** Lade nur hoch, was du verwenden darfst, z. B. selbst gemacht oder frei lizenziert.
   Für Inhalte auf deinem Server bist du verantwortlich. Streamst du mit dem Overlay, hören und sehen Fremde sie auch:

@@ -26,7 +26,7 @@ Nur die App spricht mit dem Server. Die Variante **Funnel** (öffentliche Adress
 [Hetzner](hetzner.md#andere-varianten)) brauchst du nur, wenn deine Mitspieler ohne Zugangscode beitreten sollen
 oder Zuschauer-Links auf anderen Geräten funktionieren sollen. OBS auf demselben PC wie die App geht bei jeder Variante.
 
-Und einmal lesen: [Pflichten als Betreiber](pflichten.md) · [Betrieb: Updates, Sicherung, Entfernen](betrieb.md)
+Und einmal lesen: [Pflichten als Betreiber](pflichten.md) · [Datenschutzerklärung](datenschutz.md) · [Betrieb: Updates, Sicherung, Entfernen](betrieb.md)
 
 ## Was der Server braucht
 
