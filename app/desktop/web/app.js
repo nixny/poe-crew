@@ -3783,9 +3783,8 @@ function apSettings(st) {
   }
   if (up.ready) upd.push(h('p', {}, t('update.ready', { v: up.ready })));
   else if (up.available) {
-    const busy = up.total > 0 && up.done < up.total;
     upd.push(h('div', { class: 'arow' }, h('span', {}, t('update.available', { v: up.available })),
-      busy ? h('progress', { value: up.done, max: up.total }) : st.update_mode === 'notify'
+      up.busy ? h('progress', { value: up.done, max: up.total || 1 }) : st.update_mode === 'notify'
         ? h('button', { class: 'btn sec', onclick: async () => { await api('POST', '/api/update/download', {}); refresh(); } }, t('update.download')) : ''));
   } else if (st.self_update && ((st.p2p || {}).outdated || st.error === 'p2p.outdated')) upd.push(h('p', { class: 'hlp' }, t('update.none_yet'))); // sent here for an update that is not there yet
   if (up.error) upd.push(h('p', { class: 'hlp warnt' }, ic('warn', 's'), errText(up.error)));

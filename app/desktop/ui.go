@@ -529,6 +529,7 @@ func (a *app) handleState(w http.ResponseWriter, r *http.Request) any {
 		"update": map[string]any{
 			"available":    updateVersion(a.update),
 			"ready":        a.updateReady,
+			"busy":         a.updateBusy,
 			"done":         a.updateDone,
 			"total":        a.updateTotal,
 			"error":        a.updateErr,
@@ -875,6 +876,9 @@ func (a *app) handleSettings(w http.ResponseWriter, r *http.Request) any {
 		go a.stopOverlay()
 	}
 	if in.UpdateMode != nil && (*in.UpdateMode == "auto" || *in.UpdateMode == "notify") {
+		if u := a.update; u != nil && *in.UpdateMode == "auto" && a.set.UpdateMode != "auto" {
+			go a.download(countedClient("other", 5*time.Minute), u) // found already: the next look is hours away
+		}
 		a.set.UpdateMode = *in.UpdateMode
 	}
 	if in.Lang != nil && len(*in.Lang) <= 10 {

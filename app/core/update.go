@@ -107,6 +107,9 @@ func CheckForUpdate(hc *http.Client, current, channel, assetName string) (*Updat
 	return best, nil
 }
 
+// ErrSignature: what came is not what the project signed. A download that broke off or found no room is not that.
+var ErrSignature = errors.New("update: not the project's signature")
+
 // Download fetches the update and its signature into dir and verifies them. On success the verified file waits at
 // the returned path together with its signature and version (StagedPath); on any problem nothing is left behind.
 func (u *Update) Download(hc *http.Client, dir string, progress func(done, total int64)) (string, error) {
@@ -126,7 +129,7 @@ func (u *Update) Download(hc *http.Client, dir string, progress func(done, total
 		return "", err
 	}
 	if err := CheckRelease(pk, data, string(sig), u.Version, u.FileName); err != nil {
-		return "", err
+		return "", fmt.Errorf("%w: %v", ErrSignature, err)
 	}
 	// The file itself comes last and in one step: whoever finds it finds a whole file with its signature and
 	// version beside it. A full disk or an app ended in the middle leaves nothing that the next start would install.

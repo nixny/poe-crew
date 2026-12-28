@@ -5,6 +5,7 @@ package main
 // during the game), the next start shows a longer, special notice that it was installed.
 
 import (
+	"errors"
 	"log"
 	"net/http"
 	"os"
@@ -93,6 +94,13 @@ func (a *app) restart() {
 	log.Printf("restart failed: %v – please start Crew again", err)
 }
 
+// updateRetry is the first pause after a look or a download that failed; it doubles up to the usual 6 hours. The app
+// started with the computer looks before the network is there, and said "could not look for updates" for 6 hours.
+var updateRetry = 10 * time.Minute
+
+// checkForUpdate asks for the newest version; tests answer it themselves.
+var checkForUpdate = core.CheckForUpdate
+
 // updateLoop looks for updates and stages them. "notify" only reports them; "auto" downloads them right away
 // (installation still waits for the next start).
 func (a *app) updateLoop() {
@@ -100,26 +108,32 @@ func (a *app) updateLoop() {
 		return
 	}
 	hc := countedClient("other", 5*time.Minute)
-	for {
+	for retry := updateRetry; ; {
 		a.mu.Lock()
 		mode := a.set.UpdateMode
 		a.mu.Unlock()
-		u, err := core.CheckForUpdate(hc, a.version, core.ChannelOf(a.version), assetName())
+		u, err := checkForUpdate(hc, a.version, core.ChannelOf(a.version), assetName())
 		a.mu.Lock()
 		if u != nil && u.Version == a.set.SkipUpdate {
 			u = nil // it did not start on this computer (updateAtStart)
 		}
-		a.update = u
-		if err != nil {
+		if err != nil { // a version found before is still there
 			a.updateErr = "update.check"
 		} else {
-			a.updateErr = ""
+			a.update, a.updateErr = u, ""
 		}
+		a.bump()
 		a.mu.Unlock()
 		if u != nil && mode == "auto" {
-			a.download(hc, u)
+			err = a.download(hc, u)
 		}
-		time.Sleep(core.UpdateCheckEvery)
+		if err != nil && !errors.Is(err, core.ErrSignature) { // the wrong file would only come again
+			time.Sleep(retry)
+			retry = min(2*retry, core.UpdateCheckEvery)
+		} else {
+			retry = updateRetry
+			time.Sleep(core.UpdateCheckEvery)
+		}
 		for !a.awake() { // at rest nobody is asked (live.go): the next look comes with the game or the dashboard
 			time.Sleep(time.Minute)
 		}
@@ -127,35 +141,46 @@ func (a *app) updateLoop() {
 }
 
 // download stages an update and reports progress for the app page.
-func (a *app) download(hc *http.Client, u *core.Update) {
+func (a *app) download(hc *http.Client, u *core.Update) error {
 	a.mu.Lock()
 	if a.updateBusy { // one at a time: two would write the same file
 		a.mu.Unlock()
-		return
+		return nil
 	}
+	// An earlier try's error goes.
+	a.updateErr = ""
 	if core.StagedVersion(a.stagingDir(), u.FileName) == u.Version { // it waits already (checked again when installed)
 		a.updateReady = u.Version
+		a.bump()
 		a.mu.Unlock()
-		return
+		return nil
 	}
-	a.updateBusy = true
+	a.updateBusy, a.updateDone, a.updateTotal = true, 0, 0
+	a.bump()
 	a.mu.Unlock()
-	defer func() {
-		a.mu.Lock()
-		a.updateBusy = false
-		a.mu.Unlock()
-	}()
+	var told time.Time
 	_, err := u.Download(hc, a.stagingDir(), func(done, total int64) {
 		a.mu.Lock()
 		a.updateDone, a.updateTotal = done, total
 		a.mu.Unlock()
+		if time.Since(told) > time.Second { // the page draws anew for each of these
+			told = time.Now()
+			a.bump()
+		}
 	})
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if err != nil {
+	a.updateBusy, a.updateDone, a.updateTotal = false, 0, 0 // the bar of a try that broke off stood there instead of the button
+	a.bump()
+	switch {
+	case errors.Is(err, core.ErrSignature):
 		a.updateErr = "update.verify"
 		log.Printf("update %s refused: %v", u.Version, err)
-		return
+	case err != nil:
+		a.updateErr = "update.check"
+		log.Printf("update %s could not be downloaded: %v", u.Version, err)
+	default:
+		a.updateReady = u.Version
 	}
-	a.updateReady = u.Version
+	return err
 }
