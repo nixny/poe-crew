@@ -36,7 +36,7 @@ wieder ein. Sonst sucht Windows sie weiter am alten Ort.
 Doppelklick auf die Datei. Crew ist noch nicht bei Microsoft signiert, deshalb fragt Windows beim ersten Mal nach:
 
 - **„Der Computer wurde durch Windows geschützt“** (SmartScreen): auf „Weitere Informationen“ klicken, dann auf
-  „Trotzdem ausführen“.
+  „Trotzdem ausführen“. Auf einem englischen Windows heißt das „More info“ und „Run anyway“.
 - **Smart App Control hat die Datei blockiert** (nur Windows 11): Hier gibt es keinen Knopf zum Erlauben. Ist Smart App
   Control bei dir eingeschaltet, läuft Crew dort im Moment nicht. Schalt den Schutz nicht nur für Crew ab, er gilt für
   deinen ganzen PC.
@@ -117,6 +117,7 @@ Crew ist noch nicht von Apple geprüft („notarisiert“), deshalb hält macOS 
    aber leg Crew nicht in den Papierkorb.
 2. **Systemeinstellungen → Datenschutz & Sicherheit** öffnen und nach unten zu „Sicherheit“ scrollen. Dort lässt sich Crew
    mit **„Dennoch öffnen“** freigeben. Das geht etwa eine Stunde lang nach dem Versuch, danach fängst du bei 1 neu an.
+   Auf einem englischen Mac heißt das **System Settings → Privacy & Security** und **„Open Anyway“**.
 3. Die Nachfrage bestätigen. macOS will dafür meist dein Anmeldepasswort.
 
 Hält macOS schon die geladene DMG an, gib sie auf demselben Weg frei.
