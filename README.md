@@ -38,8 +38,9 @@ Keys in the game: `Shift+F8` overlay, `Shift+F9` sound, `Shift+F10` menu. All th
 ### Mac
 
 1. **Download:** Click "Download for Mac" at the top, open the file and drag **Crew** onto "Applications".
-2. **Start:** Double-click Crew in "Applications". The first time macOS stops the app, because it is not notarised by
-   Apple. Close the message and allow Crew under **System Settings → Privacy & Security** with **Open Anyway**
+2. **Start:** Double-click Crew in "Applications". The first time macOS blocks the app, because Apple has not checked it.
+   Click **Done**, not "Move to Trash". Only then does **System Settings → Privacy & Security** show the button
+   **Open Anyway** at the very bottom. Click it and confirm with your password
    ([step by step](docs/en/install.md#mac)).
 3. **Set up and play:** An assistant leads through the rest. After that you find Crew in the menu bar.
 
