@@ -5,7 +5,7 @@
 // and uses topic and tile. Loaded before app.js (index.html).
 //
 // Numbers the server may add later (all optional, each part shows as soon as its field is there):
-//   per player: camp {secs, done, acts{"1".."6"}}, afk_secs, afk_max_secs, endgame_secs, deaths_part {campaign,
+//   per player: camp {secs, done, acts{"1".."6"}, deaths}, afk_secs, afk_max_secs, endgame_secs, deaths_part {campaign,
 //   endgame}, death_streak_best {campaign|endgame: {n, area, ts}}, last_death {area, ts, part}, crashes {campaign,
 //   endgame}, fun {hits, rolls}, map_best_mine {map: secs}, maps_per_hour (all time; 0: too little time), maps_distinct,
 //   maps_by_level {lvl: runs}, map_levels {from, to, maps, last {from, to, maps}} (levels gained by maps), act_bosses
@@ -87,8 +87,9 @@ const midnight = (n) => { const x = new Date(); x.setHours(0, 0, 0, 0); x.setDat
 // crewStats loads the crew's numbers once per page: per account the main character, campaign and endgame deaths and
 // the member (picture, status) from the crew bar; only who has played. "me" keeps only the own row (the design's filter Alle / Ich).
 // The period (all time / week / today) counts deaths, streaks and maps. What the server keeps as a sum only (times,
-// levels, crashes) stays the total; cdAll are the campaign deaths of all time, for the rates over
-// play time. everything: the crowns page has no period switch and never takes over another page's.
+// levels, crashes) stays the total; cdAll are the campaign deaths of all time, cdTimed those of them the app was there
+// for (camp.deaths), for the rates over play time: deaths read from an old game log have no time to go with them.
+// everything: the crowns page has no period switch and never takes over another page's.
 async function crewStats(everything) {
   const tz = -new Date().getTimezoneOffset();
   const since = everything ? 0 : S.stWhen === 'week' ? midnight(6) : S.stWhen === 'today' ? midnight(0) : 0;
@@ -106,11 +107,12 @@ async function crewStats(everything) {
     for (const c of chars) for (const [k, n] of Object.entries(c.deaths_by || {})) by[k] = (by[k] || 0) + n;
     const part = p.deaths_part || {};
     const cd = part.campaign ?? Object.entries(by).filter(([k]) => isCampPart(k)).reduce((a, [, n]) => a + n, 0); // campaign deaths
+    const cdAll = everCd[p.account] ?? cd;
     const endd = part.endgame ?? ((p.maps && p.maps.deaths) || 0);
     const m = mem[p.account] || { id: p.account, name: p.name };
     const last = p.last_death && p.last_death.ts >= since ? p.last_death : null; // the server names the last one ever
     // played is all the time the game ran: play_secs leaves the time away out, a character's played has it in.
-    return { ...p, cdAll: everCd[p.account] ?? cd, last_death: last, maps: { total: 0, deaths: 0, ...p.maps }, ever: { total: 0, fast_runs: 0, ...everMaps[p.account] }, ch, by, cd, endd, level: ch.level || 0, played: p.play_secs ? p.play_secs + (p.afk_secs || 0) : sum(chars, (c) => c.played), member: m,
+    return { ...p, cdAll, cdTimed: (p.camp || {}).deaths ?? cdAll, last_death: last, maps: { total: 0, deaths: 0, ...p.maps }, ever: { total: 0, fast_runs: 0, ...everMaps[p.account] }, ch, by, cd, endd, level: ch.level || 0, played: p.play_secs ? p.play_secs + (p.afk_secs || 0) : sum(chars, (c) => c.played), member: m,
       mine: !!S.me && p.account === S.me.id };
   });
   // Deaths per act of the period, when the server knows the act of every campaign death in it. A crew brought over
@@ -308,7 +310,7 @@ async function pageCampaign() {
   const inCamp = rows.filter((x) => campSecs(x) || x.cdAll);
   const perHead = inCamp.length ? deaths / inCamp.length : 0;
   const campHours = sum(rows, campSecs) / 3600;
-  const perHour = campHours ? fmtNum(sum(rows, (x) => x.cdAll) / campHours, 1) : ''; // over all play time: the period has none of its own
+  const perHour = campHours ? fmtNum(sum(rows, (x) => x.cdTimed) / campHours, 1) : ''; // over all play time: the period has none of its own
   out.push(periodNote(d, 'st.period_camp'));
   const live = (S.members || []).filter((m) => m.status === 'live' && m.rank && m.rank < 1000).sort((a, b) => b.rank - a.rank || (b.level || 0) - (a.level || 0)); // the furthest gives the tile its act
   const anyCamp = rows.some(campSecs);
@@ -441,7 +443,7 @@ async function pageCampaign() {
     // The best of each column is red with a crown, the last row the average.
     const two = tempo.length > 1;
     const perLv = (x) => x.level / (active(x) / 3600);
-    const dH = (x) => x.cdAll / (campSecs(x) / 3600); // campaign deaths over campaign time, as the tile on top
+    const dH = (x) => x.cdTimed / (campSecs(x) / 3600); // campaign deaths over campaign time, as the tile on top
     const dL = (x) => x.cdAll / x.level;
     const top = { l: Math.max(...rated.map(perLv)), h: Math.min(...rated.filter(campSecs).map(dH)), d: Math.min(...rated.map(dL)) };
     // Compared as shown: two players with the same number on the page are both the best.
