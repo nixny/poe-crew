@@ -50,7 +50,8 @@ To become the operator:
 
 1. Open the Crew app and paste the access code (with Funnel or a domain: enter your address in the app)
    → **"Log in with Discord"** → approve.
-2. Your **profile** shows **"Your Discord ID"**. Copy the number. Only you can see it.
+2. The next step, **"Your crew"**, says that only the operator creates crews here. Below that is **"Your Discord ID"**.
+   Copy the number. Only you can see it.
 3. Paste it after `POECREW_OPERATORS=` in `/etc/poecrew/poecrew.env` (Docker: in `.env`) and save.
 4. Restart the server: `sudo systemctl restart poecrew` (Docker: `docker compose -f compose.tailnet.yaml up -d`).
 

@@ -112,7 +112,7 @@ func Main() {
 	}
 	if !cfg.Solo && !cfg.OpenCrews && len(cfg.Operators) == 0 {
 		log.Printf("Closed server (POECREW_CREW_CREATE=operators) without POECREW_OPERATORS: nobody can create a crew yet. " +
-			"Log in, copy your Discord ID from the profile page and add it to POECREW_OPERATORS.")
+			"Log in, copy your Discord ID in the step \"Your crew\" and add it to POECREW_OPERATORS.")
 	}
 
 	handler := s.routes()

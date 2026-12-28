@@ -50,7 +50,8 @@ deiner Crew bei. Damit du Betreiber wirst:
 
 1. Die Crew-App öffnen und den Zugangscode einfügen (mit Funnel oder Domain: in der App deine Adresse eintragen)
    → **„Mit Discord anmelden“** → bestätigen.
-2. Im **Profil** steht **„Deine Discord-ID“**. Die Zahl kopieren. Nur du siehst sie.
+2. Im nächsten Schritt **„Deine Crew“** steht, dass hier nur der Betreiber Crews anlegt. Darunter steht **„Deine
+   Discord-ID“**. Die Zahl kopieren. Nur du siehst sie.
 3. In `/etc/poecrew/poecrew.env` (Docker: in der `.env`) bei `POECREW_OPERATORS=` einfügen und speichern.
 4. Server neu starten: `sudo systemctl restart poecrew` (Docker: `docker compose -f compose.tailnet.yaml up -d`).
 
