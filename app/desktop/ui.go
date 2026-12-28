@@ -61,6 +61,7 @@ type app struct {
 	playing   bool
 	lastBeat  time.Time
 	lastErr   string
+	endedAt   time.Time // since when the page says that the crew's creator deleted it (serverSaid)
 	loggingIn bool
 	loginStop context.CancelFunc // stops the Discord login in progress ("Cancel" on the page)
 	loginRun  int                // counts the logins: one that was ended does not touch what came after it (endLogin)
@@ -90,7 +91,8 @@ type app struct {
 	mir      *mirror           // the app's copy of the crew's data on its server (mirror.go)
 	solo     *core.SoloServer  // running local server in solo mode
 	soloBusy bool
-	soloRun  int // counts the times solo mode ended: a start still on its way then is not wanted any more
+	soloWait time.Duration // before a solo server that ended by itself is started again (soloWatch)
+	soloRun  int           // counts the times solo mode ended: a start still on its way then is not wanted any more
 
 	cards          *overlayQueue // cards for the overlay page
 	stdOff         media.StdOff  // what the crew switched off of what the app brings along (cardEvents); told with the feed
@@ -311,7 +313,14 @@ func (a *app) serverSaid(c *core.Client, err error) bool {
 	if !a.asks(c) {
 		return false
 	}
-	if e := errText(err); e != a.lastErr {
+	// That the crew's creator deleted it is said for a minute: beside it an old sign-in rests, and its server's first
+	// answer wiped the message before the page had seen it.
+	if a.lastErr != "p2p.crew_ended" {
+		a.endedAt = time.Time{}
+	} else if a.endedAt.IsZero() {
+		a.endedAt = time.Now()
+	}
+	if e := errText(err); e != a.lastErr && time.Since(a.endedAt) > time.Minute {
 		a.lastErr = e
 		a.bump()
 	}
@@ -483,7 +492,7 @@ func (a *app) handleState(w http.ResponseWriter, r *http.Request) any {
 		a.lastErr = ""
 	}
 	// The same for a reading of the game's log that found no crew (or no answer about it), once there is one.
-	if l := a.logAgain; l != nil && !l.Busy && (l.Error == "log.no_crew" || l.Error == "network") && (a.p2p != nil || a.me != nil && a.me.Crew != nil) {
+	if l := a.logAgain; l != nil && !l.Busy && l.noCrew && (a.p2p != nil || a.me != nil && a.me.Crew != nil) {
 		a.logAgain = nil
 	}
 	return map[string]any{

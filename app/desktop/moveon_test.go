@@ -2,7 +2,9 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -205,6 +207,59 @@ func TestRefusedAccessCodeKeepsAPlainServer(t *testing.T) {
 	}
 }
 
+// While an access code is tried, netLoop wants to connect too and waits. It must not go on with the refused code: its
+// "access code has expired" then stood over the old server that works, and its Tailscale worked in that one's folder.
+func TestRefusedAccessCodeIsNotTriedByNetLoop(t *testing.T) {
+	a := testApp(t)
+	a.set.Server, a.set.Token = "http://192.168.1.5:8080", "tok"
+	over := make(chan bool)
+	go func() {
+		defer close(over)
+		for i := 0; i < 300; i++ {
+			a.useAccessCode(tailnet.EncodeServerAccess(tailnet.ServerAccess{Server: "http://100.64.0.7:8080", Key: "tskey-auth-new"}))
+		}
+	}()
+	for done := false; !done; {
+		select {
+		case <-over:
+			done = true
+		default:
+			a.resumeHostTailnet()
+		}
+		a.mu.Lock()
+		e := a.lastErr
+		a.mu.Unlock()
+		if e != "" {
+			<-over
+			t.Fatalf("said over the old server: %q", e)
+		}
+	}
+}
+
+// "Cancel" while an access code is tried brings the old server back at once; the code's refusal afterwards takes
+// nothing away again.
+func TestRefusalAfterCancelTakesNothing(t *testing.T) {
+	a := testApp(t)
+	a.set.Server, a.set.ServerTSKey, a.set.Token = "http://100.64.0.9:8080", "old", "tok"
+	who := filepath.Join(a.hostTailnetDir(), "tailscaled.state")
+	os.MkdirAll(filepath.Dir(who), 0o700)
+	os.WriteFile(who, []byte("this device"), 0o600)
+	undone := false
+	tailnetStart = func(context.Context, tailnet.Options) (*tailnet.Node, error) {
+		undone = true
+		a.hostTailnetBack()
+		a.mu.Lock()
+		a.set.Server, a.set.ServerTSKey = "http://100.64.0.9:8080", "old"
+		a.mu.Unlock()
+		return nil, errors.New("refused")
+	}
+	defer func() { tailnetStart = tailnet.Start }()
+	a.useAccessCode(tailnet.EncodeServerAccess(tailnet.ServerAccess{Server: "http://100.64.0.7:8080", Key: "tskey-auth-new"}))
+	if b, _ := os.ReadFile(who); !undone || string(b) != "this device" || a.set.Server != "http://100.64.0.9:8080" {
+		t.Fatalf("server %q, device %q", a.set.Server, b)
+	}
+}
+
 // fakeSolo makes the test program stand in for the solo server: "wait" holds its start back until the file goes.
 func fakeSolo(t *testing.T) (wait string) {
 	if runtime.GOOS == "windows" {
@@ -320,6 +375,36 @@ func TestSoloIsTriedAgain(t *testing.T) {
 		t.Fatal("the server cannot be ended")
 	}
 	until("solo does not come back after its server ended", func() bool { return a.solo != nil && a.solo != first })
+	if a.soloWait != time.Second {
+		t.Fatalf("waited %v", a.soloWait)
+	}
+	// One that does not last is started ever more rarely.
+	a.mu.Lock()
+	second := a.solo
+	a.mu.Unlock()
+	if p, err := os.FindProcess(second.PID()); err != nil || p.Kill() != nil {
+		t.Fatal("the second server cannot be ended")
+	}
+	until("the pause does not grow", func() bool { return a.soloWait == 2*time.Second })
+}
+
+// The crew's creator deleted it, and an old sign-in rests beside it: the first answer of its server does not wipe the
+// message before the player has read it. A minute later it does.
+func TestCrewEndedIsSaid(t *testing.T) {
+	srv := crewServer(t)
+	a := testApp(t)
+	a.set.Server, a.set.Token, a.lastErr = srv.URL, "tok", "p2p.crew_ended"
+	state := func() any {
+		return a.handleState(httptest.NewRecorder(), httptest.NewRequest("GET", "/api/state", nil)).(map[string]any)["error"]
+	}
+	if e := state(); e != "p2p.crew_ended" {
+		t.Fatalf("the page reads %q", e)
+	}
+	a.endedAt = a.endedAt.Add(-2 * time.Minute)
+	a.fetchMe(a.client())
+	if a.lastErr != "" {
+		t.Fatalf("for ever: %q", a.lastErr)
+	}
 }
 
 // At rest nobody asks the server, so "no connection" from before says nothing any more.
@@ -345,7 +430,7 @@ func TestRestForgetsNoConnection(t *testing.T) {
 // damaged settings once the app is set up anew.
 func TestNotesThatAreOver(t *testing.T) {
 	a := testApp(t)
-	a.logAgain = &logReadState{Error: "log.no_crew"}
+	a.logAgain = &logReadState{Error: "log.no_crew", noCrew: true}
 	state := func() *logReadState {
 		m := a.handleState(httptest.NewRecorder(), httptest.NewRequest("GET", "/api/state", nil)).(map[string]any)
 		return m["log_read"].(*logReadState)
@@ -358,9 +443,13 @@ func TestNotesThatAreOver(t *testing.T) {
 	if l := state(); l != nil {
 		t.Fatalf("still there in a crew: %+v", l)
 	}
-	a.logAgain = &logReadState{Error: "network"}
+	a.logAgain = &logReadState{Error: "network", noCrew: true}
 	if l := state(); l != nil {
 		t.Fatalf("the server has answered: %+v", l)
+	}
+	a.logAgain = &logReadState{Error: "network"} // broken off while sending: the player has to read that
+	if l := state(); l == nil {
+		t.Fatal("a reading that broke off is not said")
 	}
 	a.lastErr = "settings.reset"
 	a.handleWizardDone(httptest.NewRecorder(), postJSON("/api/wizard/done", "{}"))

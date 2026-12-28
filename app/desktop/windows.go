@@ -177,6 +177,8 @@ func (a *app) quit() {
 	a.p2pStop()
 	a.mu.Lock()
 	srv := a.solo
+	a.solo = nil // asked for: soloWatch neither logs a crash nor starts it again
+	a.soloRun++
 	a.save()
 	a.mu.Unlock()
 	if srv != nil {

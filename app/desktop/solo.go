@@ -200,18 +200,25 @@ func (a *app) resumeSolo() {
 // soloWatch waits for the solo server's end. One nobody asked for (a crash, a virus scanner, the task manager) starts
 // it again: the page went on saying that it runs, beside "no connection to the server".
 func (a *app) soloWatch(srv *core.SoloServer) {
+	began := time.Now()
 	<-srv.Ended()
 	a.mu.Lock()
 	gone := a.solo == srv
 	if gone {
 		a.solo = nil
+		// One that never lasts is started ever more rarely, up to every 5 minutes.
+		if time.Since(began) > 2*time.Minute {
+			a.soloWait = 0
+		}
+		a.soloWait = min(max(2*a.soloWait, time.Second), 5*time.Minute)
 		a.bump()
 	}
+	pause := a.soloWait
 	a.mu.Unlock()
 	if gone {
-		log.Printf("solo: the server ended by itself, starting it again")
+		log.Printf("solo: the server ended by itself, starting it again in %v", pause)
 		perfNote(srv.PID(), "")
-		time.Sleep(time.Second)
+		time.Sleep(pause)
 		a.resumeSolo()
 	}
 }

@@ -55,6 +55,7 @@ type logReadState struct {
 	Deaths int    `json:"deaths,omitempty"`
 	Levels int    `json:"levels,omitempty"`
 	Error  string `json:"error,omitempty"`
+	noCrew bool   // it ended because there was no crew, or nobody could say so: over once there is one (handleState)
 }
 
 // handleLogRead starts the reading (the settings' button). While one runs, asking again does nothing.
@@ -201,10 +202,10 @@ func (a *app) logReadRun(path string, fresh bool) {
 		unknown := a.p2p == nil && a.me == nil && a.set.Token != ""
 		a.mu.Unlock()
 		if unknown { // signed in, but the server has not answered: nobody can say that there is no crew
-			end(logReadState{Error: "network"})
+			end(logReadState{Error: "network", noCrew: true})
 			return
 		}
-		end(logReadState{Error: "log.no_crew"})
+		end(logReadState{Error: "log.no_crew", noCrew: true})
 		return
 	case len(names) == 0:
 		end(logReadState{Error: "log.no_chars"})
