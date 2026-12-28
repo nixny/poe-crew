@@ -11,6 +11,7 @@ import (
 // everything else alone.
 func TestRemoveLater(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "Games & more (x)")
+	home := filepath.Join(root, "PoE Crew program") // the app's own folder goes when it is empty
 	put := func(p ...string) string {
 		f := filepath.Join(append([]string{root}, p...)...)
 		os.MkdirAll(filepath.Dir(f), 0o755)
@@ -19,9 +20,10 @@ func TestRemoveLater(t *testing.T) {
 		}
 		return f
 	}
-	exe := put("crew-uninstall-test.exe") // no running program has this name (taskkill)
+	exe := put("PoE Crew program", "crew-uninstall-test.exe") // no running program has this name (taskkill)
 	data := filepath.Join(root, "PoE Crew")
-	gone := []string{exe, put("crew-uninstall-test.exe.prev"), put("crew-uninstall-test.exe.bad"), put("crew-uninstall-test.exe.new"),
+	gone := []string{exe, put("PoE Crew program", "crew-uninstall-test.exe.prev"), put("PoE Crew program", "crew-uninstall-test.exe.bad"),
+		put("PoE Crew program", "crew-uninstall-test.exe.new"), home,
 		put("PoE Crew", "settings.json"), data}
 	stay := []string{put("crew-uninstall-test.exe.txt"), put("other.exe.prev"), put("PoE Crew 2", "x")}
 	open, err := os.Open(put("PoE Crew", "webview2", "lock")) // Go opens without sharing deletion
@@ -29,7 +31,7 @@ func TestRemoveLater(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer open.Close()
-	if err := removeLater(data, exe); err != nil {
+	if err := removeLater(data, exe, true); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(7 * time.Second)

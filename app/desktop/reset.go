@@ -57,6 +57,7 @@ func (a *app) handleReset(w http.ResponseWriter, r *http.Request) any {
 	// A version that did not start here is not fetched again; and the place in the game's log goes on: the app reads on
 	// in it, and without its name the next start took the log for a new one and skipped what happened meanwhile.
 	fresh.UpdateMode, fresh.SkipUpdate, fresh.JustUpdated = old.UpdateMode, old.SkipUpdate, old.JustUpdated
+	fresh.InstalledFrom = old.InstalledFrom
 	fresh.LogFile, fresh.LogOffset = old.LogFile, old.LogOffset
 	before := *old
 	*a.set = *fresh // in place: whoever holds the settings sees the fresh ones

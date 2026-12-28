@@ -211,15 +211,16 @@ func TestWizardUndoKeepsWhatIsNoStep(t *testing.T) {
 	a.handleWizardBegin(httptest.NewRecorder(), postJSON("/api/wizard/begin", "{}"))
 	a.mu.Lock()
 	a.set.DashKey, a.set.SkipUpdate, a.set.JustUpdated = "made in the assistant", "2.0.9", "2.1.0"
+	a.set.InstalledFrom = "download.exe"
 	a.set.Hotkeys = map[string]string{"menu": "F10"}
 	a.mu.Unlock()
 	n := a.changes.Load()
 	a.handleWizardUndo(httptest.NewRecorder(), postJSON("/api/wizard/undo", "{}"))
 	a.mu.Lock()
-	dash, skip, just := a.set.DashKey, a.set.SkipUpdate, a.set.JustUpdated
+	dash, skip, just, from := a.set.DashKey, a.set.SkipUpdate, a.set.JustUpdated, a.set.InstalledFrom
 	a.mu.Unlock()
-	if dash != "made in the assistant" || skip != "2.0.9" || just != "2.1.0" || a.changes.Load() == n {
-		t.Fatalf("dashboard key %q, skipped %q, updated %q, page told %v", dash, skip, just, a.changes.Load() != n)
+	if dash != "made in the assistant" || skip != "2.0.9" || just != "2.1.0" || from != "download.exe" || a.changes.Load() == n {
+		t.Fatalf("dashboard key %q, skipped %q, updated %q, installed from %q, page told %v", dash, skip, just, from, a.changes.Load() != n)
 	}
 	select {
 	case k := <-keys:

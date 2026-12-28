@@ -44,6 +44,7 @@ func main() {
 	noBrowser := flag.Bool("no-browser", false, "do not open the app page (for tests)")
 	inTray := flag.Bool("tray", false, "start in the notification area without opening the window (autostart)")
 	settingsFile := flag.String("settings", "", "settings file (default: user config folder)")
+	uninstall := flag.Bool("uninstall", false, "open the app with its question whether to uninstall (Windows' list of apps)")
 	webwin := flag.String("webwin", "", "internal: run as the \"app\", \"dash\" or \"overlay\" window process")
 	winURL := flag.String("url", "", "internal: page for -webwin")
 	flag.Parse()
@@ -69,6 +70,7 @@ func main() {
 		return
 	}
 	logFile := filepath.Join(filepath.Dir(path), "app.log")
+	startedToUninstall = *uninstall
 	if !singleInstance(path) {
 		logAppend(logFile) // the running app's: nothing of it is put aside
 		log.Printf("already running: asked it to show its window")
@@ -93,6 +95,10 @@ func main() {
 			a.set.P2P = true
 		}
 		a.save()
+	}
+	a.uninstallAsked = *uninstall
+	if !*noBrowser {
+		a.installAtStart() // Windows: the download puts itself in its place (install.go)
 	}
 	a.updateAtStart() // decision B: updates are installed when the app starts, never during the game
 	// Before the page is there and anything is resumed: an assistant left in the middle creates nothing. The window that

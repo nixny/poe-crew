@@ -12,10 +12,11 @@ import (
 
 func init() {
 	uninstallApp = func(dataDir, exe string) error {
-		if err := removeLater(dataDir, exe); err != nil {
+		if err := removeLater(dataDir, exe, installedHere(exe)); err != nil {
 			return err
 		}
 		uninstallTraces()
+		uninstallEntries()
 		return nil
 	}
 }
@@ -24,7 +25,7 @@ func init() {
 // program file), then deletes the data folder, what an update or a failed one left next to the program
 // (core/update.go: .prev, .bad, .new) and the program. Windows deletes nothing that is still open, and the web view's
 // own processes end a little after the app: what is still there is tried again, for up to half a minute.
-func removeLater(dataDir, exe string) error {
+func removeLater(dataDir, exe string, own bool) error {
 	script := `ping -n 3 127.0.0.1 >nul & taskkill /f /im "` + filepath.Base(exe) + `" >nul 2>&1 & ping -n 2 127.0.0.1 >nul`
 	again := func(del, path string) {
 		script += ` & (for /l %i in (1,1,30) do if exist "` + path + `" (` + del + ` "` + path + `" >nul 2>&1 & if exist "` + path + `" ping -n 2 127.0.0.1 >nul))`
@@ -34,6 +35,9 @@ func removeLater(dataDir, exe string) error {
 	}
 	for _, end := range []string{".prev", ".bad", ".new", ".new.part", ""} {
 		again("del /f /q", exe+end)
+	}
+	if own {
+		script += ` & rmdir "` + filepath.Dir(exe) + `"` // the folder the app made for itself, if nothing else is in it
 	}
 	cmd := exec.Command("cmd.exe")
 	cmd.SysProcAttr = &syscall.SysProcAttr{

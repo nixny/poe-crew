@@ -298,23 +298,42 @@ func ApplyStaged(exe, stagingDir, asset, running string) (string, error) {
 	if err != nil || data == nil {
 		return "", err
 	}
-	fresh := exe + ".new"
-	if err := writeWhole(fresh, data, 0o755); err != nil {
-		return "", err
-	}
-	prev := exe + ".prev"
-	os.Remove(prev)
-	if err := os.Rename(exe, prev); err != nil {
-		os.Remove(fresh)
-		return "", err
-	}
-	if err := os.Rename(fresh, exe); err != nil {
-		os.Rename(prev, exe) // put the old one back
-		os.Remove(fresh)
+	if err := swapIn(exe, data); err != nil {
 		return "", err
 	}
 	ClearStaged(stagingDir, asset)
 	return ver, nil
+}
+
+// swapIn puts a program where exe is; what was there stays beside it as exe.prev. After an error nothing has changed.
+func swapIn(exe string, data []byte) error {
+	fresh := exe + ".new"
+	if err := writeWhole(fresh, data, 0o755); err != nil {
+		return err
+	}
+	prev := exe + ".prev"
+	os.Remove(prev)
+	if err := os.Rename(exe, prev); err != nil && !errors.Is(err, os.ErrNotExist) {
+		os.Remove(fresh)
+		return err
+	}
+	if err := os.Rename(fresh, exe); err != nil {
+		os.Rename(prev, exe) // put the old one back
+		os.Remove(fresh)
+		return err
+	}
+	return nil
+}
+
+// PutProgram copies the program from to exe, for the app that sets itself up (app/desktop/install.go). What was there
+// stays beside it as after an update. The copy is an ordinary file of this PC, without Windows' mark of a download: the
+// player has let this very program run already.
+func PutProgram(from, exe string) error {
+	data, err := os.ReadFile(from)
+	if err != nil {
+		return err
+	}
+	return swapIn(exe, data)
 }
 
 // StartGuard protects against a broken update. Call Starting() first thing at start and Started() once the app

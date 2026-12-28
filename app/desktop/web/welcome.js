@@ -52,7 +52,7 @@ const REST=Math.atan2(KAT_TIP[1]-KAT_HAND[1],KAT_TIP[0]-KAT_HAND[0]), LEN=Math.h
 // (T_CUT). Das Bild wird dafür nicht langsamer („die animation so nicht langsamer werden, einfach der song läuft während
 // das dashboard offen ist langsam aus“): Der Ausklang läuft über der Seite weiter und wird von selbst leise.
 // Die Fassungen davor (Melodie aus reinen Tönen, Schwert „Schnitt“ und „Klinge“) sind nicht Teil der App.
-// SONG_LEVEL: Der Schlag liegt damit bei 80 % Lautstärke um -5 dB; am Ende steht kein Kompressor und kein Begrenzer.
+// SONG_LEVEL: Der Schlag liegt damit bei 80 % Lautstärke um -15 dB (nixny, 28.12.: „viel zu laut“); am Ende steht kein Kompressor und kein Begrenzer.
 const openSound=()=>new (window.AudioContext||window.webkitAudioContext)();
 const SONG='welcome.mp3', SONG_LEVEL=.25;
 let songFile=null;   // die geladene Datei, einmal je Seite

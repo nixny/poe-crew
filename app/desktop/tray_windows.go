@@ -163,7 +163,11 @@ func showRunningApp() bool {
 	if hwnd == 0 {
 		return false
 	}
-	pPostMessageW.Call(hwnd, wmTrayShow, 0, 0)
+	what := uintptr(0)
+	if startedToUninstall {
+		what = 1
+	}
+	pPostMessageW.Call(hwnd, wmTrayShow, what, 0)
 	return true
 }
 
@@ -258,6 +262,9 @@ func trayProc(hwnd, msg, wp, lp uintptr) uintptr {
 	tray.mu.Unlock()
 	switch {
 	case msg == wmTrayShow:
+		if wp == 1 {
+			go a.askUninstall()
+		}
 		go a.openWindow()
 		return 0
 	case msg == wmHotkeysAgain:

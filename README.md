@@ -24,11 +24,11 @@ Each of you installs only the app. You do not need a server.
 
 ### Windows
 
-1. **Download:** Click "Download for Windows" at the top and put the file into a folder where it can stay, for example
-   `C:\Games\Crew`. Do not leave it in "Downloads". If your browser holds the download back because the file is not
-   downloaded often, keep it anyway ([step by step](docs/en/install.md#windows)).
+1. **Download:** Click "Download for Windows" at the top. If your browser holds the download back because the file is
+   not downloaded often, keep it anyway ([step by step](docs/en/install.md#windows)).
 2. **Start:** Double-click it. If Windows says "Windows protected your PC", choose **More info**, then **Run anyway**.
-   The app is not signed with a paid certificate, so this message can appear once.
+   The app is not signed with a paid certificate, so this message can appear once. Crew installs itself and is in the
+   start menu from then on. You can delete the downloaded file.
 3. **Set up:** An assistant leads through the rest.
 4. **Play:** Set Path of Exile 2 to **Windowed Fullscreen**, otherwise the overlay cannot lie over the game. The app sits
    in the notification area and rests while the game is not running.

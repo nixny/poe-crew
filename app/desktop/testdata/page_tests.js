@@ -151,6 +151,22 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
         await run('refresh()');
       }
     },
+    'Windows: installed by itself, and its list of apps asks to uninstall': async () => {
+      const solo = { platform: 'windows', solo: { on: true, running: true }, logged_in: true, me: me('s', 'Solo') };
+      await at({ ...solo, installed_from: 'C:\\Users\\x\\Downloads\\poecrew(1).exe' }, 'ueb');
+      const b = doc.querySelectorAll('#bans .ban').find((x) => x.textContent.includes(T('install.done_title')));
+      ok(b && b.textContent.includes('poecrew(1).exe') && !b.textContent.includes('Downloads'), 'names the file to delete');
+      b.querySelectorAll('button').find((x) => x.textContent.includes(T('update.done_ok'))).click();
+      await until(() => asked('POST', '/api/install/seen').length === 1, 'read');
+      const dlgs = () => doc.querySelectorAll('.dlg.on');
+      await at(solo, 'ueb');
+      app.state = { ...app.state, uninstall_asked: true };
+      await run('refresh()');
+      await until(() => dlgs().length === 1, 'the question');
+      await run('refresh()');
+      eq([dlgs().length, asked('POST', '/api/uninstall/asked').length, asked('POST', '/api/uninstall').length], [1, 1, 0], 'asked once, and nothing done yet');
+      doc.querySelector('.dlg.on .close').click();
+    },
     'messages that stand are one under the other': async () => {
       const titles = () => doc.querySelectorAll('#bans .ban b').map((x) => x.textContent);
       const solo = { solo: { on: true, running: true }, logged_in: true, me: me('s', 'Solo') }, last = { last_char: { name: 'Mondklinge', class: 'Monk', level: 9 } };

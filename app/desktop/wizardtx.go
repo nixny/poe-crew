@@ -214,7 +214,7 @@ func (a *app) wizardUndo(keep string, running bool) {
 	old.EventEpoch, old.EventSeq, old.EventQueue, old.EventQueueFor = a.set.EventEpoch, a.set.EventSeq, a.set.EventQueue, a.set.EventQueueFor
 	// Nor are the key the dashboard on this computer runs with (with the old one it refused the app's own link until the
 	// next start) and what is known about a version that did not start here.
-	old.DashKey, old.SkipUpdate, old.JustUpdated = a.set.DashKey, a.set.SkipUpdate, a.set.JustUpdated
+	old.DashKey, old.SkipUpdate, old.JustUpdated, old.InstalledFrom = a.set.DashKey, a.set.SkipUpdate, a.set.JustUpdated, a.set.InstalledFrom
 	before := *a.set
 	*a.set = old
 	a.me, a.lastErr = nil, ""

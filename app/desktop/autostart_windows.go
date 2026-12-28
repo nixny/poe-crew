@@ -28,5 +28,9 @@ func setAutostart(on bool, settingsPath string) error {
 	if err != nil {
 		return err
 	}
-	return k.SetStringValue("PoE Crew", `"`+exe+`" -tray -settings "`+settingsPath+`"`)
+	return k.SetStringValue("PoE Crew", autostartCommand(exe, settingsPath))
+}
+
+func autostartCommand(exe, settingsPath string) string {
+	return `"` + exe + `" -tray -settings "` + settingsPath + `"`
 }

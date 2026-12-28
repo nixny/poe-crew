@@ -54,6 +54,8 @@
   "update.done_title": "Crew wurde auf {v} aktualisiert",
   "update.done_text": "Was neu ist, steht auf GitHub.",
   "update.done_ok": "Verstanden",
+  "install.done_title": "Crew ist jetzt installiert",
+  "install.done_text": "Du findest sie im Startmenü. Die geladene Datei „{file}“ kannst du löschen.",
   "update.available": "Neue Version {v} verfügbar.",
   "update.look": "Nach Updates suchen",
   "update.newest": "Du hast schon die neueste Version ({v}).",

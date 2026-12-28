@@ -19,17 +19,20 @@ const DefaultServer = ""
 
 // Settings are everything the app remembers between starts.
 type Settings struct {
-	Server       string `json:"server"`
-	Token        string `json:"token,omitempty"`
-	DashKey      string `json:"dash_key,omitempty"` // opens the dashboard on this PC (app/desktop/dash.go)
-	Lang         string `json:"lang,omitempty"`
-	Overlay      bool   `json:"overlay"`     // building block "Overlay & sounds" chosen (decision A)
-	UpdateMode   string `json:"update_mode"` // "auto" (default) or "notify"
-	LogPath      string `json:"log_path,omitempty"`
-	JustUpdated  string `json:"just_updated,omitempty"`  // set after installing an update, cleared when the user saw the notice
-	SkipUpdate   string `json:"skip_update,omitempty"`   // a version that did not start here and was taken back: not fetched again
-	Solo         bool   `json:"solo,omitempty"`          // solo mode: own local server instead of a crew server (decision F)
-	OverlayStyle int    `json:"overlay_style,omitempty"` // window variant of the overlay prototype (1–3), see webwin_windows.go
+	Server     string `json:"server"`
+	Token      string `json:"token,omitempty"`
+	DashKey    string `json:"dash_key,omitempty"` // opens the dashboard on this PC (app/desktop/dash.go)
+	Lang       string `json:"lang,omitempty"`
+	Overlay    bool   `json:"overlay"`     // building block "Overlay & sounds" chosen (decision A)
+	UpdateMode string `json:"update_mode"` // "auto" (default) or "notify"
+	LogPath    string `json:"log_path,omitempty"`
+	// InstalledFrom is the downloaded file the app set itself up from (app/desktop/install.go), until the player has read
+	// that it can be deleted.
+	InstalledFrom string `json:"installed_from,omitempty"`
+	JustUpdated   string `json:"just_updated,omitempty"`  // set after installing an update, cleared when the user saw the notice
+	SkipUpdate    string `json:"skip_update,omitempty"`   // a version that did not start here and was taken back: not fetched again
+	Solo          bool   `json:"solo,omitempty"`          // solo mode: own local server instead of a crew server (decision F)
+	OverlayStyle  int    `json:"overlay_style,omitempty"` // window variant of the overlay prototype (1–3), see webwin_windows.go
 	// Overlay & sounds (design: corner, size 50–200 %, opacity 30–100 %, volume 0–100); 0 / "" = the default.
 	// Hidden and Muted are what Shift+F8 and Shift+F9 switch; they stay as the player left them.
 	OverlayCorner  string `json:"overlay_corner,omitempty"`

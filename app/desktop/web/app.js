@@ -1458,6 +1458,11 @@ function standNotes(st) {
     const seen = async () => { await api('POST', '/api/update/seen', {}); refresh(); };
     add('updated:' + done, t('update.done_title', { v: done }), t('update.done_text'), t('update.done_ok'), seen, { kind: 'neu', icon: 'check', close: seen });
   }
+  // Windows: the downloaded file has set itself up (install.go) and is of no more use.
+  if (st.installed_from) {
+    const seen = async () => { await api('POST', '/api/install/seen', {}); refresh(); };
+    add('installed', t('install.done_title'), t('install.done_text', { file: st.installed_from.split(/[\\/]/).pop() }), t('update.done_ok'), seen, { kind: 'neu', icon: 'check', close: seen });
+  }
   // A new character is only suggested (nixny, 23.12.: "diese meldung bleibt in der app oben bis diese eigenhändig
   // weggeklickt wurde und dann kommt diese meldung nicht mehr wieder für diesen cha"), several share one message. It is a
   // hint and no warning: blue, and last. The app keeps the names of those the player put away. The button leads to the
@@ -3950,6 +3955,29 @@ const logWhen = (unix) => {
 };
 const logBytes = (n) => (n < 1073741824 ? medNum(n / 1048576, 0) + ' MB' : medNum(n / 1073741824, 1) + ' GB');
 
+// uninstallAsk asks whether to uninstall and does it: the button in the settings, and Windows' list of installed apps
+// (st.uninstall_asked, app/desktop/install.go).
+async function uninstallAsk(st) {
+  const dev = st.platform === 'darwin' ? 'Mac' : 'PC';
+  // The creator of a crew without a server is the only one who can manage it; leaving asks to hand it over,
+  // and uninstalling said nothing (the Mac session's question, 25.12.). Said first, with the way to the
+  // members, and only to them while others are in the crew. The list names only what applies to this player:
+  // a crew without a server, one on a server, or solo. On a Mac all goes to the Trash (uninstall.l2@mac).
+  // On Windows a rule in the firewall may stay (only an administrator can delete it; the Windows session, 25.12.).
+  const p = st.p2p || {}, others = stillIn(p).length > 1;
+  const stays = p.on ? t(p.creator && !others ? 'uninstall.l3_alone' : 'uninstall.l3') : st.logged_in && !(st.solo || {}).on ? t('uninstall.l3_server') : '';
+  const first = p.on && p.creator && others ? (shut) => note(t('uninstall.give'), t('uninstall.give_sub', { crew: p.crew || '' }),
+    h('button', { class: 'btn ter', onclick: () => { shut(); S.ap = 'crew'; (S.fold = S.fold || {}).members = true; S.jump = 'fold-members'; refresh(); } }, t('uninstall.give_btn'))) : null;
+  if (!await dialog({ danger: true, title: t('uninstall.title'), text: t('uninstall.confirm', { device: dev }), first,
+    list: [t('uninstall.l1'), t('uninstall.l2', { device: dev }), st.platform === 'windows' && t('uninstall.l_firewall'), stays].filter(Boolean), ok: t('uninstall.btn'), hold: true })) return;
+  // One run: leaving the crew's network can take up to 20 seconds, and the button must not start a second one.
+  if (S.uninstalling) return;
+  S.uninstalling = true;
+  msg(t('uninstall.busy'), 'danger');
+  const r = await api('POST', '/api/uninstall', {});
+  if (r.error) { S.uninstalling = false; return msg(errText(r.error), true); }
+}
+
 function apSettings(st) {
   const up = st.update || {};
   const out = [h('h2', {}, t('settings.title'))];
@@ -4014,25 +4042,7 @@ function apSettings(st) {
       } }, t('reset.all_btn'))),
     // Uninstall (wish from the Mac test, 22.12.): the app removes its data and itself; nothing is left behind.
     h('div', { class: 'setrow' }, h('div', {}, h('b', {}, t('uninstall.title')), h('small', {}, t('uninstall.hint', { device: dev }))),
-      h('button', { class: 'btn ter dangerbtn', onclick: async () => {
-        // The creator of a crew without a server is the only one who can manage it; leaving asks to hand it over,
-        // and uninstalling said nothing (the Mac session's question, 25.12.). Said first, with the way to the
-        // members, and only to them while others are in the crew. The list names only what applies to this player:
-        // a crew without a server, one on a server, or solo. On a Mac all goes to the Trash (uninstall.l2@mac).
-        // On Windows a rule in the firewall may stay (only an administrator can delete it; the Windows session, 25.12.).
-        const p = st.p2p || {}, others = stillIn(p).length > 1;
-        const stays = p.on ? t(p.creator && !others ? 'uninstall.l3_alone' : 'uninstall.l3') : st.logged_in && !(st.solo || {}).on ? t('uninstall.l3_server') : '';
-        const first = p.on && p.creator && others ? (shut) => note(t('uninstall.give'), t('uninstall.give_sub', { crew: p.crew || '' }),
-          h('button', { class: 'btn ter', onclick: () => { shut(); S.ap = 'crew'; (S.fold = S.fold || {}).members = true; S.jump = 'fold-members'; refresh(); } }, t('uninstall.give_btn'))) : null;
-        if (!await dialog({ danger: true, title: t('uninstall.title'), text: t('uninstall.confirm', { device: dev }), first,
-          list: [t('uninstall.l1'), t('uninstall.l2', { device: dev }), st.platform === 'windows' && t('uninstall.l_firewall'), stays].filter(Boolean), ok: t('uninstall.btn'), hold: true })) return;
-        // One run: leaving the crew's network can take up to 20 seconds, and the button must not start a second one.
-        if (S.uninstalling) return;
-        S.uninstalling = true;
-        msg(t('uninstall.busy'), 'danger');
-        const r = await api('POST', '/api/uninstall', {});
-        if (r.error) { S.uninstalling = false; return msg(errText(r.error), true); }
-      } }, t('uninstall.btn'))))));
+      h('button', { class: 'btn ter dangerbtn', onclick: () => uninstallAsk(st) }, t('uninstall.btn'))))));
   // Grinding Gear Games asks apps for its game to say so where people see it; the dashboard's foot and the README do,
   // the app window did not (found by the infrastructure session, 27.12.).
   out.push(h('p', { class: 'hlp' }, t('ap.notice')));
@@ -4693,6 +4703,11 @@ async function refresh(quietly) {
     const id = S.jump;
     S.jump = '';
     showPart(id);
+  }
+  if (st.uninstall_asked && !S.uninstallAsked) { // chosen in Windows' list of installed apps
+    S.uninstallAsked = true; // one question, though the page is drawn anew behind it
+    api('POST', '/api/uninstall/asked', {});
+    uninstallAsk(st).finally(() => { S.uninstallAsked = false; });
   }
 }
 

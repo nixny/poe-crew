@@ -71,11 +71,12 @@ type app struct {
 	updateReady string       // version downloaded and verified, installed at the next start
 	updateBusy  bool         // a download is running
 	// updateLooked: when the app last looked for an update; updateLook makes it look now (lookSoon).
-	updateLooked time.Time
-	updateLook   chan struct{}
-	updateDone   int64 // download progress
-	updateTotal  int64
-	updateErr    string
+	updateLooked   time.Time
+	updateLook     chan struct{}
+	uninstallAsked bool  // the page is to ask whether to uninstall (install.go)
+	updateDone     int64 // download progress
+	updateTotal    int64
+	updateErr      string
 
 	p2p      *p2pRun           // crew without a server, when on
 	ghost    *p2pRun           // a crew this player deleted, still passing the deletion on (p2pghost.go)
@@ -240,6 +241,8 @@ func (a *app) startUI() (string, error) {
 	mux.HandleFunc("POST /api/overlay/test", a.api(a.handleOverlayTest))
 	mux.HandleFunc("POST /api/webview2/install", a.api(a.handleWebView2Install))
 	mux.HandleFunc("POST /api/update/download", a.api(a.handleUpdateDownload))
+	mux.HandleFunc("POST /api/install/seen", a.api(a.handleInstallSeen))
+	mux.HandleFunc("POST /api/uninstall/asked", a.api(a.handleUninstallAsked))
 	mux.HandleFunc("POST /api/update/look", a.api(a.handleUpdateLook))
 	mux.HandleFunc("POST /api/obs-links", a.api(a.handleObsKeep))
 	srv := &http.Server{Handler: a.hostCheck(mux), ReadHeaderTimeout: 5 * time.Second}
@@ -505,50 +508,52 @@ func (a *app) handleState(w http.ResponseWriter, r *http.Request) any {
 		a.logAgain = nil
 	}
 	return map[string]any{
-		"version":       a.version,
-		"server":        a.set.Server,
-		"logged_in":     a.set.Token != "",
-		"logging_in":    a.loggingIn,
-		"me":            withoutFellows(a.me),
-		"game":          map[string]bool{"running": playing, "known": known},
-		"resting":       !awake, // nothing is connected until the game starts (live.go)
-		"last_beat":     beat,
-		"error":         a.lastErr,
-		"p2p":           p2pState,
-		"p2p_name":      a.set.P2PName, // the player's name in a crew without a server, also while that crew does not run
-		"discord":       a.discordView(),
-		"solo":          map[string]any{"on": a.set.Solo, "running": a.solo != nil, "busy": a.soloBusy},
-		"log_file":      a.logFile,
-		"log_looked":    a.logLooked,
-		"log_read":      a.logAgain,
-		"log_path":      a.set.LogPath,
-		"last_event":    a.lastEvent,
-		"overlay":       a.set.Overlay,
-		"watcher":       a.set.Watcher,
-		"char_seen":     a.set.CharSeen, // notices of found characters the player closed (handleCharSeen)
-		"overlay_style": a.set.OverlayStyle,
-		"overlay_look":  a.overlayLookView(),
-		"any_time":      a.set.OverlayAnyTime,
-		"welcome_seen":  a.set.WelcomeSeen,
-		"support":       supportURL != "", // the developer's Discord invitation (report.go)
-		"last_char":     a.set.LastChar,
-		"dash_url":      dashURL(),     // the local dashboard (OBS on this PC opens its page there)
-		"obs_links":     a.set.ObsKept, // the links made here, to copy them again (dashobs.go)
-		"tray":          trayRunning(),
-		"quit_on_close": a.set.QuitOnClose,
-		"ui_sound":      !a.set.UISoundOff, // the app's click sounds and trackpad pulses (web/klick.js)
-		"ui_haptic":     !a.set.UIHapticOff,
-		"autostart":     autostartAvailable() && a.set.Autostart,
-		"autostart_ok":  autostartAvailable(),
-		"webview2":      webView2Version(),
-		"self_update":   assetName() != "",
-		"app_copy":      appCopy(),  // macOS runs a read-only copy: no updates until the player moves the app
-		"app_loose":     appLoose(), // it works, but lies in "downloads" or on the "desktop"
-		"update_mode":   a.set.UpdateMode,
-		"lang":          a.set.Lang,
-		"onboarded":     a.set.Onboarded,
-		"wizard_open":   wizardOpen, // the assistant was begun and not finished: nothing is live until it is (wizardtx.go)
-		"platform":      runtime.GOOS,
+		"version":         a.version,
+		"server":          a.set.Server,
+		"logged_in":       a.set.Token != "",
+		"logging_in":      a.loggingIn,
+		"me":              withoutFellows(a.me),
+		"game":            map[string]bool{"running": playing, "known": known},
+		"resting":         !awake, // nothing is connected until the game starts (live.go)
+		"last_beat":       beat,
+		"error":           a.lastErr,
+		"p2p":             p2pState,
+		"p2p_name":        a.set.P2PName, // the player's name in a crew without a server, also while that crew does not run
+		"discord":         a.discordView(),
+		"solo":            map[string]any{"on": a.set.Solo, "running": a.solo != nil, "busy": a.soloBusy},
+		"log_file":        a.logFile,
+		"log_looked":      a.logLooked,
+		"log_read":        a.logAgain,
+		"log_path":        a.set.LogPath,
+		"last_event":      a.lastEvent,
+		"overlay":         a.set.Overlay,
+		"watcher":         a.set.Watcher,
+		"char_seen":       a.set.CharSeen, // notices of found characters the player closed (handleCharSeen)
+		"overlay_style":   a.set.OverlayStyle,
+		"overlay_look":    a.overlayLookView(),
+		"any_time":        a.set.OverlayAnyTime,
+		"welcome_seen":    a.set.WelcomeSeen,
+		"support":         supportURL != "", // the developer's Discord invitation (report.go)
+		"last_char":       a.set.LastChar,
+		"installed_from":  a.set.InstalledFrom, // the download, which can be deleted now (install.go)
+		"uninstall_asked": a.uninstallAsked,
+		"dash_url":        dashURL(),     // the local dashboard (OBS on this PC opens its page there)
+		"obs_links":       a.set.ObsKept, // the links made here, to copy them again (dashobs.go)
+		"tray":            trayRunning(),
+		"quit_on_close":   a.set.QuitOnClose,
+		"ui_sound":        !a.set.UISoundOff, // the app's click sounds and trackpad pulses (web/klick.js)
+		"ui_haptic":       !a.set.UIHapticOff,
+		"autostart":       autostartAvailable() && a.set.Autostart,
+		"autostart_ok":    autostartAvailable(),
+		"webview2":        webView2Version(),
+		"self_update":     assetName() != "",
+		"app_copy":        appCopy(),  // macOS runs a read-only copy: no updates until the player moves the app
+		"app_loose":       appLoose(), // it works, but lies in "downloads" or on the "desktop"
+		"update_mode":     a.set.UpdateMode,
+		"lang":            a.set.Lang,
+		"onboarded":       a.set.Onboarded,
+		"wizard_open":     wizardOpen, // the assistant was begun and not finished: nothing is live until it is (wizardtx.go)
+		"platform":        runtime.GOOS,
 		"update": map[string]any{
 			"available":    updateVersion(a.update),
 			"ready":        a.updateReady,

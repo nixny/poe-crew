@@ -35,6 +35,14 @@ func singleInstance(settingsPath string) bool {
 	return true
 }
 
+// releaseInstance lets another start of the app take over: the installed one, started by the download (install.go).
+func releaseInstance() {
+	if instanceMutex != 0 {
+		windows.CloseHandle(instanceMutex)
+		instanceMutex = 0
+	}
+}
+
 var pFindWindowW, pSetForegroundWindow = user32.NewProc("FindWindowW"), user32.NewProc("SetForegroundWindow")
 var pAllowSetForegroundWindow, pGetForegroundWindow = user32.NewProc("AllowSetForegroundWindow"), user32.NewProc("GetForegroundWindow")
 
