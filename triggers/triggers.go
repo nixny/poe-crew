@@ -365,8 +365,11 @@ var baseClasses = map[string]bool{"Warrior": true, "Ranger": true, "Witch": true
 
 // Ascended tells whether a character went from a base class to an ascendancy (version 1: the level line's class).
 func Ascended(oldClass, newClass string) bool {
-	return baseClasses[oldClass] && newClass != "" && !baseClasses[newClass]
+	return baseClasses[oldClass] && Ascendancy(newClass)
 }
+
+// Ascendancy tells whether a class is one a character ascends to.
+func Ascendancy(class string) bool { return class != "" && !baseClasses[class] }
 
 // ForAscend is the card for an ascendancy.
 func ForAscend(class string) Card { return Card{Kind: "ascend", Area: class, Tone: "progress"} }

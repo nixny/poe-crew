@@ -35,6 +35,7 @@ const feedMax = crewstate.FeedMax
 
 func (s *Server) eventRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v2/app/events", s.wrapMax(auth, maxEvents, s.handleEvents))
+	mux.HandleFunc("POST /api/v2/app/events/history", s.wrapMax(auth, maxEvents, s.handlePast)) // past.go
 	mux.HandleFunc("GET /api/v2/crew/feed", s.wrap(inCrew, s.handleFeed))
 	mux.HandleFunc("GET /api/v2/crew/stats", s.wrap(inCrew, s.handleStats))
 	mux.HandleFunc("GET /api/v2/crew/maps", s.wrap(inCrew, s.handleMaps))
@@ -73,6 +74,7 @@ type appEvent struct {
 	Seq       int64          `json:"seq"`
 	At        int64          `json:"at"` // when it happened, by the app's clock (compared with "now" of the same message); 0: now
 	Kind      string         `json:"kind"`
+	Line      string         `json:"line"` // the mark of the log line (past.go); none from apps until test.11
 	Character string         `json:"character"`
 	Class     string         `json:"class"`
 	Level     int            `json:"level"`
@@ -112,6 +114,9 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request, c *reqCtx)
 		return errBadInput
 	}
 	a := c.acc
+	if a.Lines == nil {
+		a.Lines = map[string]*CharLines{} // from the first event on every line is noted (settleLines)
+	}
 	if a.EventEpoch != in.Epoch { // new installation, reset settings or another PC
 		a.installation(in.Epoch)
 	}
@@ -148,7 +153,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request, c *reqCtx)
 			cr.LastPlayed = now
 		}
 		if e.Kind == "level" || e.Kind == "death" {
-			if _, ok := cleanName(e.Character, 32); !ok {
+			if _, ok := cleanName(e.Character, 32); !ok || a.knownLine(e) {
 				continue
 			}
 		}
@@ -158,6 +163,9 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request, c *reqCtx)
 		m := g.Member(a.ID)
 		it := g.Apply(m, e.event(), at, true, nil)
 		a.Suggested = m.Suggested
+		if e.Kind == "level" || e.Kind == "death" {
+			a.noteLine(e, at)
+		}
 		if it != nil && counts != nil {
 			i := len(counts.Feed)
 			for i > 0 && counts.Feed[i-1].At > it.At { // a late one goes where it belongs

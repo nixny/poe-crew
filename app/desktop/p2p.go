@@ -891,6 +891,47 @@ func (a *app) p2pSettle(run *p2pRun) []p2p.Record {
 	return recs
 }
 
+// errHistoryLater: the crew was not reached yet since the app's start; the lines are to be brought again in a while.
+var errHistoryLater = errors.New("p2p: the crew was not reached yet")
+
+// p2pHistory records deaths and level-ups from the game log read again, at most 500 at a time, and tells how many were
+// new (package p2p: past.go). As with other events of the player's own the crew is asked first what it knows (p2pRecord):
+// nothing is kept here until then, the caller has the log.
+func (a *app) p2pHistory(events []*core.LogEvent) (deaths, levels int, err error) {
+	run := a.p2pNow()
+	if run == nil {
+		return 0, 0, errP2PNotRunning
+	}
+	peers := a.p2pPeers(run)
+	run.mu.Lock()
+	hold := run.holds(run.ways(peers), time.Now())
+	run.mu.Unlock()
+	if hold {
+		a.gate.seen(&a.gate.asked) // at rest the way to the crew is closed
+		a.p2pNudge()
+		return 0, 0, errHistoryLater
+	}
+	lines := map[string][]p2p.PastLine{}
+	for _, e := range events {
+		l := p2p.PastLine{At: e.At, Line: e.Line}
+		switch e.Kind {
+		case "level":
+			if l.Level, l.Class = e.Level, e.Class; e.Level < 1 {
+				continue
+			}
+		case "death":
+			l.AreaID, l.Area = e.AreaID, e.Area
+		default:
+			continue
+		}
+		lines[e.Character] = append(lines[e.Character], l)
+	}
+	recs := a.p2pSettle(run) // the live ones that waited come first
+	past, deaths, levels, err := run.node.AddPast(lines)
+	a.p2pTell(run, peers, append(recs, past...))
+	return deaths, levels, err
+}
+
 // p2pTell sends own events right away when one of them matters for the overlays.
 func (a *app) p2pTell(run *p2pRun, peers []string, recs []p2p.Record) {
 	send, meet := false, false

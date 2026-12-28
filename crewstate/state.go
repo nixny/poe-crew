@@ -27,6 +27,7 @@ type Player struct {
 	LastChar       string   `json:"last_char,omitempty"`        // own character last seen in the log
 	CharSure       bool     `json:"char_sure,omitempty"`        // it plays right now: not back at the choice of characters since
 	DeathsTold     int      `json:"deaths_told,omitempty"`      // the game's answer to /deaths, until it is sure whose it is (told)
+	DeathsToldAt   int64    `json:"deaths_told_at,omitempty"`   // when it answered
 	PlayedTold     int64    `json:"played_told,omitempty"`      // likewise to /played, in seconds
 	StreakN        int      `json:"streak_n,omitempty"`         // current death streak (package triggers)
 	StreakAt       int64    `json:"streak_at,omitempty"`        // time of its last death
@@ -125,7 +126,9 @@ type Char struct {
 	DeathsBy map[string]int `json:"deaths_by,omitempty"`
 	Played   int64          `json:"played,omitempty"`
 	// DeathsWhole: Deaths went by the game's own number once (/deaths), so none from before is missing in it.
-	DeathsWhole bool `json:"deaths_whole,omitempty"`
+	// WholeAt: when that was, 0 if not known (from before 28.12.).
+	DeathsWhole bool  `json:"deaths_whole,omitempty"`
+	WholeAt     int64 `json:"whole_at,omitempty"`
 }
 
 // Crew is what the crew as a whole remembers between events.

@@ -184,7 +184,7 @@ func (s *Server) handleCharacters(w http.ResponseWriter, r *http.Request, c *req
 		}
 		return nil
 	}
-	seen := map[string]bool{}
+	seen, renamed := map[string]bool{}, map[string]string{}
 	var main *Character
 	for _, row := range in.Characters {
 		name, ok := cleanName(row.Name, 32)
@@ -205,6 +205,7 @@ func (s *Server) handleCharacters(w http.ResponseWriter, r *http.Request, c *req
 			}
 			out = append(out, ch)
 		} else if !strings.EqualFold(ch.Name, name) { // renamed by id: the new name must be free
+			renamed[strings.ToLower(ch.Name)] = strings.ToLower(name)
 			for _, o := range out {
 				if o != ch && strings.EqualFold(o.Name, name) {
 					return fail(http.StatusBadRequest, "character.duplicate")
@@ -241,6 +242,7 @@ func (s *Server) handleCharacters(w http.ResponseWriter, r *http.Request, c *req
 		}
 	}
 	c.acc.Characters = out
+	c.acc.renameLines(renamed)
 	fixMain(c.acc)
 	s.dropSuggestions(c.acc)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
@@ -261,6 +263,7 @@ func (s *Server) handleCharacterRemove(w http.ResponseWriter, r *http.Request, c
 	for _, ch := range c.acc.Characters {
 		if !found && (in.ID != "" && ch.ID == in.ID || in.ID == "" && in.Name != "" && strings.EqualFold(ch.Name, in.Name)) {
 			found = true
+			delete(c.acc.Lines, strings.ToLower(ch.Name))
 			continue
 		}
 		rest = append(rest, ch)

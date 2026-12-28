@@ -866,6 +866,9 @@ func (s *Server) handleClaimV1(w http.ResponseWriter, r *http.Request, c *reqCtx
 			c.acc.Characters = append(c.acc.Characters, ch)
 		}
 	}
+	for _, ch := range old.Characters { // version 1 counted until the import, without marks
+		c.acc.linesOf(ch.Name).unmarked(1, old.Created)
+	}
 	mainSet := false
 	for _, ch := range c.acc.Characters {
 		if ch.Main {

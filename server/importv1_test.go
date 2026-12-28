@@ -476,9 +476,9 @@ func TestImportV1Way(t *testing.T) {
 	want("Cleo's deaths in the history", by["Cleo"].DeathsBy, map[string]int{"a1": 1, "a2": 1, "a6": 1, "maps": 3})
 	want("Cleo's parts", by["Cleo"].DeathsPart, crewstate.Parts{Campaign: 3, Endgame: 3})
 	// Done in spite of the missing act; the times next to the gap are nobody's.
-	want("Cleo's campaign", by["Cleo"].Camp, crewstate.Camp{Secs: 59000, Done: true, Acts: map[string]int64{"1": 7000, "2": 9000, "3": 14000}, Level: 65})
+	want("Cleo's campaign", by["Cleo"].Camp, crewstate.Camp{Secs: 59000, Done: true, Acts: map[string]int64{"1": 7000, "2": 9000, "3": 14000}, Level: 65, Deaths: 3})
 	want("Dina's deaths", accs["Dina"].Characters[0].DeathsBy, map[string]int{"a1": 1, "a2": 1, "maps": 1})
-	want("Dina's campaign", by["Dina"].Camp, crewstate.Camp{Secs: 52000, Acts: map[string]int64{"1": 26000}})
+	want("Dina's campaign", by["Dina"].Camp, crewstate.Camp{Secs: 52000, Acts: map[string]int64{"1": 26000}, Deaths: 2})
 	// How far a map was above the character: by the level noted next, not the old one before the gap.
 	want("above the character", []int{by["Cleo"].Maps.AheadBest, by["Dina"].Maps.AheadBest}, []int{76 - 65, 76 - 20})
 	want("the places", []int{by["Cleo"].Rank, by["Dina"].Rank}, []int{1000, 2})

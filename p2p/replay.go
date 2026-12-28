@@ -138,9 +138,16 @@ func webLink(u string) string {
 // step applies one recorded event that counts at time at.
 func (rp *replayed) step(player string, at int64, r Record) {
 	rp.at, rp.playerAt[player] = max(rp.at, at), at
-	rp.lastAt[player] = max(rp.lastAt[player], r.At)
 	var e Event
-	if r.Decode(&e) != nil {
+	err := r.Decode(&e)
+	if err == nil && e.Type == "past" { // read from the log later: it says nothing about now
+		if m := rp.game.Member(player); m != nil {
+			rp.game.Past(m, e.past(), at)
+		}
+		return
+	}
+	rp.lastAt[player] = max(rp.lastAt[player], r.At)
+	if err != nil {
 		return
 	}
 	rp.afk[player] = e.Type == "afk" && e.Value == 1 // anything else the player does means they are back

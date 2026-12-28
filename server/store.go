@@ -62,12 +62,14 @@ type Account struct {
 	LastSeen   int64              `json:"last_seen"`
 	AppVersion string             `json:"app_version,omitempty"` // last app version seen, for the crew's version list
 	Suggested  []*Character       `json:"suggested,omitempty"`   // characters the app saw in the game log, not added yet
-	EventEpoch string             `json:"event_epoch,omitempty"` // app installation that numbers the events
-	EventSeq   int64              `json:"event_seq,omitempty"`   // last event number counted (duplicates are ignored)
-	EventPast  []EventCount       `json:"event_past,omitempty"`  // the same of the player's other PCs, the last used at the end
-	EventAt    int64              `json:"event_at,omitempty"`    // when the last event happened: a player's events keep their order
-	PlayingAt  int64              `json:"playing_at,omitempty"`  // last heartbeat with the game running (crew bar: "spielt")
-	AFK        bool               `json:"afk,omitempty"`         // that heartbeat said: away from keyboard (crew bar: "afk")
+	// Lines: the lines of the game log that are in the characters' numbers, by name in lower case (past.go).
+	Lines      map[string]*CharLines `json:"lines"`
+	EventEpoch string                `json:"event_epoch,omitempty"` // app installation that numbers the events
+	EventSeq   int64                 `json:"event_seq,omitempty"`   // last event number counted (duplicates are ignored)
+	EventPast  []EventCount          `json:"event_past,omitempty"`  // the same of the player's other PCs, the last used at the end
+	EventAt    int64                 `json:"event_at,omitempty"`    // when the last event happened: a player's events keep their order
+	PlayingAt  int64                 `json:"playing_at,omitempty"`  // last heartbeat with the game running (crew bar: "spielt")
+	AFK        bool                  `json:"afk,omitempty"`         // that heartbeat said: away from keyboard (crew bar: "afk")
 	// What the game log told about the player (package crewstate: last area, streaks, campaign, endgame).
 	crewstate.Player
 	// V1: a player taken over from version 1 (importv1.go). On an unclaimed account (DiscordID "v1:…") it holds what
@@ -370,6 +372,7 @@ func (s *Server) settleOld() {
 		}
 	}
 	for _, a := range s.st.Accounts { // imported before 24.12.
+		a.settleLines(s.now().Unix())
 		if a.V1 != nil {
 			if raw := withoutPins(a.V1.Raw); len(raw) != len(a.V1.Raw) {
 				a.V1.Raw, s.dirty = raw, true

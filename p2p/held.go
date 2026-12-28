@@ -104,6 +104,11 @@ func (s *Store) gaveBack(e Event) {
 	s.rp = nil
 	s.held = slices.DeleteFunc(s.held, func(h Record) bool {
 		_, same := lineIn([]Record{h}, e)
+		for _, l := range e.Past {
+			if !same {
+				_, same = lineIn([]Record{h}, Event{Type: l.kind(), Line: l.Line})
+			}
+		}
 		return same
 	})
 }

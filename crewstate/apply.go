@@ -94,7 +94,7 @@ func (g *Game) apply(m *Member, e Event, at int64, roll bool, cards []triggers.C
 			g.leave(m, at)
 		}
 		// Back at the choice of characters: whoever plays next, no line has named them yet.
-		p.CharSure, p.DeathsTold, p.PlayedTold = false, 0, 0
+		p.CharSure, p.DeathsTold, p.DeathsToldAt, p.PlayedTold = false, 0, 0, 0
 		return nil
 	case "area_name":
 		p.LastArea = clip(e.Area, 60)
@@ -106,7 +106,7 @@ func (g *Game) apply(m *Member, e Event, at int64, roll bool, cards []triggers.C
 		}
 	case "deaths":
 		if e.Value > 0 && e.Value <= maxDeathsTold {
-			p.DeathsTold = int(e.Value)
+			p.DeathsTold, p.DeathsToldAt = int(e.Value), at
 			m.told()
 		}
 	case "counters":
@@ -168,12 +168,7 @@ func (g *Game) own(m *Member, e Event, at int64, roll bool, cards []triggers.Car
 		if g.Crew != nil {
 			g.Crew.History.death(DeathRec{At: at, Acc: m.ID, Part: PartOf(areaID, p.ActBest), Act: GamePart(areaID), Area: area})
 		}
-		if _, ok := p.AreaDeaths[area]; area != "" && (ok || len(p.AreaDeaths) < maxAreas) {
-			if p.AreaDeaths == nil {
-				p.AreaDeaths = map[string]int{}
-			}
-			p.AreaDeaths[area]++
-		}
+		p.diedIn(area)
 	}
 	if g.Crew == nil {
 		return nil
@@ -219,6 +214,16 @@ func (g *Game) own(m *Member, e Event, at int64, roll bool, cards []triggers.Car
 	}
 	return &FeedItem{At: at, Account: m.ID, Character: ch.Name, Kind: e.Kind, Level: ch.Level, Class: ch.Class,
 		Area: area, Cards: cards, News: news}
+}
+
+// diedIn counts a death in an area.
+func (p *Player) diedIn(area string) {
+	if _, ok := p.AreaDeaths[area]; area != "" && (ok || len(p.AreaDeaths) < maxAreas) {
+		if p.AreaDeaths == nil {
+			p.AreaDeaths = map[string]int{}
+		}
+		p.AreaDeaths[area]++
+	}
 }
 
 // roasted notes a roast of the current round, once: only that round is kept.
@@ -630,12 +635,12 @@ func (m *Member) told() {
 		return
 	}
 	if p.DeathsTold > 0 {
-		ch.Deaths, ch.DeathsWhole = max(ch.Deaths, p.DeathsTold), true
+		ch.Deaths, ch.DeathsWhole, ch.WholeAt = max(ch.Deaths, p.DeathsTold), true, p.DeathsToldAt
 	}
 	if p.PlayedTold > 0 {
 		ch.Played = p.PlayedTold
 	}
-	p.DeathsTold, p.PlayedTold = 0, 0
+	p.DeathsTold, p.DeathsToldAt, p.PlayedTold = 0, 0, 0
 }
 
 // note takes over what a level-up or death says about the character.
@@ -652,14 +657,16 @@ func (ch *Char) note(e Event, at int64, areaID string) {
 	}
 }
 
-// Reached remembers when level was first reached.
-func (ch *Char) Reached(level int, at int64) {
+// Reached remembers when level was first reached, and tells whether nothing said so before.
+func (ch *Char) Reached(level int, at int64) bool {
 	for len(ch.LevelAt) < level {
 		ch.LevelAt = append(ch.LevelAt, 0)
 	}
-	if ch.LevelAt[level-1] == 0 {
+	was := ch.LevelAt[level-1]
+	if was == 0 || at < was {
 		ch.LevelAt[level-1] = at
 	}
+	return was == 0
 }
 
 // Died counts a death in a part of the game.

@@ -550,7 +550,11 @@ func lineIn(ev []Record, e Event) (Record, bool) {
 			continue
 		}
 		var old Event
-		if ev[i].Decode(&old) == nil && old.Line == e.Line && old.Type == e.Type {
+		if ev[i].Decode(&old) != nil {
+			continue
+		}
+		if old.Line == e.Line && old.Type == e.Type ||
+			slices.ContainsFunc(old.Past, func(l PastLine) bool { return l.Line == e.Line && l.kind() == e.Type }) {
 			return ev[i], true
 		}
 	}

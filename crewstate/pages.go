@@ -36,6 +36,8 @@ type Camp struct {
 	Acts map[string]int64 `json:"acts"`
 	// Level: the highest of the player's characters when the campaign was done (0: not done or not known).
 	Level int `json:"level,omitempty"`
+	// Deaths: the campaign deaths the app was there for, for a rate over Secs (of all time, whatever the page asks for).
+	Deaths int `json:"deaths"`
 }
 
 // Streak is a death streak: deaths at most triggers.StreakWindow apart.
@@ -254,6 +256,9 @@ func (g *Game) StatsFor(q StatsQuery) Stats {
 		x.Hours.Deaths[hour(d.At)]++
 		if d.At >= today {
 			x.Today.Deaths++
+		}
+		if d.Part != "endgame" && !d.Old {
+			x.Camp.Deaths++
 		}
 		if d.At < q.Since {
 			continue

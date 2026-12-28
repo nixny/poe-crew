@@ -245,6 +245,8 @@ type Event struct {
 	// Line marks the line of the player's game log this was found in (core.LineMark). An app that ended hard may read
 	// lines again: one event of a type per line (Node.AddEventAt). None: not from the log.
 	Line string `json:"line,omitempty"`
+	// Past (type "past"): lines of the log from before the app was there, of Character (past.go).
+	Past []PastLine `json:"past,omitempty"`
 	// Cards: what the crew sees and hears for a death or level-up, rolled by the app of the player it happened to
 	// (package triggers); the others play exactly that. None: no card.
 	Cards []triggers.Card `json:"cards,omitempty"`

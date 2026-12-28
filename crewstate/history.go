@@ -30,6 +30,7 @@ type DeathRec struct {
 	Part string `json:"p"`
 	Act  string `json:"g,omitempty"`
 	Area string `json:"r,omitempty"`
+	Old  bool   `json:"o,omitempty"` // read from the log later (Game.Past): the time played back then is not known
 }
 
 // RunRec is one map run.
