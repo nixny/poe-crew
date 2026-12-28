@@ -164,10 +164,10 @@ func TestSettings(t *testing.T) {
 }
 
 // The app's profile carries what its pages decide on: a crew from version 1 waiting to be taken over (the
-// assistant's third choice), whether this account may found a crew, and the characters' class and level.
+// assistant's third choice), whether this account may found a crew, the characters' class and level, and the picture.
 func TestMeCarriesV1AndCrewRights(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"id":"a1","name":"nixny","crew":null,"v1_open":true,"can_create_crew":false,
+		w.Write([]byte(`{"id":"a1","name":"nixny","avatar":"/avatars/a1.png","crew":null,"v1_open":true,"can_create_crew":false,
 			"characters":[{"name":"NixnyRonin","class":"Invoker","level":92,"main":true}]}`))
 	}))
 	defer srv.Close()
@@ -179,7 +179,7 @@ func TestMeCarriesV1AndCrewRights(t *testing.T) {
 		t.Fatalf("me %+v", m)
 	}
 	b, _ := json.Marshal(m) // as the app page gets it in its state
-	if !strings.Contains(string(b), `"v1_open":true`) || !strings.Contains(string(b), `"can_create_crew":false`) {
+	if !strings.Contains(string(b), `"v1_open":true`) || !strings.Contains(string(b), `"can_create_crew":false`) || !strings.Contains(string(b), `"avatar":"/avatars/a1.png"`) {
 		t.Fatalf("state %s", b)
 	}
 }

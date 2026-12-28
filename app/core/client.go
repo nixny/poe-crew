@@ -192,6 +192,9 @@ type Me struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	Lang string `json:"lang"`
+	// Avatar: the player's own picture on the server, else the address of their Discord picture. The setup guide
+	// shows it; without the field here the page never saw it.
+	Avatar string `json:"avatar,omitempty"`
 	// Discord: the account signed in with Discord (not by a test name, not solo). The app page says so and offers
 	// the name as contact for a report; without the field here the page never saw it.
 	Discord bool `json:"discord,omitempty"`

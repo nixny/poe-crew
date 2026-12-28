@@ -42,7 +42,8 @@ Tasten im Spiel: `Shift+F8` Overlay, `Shift+F9` Ton, `Shift+F10` Menü. Alle dre
 1. **Laden:** Klick oben auf „Download für Mac“, öffne die Datei und zieh **Crew** auf „Programme“.
 2. **Starten:** Doppelklick auf Crew in „Programme“. Beim ersten Mal hält macOS die App an, weil sie nicht von Apple
    beglaubigt ist. Schließ die Meldung und gib Crew unter **Systemeinstellungen → Datenschutz & Sicherheit** mit
-   **Dennoch öffnen** frei ([Schritt für Schritt](docs/de/installieren.md#mac)).
+   **Dennoch öffnen** frei ([Schritt für Schritt](docs/de/installieren.md#mac)). Auf einem englischen Mac heißt das
+   **System Settings → Privacy & Security** und **Open Anyway**.
 3. **Einrichten und spielen:** Ein Assistent führt durch den Rest. Danach findest du Crew oben in der Menüleiste.
 
 ### Es klappt etwas nicht?
