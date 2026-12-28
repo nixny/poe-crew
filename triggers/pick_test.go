@@ -26,7 +26,7 @@ func TestPick(t *testing.T) {
 		Pick(cs, files, st, list, list, 0, rnd)
 		return cs[0]
 	}
-	// Only a song brings a GIF, and only songs, fun sounds and playlists are the crew's: the rest is the app's own sound.
+	// Only the occasion of a song brings a GIF, and only songs, fun sounds and playlists are the crew's: the rest is the app's own sound.
 	for _, c := range []Card{{Kind: "death"}, {Kind: "death", Milestone: 35, Tone: "gong"}, {Kind: "level"}, {Kind: "act"}, {Kind: "ascend"},
 		{Kind: "streak", Count: 5}, {Kind: "record", Msg: "best"}, {Kind: "record", Msg: "crown"}, {Kind: "crash"}, {Kind: "map", Count: 3, Own: true},
 		{Kind: "map", Msg: "deadly"}, {Kind: "overtake", Msg: "overtaken"}} {
@@ -93,7 +93,7 @@ func TestPick(t *testing.T) {
 	}
 }
 
-// Every occasion has GIFs of its own, and the hundreds and the levels have stages. Without a song there is none.
+// Every occasion has GIFs of its own, and the hundreds and the levels have stages. It comes also where the crew has no song.
 func TestGifStages(t *testing.T) {
 	songs := []File{{Sum: "d", List: "song_death"}, {Sum: "g", List: "song_good"}}
 	pick := func(c Card, level int, files ...File) Card {
@@ -110,7 +110,7 @@ func TestGifStages(t *testing.T) {
 		if got := pick(c, level, append(gifs, songs...)...); got.Gif != want || got.File == "" {
 			t.Errorf("%+v, level %d: %+v, want %s", c, level, got, want)
 		}
-		if got := pick(c, level, gifs...); got.Gif != "" || got.File != "" || got.Song != "" || (got.Tone == "gong") != (want == "tod35") {
+		if got := pick(c, level, gifs...); got.Gif != want || got.File != "" || got.Song != "" || (got.Tone == "gong") != (want == "tod35") {
 			t.Errorf("%+v without a song: %+v", c, got)
 		}
 	}

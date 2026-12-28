@@ -34,6 +34,13 @@ func TestSoundPrefsTune(t *testing.T) {
 	if got := off.tune(song, false); got.Song != "" || got.File != "" || got.Gif != "" || got.Silent {
 		t.Errorf("music off: the card keeps a song, its file or its GIF, or went silent: %+v", got)
 	}
+	// A crew without songs: its card has the GIF alone. It goes too, but not from the media page's test of a GIF.
+	if got := off.tune(triggers.Card{Kind: "death", Tone: "gong", Gif: "giphy:abc", GifAlt: "std:x"}, false); got.Gif != "" || got.GifAlt != "" || got.Tone != "gong" {
+		t.Errorf("music off, a GIF without a song: %+v", got)
+	}
+	if got := off.tune(triggers.Card{Kind: "test", Gif: "abc"}, false); got.Gif != "abc" {
+		t.Errorf("music off, a GIF is tried out: %+v", got)
+	}
 	if got := off.tune(fun, false); got.Fun || got.File != "" {
 		t.Errorf("fun sounds off: %+v", got)
 	}

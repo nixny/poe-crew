@@ -8,7 +8,7 @@ import (
 // The crew's media in two themes, deaths and good news (decided 24.12.: 37 lists were too many, and a file is used again
 // for everything of its pool). Each list has a kind and a mode that says how a file is chosen when it plays. Uploads go
 // straight into a list; the old "slots" are these list IDs. Playlists are named by the crew: "streak:<name>" and
-// "mapserie:<name>". Every other sound is the app's own, and a GIF comes only with a song.
+// "mapserie:<name>". Every other sound is the app's own. A GIF comes where a song does, also if the crew has none.
 
 // Mode is how a list's files are chosen.
 type Mode string
@@ -18,7 +18,7 @@ const (
 	Pool     Mode = "pool"     // random in turn without repeating (random fun sounds: by sort)
 	Songs    Mode = "songs"    // random, a song just played waits two draws
 	Playlist Mode = "playlist" // in order of the file names (01-…, 02-…): clip n for the n-th step
-	Gifs     Mode = "gifs"     // random GIF of the stage (only with a song); at most GifMax
+	Gifs     Mode = "gifs"     // random GIF of the stage (where a song comes); at most GifMax
 )
 
 // List is one list of a theme.

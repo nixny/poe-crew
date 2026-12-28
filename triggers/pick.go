@@ -66,7 +66,8 @@ func gifStage(c *Card, level int) string {
 // MapListFrom is the length of a clean map streak at which a playlist may come up (nixny, 24.12.; version 1: 5).
 const MapListFrom = 10
 
-// Pick fills in the crew's own files for the cards: songs avoid the last ones played and bring a GIF; the random fun
+// Pick fills in the crew's own files for the cards: songs avoid the last ones played; their occasion brings a GIF, also
+// where the crew has no song for it (nixny, 28.12.: "soll das gif trotzdem kommen"); the random fun
 // sound goes through its sorts in turn; playlists play clip n for the n-th step.
 // streakList / mapList: the playlist the current streak already plays ("" = none yet). level: the player's level.
 func Pick(cards []Card, files []File, st *PickState, streakList, mapList string, level int, rnd Rand) {
@@ -105,13 +106,12 @@ func Pick(cards []Card, files []File, st *PickState, streakList, mapList string,
 		c := &cards[i]
 		if c.Song != "" {
 			c.File = pickSong(c.Song, byList, st, r)
-			if c.File == "" { // what is in the lists plays: with no song there, the occasion has its plain tone and no GIF
+			stage := gifStage(c, level)
+			if c.File == "" { // what is in the lists plays: with no song there, the occasion has its plain tone
 				if c.Song = ""; c.Kind == "death" && c.Milestone%100 != 0 && c.Milestone != 69 {
 					c.Tone = "gong" // as without the roll for a song (ForDeath)
 				}
-				continue
 			}
-			stage := gifStage(c, level)
 			if l := byList[stage]; len(l) > 0 {
 				c.Gif = l[r.pick(len(l))].Sum
 				c.GifAlt = standIn(c.Gif, stage, files)

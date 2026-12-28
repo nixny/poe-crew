@@ -15,7 +15,7 @@ import (
 var allOff = media.StdOff{media.StdGifs, media.StdLines, media.StdSounds}
 
 // The crew's setting "only our own" (nixny, 27.12.): the cards still come, but nothing the app brings along goes with
-// them. A card with a file of the crew's keeps it; one without is a plain, soundless card with no song and no GIF; a
+// them. A card with a file of the crew's keeps it; one without is soundless, with the crew's GIF if there is one; a
 // standard line is neither shown nor read, a line of the crew's own stays.
 func TestCardsWithoutTheAppsOwn(t *testing.T) {
 	a := testApp(t)
@@ -52,8 +52,8 @@ func TestCardsWithoutTheAppsOwn(t *testing.T) {
 	if e := off[1]; e.Sound != song || e.Song != "death" || e.Gif != "" || e.Line != nil {
 		t.Errorf("own song without a GIF: no animation of the app's, no standard line: %+v", e)
 	}
-	if e := off[2]; e.Song != "" || e.Gif != "" || e.Sound != "" {
-		t.Errorf("no song of its own: a plain card, and no GIF without a song: %+v", e)
+	if e := off[2]; e.Song != "" || e.Gif != gif || e.Sound != "" {
+		t.Errorf("no song of its own: no song, and the GIF comes all the same: %+v", e)
 	}
 	if e := off[3]; e.Kind != "death" || e.Tone != "death" || e.Silent {
 		t.Errorf("a plain card stays a card (the overlay plays nothing for it): %+v", e)
@@ -63,7 +63,7 @@ func TestCardsWithoutTheAppsOwn(t *testing.T) {
 	standard := triggers.Card{Kind: "death", Song: "death", File: "std:song-trauer", Gif: "std:gif-the-devil-dances", Line: &triggers.Line{Pot: "death", Idx: 3}}
 	cards = append(cards, standard, triggers.Card{Kind: "level", Song: "level"}, triggers.Card{Kind: "test", Gif: gif})
 	a.setStdOff(media.StdOff{media.StdSounds})
-	if e := show(); !e[0].NoStd || e[0].NoStdGif || e[1].Line == nil || e[2].Song != "" || e[2].Gif != "" || e[5].Song != "" || e[6].Gif != gif {
+	if e := show(); !e[0].NoStd || e[0].NoStdGif || e[1].Line == nil || e[2].Song != "" || e[2].Gif != gif || e[5].Song != "" || e[5].Gif != "builtin" || e[6].Gif != gif {
 		t.Errorf("no sounds of the app's: %+v", e)
 	}
 	a.setStdOff(media.StdOff{media.StdGifs})
@@ -113,8 +113,8 @@ func TestFeedTellsTheCrewsSetting(t *testing.T) {
 }
 
 // A GIF the crew keeps on Giphy reaches the card as it was decided: the overlay fetches it there. It is no file, so
-// it must not be looked up as one. With the crew's switch it stays with a song of the crew's own and goes with the
-// song otherwise, like a file.
+// it must not be looked up as one. With the crew's switch it stays, with a
+// song of the crew's own or without one (nixny, 28.12.).
 func TestGiphyGifReachesTheCard(t *testing.T) {
 	a := testApp(t)
 	song, _ := a.mediaCache().blobs.Put([]byte("the crew's own song"))
@@ -143,7 +143,7 @@ func TestGiphyGifReachesTheCard(t *testing.T) {
 	if e := show(triggers.Card{Kind: "death", Song: "death", File: song, Gif: gif}); e.Gif != gif {
 		t.Errorf("only the crew's own, with its own song: gif %q", e.Gif)
 	}
-	if e := show(triggers.Card{Kind: "death", Song: "death", Gif: gif}); e.Gif != "" || e.Song != "" {
+	if e := show(triggers.Card{Kind: "death", Song: "death", Gif: gif}); e.Gif != gif || e.Song != "" {
 		t.Errorf("only the crew's own, without a song of its own: gif %q song %q", e.Gif, e.Song)
 	}
 }

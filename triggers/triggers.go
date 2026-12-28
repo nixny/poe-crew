@@ -54,7 +54,7 @@ type Card struct {
 	Count     int    `json:"count,omitempty"`     // streak length, crew deaths
 	Milestone int    `json:"milestone,omitempty"` // badge "#35", "#100"
 	Tone      string `json:"tone,omitempty"`      // built-in sound instead of the kind's own, e.g. "gong"
-	Song      string `json:"song,omitempty"`      // death, nice, level, crew: a song (and the GIF of the occasion)
+	Song      string `json:"song,omitempty"`      // death, nice, level, crew: a song (Pick: with the GIF of the occasion)
 	Fun       bool   `json:"fun,omitempty"`       // the crew's random fun sound, if it has one
 	Playlist  bool   `json:"playlist,omitempty"`  // streak: one of the crew's announcer playlists (rolled per streak)
 	Part      string `json:"part,omitempty"`      // act card: act, cruel, interlude, endgame

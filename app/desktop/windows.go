@@ -443,13 +443,13 @@ func (a *app) cardEvents(own bool, me, name, pic, character string, level int, a
 		} else if g := a.mediaSum(c.Gif); g != "" {
 			e.Gif = g
 		}
-		switch {
-		case noSounds && c.Song != "" && e.Sound == "":
-			e.Song, e.Gif = "", "" // no song of the crew's own (or not here yet): a plain card, and no GIF without a song
-		case c.Song != "" && e.Gif == "" && !noGifs && (c.Gif != "" || c.File == ""):
+		if noSounds && e.Sound == "" {
+			e.Song = "" // no song of the crew's own (or not here yet): the GIF comes without one (nixny, 28.12.)
+		}
+		if c.Kind != "test" && e.Gif == "" && !noGifs && (c.Gif != "" || c.Song != "" && c.File == "") {
 			// The built-in animation stands in where a GIF was named and is not there, or where no song was named
 			// at all. A stage the crew emptied stays empty, as the media page says (the infrastructure session).
-			e.Gif = "builtin" // a GIF only comes with a song (design rule)
+			e.Gif = "builtin"
 		}
 		if c.Kind == "test" { // a test card for a file of the starter pack names it in the app's language
 			if it := media.StdOf(cmp.Or(c.File, c.Gif)); it != nil {
@@ -476,15 +476,15 @@ type soundPrefs struct {
 
 // tune applies the player's own choices to one decided card. mine: the card is about the player themselves.
 // Outside the chosen scope the card is silent. A kind of sound switched off is taken from the card, which then
-// plays what it would play without it: no song means no GIF either (a GIF only comes with a song) and the card's
+// plays what it would play without it: no songs means no GIFs either, also where the crew has no song, and the card's
 // short tone; no fun sound or announcer playlist means the app's own tone for the occasion.
 func (p soundPrefs) tune(c triggers.Card, mine bool) triggers.Card {
 	if (p.scope == "me" && !mine) || (p.scope == "others" && mine) {
 		c.Silent = true
 		return c
 	}
-	if p.off["music"] && c.Song != "" {
-		c.Song, c.File, c.Gif = "", "", ""
+	if p.off["music"] && c.Kind != "test" && (c.Song != "" || c.Gif != "") {
+		c.Song, c.File, c.Gif, c.GifAlt = "", "", "", ""
 	}
 	if p.off["fun"] && c.Fun {
 		c.Fun, c.File = false, ""
