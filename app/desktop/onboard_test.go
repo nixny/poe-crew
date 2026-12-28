@@ -2,12 +2,14 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"poecrew/app/core"
 )
@@ -33,6 +35,64 @@ func TestCharFromLog(t *testing.T) {
 	a.charFromLog()
 	if c := a.set.LastChar; c == nil || c.Name != "NixnyRonin" || c.Class != "Invoker" || c.Level != 92 {
 		t.Fatalf("banner character %+v", c)
+	}
+}
+
+// The characters are looked for in the whole log, not only at its end: one of long ago is found behind many megabytes
+// of other lines. Of more than twenty the player's own stay, the ones the log names level after level, and whoever
+// levelled last; the next question reads only what the game wrote since.
+func TestLogCharsFromTheWholeLog(t *testing.T) {
+	line := func(n int, text string) string {
+		return fmt.Sprintf("2026/11/%02d %02d:%02d:%02d %d abc [INFO Client 4242] %s\r\n", 1+n/86400%28, n/3600%24, n/60%60, n%60, n, text)
+	}
+	var b strings.Builder
+	n := 0
+	add := func(text string) { n++; b.WriteString(line(n, text)) }
+	for lv := 2; lv <= 95; lv++ { // a character of long ago
+		add(fmt.Sprintf(": AlterHeld (Titan) is now level %d", lv))
+	}
+	for b.Len() < 9<<20 { // more than the 8 MB that were read before
+		add("[SHADER] something the game says all the time, with the words is now level nowhere near a name")
+	}
+	for i := range 40 { // people who stood nearby, each seen once
+		add(fmt.Sprintf(": Fremder%02d (Witch) is now level %d", i, 20+i))
+	}
+	for lv := 2; lv <= 30; lv++ {
+		add(fmt.Sprintf(": NeuerHeld (Ranger) is now level %d", lv))
+	}
+	add(": Fremder99 (Monk) is now level 3")
+	path := filepath.Join(t.TempDir(), "Client.txt")
+	if err := os.WriteFile(path, []byte(b.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	chars, ok := scanLogChars(path)
+	if took := time.Since(start); took > 20*time.Second { // usually well under a second
+		t.Errorf("reading 9 MB took %v", took)
+	}
+	if !ok || len(chars) != 20 {
+		t.Fatalf("%v, %d characters", ok, len(chars))
+	}
+	has := func(name string, level int) bool {
+		return slices.ContainsFunc(chars, func(c logChar) bool { return c.Name == name && c.Level == level })
+	}
+	if !has("AlterHeld", 95) || !has("NeuerHeld", 30) {
+		t.Errorf("the player's own are missing: %v", chars)
+	}
+	if chars[0].Name != "Fremder99" || chars[1].Name != "NeuerHeld" || chars[len(chars)-1].Name != "AlterHeld" {
+		t.Errorf("order: %v", chars)
+	}
+	// Written since: only that is read, and an unfinished last line waits.
+	f, _ := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
+	f.WriteString(line(n+1, ": AlterHeld (Titan) is now level 96") + strings.TrimRight(line(n+2, ": NeuerHeld (Ranger) is now level 31"), "\r\n"))
+	f.Close()
+	was := logChars.off
+	if chars, _ = scanLogChars(path); chars[0].Name != "AlterHeld" || chars[0].Level != 96 || !has("NeuerHeld", 30) || logChars.off <= was {
+		t.Errorf("after more lines: %v", chars[:3])
+	}
+	os.WriteFile(path, []byte(line(1, ": Ganzneu (Monk) is now level 2")), 0o600) // the game began a new file
+	if chars, _ = scanLogChars(path); len(chars) != 1 || chars[0].Name != "Ganzneu" {
+		t.Errorf("a new, shorter file: %v", chars)
 	}
 }
 

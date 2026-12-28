@@ -5,17 +5,19 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"io"
 	"net/http"
 	"os"
 	"slices"
 	"strings"
+	"sync"
 
 	"poecrew/app/core"
 )
 
 // handleLogCharacters lists the characters of the game log (level lines), newest first, at most 20: the player picks
-// theirs in the assistant. Only the end of a long log is read.
+// theirs in the assistant and in the profile.
 func (a *app) handleLogCharacters(w http.ResponseWriter, r *http.Request) any {
 	a.mu.Lock()
 	userPath := a.set.LogPath
@@ -35,43 +37,84 @@ type logChar struct {
 	Level int    `json:"level"`
 }
 
-// scanLogChars reads the end of the game log (its last 8 MB) once and returns its characters, the last one played
-// first, at most 20.
+// The characters of the game log, kept from one question to the next: the file is read once from its beginning, after
+// that only what the game has written since.
+var logChars struct {
+	mu   sync.Mutex
+	path string
+	off  int64 // read up to here, the end of the last whole line
+	n    int   // level lines so far: the later one has the higher number
+	by   map[string]*logCharSeen
+}
+
+type logCharSeen struct {
+	logChar
+	lines, last int // how many level lines name it, and the number of its last one
+}
+
+var levelLine = []byte(" is now level ") // in every line that tells of a level-up (EnglishLogPatterns); cheap to look for
+
+// scanLogChars returns the characters the game log knows, the one that levelled last first, at most 20.
+//
+// It goes through the whole log: only its last 8 MB were read before, and in a long log a character of last year was
+// not found, with no way left to enter it by hand (found by the design session with a 200 MB log, 28.12.). A line is
+// only parsed if it holds the words of a level-up, so that is quick.
+//
+// The log also has the level-ups of everybody who stood nearby. The player's own characters are those it names most
+// often, level after level, so of more than 20 the ones with the most level lines stay, and the three that levelled
+// last in any case (a character begun today has few lines yet).
 func scanLogChars(path string) ([]logChar, bool) {
-	out := []logChar{}
+	c := &logChars
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	f, err := os.Open(path)
 	if err != nil {
-		return out, false
+		return []logChar{}, false
 	}
 	defer f.Close()
-	if st, err := f.Stat(); err == nil && st.Size() > 8<<20 {
-		f.Seek(st.Size()-8<<20, io.SeekStart)
+	if st, err := f.Stat(); err != nil || path != c.path || st.Size() < c.off { // another file, or it was made shorter
+		c.path, c.off, c.n, c.by = path, 0, 0, map[string]*logCharSeen{}
+	}
+	if _, err := f.Seek(c.off, io.SeekStart); err != nil {
+		return []logChar{}, false
 	}
 	parser, _ := core.NewLogParser(core.EnglishLogPatterns)
-	seen := map[string]int{}
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 64<<10), 1<<20)
-	for sc.Scan() {
-		e := parser.Parse(sc.Text())
+	r := bufio.NewReaderSize(f, 1<<20)
+	for {
+		line, err := r.ReadSlice('\n')
+		if err != nil && err != bufio.ErrBufferFull { // the end, or a last line the game has not finished: next time
+			break
+		}
+		c.off += int64(len(line))
+		if err != nil || !bytes.Contains(line, levelLine) { // a part of a line longer than the buffer is none
+			continue
+		}
+		e := parser.Parse(strings.TrimRight(string(line), "\r\n"))
 		if e == nil || e.Kind != "level" || e.Character == "" {
 			continue
 		}
-		if i, ok := seen[strings.ToLower(e.Character)]; ok {
-			out = append(out[:i], out[i+1:]...)
-			for k, v := range seen {
-				if v > i {
-					seen[k] = v - 1
-				}
-			}
+		c.n++
+		k := strings.ToLower(e.Character)
+		if c.by[k] == nil {
+			c.by[k] = &logCharSeen{}
 		}
-		seen[strings.ToLower(e.Character)] = len(out)
-		out = append(out, logChar{e.Character, e.Class, e.Level})
+		c.by[k].logChar, c.by[k].last = logChar{e.Character, e.Class, e.Level}, c.n
+		c.by[k].lines++
 	}
-	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 { // newest first
-		out[i], out[j] = out[j], out[i]
+	all := make([]*logCharSeen, 0, len(c.by))
+	for _, v := range c.by {
+		all = append(all, v)
 	}
-	if len(out) > 20 {
-		out = out[:20]
+	slices.SortFunc(all, func(a, b *logCharSeen) int { return b.last - a.last }) // who levelled last comes first
+	if len(all) > 20 {
+		rest := all[3:]
+		slices.SortStableFunc(rest, func(a, b *logCharSeen) int { return b.lines - a.lines })
+		all = all[:20]
+		slices.SortFunc(all, func(a, b *logCharSeen) int { return b.last - a.last })
+	}
+	out := make([]logChar, len(all))
+	for i, v := range all {
+		out[i] = v.logChar
 	}
 	return out, true
 }
