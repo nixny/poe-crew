@@ -3384,6 +3384,34 @@ async function perfTick() {
   if (was && perfShape(was) === perfShape(d)) perfPaint(); else refresh(true);
 }
 
+// spinOn keeps the waiting signs turning over a redraw: a new element starts its turn at the top, so a page drawn every
+// two seconds showed a wheel that jumps back each time (nixny, 28.12.: "die lade aniamtion ... ist bugged"). They all
+// follow the page's one clock instead.
+function spinOn(box) {
+  for (const s of box.querySelectorAll('.spin')) for (const a of s.getAnimations()) a.startTime = 0;
+}
+// logWatch: while the log is being read, only the card's line and its bar move on; the page is drawn anew when it is done.
+function logWatch() {
+  const run = !!document.getElementById('logread') && !!((S.state || {}).log_read || {}).busy && !document.hidden;
+  if (run === !!S.logTimer) return;
+  if (run) S.logTimer = setInterval(logTick, 500); else { clearInterval(S.logTimer); S.logTimer = 0; }
+}
+async function logTick() {
+  if (S.logAsk) return; // the last question is still on its way
+  S.logAsk = true;
+  let st = null;
+  try { st = await api('GET', '/api/state'); } catch (e) { /* the app is restarting */ }
+  S.logAsk = false;
+  if (!S.logTimer || !st || st.error) return;
+  const L = st.log_read || {}, b = document.getElementById('logread'), row = b && b.closest('.setrow');
+  if (!L.busy || !row || !row.querySelector('.bar i')) { clearInterval(S.logTimer); S.logTimer = 0; return refresh(true); }
+  S.state.log_read = L;
+  row.querySelector('.zahl').textContent = logDone(L);
+  row.querySelector('.bar i').style.width = logPart(L); // data: how far it is (allowed exception)
+}
+const logDone = (L) => (L.total ? t('settings.read_of', { done: logBytes(L.done), total: logBytes(L.total) }) : t('settings.read_hint'));
+const logPart = (L) => (L.total ? Math.min(100, L.done / L.total * 100).toFixed(1) : 0) + '%';
+
 // gameRows is the settings' card "game" (design §144): one row for each thing to do, a name, one line that says how it
 // stands, the button at the right. Everything longer comes only when it is needed.
 function gameRows(st) {
@@ -3412,7 +3440,7 @@ function gameRows(st) {
   // icon"). st.log_read: {busy, done, total} in bytes while it reads, by this button or by itself; {at, deaths, levels}
   // of the last time; error where it failed.
   let line = h('small', {}, t('settings.read_hint'));
-  if (L.busy) line = h('small', { class: 'zahl' }, L.total ? t('settings.read_of', { done: logBytes(L.done), total: logBytes(L.total) }) : t('settings.read_hint'));
+  if (L.busy) line = h('small', { class: 'zahl' }, logDone(L));
   else if (L.error && !none) line = warn(errText(L.error));
   else if (L.at) {
     const got = ['deaths', 'levels'].filter((k) => L[k] > 0).map((k) => t('settings.read_' + k, { n: L[k] })).join(t('settings.read_and'));
@@ -3428,7 +3456,7 @@ function gameRows(st) {
   read.firstChild.setAttribute('role', 'status');
   if (L.busy) {
     const bar = h('i');
-    bar.style.width = (L.total ? Math.min(100, Math.round(L.done / L.total * 100)) : 0) + '%'; // data: how far it is (allowed exception)
+    bar.style.width = logPart(L); // data: how far it is (allowed exception)
     read.firstChild.append(h('span', { class: 'bar' }, bar));
   }
   // 3. The two commands of the game whose answers the app reads: a click copies one, and only then comes when to use it.
@@ -4138,6 +4166,8 @@ async function refresh(quietly) {
   uiStamp(main);
   medSeen();
   perfWatch();
+  logWatch();
+  spinOn(main);
   if (keep) uiRestore(main, keep);
   S.view = view;
   // A notice's button leads to a part of another page: scroll there once that page has its data and stands.
