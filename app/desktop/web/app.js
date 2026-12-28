@@ -703,9 +703,8 @@ function wizard(st) {
       // Not solo: there is a crew of one behind it and its player is its creator, but there is no code and nobody to invite.
       !(st.solo || {}).on && w.mode !== 'solo' && ((p2p.on && p2p.creator) || ((st.me || {}).crew || {}).role === 'creator') ? h('p', { class: 'hlp' }, t('wiz.done_invite')) : '',
       ...(w.tsNotes || []).map((x) => h('p', { class: 'hlp' }, x)), // what the setup changed or could not do at Tailscale
-      // The last step's one main action opens the dashboard; "Next" is not needed there.
-      h('button', { type: 'button', class: 'btn pri big', onclick: () => finish(true) }, ic('pfeil'), t('wiz.done_dash')),
-      h('p', { class: 'alt' }, h('button', { type: 'button', class: 'lnk', onclick: () => finish(false) }, t('wiz.finish')))));
+      // One way on, into the app (nixny, 28.12.: "dashbaord würde ich da uach gar nicht mehr anbieten").
+      h('button', { type: 'button', class: 'btn pri big', id: 'wdone', onclick: () => finish() }, ic('pfeil'), t('wiz.finish'))));
   }
 
   // Picture side (design .wizart): the logo, or once known the player's Discord picture and name.
@@ -832,12 +831,14 @@ function wizard(st) {
     if (lateErr) msg(lateErr, true);
   };
   // finish keeps what the assistant made (last step); skipped undoes all of it first.
-  const finish = async (openDash, skipped) => {
+  const finish = async (skipped) => {
     await api('POST', skipped ? '/api/wizard/undo' : '/api/wizard/done', {});
     await api('POST', '/api/onboarded', { done: true });
     S.wiz = { active: false };
     if (!skipped) S.ap = 'ueb'; // set up: the overview, not the page the assistant was started from (after a reset that was "Settings")
-    if (openDash) api('POST', '/api/open-dashboard', {});
+    // Set up: the log is read once from its start, and the app says so at the top (logNote). Without a log or for a
+    // spectator the app answers with an error; the overview says what is missing.
+    if (!skipped && !(S.state || {}).watcher) await api('POST', '/api/log/read', {});
     await refresh();
     // Cancelled after another language was chosen in step 1: the app is back in the old one, and so is this page.
     const lang = (S.state || {}).lang;
@@ -944,7 +945,7 @@ function wizard(st) {
   // No way around the first setup (nixny, 26.12.: "in der einrichtung skip möglichkeit. rausmachen!"). Who runs the
   // assistant again later can cancel: what this run made is undone and the app is as it was before (w.again). The
   // button stands first in every step: away from "Next", and never where "Back" was a moment ago.
-  const cancel = w.again ? h('button', { type: 'button', class: 'btn ter wcancel', 'data-klick': 'back', disabled: w.applying || null, onclick: () => (w.applying ? null : finish(false, true)) }, ic('x', 's'), t('ui.cancel')) : '';
+  const cancel = w.again ? h('button', { type: 'button', class: 'btn ter wcancel', 'data-klick': 'back', disabled: w.applying || null, onclick: () => (w.applying ? null : finish(true)) }, ic('x', 's'), t('ui.cancel')) : '';
   // The step slides in when it changes, not each time the window is drawn again (every change, every 30 s).
   const pane = h('div', { class: 'wpane' }, ...body);
   if (S.wizDrawn === step) pane.style.animation = 'none';
@@ -1721,6 +1722,21 @@ function fold(id, icon, title, count, ...kids) {
     ...(open ? kids : []));
 }
 
+// A card that is opened by hand lights up once, as on the media page (nixny, 28.12.: "generell über app mal schauen, wo
+// man das anpassen wie hier und bei medien"; design §146). fold() draws the page anew right after the click, and the new
+// card says "toggle" again: it takes the light over where it was (--seit).
+const lit = { id: '', at: 0 };
+document.addEventListener('click', (e) => {
+  const s = e.target.closest && e.target.closest('.card[id]>details.adv:first-child>summary');
+  if (s) { lit.id = s.closest('.card').id; lit.at = Date.now(); }
+}, true);
+document.addEventListener('toggle', (e) => {
+  const c = e.target.open && e.target.parentElement, ago = Date.now() - lit.at;
+  if (!c || !c.id || c.id !== lit.id || ago > 1300) return;
+  c.style.setProperty('--seit', -ago + 'ms'); // data: how long it has been shining (allowed exception)
+  c.classList.add('auflicht');
+}, true);
+
 // crewLoaded: the crew's data for the member list and the stream page, fetched once per way to play; null while there is
 // none (the page shows waiting, which fetches it).
 function crewLoaded(st) {
@@ -1874,7 +1890,7 @@ function crewProfile(st) {
     cf('cn', t('profile.char_name'), field(ch, 'name', { maxlength: 32, id: ch.fresh ? 'chnew' : null })),
     cf('cc', t('profile.char_class'), field(ch, 'class', { maxlength: 32 })),
     cf('cb', t('profile.char_build'), field(ch, 'build_url', { placeholder: 'https://…' })),
-    h('div', { class: 'cs' }, tgl(t('profile.char_main'), !!ch.main, (on) => { P.chars.forEach((c) => { c.main = false; }); ch.main = on; P.dirty = true; refresh(); }),
+    h('div', { class: 'cs' }, tgl(t('profile.char_main'), !!ch.main, (on) => { P.chars.forEach((c) => { c.main = false; }); ch.main = on; P.dirty = true; refresh().then(() => { const c = on && document.querySelector('.chr.main'); if (c) c.classList.add('auflicht'); }); }),
       tgl(t('profile.char_hidden'), !!ch.hidden, (on) => { ch.hidden = on; P.dirty = true; refresh(); })),
     h('button', { type: 'button', class: 'del', 'aria-label': t('profile.char_remove_named', { name: ch.name || '…' }), title: t('profile.char_remove'), onclick: async () => {
       if (!ch.id) { P.chars.splice(i, 1); refresh(); return; } // not saved yet: just the row
@@ -3390,9 +3406,10 @@ async function perfTick() {
 function spinOn(box) {
   for (const s of box.querySelectorAll('.spin')) for (const a of s.getAnimations()) a.startTime = 0;
 }
-// logWatch: while the log is being read, only the card's line and its bar move on; the page is drawn anew when it is done.
+// logWatch: while the log is being read, only the line and the bar move on (in the settings' card, in the message at the
+// top); the page is drawn anew when it is done.
 function logWatch() {
-  const run = !!document.getElementById('logread') && !!((S.state || {}).log_read || {}).busy && !document.hidden;
+  const run = !!((S.state || {}).log_read || {}).busy && !document.hidden;
   if (run === !!S.logTimer) return;
   if (run) S.logTimer = setInterval(logTick, 500); else { clearInterval(S.logTimer); S.logTimer = 0; }
 }
@@ -3403,11 +3420,54 @@ async function logTick() {
   try { st = await api('GET', '/api/state'); } catch (e) { /* the app is restarting */ }
   S.logAsk = false;
   if (!S.logTimer || !st || st.error) return;
-  const L = st.log_read || {}, b = document.getElementById('logread'), row = b && b.closest('.setrow');
-  if (!L.busy || !row || !row.querySelector('.bar i')) { clearInterval(S.logTimer); S.logTimer = 0; return refresh(true); }
+  const L = st.log_read || {}, box = document.querySelector('[data-log]'); // the settings' card
+  if (!L.busy) { clearInterval(S.logTimer); S.logTimer = 0; return refresh(true); }
   S.state.log_read = L;
-  row.querySelector('.zahl').textContent = logDone(L);
-  row.querySelector('.bar i').style.width = logPart(L); // data: how far it is (allowed exception)
+  logNote(L);
+  if (!box) return;
+  box.querySelector('.zahl').textContent = logDone(L);
+  box.querySelector('.bar i').style.width = logPart(L); // data: how far it is (allowed exception)
+}
+// logBar is the bar of both places.
+const logBar = (L) => {
+  const bar = h('i');
+  bar.style.width = logPart(L); // data: how far it is (allowed exception)
+  return h('span', { class: 'bar' }, bar);
+};
+// logNote: while the log is read, after the setup above all, a message at the top says so, in the same place and shape
+// as every other one, but orange, with the turning ring and a bar that shows how far it is (nixny, 28.12.: "soll oben
+// eine meldung sein in orange log wird gelesen mit auch dem lade kreis und balken", "wie eine richtige meldung"). It
+// stands on every page until all is read ("die bleibt ... bis es fertig ist"); only X puts it away. Another message goes
+// first, then this one comes back. Who pressed the button in the settings sees it in the card there, not twice.
+function logNote(L) {
+  const el = document.getElementById('ban');
+  if (!el) return;
+  const mine = el.dataset.kind === 'log', on = el.classList.contains('on');
+  if (!L.busy || S.logShut || (S.logHere && S.ap === 'ein') || (S.wiz && S.wiz.active)) { if (mine) el.classList.remove('on'); return; }
+  if (on && !mine) return;
+  if (!on || !el.querySelector('.bar i')) {
+    clearTimeout(msg.timer);
+    msgHold.sync = null;
+    el.classList.remove('hold', 'endgueltig');
+    // "mit zahlen wie viel von wie viel" (nixny). The number runs on twice a second: it is not read out, the title is.
+    el.replaceChildren(h('span', { class: 'mk' }, ic('zeit')), h('div', {}, h('b', {}, t('settings.read_row')), h('span', { class: 'zahl', 'aria-live': 'off' })),
+      h('button', { class: 'close', 'aria-label': t('ui.close'), onclick: () => { S.logShut = true; el.classList.remove('on'); } }, ic('x')), logBar(L));
+    el.dataset.kind = 'log';
+    el.classList.add('on');
+  }
+  el.querySelector('.zahl').textContent = L.total ? logDone(L) : '';
+  el.querySelector('.bar i').style.width = logPart(L); // data: how far it is (allowed exception)
+}
+// logGot says what the last reading added; nothing where it added nothing.
+const logGot = (L) => ['deaths', 'levels'].filter((k) => L[k] > 0).map((k) => t('settings.read_' + k, { n: L[k] })).join(t('settings.read_and'));
+// logEnded: a message says what came of it, in the place of the orange one. Read by the button in the settings, the card there says it.
+function logEnded(L) {
+  const here = S.logHere && S.ap === 'ein';
+  S.logShut = S.logHere = false;
+  if (here || (S.wiz && S.wiz.active)) return;
+  if (L.error) return msg(errText(L.error), true);
+  const got = logGot(L);
+  msg(got ? t('settings.read_added', { what: got }) : t('settings.read_none'));
 }
 const logDone = (L) => (L.total ? t('settings.read_of', { done: logBytes(L.done), total: logBytes(L.total) }) : t('settings.read_hint'));
 const logPart = (L) => (L.total ? Math.min(100, L.done / L.total * 100).toFixed(1) : 0) + '%';
@@ -3443,22 +3503,18 @@ function gameRows(st) {
   if (L.busy) line = h('small', { class: 'zahl' }, logDone(L));
   else if (L.error && !none) line = warn(errText(L.error));
   else if (L.at) {
-    const got = ['deaths', 'levels'].filter((k) => L[k] > 0).map((k) => t('settings.read_' + k, { n: L[k] })).join(t('settings.read_and'));
+    const got = logGot(L);
     line = h('small', {}, got ? [ic('check', 's'), h('strong', {}, t('settings.read_added', { what: got }))] : t('settings.read_nothing'), ' · ' + logWhen(L.at));
   }
   const again = h('button', { type: 'button', class: 'btn ter', id: 'logread', disabled: L.busy || none, onclick: async () => {
-    again.disabled = true;
+    again.disabled = S.logHere = true;
     const r = await api('POST', '/api/log/read', {});
-    if (r.error) { again.disabled = false; return msg(errText(r.error), true); }
+    if (r.error) { again.disabled = S.logHere = false; return msg(errText(r.error), true); }
     refresh();
   } }, ...(L.busy ? [h('span', { class: 'spin' }), t('settings.read_busy')] : [t('settings.read_btn')]));
   const read = row(t('settings.read_title'), line, again);
-  read.firstChild.setAttribute('role', 'status');
-  if (L.busy) {
-    const bar = h('i');
-    bar.style.width = logPart(L); // data: how far it is (allowed exception)
-    read.firstChild.append(h('span', { class: 'bar' }, bar));
-  }
+  if (!L.busy) read.firstChild.setAttribute('role', 'status'); // not while the number runs: it would be read out twice a second
+  if (L.busy) { read.setAttribute('data-log', '1'); read.firstChild.append(logBar(L)); }
   // 3. The two commands of the game whose answers the app reads: a click copies one, and only then comes when to use it.
   // They stood in the dashboard's profile; nixny, 28.12.: "die buttons würde ich bei einstellungen bei spiellog machen.
   // und dashbaord rausnehmen".
@@ -4167,7 +4223,9 @@ async function refresh(quietly) {
   medSeen();
   perfWatch();
   logWatch();
+  logNote(st.log_read || {});
   spinOn(main);
+  if (was && (was.log_read || {}).busy && !(st.log_read || {}).busy) logEnded(st.log_read || {});
   if (keep) uiRestore(main, keep);
   S.view = view;
   // A notice's button leads to a part of another page: scroll there once that page has its data and stands.
