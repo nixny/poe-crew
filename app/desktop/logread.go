@@ -257,7 +257,9 @@ func (a *app) logReadRun(path string, fresh bool) {
 			case "area_gen":
 				area, areaID = "", e.AreaID // its name follows in the next lines
 			case "area_name":
-				area = e.Area
+				if !strings.HasPrefix(e.Area, "(") { // the game also writes "Set Source [(null)]": no place (found by the Windows session)
+					area = e.Area
+				}
 			case "death", "level":
 				mark := core.LineMark(l)
 				if mark == "" || !slices.Contains(names, e.Character) {
