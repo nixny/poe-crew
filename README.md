@@ -96,10 +96,11 @@ the app is at rest: no connection, no overlay window.
 ## Who made it, and how much work it was
 
 Crew is a project by nixny: the ideas, structure and planning, UX design, testing, the decisions, and the idea and
-direction of the trailer. Claude, the AI by Anthropic, wrote the code. Nothing about that is a secret, so here are the
-numbers; the app shows them as well when you click its logo.
+direction of the trailer. nixny trained in IT, before the AI era, and in design. Claude, the AI by Anthropic, wrote the
+code: alongside a day job, there would be no time for a project like this otherwise. Nothing about that is a secret, so
+here are the numbers; the app shows them as well when you click its logo.
 
-<p align="center"><img src="docs/img/crew-zahlen.png" alt="Crew in numbers, as of December 24, 2026: about 68 hours of work on 13 days, about 265 new wishes, 470 decisions and 520 corrections, 1,501 prompts with 30,524 words, 200 pictures. Hours, wishes, decisions and corrections are estimates." width="760"></p>
+<p align="center"><img src="docs/img/crew-zahlen.png" alt="Crew in numbers, as of December 28, 2026: about 80 hours of work on 17 days, about 300 new wishes, 580 decisions and 585 corrections, 1,744 prompts with 34,110 words, 225 pictures. Hours, wishes, decisions and corrections are estimates." width="760"></p>
 
 ## Questions, problems, security
 

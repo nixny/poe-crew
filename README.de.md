@@ -101,10 +101,11 @@ Spiel nicht läuft, ruht die App: keine Verbindung, kein Overlay-Fenster.
 ## Wer dahintersteht und wie viel Arbeit es war
 
 Crew ist ein Projekt von nixny: Ideen, Struktur und Planung, UX-Design, Tests, die Entscheidungen sowie Idee und Regie
-des Trailers. Den Code hat Claude geschrieben, die KI von Anthropic. Daraus machen wir kein Geheimnis, deshalb stehen
-die Zahlen hier; in der App siehst du sie mit einem Klick auf das Logo.
+des Trailers. Dahinter stehen eine Ausbildung in IT, noch vor der KI-Zeit, und eine in Design. Den Code hat Claude
+geschrieben, die KI von Anthropic: Neben dem Hauptberuf wäre so ein Projekt sonst zeitlich nicht machbar. Daraus machen
+wir kein Geheimnis, deshalb stehen die Zahlen hier; in der App siehst du sie mit einem Klick auf das Logo.
 
-<p align="center"><img src="docs/img/crew-zahlen.de.png" alt="Crew in Zahlen, Stand 24. Dezember 2026: ca. 68 Stunden Arbeit an 13 Tagen, ca. 265 neue Wünsche, ca. 470 Entscheidungen und ca. 520 Korrekturen, 1.501 Prompts mit 30.524 Wörtern, 200 Bilder. Stunden, Wünsche, Entscheidungen und Korrekturen sind geschätzt." width="760"></p>
+<p align="center"><img src="docs/img/crew-zahlen.de.png" alt="Crew in Zahlen, Stand 28. Dezember 2026: ca. 80 Stunden Arbeit an 17 Tagen, ca. 300 neue Wünsche, ca. 580 Entscheidungen und ca. 585 Korrekturen, 1.744 Prompts mit 34.110 Wörtern, 225 Bilder. Stunden, Wünsche, Entscheidungen und Korrekturen sind geschätzt." width="760"></p>
 
 ## Fragen, Probleme, Sicherheit
 

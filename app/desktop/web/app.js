@@ -1081,7 +1081,7 @@ async function numbersDialog() {
   const scrim = h('div', { class: 'scrim on' });
   const close = () => { dlg.classList.remove('on'); scrim.classList.remove('on'); pageStill(); setTimeout(() => { dlg.remove(); scrim.remove(); }, 250); focusBack(opener); };
   const dlg = h('div', { class: 'dlg azl', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('num.title'), tabindex: '-1' },
-    h('div', { class: 'azp' }, h('span', { class: 'azv' }, t('num.by')), h('b', { class: 'azn' }, 'nixny'),
+    h('div', { class: 'azp' }, h('span', { class: 'azv' }, t('num.by')), h('b', { class: 'azn' }, 'nixny'), h('p', { class: 'azb' }, t('num.it'), h('br'), t('num.design')),
       h('ul', { class: 'azu' }, part('idee', 'ideas'), part('plan', 'plan'), part('stift', 'ux'), part('controller', 'test'), part('check', 'decide'), part('play', 'trailer')),
       h('p', { class: 'azc' }, t('num.code'))),
     h('div', { class: 'dh' }, h('div', {}, h('h3', {}, t('num.title')), h('p', {}, t('num.intro'))),
