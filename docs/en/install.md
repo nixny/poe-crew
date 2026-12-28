@@ -25,7 +25,8 @@ for its updates.
 There is no installer: the file itself is the app.
 
 1. Download `poecrew-app-windows-amd64.exe`. If your browser holds the download back because the file is not downloaded
-   often, choose "Keep" there.
+   often, keep it anyway. In Edge: click "…" at the download, then "Keep", then the small arrow next to "Delete" and
+   "Keep anyway" there. The big blue button deletes the file.
 2. Put it in a folder where it can stay, for example `C:\Games\Crew`. Do not leave it in "Downloads".
 
 If you move the file later, switch "Start with Windows" off and on once in the app under **Settings**. Otherwise Windows

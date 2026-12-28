@@ -24,7 +24,8 @@ Die Dateien mit `server` sind für einen eigenen Server, `poecrew-app-mac.zip` h
 Es gibt kein Installationsprogramm: Die Datei selbst ist die App.
 
 1. Lade `poecrew-app-windows-amd64.exe` herunter. Hält der Browser den Download an, weil die Datei selten geladen wird,
-   wähl dort „Beibehalten“.
+   behalte sie trotzdem. In Edge geht das so: beim Download auf „…“ klicken, dann auf „Beibehalten“, dann auf den kleinen
+   Pfeil neben „Löschen“ und dort auf „Trotzdem beibehalten“. Der große blaue Knopf löscht die Datei.
 2. Leg sie in einen festen Ordner, zum Beispiel `C:\Spiele\Crew`. Lass sie nicht unter „Downloads“ liegen.
 
 Verschiebst du die Datei später, schalte in der App unter **Einstellungen** den Punkt „Mit Windows starten“ einmal aus und
