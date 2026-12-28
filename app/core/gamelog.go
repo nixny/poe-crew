@@ -116,9 +116,10 @@ type LogEvent struct {
 	Text      string `json:"text,omitempty"`
 	Time      string `json:"time,omitempty"`  // "2026/12/14 10:00:00" as written by the game (local time)
 	Value     int64  `json:"value,omitempty"` // played: the duration in seconds; deaths: the game's number; map: the run's seconds
-	// Line is the mark of the log line this was found in (LineMark). It stays on this PC and in a crew without a
-	// server, where nothing else tells a line read again after a hard end from a new one.
-	Line string `json:"-"`
+	// Line is the mark of the log line this was found in (LineMark): a short hash, not the line. A crew without a
+	// server tells by it a line read again after a hard end from a new one, and a crew's server a line of the game
+	// log that is read again later (History) from one it counted while the app read along.
+	Line string `json:"line,omitempty"`
 	At   int64  `json:"at,omitempty"` // when the line was written (LineTime, unix seconds); 0: now
 	// Found by package gameplay (kinds act, map, crash): see app/desktop/events.go.
 	Part      string         `json:"part,omitempty"`      // act: act, cruel, interlude, endgame

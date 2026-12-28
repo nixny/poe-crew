@@ -3421,7 +3421,7 @@ async function logTick() {
   S.logAsk = false;
   if (!S.logTimer || !st || st.error) return;
   const L = st.log_read || {}, box = document.querySelector('[data-log]'); // the settings' card
-  if (!L.busy) { clearInterval(S.logTimer); S.logTimer = 0; return refresh(true); }
+  if (!L.busy) { clearInterval(S.logTimer); S.logTimer = 0; S.ownAt = 0; return refresh(true); } // ownAt: the overview's numbers are asked for anew
   S.state.log_read = L;
   logNote(L);
   if (!box) return;

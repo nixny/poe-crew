@@ -228,6 +228,18 @@ type Me struct {
 }
 
 // Me returns the logged-in account.
+// History sends deaths and level-ups from the part of the game log that the app did not read along (the log read
+// again, app/desktop/logread.go): at most 500 at a time, each with its line's mark and time. The server counts what
+// it does not have yet, quietly, and says how much that was; a batch may be sent as often as one likes.
+func (c *Client) History(now int64, events []*LogEvent) (deaths, levels int, err error) {
+	var out struct {
+		Deaths int `json:"deaths"`
+		Levels int `json:"levels"`
+	}
+	err = c.Do("POST", "/api/v2/app/events/history", map[string]any{"now": now, "events": events}, &out)
+	return out.Deaths, out.Levels, err
+}
+
 func (c *Client) Me() (*Me, error) {
 	var m Me
 	if err := c.Do("GET", "/api/v2/me", nil, &m); err != nil {

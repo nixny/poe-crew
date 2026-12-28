@@ -56,6 +56,10 @@ the new one does not start.
   comes with a starter pack of free sounds, songs and animated pictures; your crew keeps what it likes and adds its own.
 - **Dashboard**: campaign and endgame per player (times, deaths, maps per hour, the log of map runs), what happened on
   the side, crowns for the best of each kind, over a hundred titles to collect, a profile per player.
+- **What was before the app**: it reads the game's log along from the day it is set up, and once more from its
+  beginning for the deaths and level-ups of your characters ("Read log again" in the settings). The log only knows
+  what is still in the file: after a new installation, on another PC or once the file was deleted, the rest is
+  missing. Then `/deaths` in the game's chat gives the sure number, and play time only ever comes from `/played`.
 - **For streams**: a read-only OBS page and a viewer link.
 - **German and English**, further languages by adding a language file.
 

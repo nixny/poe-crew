@@ -97,8 +97,11 @@ type Settings struct {
 	ServerTSDevice  string `json:"server_ts_device,omitempty"` // end of this device's name there
 	P2PTSControl    string `json:"p2p_ts_control,omitempty"`
 	// Reading the game log: which file, how far, and the numbering of the events sent to the server.
-	LogFile    string `json:"log_file,omitempty"`
-	LogOffset  int64  `json:"log_offset,omitempty"`
+	LogFile   string `json:"log_file,omitempty"`
+	LogOffset int64  `json:"log_offset,omitempty"`
+	// LogReadFor says for what the whole game log was last read again: the file, the crew and the player's characters
+	// (app/desktop/logread.go). Another one means there is something the old lines were never read for.
+	LogReadFor string `json:"log_read_for,omitempty"`
 	EventEpoch string `json:"event_epoch,omitempty"`
 	EventSeq   int64  `json:"event_seq,omitempty"`
 	// What the server has not got yet, with the numbers above. It is in this file on purpose: the place in the log,

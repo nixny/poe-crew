@@ -58,6 +58,10 @@ Version davor zurück, wenn die neue nicht startet.
   ein Starterpaket mit freien Tönen, Songs und GIFs mit; eure Crew nimmt daraus, was sie will, und fügt Eigenes hinzu.
 - **Dashboard**: Kampagne und Endgame je Spieler (Zeiten, Tode, Maps pro Stunde, der Verlauf der Maps), was nebenbei
   passiert ist, Kronen für die Besten, über hundert Titel zum Sammeln, ein Profil je Spieler.
+- **Was vor der App war**: Sie liest den Log des Spiels ab dem Tag der Einrichtung mit und einmal von vorn für die
+  Tode und Level eurer Charaktere („Log neu einlesen“ in den Einstellungen). Der Log kennt nur, was noch in der Datei
+  steht: Nach einer Neuinstallation, an einem anderen PC oder wenn die Datei gelöscht wurde, fehlt der Rest. Dann
+  liefert `/deaths` im Chat des Spiels die sichere Zahl, und die Spielzeit kommt immer nur über `/played`.
 - **Für Streams**: eine OBS-Seite nur zum Ansehen und ein Zuschauer-Link.
 - **Deutsch und Englisch**, weitere Sprachen durch eine weitere Sprachdatei.
 

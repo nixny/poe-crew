@@ -2,9 +2,9 @@ package main
 
 // Following the game log and sending what happens to the crew's server.
 //
-// The first time a log is found, the app starts at its end: old history is not replayed into the feed
-// (importing history is a later feature). After that it remembers how far it read, so nothing is lost while the
-// app was closed. Events wait in a queue while the server cannot be reached, also across a restart (sendQueued).
+// The first time a log is found, the app starts at its end: old history is not replayed into the feed. What the
+// crew wants of it (deaths and level-ups) a second reader brings quietly: logread.go. After that the app remembers
+// how far it read, so nothing is lost while it was closed. Events wait in a queue while the server cannot be reached, also across a restart (sendQueued).
 
 import (
 	"crypto/rand"
@@ -152,6 +152,7 @@ func (a *app) eventLoop() {
 				lastRead = time.Now()
 				var forCrew []*core.LogEvent // crew without a server: handled after the lock, in log order
 				keep := false                // the settings have something new that should not wait for the quarter minute
+				gameOn := false              // the game was just seen running: the log's past is read if it never was (logread.go)
 				a.mu.Lock()
 				crew := a.p2p
 				var events []*core.LogEvent
@@ -172,6 +173,7 @@ func (a *app) eventLoop() {
 						events = append(events, a.trackExit()...)
 					}
 					wasRunning = known && running
+					gameOn = wasRunning
 				}
 				// What the counters gathered goes out every few minutes and when a game session ends.
 				if time.Since(lastCount) > countersEvery || slices.ContainsFunc(events, func(e *core.LogEvent) bool { return e.Kind == "session_end" }) {
@@ -223,6 +225,9 @@ func (a *app) eventLoop() {
 				for _, e := range forCrew {
 					a.p2pEvent(e)
 					owed = owed || countedKinds[e.Kind]
+				}
+				if gameOn {
+					a.logReadAuto(false)
 				}
 				if crew != nil {
 					a.logPlace(crew, tail.Place(), &owed)

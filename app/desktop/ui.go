@@ -102,7 +102,10 @@ type app struct {
 
 	logFile   string // game log being read, "" if not found yet
 	logLooked bool   // the app has looked for the game log once (only then "not found" is worth a warning)
-	lastEvent string // kind of the last recognised event, for the status line
+	// The game log read again (logread.go): what the page shows of it, and when it was last tried by itself.
+	logAgain      *logReadState
+	logAgainTried time.Time
+	lastEvent     string // kind of the last recognised event, for the status line
 	// What the crew was told, for the game's count of deaths (withLogins in events.go): everything the log said since
 	// its last "login", nothing skipped or dropped (heardAll); and that "login" was the last of it (loginTold). Whom it
 	// was told: the crew without a server, or the owner of the queue.
@@ -193,6 +196,7 @@ func (a *app) startUI() (string, error) {
 	mux.HandleFunc("POST /api/chars/seen", a.api(a.handleCharSeen))
 	mux.HandleFunc("POST /api/reset", a.api(a.handleReset))
 	mux.HandleFunc("POST /api/pick-log", a.api(a.handlePickLog))
+	mux.HandleFunc("POST /api/log/read", a.api(a.handleLogRead))
 	mux.HandleFunc("POST /api/uninstall", a.api(a.handleUninstall))
 	mux.HandleFunc("POST /api/app-move", a.api(a.handleAppMove)) // move.go
 	// "Report a bug" in the app window (wish from the Mac test, 21.12.): the dashboard's way (report.go), behind the page key.
@@ -425,6 +429,7 @@ func (a *app) handleState(w http.ResponseWriter, r *http.Request) any {
 		"solo":          map[string]any{"on": a.set.Solo, "running": a.solo != nil, "busy": a.soloBusy},
 		"log_file":      a.logFile,
 		"log_looked":    a.logLooked,
+		"log_read":      a.logAgain,
 		"log_path":      a.set.LogPath,
 		"last_event":    a.lastEvent,
 		"overlay":       a.set.Overlay,
