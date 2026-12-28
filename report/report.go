@@ -21,6 +21,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Report is one problem report. It names nobody (nixny, 28.12.): no contact, no account, and the logs without names
@@ -148,7 +150,6 @@ func IssueURL(repo string, r Report) string {
 var (
 	logSecrets = []*regexp.Regexp{
 		regexp.MustCompile(`tskey-[A-Za-z0-9_-]+`),                                                                          // Tailscale keys
-		regexp.MustCompile(`(?i)(bearer|token|secret|key|password|code)([=: ]+)\S+`),                                        // anything named like a secret
 		regexp.MustCompile(`https?://(?:discord(?:app)?\.com)/api/webhooks/\S+`),                                            // webhooks
 		regexp.MustCompile(`POECREW(?:SRV)?1\.[A-Za-z0-9_-]+`),                                                              // invitation codes, access codes
 		regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`),                                                // e-mail addresses
@@ -162,21 +163,37 @@ var (
 	}
 )
 
-// CleanLog makes the app's own log fit to send: only its last MaxLog bytes, the player's home folder and user
-// name replaced, and everything that looks like a key, token, invitation, webhook, Discord number, e-mail or network address cut
-// out. The game's log is never part of it (it holds the chat).
-func CleanLog(s, home, user string) string {
+var (
+	// namedSecret: anything named like a secret, whatever it looks like.
+	namedSecret = regexp.MustCompile(`(?i)(bearer|token|secret|key|passwor[dt]|kennwort|cookie|code)(["']?[=: ]+["']?)[^\s"']+`)
+	// userFolder: a home folder written in another way than the system names it (Windows shortens it: "KAIMUS~1").
+	userFolder = regexp.MustCompile(`(?i)([\\/](?:Users|home)[\\/]{1,2})(?:[^\\/\r\n"<>|:*?]+([\\/])|[^\\/\s"<>]+)`)
+)
+
+// CleanLog is Names.Clean where no names are known.
+func CleanLog(s, home, user string) string { return NewNames(nil, nil).Clean(s, home, user) }
+
+// Clean makes a log or the player's words fit to send: only the last MaxLog bytes, the player's home folder and user name
+// and all known names replaced, and everything that looks like a key, token, invitation, webhook, Discord number, e-mail
+// or network address cut out. The order matters: a name that is a part of the home folder or of an e-mail address, replaced
+// before these, broke them up, and the rest (a surname) went out.
+func (n *Names) Clean(s, home, user string) string {
 	if len(s) > MaxLog {
 		s = s[len(s)-MaxLog:]
 		if i := strings.IndexByte(s, '\n'); i >= 0 {
 			s = s[i+1:]
 		}
 	}
-	for i, re := range logSecrets {
-		if i == 1 {
-			s = re.ReplaceAllString(s, "$1$2<hidden>")
-			continue
+	if len(home) > 3 {
+		parts := strings.FieldsFunc(home, func(r rune) bool { return r == '\\' || r == '/' })
+		for i := range parts {
+			parts[i] = regexp.QuoteMeta(parts[i])
 		}
+		// "/Users/kai" is not the beginning of "/Users/kaiser".
+		s = regexp.MustCompile(`(?i)[\\/]*`+strings.Join(parts, `[\\/]{1,2}`)+`($|[^\p{L}\p{N}_.~-])`).ReplaceAllString(s, "~$1")
+	}
+	s = userFolder.ReplaceAllString(s, "$1<user>$2")
+	for _, re := range logSecrets {
 		s = re.ReplaceAllStringFunc(s, func(m string) string {
 			if strings.HasPrefix(m, "127.0.0.") { // this computer itself
 				return m
@@ -184,11 +201,11 @@ func CleanLog(s, home, user string) string {
 			return "<hidden>"
 		})
 	}
-	if home != "" && len(home) > 3 {
-		s = strings.ReplaceAll(s, home, "~")
-		s = strings.ReplaceAll(s, strings.ReplaceAll(home, `\`, `/`), "~")
+	if k := strings.ToLower(user); len(user) > 2 && n.tag[k] == "" {
+		n.tag[k] = "<user>"
 	}
-	if user != "" && len(user) > 2 {
+	s = namedSecret.ReplaceAllString(n.Hide(s), "$1$2<hidden>")
+	if len(user) > 2 {
 		s = regexp.MustCompile(`(?i)`+regexp.QuoteMeta(user)).ReplaceAllString(s, "<user>")
 	}
 	return s
@@ -228,27 +245,56 @@ func (n *Names) of(name, kind string) string {
 	return n.tag[k]
 }
 
+// ownTag: what Names and Clean put in themselves.
+var ownTag = regexp.MustCompile(`^(?:me\d+|player\d+|user|hidden)$`)
+
+func inWord(r rune) bool { return r == '_' || unicode.IsLetter(r) || unicode.IsNumber(r) }
+
 // Hide replaces every name known by now, wherever it stands as a word of its own. Names of one or two letters stay:
 // they would cut up the text, and the lines that name a player are done by FilterGameLog.
 func (n *Names) Hide(s string) string {
-	var known []string
+	var long []string // names of more than one word, or with other signs in them
 	for k := range n.tag {
-		if len([]rune(k)) > 2 {
-			known = append(known, regexp.QuoteMeta(k))
+		if len([]rune(k)) > 2 && strings.ContainsFunc(k, func(r rune) bool { return !inWord(r) }) {
+			long = append(long, regexp.QuoteMeta(k))
 		}
 	}
-	if len(known) == 0 {
-		return s
+	if len(long) > 0 {
+		slices.SortFunc(long, func(a, b string) int { return len(b) - len(a) })
+		re := regexp.MustCompile(`(?i)(^|[^\p{L}\p{N}_<])(` + strings.Join(long, "|") + `)($|[^\p{L}\p{N}_>])`)
+		for range 2 { // two names with one sign between them share it: the second round finds the second
+			s = re.ReplaceAllStringFunc(s, func(m string) string {
+				g := re.FindStringSubmatch(m)
+				return g[1] + n.tag[strings.ToLower(g[2])] + g[3]
+			})
+		}
 	}
-	slices.SortFunc(known, func(a, b string) int { return len(b) - len(a) }) // "Kai Ito" before "Kai"
-	re := regexp.MustCompile(`(?i)(^|[^\p{L}\p{N}_<])(` + strings.Join(known, "|") + `)($|[^\p{L}\p{N}_>])`)
-	for range 2 { // two names with one sign between them share it: the second round finds the second
-		s = re.ReplaceAllStringFunc(s, func(m string) string {
-			g := re.FindStringSubmatch(m)
-			return g[1] + n.tag[strings.ToLower(g[2])] + g[3]
-		})
+	// The others word by word: the game's log names hundreds of players, and one expression for all took half a minute.
+	var b strings.Builder
+	done := 0
+	for i := 0; i < len(s); {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if i += size; !inWord(r) {
+			continue
+		}
+		from := i - size
+		for i < len(s) {
+			if r, size = utf8.DecodeRuneInString(s[i:]); !inWord(r) {
+				break
+			}
+			i += size
+		}
+		word := s[from:i]
+		tag := n.tag[strings.ToLower(word)]
+		if tag == "" || utf8.RuneCountInString(word) < 3 || (from > 0 && s[from-1] == '<' && i < len(s) && s[i] == '>' && ownTag.MatchString(word)) {
+			continue
+		}
+		b.WriteString(s[done:from])
+		b.WriteString(tag)
+		done = i
 	}
-	return s
+	b.WriteString(s[done:])
+	return b.String()
 }
 
 var (
@@ -274,7 +320,7 @@ var (
 )
 
 // FilterGameLog makes the game's log fit to send: its newest MaxGameLog bytes, the characters' names replaced (names) and
-// then cleaned like the app's log (CleanLog). Only what is known goes along: the game's messages to the player and the
+// then cleaned like the app's log (Clean). Only what is known goes along: the game's messages to the player and the
 // engine's lines named above. Of everything else, all chat among it whatever its form, only the time stays. It is not
 // looked for chat: a form of it nobody has thought of would get through (proposed by the Infra session, 28.12.).
 func FilterGameLog(s, home, user string, names *Names) string {
@@ -307,5 +353,5 @@ func FilterGameLog(s, home, user string, names *Names) string {
 			out = out[i+1:]
 		}
 	}
-	return CleanLog(names.Hide(out), home, user)
+	return names.Clean(out, home, user)
 }

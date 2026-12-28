@@ -46,9 +46,13 @@ func (a *app) dashReportInfo(w http.ResponseWriter) {
 // reportNames is everybody the app knows by name: the player and their characters, the crew and its members, and where
 // the crew's server is. The logs of a report carry numbers instead (report.Names).
 func (a *app) reportNames() *report.Names {
+	var own []string
+	if u, err := user.Current(); err == nil {
+		own = append(own, u.Name, filepath.Base(u.HomeDir)) // the account of the computer: often the full name
+	}
 	a.mu.Lock()
 	run := a.p2p
-	own := []string{a.set.DiscordName, a.set.P2PName, a.set.SoloName}
+	own = append(own, a.set.DiscordName, a.set.P2PName, a.set.SoloName)
 	var others []string
 	if c := a.set.LastChar; c != nil {
 		own = append(own, c.Name)
@@ -91,7 +95,7 @@ func p2pNames(run *p2pRun) (names []string) {
 	return names
 }
 
-// appLog is the app's own log, made fit to send (report.CleanLog: no keys, invitations, addresses, home folder
+// appLog is the app's own log, made fit to send (Names.Clean: no keys, invitations, addresses, home folder
 // or user name). The game's log is never part of a report: it holds the chat.
 func (a *app) appLog(names *report.Names) string {
 	p := filepath.Join(filepath.Dir(a.settingsPath), "app.log")
@@ -104,7 +108,7 @@ func (a *app) appLog(names *report.Names) string {
 		b = append(old, b...)
 	}
 	home, name := whoami()
-	return report.CleanLog(names.Hide(string(b)), home, name)
+	return names.Clean(string(b), home, name)
 }
 
 // gameLog is the newest part of the game's log without any chat (report.FilterGameLog), to compare with the
@@ -198,14 +202,11 @@ func (a *app) dashReport(w http.ResponseWriter, r *http.Request) {
 	}
 	names := a.reportNames()
 	home, user := whoami()
-	logText, gameText := "", ""
-	withLog, withGame := in.WithLog == nil || *in.WithLog, in.WithGame == nil || *in.WithGame
-	if withLog || withGame {
-		logText, gameText = a.reportLogs(names, withLog, withGame)
-	}
+	// Also when neither goes along: the game's log names players the text may name too, and a GitHub issue is public.
+	logText, gameText := a.reportLogs(names, in.WithLog == nil || *in.WithLog, in.WithGame == nil || *in.WithGame)
 	text := in.Text
 	if n := len([]rune(text)); n <= report.MaxText { // the player's words too: names the app knows, addresses, keys
-		text = report.CleanLog(names.Hide(text), home, user)
+		text = names.Clean(text, home, user)
 		if r := []rune(text); len(r) > report.MaxText {
 			text = string(r[:report.MaxText])
 		}

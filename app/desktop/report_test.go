@@ -196,3 +196,24 @@ func TestDashReportGameLog(t *testing.T) {
 		t.Fatalf("switched off: %s", posted)
 	}
 }
+
+// A known name that is a part of the home folder or of an e-mail address takes the whole of it along (the surname went
+// out), and the public issue hides the names of the game's log as well as the report to Discord does.
+func TestReportNamesInsideOthers(t *testing.T) {
+	a := testApp(t)
+	home := filepath.Join(t.TempDir(), "Kai Muster")
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	a.set.DiscordName = "Kai"
+	a.set.LogPath = filepath.Join(filepath.Dir(a.settingsPath), "Client.txt")
+	os.WriteFile(a.set.LogPath, []byte("2026/12/28 18:00:00 1 a [INFO Client 4] : Falkenauge_1987 has joined the area.\n"), 0o600)
+	os.WriteFile(filepath.Join(filepath.Dir(a.settingsPath), "app.log"), []byte("p2p: save: open "+filepath.Join(home, "x")+": denied\n"), 0o600)
+	if got := a.appLog(a.reportNames()); !strings.Contains(got, "open ~") || strings.Contains(got, "Muster") {
+		t.Errorf("log: %s", got)
+	}
+	w := httptest.NewRecorder()
+	a.dashReport(w, httptest.NewRequest("POST", "/api/report", strings.NewReader(`{"text":"Falkenauge_1987 joined, write to muster.kai@firma.example","github":true}`)))
+	if b, _ := url.QueryUnescape(w.Body.String()); w.Code != 200 || strings.Contains(b, "Falkenauge") || strings.Contains(b, "muster") || !strings.Contains(b, "joined, write to <hidden>") {
+		t.Errorf("issue: %d %s", w.Code, b)
+	}
+}

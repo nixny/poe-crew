@@ -9,8 +9,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestSend(t *testing.T) {
@@ -230,5 +232,42 @@ func TestCleanLogJoinCode(t *testing.T) {
 		if got := CleanLog(in, "", ""); got != want {
 			t.Errorf("%q, want %q", got, want)
 		}
+	}
+}
+
+// A known name that is also a part of the home folder, the user name or an e-mail address: the whole of it goes, not only
+// the known part (the surname stayed in the report).
+func TestCleanNameInsideOthers(t *testing.T) {
+	for _, c := range []struct{ in, home, user, want string }{
+		{`open C:\Users\Kai Muster\AppData\x: denied`, `C:\Users\Kai Muster`, "Kai Muster", `open ~\AppData\x: denied`},
+		{`open c:/users/kai muster/AppData/x`, `C:\Users\Kai Muster`, "kaimu", `open ~/AppData/x`},
+		{`{"p":"C:\\Users\\kai.muster\\x"}`, `C:\Users\kai.muster`, "kai.muster", `{"p":"~\\x"}`},
+		{`C:\Users\KAIMUS~1\AppData\Local\Temp\x`, `C:\Users\Kai Muster`, "Kai Muster", `C:\Users\<user>\AppData\Local\Temp\x`},
+		{`open /Users/kai-muster/Library/x`, "/Users/kai-muster", "kai-muster", `open ~/Library/x`},
+		{`open /Users/kaiser/x`, "/Users/kai", "kai", `open /Users/<user>/x`},
+		{"mail muster.kai@firma.example or kai@firma.example", "", "", "mail <hidden> or <hidden>"},
+		{"Kai Muster and kai.muster, Kai, KaiSturm", "/home/x", "kai.muster", "<me1> Muster and <user>, <me1>, <me2>"},
+		{"KaiSturm died", "/home/x", "kai", "<me2> died"},
+		{"token Lord Kai Ito of", "", "", "token <hidden> of"},
+		{`Passwort: geheim, {"token":"abc"}`, "", "", `Passwort: <hidden> {"token":"<hidden>"}`},
+		{"<Kai> says", "", "", "<<me1>> says"},
+	} {
+		n := NewNames([]string{"Kai", "KaiSturm", "Lord Kai Ito"}, nil)
+		if got := n.Clean(c.in, c.home, c.user); got != c.want {
+			t.Errorf("%s\n got %s\nwant %s", c.in, got, c.want)
+		}
+	}
+}
+
+// Hundreds of names in the game's log must not hold the report up.
+func TestHideManyNames(t *testing.T) {
+	n := NewNames(nil, nil)
+	for i := range 2000 {
+		n.of("Spieler_"+strconv.Itoa(i), "player")
+	}
+	t0 := time.Now()
+	out := n.Hide(strings.Repeat("2026/12/28 18:00:00 1 a [INFO Client 4] : Spieler_77 has joined the area.\n", 14000))
+	if d := time.Since(t0); d > 10*time.Second || strings.Contains(out, "Spieler") {
+		t.Fatalf("took %v", d)
 	}
 }
