@@ -41,8 +41,8 @@ Crew installiert sich beim ersten Start selbst, nur für dich und ohne Administr
 unter „Crew“. Die heruntergeladene Datei kannst du löschen.
 
 Hattest du Version 2.0.0 in einem eigenen Ordner? Nach dem Update zieht Crew von allein um. Einstellungen und Daten bleiben,
-auch „Mit Windows starten“. Die alte Datei kannst du löschen. In einer Crew ohne Server kann Windows danach noch einmal
-[nach der Firewall fragen](#windows-fragt-nach-der-firewall).
+auch „Mit Windows starten“. Die alte Datei kannst du löschen. In einer Crew ohne Server fragt Windows danach noch einmal
+[nach der Firewall](#windows-fragt-nach-der-firewall), klick auf „Zulassen“.
 
 ### 3. Der Assistent
 
@@ -235,7 +235,7 @@ eine Testkarte zeigen.
 Auf „Zulassen“ klicken. Dann kommen die Meldungen deiner Freunde sofort an, sonst bis zu einer halben Minute später.
 
 Hast du schon abgelehnt, zeigt die App nach ein paar Minuten in der Crew „Die anderen erreichen dich nicht“. Klick dort auf
-„Firewall öffnen“, dann auf „Einstellungen ändern“, und setz bei `PoE Crew` den Haken. In Version 2.0.0 heißt der
+„Firewall öffnen“, dann auf „Einstellungen ändern“, und setz bei `poe crew` den Haken. In Version 2.0.0 heißt der
 Eintrag `poecrew-app-windows-amd64`. Der Hinweis verschwindet, sobald dich jemand erreicht.
 
 ### Muss ich Tailscale installieren?

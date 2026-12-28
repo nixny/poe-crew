@@ -40,8 +40,8 @@ Crew installs itself at the first start, only for you and without an administrat
 **start menu** under "Crew". You can delete the downloaded file.
 
 Did you have version 2.0.0 in a folder of your own? After the update Crew moves by itself. Settings and data stay, "Start
-with Windows" too. You can delete the old file. In a crew without a server Windows may then
-[ask about the firewall](#windows-asks-about-the-firewall) once more.
+with Windows" too. You can delete the old file. In a crew without a server Windows then
+[asks about the firewall](#windows-asks-about-the-firewall) once more; click "Allow".
 
 ### 3. The assistant
 
@@ -219,7 +219,7 @@ sounds", "Try it out".
 Click "Allow". Then your friends' news arrives at once, otherwise up to half a minute later.
 
 If you already refused, the app shows "The others cannot reach you" after a few minutes in the crew. Click "Open
-firewall" there, then "Change settings", and tick `PoE Crew`. In version 2.0.0 the entry is called
+firewall" there, then "Change settings", and tick `poe crew`. In version 2.0.0 the entry is called
 `poecrew-app-windows-amd64`. The note goes away as soon as somebody reaches you.
 
 ### Do I have to install Tailscale?
