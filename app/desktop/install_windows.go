@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -16,9 +17,11 @@ import (
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
+
+	"poecrew/app/core"
 )
 
-func init() { installSelf = winInstall }
+func init() { installSelf, olderQuit = winInstall, winOlderQuit }
 
 const appsKey = `Software\Microsoft\Windows\CurrentVersion\Uninstall\PoE Crew`
 
@@ -82,7 +85,9 @@ func winInstall(a *app) (bool, error) {
 	a.save()
 	releaseInstance() // the new one asks at once whether another runs
 	pAllowSetForegroundWindow.Call(asfwAny)
-	if err := exec.Command(target, os.Args[1:]...).Start(); err != nil {
+	cmd := exec.Command(target, os.Args[1:]...)
+	cmd.Dir = filepath.Dir(target) // not the download's folder, which could not be deleted while the app runs
+	if err := cmd.Start(); err != nil {
 		singleInstance(a.settingsPath) // this one goes on after all
 		a.set.InstalledFrom = ""
 		a.save()
@@ -90,6 +95,61 @@ func winInstall(a *app) (bool, error) {
 	}
 	log.Printf("install: %s is in place, going on there", target)
 	return true, nil
+}
+
+// winOlderQuit asks for as long as an older version runs from another file and the player presses OK. "Cancel" leaves
+// all as it is: the running one shows its window.
+func winOlderQuit(version, settingsPath string) {
+	own, err := os.Executable()
+	if err != nil {
+		return
+	}
+	for {
+		running := runningProgram()
+		if running == "" || sameProgram(own, running) {
+			return
+		}
+		old, err := programVersion(running)
+		if err != nil || !core.VersionNewer(version, old) {
+			return
+		}
+		text := "Crew " + old + " is still running. Quit it first: right-click the Crew icon at the bottom right next to the clock, then \"Quit Crew\".\n\nThen click OK, and Crew " + version + " will be installed."
+		var set struct{ Lang string } // read here only: LoadSettings would put a damaged file aside
+		if b, err := os.ReadFile(settingsPath); err == nil && json.Unmarshal(b, &set) == nil && set.Lang == "de" {
+			text = "Crew " + old + " läuft noch. Beende sie zuerst: Rechtsklick auf das Crew-Symbol unten rechts neben der Uhr, dann „Crew beenden“.\n\nKlick danach auf OK, dann wird Crew " + version + " installiert."
+		}
+		msg, _ := windows.UTF16PtrFromString(text)
+		title, _ := windows.UTF16PtrFromString("Crew")
+		if r, err := windows.MessageBox(0, msg, title, windows.MB_OKCANCEL|windows.MB_ICONINFORMATION|windows.MB_SETFOREGROUND); err != nil || r != 1 {
+			return
+		}
+		for t0 := time.Now(); runningProgram() != "" && time.Since(t0) < 5*time.Second; time.Sleep(200 * time.Millisecond) {
+		} // it says goodbye to its crew first
+	}
+}
+
+// runningProgram is the file of the Crew app that runs ("" = none, or not to be read).
+func runningProgram() string {
+	cls, _ := windows.UTF16PtrFromString("PoECrew_tray")
+	hwnd, _, _ := pFindWindowW.Call(uintptr(unsafe.Pointer(cls)), 0)
+	if hwnd == 0 {
+		return ""
+	}
+	var pid uint32
+	if _, err := windows.GetWindowThreadProcessId(windows.HWND(hwnd), &pid); err != nil {
+		return ""
+	}
+	p, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+	if err != nil {
+		return ""
+	}
+	defer windows.CloseHandle(p)
+	buf := make([]uint16, 32768)
+	n := uint32(len(buf))
+	if err := windows.QueryFullProcessImageName(p, 0, &buf[0], &n); err != nil {
+		return ""
+	}
+	return windows.UTF16ToString(buf[:n])
 }
 
 // programVersion asks a Crew program for its version.

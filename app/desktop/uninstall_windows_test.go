@@ -31,7 +31,11 @@ func TestRemoveLater(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer open.Close()
-	if err := removeLater(data, exe, true); err != nil {
+	was, _ := os.Getwd()
+	os.Chdir(home) // as from the start menu: the app works in its own folder
+	err = removeLater(data, exe, true)
+	os.Chdir(was)
+	if err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(7 * time.Second)

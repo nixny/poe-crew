@@ -37,9 +37,10 @@ func removeLater(dataDir, exe string, own bool) error {
 		again("del /f /q", exe+end)
 	}
 	if own {
-		script += ` & rmdir "` + filepath.Dir(exe) + `"` // the folder the app made for itself, if nothing else is in it
+		again("rmdir", filepath.Dir(exe)) // the folder the app made for itself, if nothing else is in it
 	}
 	cmd := exec.Command("cmd.exe")
+	cmd.Dir = os.TempDir() // Windows keeps the folder a program works in, and from the start menu that is the app's own
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		CmdLine:       `cmd.exe /c "` + script + `"`,
 		HideWindow:    true,

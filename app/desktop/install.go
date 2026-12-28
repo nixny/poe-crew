@@ -20,6 +20,10 @@ import (
 // app goes on from where it is, as it did before.
 var installSelf = func(a *app) (bool, error) { return false, nil }
 
+// olderQuit has the player quit an older Crew that still runs, before this newer download takes its place. Without it a
+// second start only brought the old one's window to the front, and nothing was installed (the Windows session, 28.12.).
+var olderQuit = func(version, settingsPath string) {}
+
 // installsItself tells whether this start is a player's: a build of one's own and one with settings of its own
 // (-settings, also the way to keep the app in a folder of one's choice) stay where they are.
 func installsItself(version, settingsPath string) bool {

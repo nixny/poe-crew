@@ -71,6 +71,9 @@ func main() {
 	}
 	logFile := filepath.Join(filepath.Dir(path), "app.log")
 	startedToUninstall = *uninstall
+	if !*noBrowser && !*inTray && !*uninstall && installsItself(version, path) {
+		olderQuit(version, path)
+	}
 	if !singleInstance(path) {
 		logAppend(logFile) // the running app's: nothing of it is put aside
 		log.Printf("already running: asked it to show its window")
