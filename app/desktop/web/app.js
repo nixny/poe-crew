@@ -3539,7 +3539,7 @@ async function logTick() {
   S.logAsk = false;
   if (!S.logTimer || !st || st.error) return;
   const L = st.log_read || {}, box = document.querySelector('[data-log]'); // the settings' card
-  if (!L.busy) { clearInterval(S.logTimer); S.logTimer = 0; S.ownAt = S.bannerAt = 0; return refresh(true); } // the overview's numbers and characters are asked for anew
+  if (!L.busy) { clearInterval(S.logTimer); S.logTimer = 0; return refresh(true); }
   S.state.log_read = L;
   logNote(L);
   if (!box) return;
@@ -3579,6 +3579,14 @@ function logNote(L) {
 }
 // logGot says what the last reading added; nothing where it added nothing.
 const logGot = (L) => ['deaths', 'levels'].filter((k) => L[k] > 0).map((k) => t('settings.read_' + k, { n: L[k] })).join(t('settings.read_and'));
+// logOver: did a reading end since the page last looked? It may be over before the page saw it begin: the page looks every
+// two seconds, and not at all while somebody types or the window is hidden (found by the Mac session, 28.12.: 140 MB were
+// read in between, and nothing said so). So it goes by when the last one ended, not by having seen it run.
+function logOver(L) {
+  const was = S.logSeen, now = L.busy ? 'busy' : L.at || L.error ? (L.at || 0) + ' ' + (L.error || '') : '';
+  S.logSeen = now;
+  return was !== undefined && !L.busy && !!now && now !== was;
+}
 // logEnded: a message says what came of it, in the place of the orange one. Read by the button in the settings, the card there says it.
 function logEnded(L) {
   const here = S.logHere && S.ap === 'ein';
@@ -4324,6 +4332,8 @@ async function refresh(quietly) {
     S.view = '';
     return;
   }
+  const read = logOver(st.log_read || {});
+  if (read) S.ownAt = S.bannerAt = 0; // the overview's numbers and characters are asked for anew
   const nodes = render();
   const first = nodes[0] || {};
   // A sub-page of the media is a view of its own: what was open on the other one is not carried over to it.
@@ -4349,7 +4359,7 @@ async function refresh(quietly) {
   logNote(st.log_read || {});
   standShow();
   spinOn(main);
-  if (was && (was.log_read || {}).busy && !(st.log_read || {}).busy) logEnded(st.log_read || {});
+  if (read) logEnded(st.log_read || {});
   if (keep) uiRestore(main, keep);
   S.view = view;
   // A notice's button leads to a part of another page: scroll there once that page has its data and stands.
