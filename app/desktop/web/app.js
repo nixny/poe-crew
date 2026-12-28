@@ -1228,6 +1228,7 @@ function render() {
   if (S.apShown !== undefined && S.apShown !== S.ap && window.crewKlick) crewKlick.play('wave');
   if (S.apShown !== S.ap && (S.ap === 'crew' || S.ap === 'teil')) S.crewStale = true; // the crew page was opened: its list is fetched again
   if (S.apShown !== S.ap && S.ap === 'med') S.medStale = true; // and so is the media page's
+  if (S.apShown !== S.ap) medFold();
   S.apShown = S.ap;
   const p2p = st.p2p || {};
   const crewName = p2p.on ? p2p.crew : st.me && st.me.crew ? st.me.crew.name : '';
@@ -1759,7 +1760,7 @@ function crewSig(st) {
 
 // The crew's other parts, each a page of its own.
 const apProfile = (st) => [h('h2', {}, t('crew.tab_profile')), ...crewProfile(st)];
-const apMedia = (st) => [h('div', { class: 'medkopf' }, h('h2', {}, t('crew.tab_media')), medHeld(st) ? medStandard(st, S.med) : ''), ...crewMedia(st)];
+const apMedia = (st) => [h('h2', {}, t('crew.tab_media')), ...crewMedia(st)];
 function apStream(st) {
   const D = crewLoaded(st);
   return [h('h2', {}, t('ap.stream')), ...(D ? crewShare(st, D) : waiting(st, 'crew', S.crewLoading, loadCrew))];
@@ -2140,12 +2141,12 @@ async function loadMedia(st) {
   }
   S.lost = { ...S.lost, med: null };
   const c = cr.ok && cr.data && cr.data.crew;
-  // std: the crew's setting "only our own" (true = the app's own things are off); undefined where the server does not know it.
-  const was = S.med, now = { mode: crewMode(st), crew: medCrew(st), lang, d: r.data, lines: Object.values((lr.ok && lr.data.themes) || {}).flat(), adm: !!c && c.my_role === 'creator', std: c ? c.no_standard : undefined };
+  // std: which of the app's own things the crew switched off (stdOff); undefined where the server does not know it.
+  const was = S.med, now = { mode: crewMode(st), crew: medCrew(st), lang, d: r.data, lines: Object.values((lr.ok && lr.data.themes) || {}).flat(), adm: !!c && c.my_role === 'creator', std: stdOff(c) };
   // Fetched again and nothing new: the page is left alone (as loadCrew does).
   if (held && JSON.stringify([was.d, was.lines, was.adm, was.std]) === JSON.stringify([now.d, now.lines, now.adm, now.std])) { was.sig = sig; return; }
   S.med = { ...now, sig, newList: (was || {}).newList || '', lim: held ? was.lim : undefined };
-  S.std = now.std; S.stdSig = sig; // the overlay page reads it too (stdAsk)
+  S.std = (now.std || {}).sounds; S.stdSig = sig; // the overlay page reads it too (stdAsk)
   if (S.ap === 'med') refresh(true);
 }
 
@@ -2239,10 +2240,6 @@ function crewMedia(st) {
     api('GET', '/api/std').then((j) => { S.std0 = j && j.lists ? j : {}; if (S.ap === 'med') refresh(true); });
   }
   const d = M.d, out = [], X = medStd(M);
-  const pct = d.quota ? Math.min(100, Math.round(d.used / d.quota * 100)) : 0;
-  const bar = h('i');
-  bar.style.width = pct + '%'; // data: how full the storage is (allowed exception)
-  const stor = h('div', { class: 'dist' }, h('span', { class: 'stor' }, ic('stufe', 's'), t('media.usage_total', { used: medBytes(d.used), quota: medBytes(d.quota) }), ' ', h('span', { class: 'bar' }, bar)));
   // Three tabs (design 154; nixny, 27.12.: sounds and GIFs apart): sounds, GIFs, sayings. Sounds and GIFs have the two
   // halves under each other; in every tab at most one card is open, and in it one playlist or stage.
   S.fold = S.fold || {};
@@ -2254,22 +2251,25 @@ function crewMedia(st) {
     'aria-selected': String(k === tab), onclick: async () => {
       if (k === tab) return;
       S.medTab = k;
+      medFold();
       medStop();
       await refresh();
       const am = document.querySelector('.amain');
       if (am) am.scrollTop = 0;
       const on = document.querySelector('.subtabs .on'); // the page was drawn anew: the keyboard stays on the tab
       if (on) on.focus({ preventScroll: true });
-    } }, t(name)))), stor));
-  // Said above the pools, for everybody: who wonders why nothing plays finds the reason here.
-  if (M.std) out.push(h('p', { class: 'stdaus' }, ic('ton-aus', 's'), h('span', {}, t(M.adm ? 'std.off_note' : 'std.off_note_member'))));
+    } }, t(name))))));
+  // Under the tabs two fields of one size: the switch for what the app brings to this tab, and the space the crew's own
+  // files take (nixny, 28.12.: both got lost in the corner beside the heading and the tabs).
+  out.push(h('div', { class: 'medfeld' }, medStandard(st, M, tab), medSpace(d)));
+  const off = M.std || {};
   // A crew server from before the starter pack: said once, so nobody looks for what it cannot show yet.
   if (d.standard === undefined && crewMode(st) === 'server') out.push(h('p', { class: 'stdaus' }, ic('warn', 's'), h('span', {}, t('media.server_old'))));
   const themes = d.themes || [];
   if (tab === 'lines') {
     for (const th of themes) {
       const groups = M.lines.filter((g) => (MED_LINES[th.group] || []).includes(g.group));
-      if (groups.length) out.push(medLines(st, th.group, groups, M.adm, M.std));
+      if (groups.length) out.push(medLines(st, th.group, groups, M.adm, off.lines));
     }
     return out;
   }
@@ -2292,33 +2292,51 @@ function crewMedia(st) {
   }
   if (tab === 'gifs' && staged && M.adm) out.push(medNoPlace(st, M, X));
   // The licences ask to say that a work was changed (CC BY): once per tab, under everything.
-  if (X.on) out.push(h('p', { class: 'hlp' }, t('media.std_changed')));
+  if (X.on[tab]) out.push(h('p', { class: 'hlp' }, t('media.std_changed')));
   return out;
 }
 
-// medStandard is the crew's switch for everything the app brings along (nixny, 27.12.: "alle standartsachen
-// auszumachen … aus und an beides mit doppelter bestätigung", for the whole crew): the app's sounds and songs, its
-// animation and the reading of standard lines. Off, only what the crew put in itself plays, for everybody. The
-// creator switches, asked twice either way, the second answer held; members see how it stands. A server that does not
-// know the setting gets no switch. It stands beside the heading: it counts for both halves, and it is seldom needed.
-// The click itself changes nothing: the switch moves when the crew's setting did.
-function medStandard(st, M) {
-  if (M.std === undefined || !M.adm) return '';
-  const way = M.std ? 'on' : 'off', alone = crewMode(st) === 'solo';
-  const list = ['std.off_l1', alone ? '' : 'std.off_l2', 'std.off_l3'].filter(Boolean).map((k) => t(k));
-  const box = tgl([h('b', {}, t('std.title')), h('small', {}, t('std.hint'))], !M.std);
-  const inp = box.querySelector('input');
+// stdOff reads which of the app's own things a crew switched off: {sounds, gifs, lines}, true for off (nixny, 28.12.: a
+// switch for each tab). undefined: no crew, or a server that does not know the setting. A server that knows only the
+// one switch for all of it says no_standard; one says so (one) then, and no switch is shown: it would take the switch of
+// one tab for all three.
+function stdOff(c) {
+  if (!c || (!c.std_off && c.no_standard === undefined)) return undefined;
+  const off = (k) => (c.std_off ? c.std_off.includes(k) : !!c.no_standard);
+  return { sounds: off('sounds'), gifs: off('gifs'), lines: off('lines'), one: !c.std_off };
+}
+
+// medStandard is a tab's field for what the app brings along to it (nixny, 27.12.: "alle standartsachen auszumachen …
+// aus und an beides mit doppelter bestätigung", for the whole crew; 28.12.: each tab its own): sounds and songs with the
+// app's built-in tones; GIFs with its animation; the reading of standard lines. The creator switches, asked twice either
+// way, the second answer held; members see how it stands. The click itself changes nothing: the switch moves when the
+// crew's setting did.
+function medStandard(st, M, part) {
+  if (!M.std || M.std.one) return '';
+  const isOff = M.std[part], way = isOff ? 'on' : 'off', alone = crewMode(st) === 'solo', what = t('std.' + part);
+  const text = h('span', {}, h('b', {}, what), h('small', {}, t('std.' + part + (isOff ? '_off' : '_on')) + (M.adm ? '' : ' ' + t('std.member'))));
+  const state = h('em', {}, t(isOff ? 'std.state_off' : 'std.state_on'));
+  if (!M.adm) return h('div', { class: 'tgl' + (isOff ? ' aus' : '') }, text, state);
+  const inp = h('input', { type: 'checkbox', role: 'switch', checked: !isOff, id: 'medstd', 'aria-label': what }); // its id: the dialog gives the focus back to it, also when the page was drawn anew
   let busy = false;
-  inp.id = 'medstd'; // the dialog gives the focus back to it, also when the page was drawn anew
   inp.onclick = async (e) => {
     e.preventDefault();
     if (busy) return;
     busy = true;
-    if (await dialog({ title: t('std.' + way + '_title'), text: t('std.' + way + '_text'), list: M.std ? null : list, ok: t('std.' + way + '_btn') })
-      && await dialog({ title: t('std.sure'), text: t('std.' + way + '_sure'), ok: t('std.' + way + '_btn'), hold: 1200 })) await medAct(st, '/api/v2/crew/standard', { off: !M.std }, t('std.now_' + way));
+    const list = isOff ? null : ['std.' + part + '_l1', alone ? '' : 'std.off_l2', 'std.off_l3'].filter(Boolean).map((k) => t(k));
+    if (await dialog({ title: t('std.' + way + '_title', { what }), text: t('std.' + part + '_' + way + '_text'), list, ok: t('std.' + way + '_btn') })
+      && await dialog({ title: t('std.sure'), text: t('std.' + way + '_sure'), ok: t('std.' + way + '_btn'), hold: 1200 })) await medAct(st, '/api/v2/crew/standard', { part, off: !isOff }, t('std.now_' + way, { what }));
     busy = false;
   };
-  return box;
+  return h('label', { class: 'tgl' + (isOff ? ' aus' : '') }, text, state, inp, h('i', { 'aria-hidden': 'true' }));
+}
+
+// medSpace is the field beside it: how much of the crew's space its own files take.
+function medSpace(d) {
+  const bar = h('i');
+  bar.style.width = (d.quota ? Math.min(100, Math.round(d.used / d.quota * 100)) : 0) + '%'; // data: how full the storage is (allowed exception)
+  return h('div', { class: 'platzda' }, h('b', {}, t('media.space')), h('em', {}, t('media.space_used', { used: medBytes(d.used), quota: medBytes(d.quota) })),
+    h('span', { class: 'bar' }, bar), h('small', {}, t('media.space_own')));
 }
 
 // ── The media page's cards (design 154) ──
@@ -2346,19 +2364,26 @@ const gifStageName = (y) => (hasText('gifs.stage.' + y) ? t('gifs.stage.' + y) :
 // medStd sorts the starter pack for this crew: at[list] are the standard files that play in a list, out[list] those
 // the crew took out of it, names[list] a standard playlist's name. The crew's changes come with its media
 // (d.standard: id → "" for taken out, or the stage a GIF was put into); without that field the server is from before
-// the pack. With the crew's switch off nothing of the pack shows.
+// the pack. What the crew switched off does not show.
 function medStd(M) {
   const at = {}, out = {}, names = {}, lists = (S.std0 || {}).lists || [], changed = M.d.standard;
-  const on = !!changed && !M.std && lists.length > 0;
+  const has = !!changed && lists.length > 0, off = M.std || {}, on = { sounds: has && !off.sounds, gifs: has && !off.gifs };
   for (const L of lists) {
     if (L.name) names[L.slot] = L.name[medLang()] || L.name.en;
-    if (!on) continue;
+    if (!on[L.slot.startsWith('gif:') ? 'gifs' : 'sounds']) continue;
     for (const id of L.items) {
       const place = id in changed ? changed[id] : L.slot;
       if (place) (at[place] = at[place] || []).push(id); else (out[L.slot] = out[L.slot] || []).push(id);
     }
   }
   return { on, at, out, names };
+}
+
+// medFold folds the media page's cards, and everything in them: whenever one leaves the page or changes its tab, so it
+// always starts folded, as after the app's start (nixny, 28.12.).
+function medFold() {
+  S.medOpen = S.medIn = S.medOut = S.linesOpen = null;
+  for (const k of Object.keys(S.fold || {})) if (k.startsWith('tips-')) delete S.fold[k];
 }
 
 // medKlapp: only one open. What is opened stays under the mouse though something above it folds (design: klapp()).
@@ -2374,6 +2399,10 @@ const medKlapp = (key, act) => async (e) => {
   const up = n.getBoundingClientRect().top - am.getBoundingClientRect().top;
   if (up < 0) am.scrollTop += up - 12;
   n.focus({ preventScroll: true });
+  // What was just opened lights up once, like the dashboard's cards when a page changes (nixny, 28.12.). The class goes
+  // with the next drawing.
+  if (n.getAttribute('aria-expanded') === 'true') n.closest('.zu').classList.add('auflicht');
+  else if (n.matches('details[open]>summary')) n.closest('.pool').classList.add('auflicht');
 };
 // medCard is a card of a tab: its head opens it and closes the tab's other one; under the head stands when it plays
 // and how likely, also while it is closed (nixny, 24.12.). ontoggle marks it as keeping its own state (uiKeep).
@@ -2417,7 +2446,7 @@ function medSoundCard(st, M, l, X) {
   const std = one && files.length ? [] : X.at[l.id] || [], n = std.length + files.length;
   const card = medCard(tab, l.id, MED_ICON[l.id] || 'ton', t('slot.' + l.id), n ? t(gif ? 'media.n_gifs' : 'media.n_files', { n }) : t('media.none'), t('slot.' + l.id + '.when'), t('slot.' + l.id + '.odds'));
   if (S.medOpen[tab] !== l.id) return card;
-  if (!n && !one) card.append(h('p', { class: 'leer' }, t(gif ? 'media.empty_gif' : M.std ? 'media.empty_off' : 'media.empty_sound')));
+  if (!n && !one) card.append(h('p', { class: 'leer' }, t(gif ? 'media.empty_gif' : (M.std || {}).sounds ? 'media.empty_off' : 'media.empty_sound')));
   const sec = medList(st, l, files, M.adm);
   sec.prepend(...std.map((id) => medStdRow(st, M, id)));
   card.append(sec, medTaken(st, M, l.id, one && files.length ? [] : X.out[l.id] || [], one), ...(M.adm && !gif ? medTips(l.id) : []));
@@ -2431,12 +2460,12 @@ function medPlaylistCard(st, M, th, X) {
   const stdSlots = Object.keys(X.names).filter((x) => x.startsWith(pre + ':'));
   const own = [...new Set(d.media.filter((m) => m.slot.startsWith(pre + ':')).map((m) => m.slot))];
   if (M.newList && M.newList.startsWith(pre + ':') && !own.includes(M.newList)) own.push(M.newList);
-  const slots = [...stdSlots.filter((x) => X.on || own.includes(x)), ...own.filter((x) => !stdSlots.includes(x)).sort()];
+  const slots = [...stdSlots.filter((x) => X.on.sounds || own.includes(x)), ...own.filter((x) => !stdSlots.includes(x)).sort()];
   const filesOf = (x) => d.media.filter((m) => m.slot === x).sort((a, b) => a.name.localeCompare(b.name));
   const live = slots.filter((x) => (X.at[x] || []).length + filesOf(x).length).length;
   const card = medCard('sounds', pre, MED_ICON[pre], t('slot.' + pre), live ? t('media.n_playlists', { n: live }) : t('media.none'), t('slot.' + pre + '.when'), t('slot.' + pre + '.odds'));
   if (S.medOpen.sounds !== pre) return card;
-  if (!slots.length) card.append(h('p', { class: 'leer' }, t(M.std ? 'media.empty_off' : 'media.empty_sound')));
+  if (!slots.length) card.append(h('p', { class: 'leer' }, t((M.std || {}).sounds ? 'media.empty_off' : 'media.empty_sound')));
   const first = pre === 'mapserie' ? 10 : 2, what = t(first === 10 ? 'media.step_map' : 'media.step_death');
   for (const x of slots) {
     const std = X.at[x] || [], files = filesOf(x), n = std.length + files.length;
@@ -2508,7 +2537,6 @@ function medGifCard(st, M, g, stages, X) {
   const card = medCard('gifs', g.id, g.icon, t('gifs.' + g.id), many ? t('media.n_stages', { n: stages.length }) : first ? t('media.n_of', { n: first, of: GIF_MAX }) : t('media.stage_empty'), t('gifs.' + g.id + '.when'), odds);
   if (S.medOpen.gifs !== g.id) return card;
   if (!many) { card.append(h('div', { class: 'einzeln' }, medPlaces(st, M, stages[0], X))); return card; }
-  if (S.medIn[g.id] === undefined) S.medIn[g.id] = stages[0];
   for (const y of stages) card.append(h('section', { class: 'plst zu' }, medHead(g.id, y, gifStageName(y), n(y) ? t('media.n_of', { n: n(y), of: GIF_MAX }) : t('media.stage_empty')), S.medIn[g.id] === y ? medPlaces(st, M, y, X) : ''));
   return card;
 }
@@ -3220,7 +3248,7 @@ function lookSlider(label, key, val, min, max, step) {
 const cornerPick = (o) => h('div', { class: 'corner' }, ...['tl', 'tc', 'tr', 'bl', 'bc', 'br'].map((c) =>
   h('button', { type: 'button', 'aria-pressed': String((o.corner || 'tr') === c), 'aria-label': t('overlay.corner_' + c), title: t('overlay.corner_' + c), onclick: () => setSetting({ overlay_corner: c }) })));
 
-// S.std says whether the crew plays only its own (true), also the app's standard things (false), or that it is not
+// S.std says whether the crew plays only its own sounds (true), also the app's standard ones (false), or that it is not
 // known (undefined: no crew, or a server that does not know the setting). The media page learns it with its list;
 // the page "Overlay & sounds" asks for it when it is opened and when the app says the crew changed, since its hint
 // about switched-off sounds differs (design 154). No timer.
@@ -3231,7 +3259,7 @@ function stdAsk(st) {
   crewApi('GET', '/api/v2/crew').then((r) => {
     S.stdBusy = false;
     S.stdSig = sig;
-    const c = r.ok && r.data && r.data.crew, std = c ? c.no_standard : undefined;
+    const c = r.ok && r.data && r.data.crew, std = (stdOff(c) || {}).sounds;
     if (std !== S.std) { S.std = std; if (S.ap === 'ovt') refresh(true); }
   });
 }
