@@ -19,17 +19,11 @@ Die Dateien mit `server` sind für einen eigenen Server, `poecrew-app-mac.zip` h
 
 ## Windows
 
-### 1. Datei an ihren Platz legen
+### 1. Herunterladen
 
-Es gibt kein Installationsprogramm: Die Datei selbst ist die App.
-
-1. Lade `poecrew-app-windows-amd64.exe` herunter. Hält der Browser den Download an, weil die Datei selten geladen wird,
-   behalte sie trotzdem. In Edge geht das so: beim Download auf „…“ klicken, dann auf „Beibehalten“, dann auf den kleinen
-   Pfeil neben „Löschen“ und dort auf „Trotzdem beibehalten“. Der große blaue Knopf löscht die Datei.
-2. Leg sie in einen festen Ordner, zum Beispiel `C:\Spiele\Crew`. Lass sie nicht unter „Downloads“ liegen.
-
-Verschiebst du die Datei später, schalte in der App unter **Einstellungen** den Punkt „Mit Windows starten“ einmal aus und
-wieder ein. Sonst sucht Windows sie weiter am alten Ort.
+Lade `poecrew-app-windows-amd64.exe` herunter. Hält der Browser den Download an, weil die Datei selten geladen wird, behalte
+sie trotzdem. In Edge geht das so: beim Download auf „…“ klicken, dann auf „Beibehalten“, dann auf den kleinen Pfeil neben
+„Löschen“ und dort auf „Trotzdem beibehalten“. Der große blaue Knopf löscht die Datei.
 
 ### 2. Zum ersten Mal starten
 
@@ -42,6 +36,13 @@ Doppelklick auf die Datei. Crew ist noch nicht bei Microsoft signiert, deshalb f
   deinen ganzen PC.
 
 Lade Crew nur von der Releases-Seite oben. Wer sichergehen will, kann die [Datei prüfen](#wie-prüfe-ich-den-download).
+
+Crew installiert sich beim ersten Start selbst, nur für dich und ohne Administrator. Danach startest du es im **Startmenü**
+unter „Crew“. Die heruntergeladene Datei kannst du löschen.
+
+Hattest du Version 2.0.0 in einem eigenen Ordner? Nach dem Update zieht Crew von allein um. Einstellungen und Daten bleiben,
+auch „Mit Windows starten“. Die alte Datei kannst du löschen. In einer Crew ohne Server kann Windows danach noch einmal
+[nach der Firewall fragen](#windows-fragt-nach-der-firewall).
 
 ### 3. Der Assistent
 
@@ -80,21 +81,27 @@ Andere Tasten stellst du in der App unter „Overlay & Töne“ ein.
 ### Update
 
 Die App sucht selbst nach neuen Versionen, lädt sie im Hintergrund und prüft ihre Signatur. Eingespielt wird ein Update
-erst beim nächsten Start der App, nie während du spielst. Willst du es sofort haben: Rechtsklick auf das Crew-Symbol unten
-rechts, „Crew beenden“, dann die App neu starten.
+erst beim nächsten Start der App, nie während du spielst.
+
+Willst du es sofort haben: Klick unter **Einstellungen** auf „Nach Updates suchen“. Ist die neue Version geladen, beende
+Crew mit einem Rechtsklick auf das Symbol unten rechts („Crew beenden“) und starte es neu.
 
 ### Entfernen
 
-In der App: **Einstellungen → Neu einrichten → Deinstallieren**. Das löscht die App, ihre Einstellungen und alle Daten auf
-diesem PC und lässt sich nicht rückgängig machen. Auch ihr Gerät im Crew-Netz (Tailscale) meldet sie ab, dafür braucht sie
-Internet. Ein Tailscale, das du selbst installiert hast, bleibt. Eine Freigabe in der Windows-Firewall bleibt auch stehen.
-Sie stört nicht, löschen kann sie nur ein Administrator.
+In der App: **Einstellungen → Neu einrichten → Deinstallieren**. Es geht auch in den Windows-Einstellungen unter
+**Apps** bei „Crew“, dann öffnet sich die App und fragt nach. Beides löscht die App, ihre Einstellungen und alle Daten
+auf diesem PC und lässt sich nicht rückgängig machen. Auch ihr Gerät im Crew-Netz (Tailscale) meldet sie ab, dafür
+braucht sie Internet. Ein Tailscale, das du selbst installiert hast, bleibt. Eine Freigabe in der Windows-Firewall
+bleibt auch stehen. Sie stört nicht, löschen kann sie nur ein Administrator.
 
 Deine Crew bleibt für die anderen bestehen. Hast du sie erstellt, übergib sie vorher auf der Seite **Crew**, sonst kann sie
 danach niemand mehr verwalten.
 
-Startet die App nicht mehr, lösch von Hand die Datei und den Ordner `%APPDATA%\PoE Crew`. Den Pfad kannst du so in die
-Adresszeile des Explorers einfügen.
+Startet die App nicht mehr, lösch von Hand diese zwei Ordner. Die Pfade kannst du so in die Adresszeile des Explorers
+einfügen:
+
+- `%LOCALAPPDATA%\Programs\PoE Crew`, dort liegt das Programm
+- `%APPDATA%\PoE Crew`, dort liegen Einstellungen und Daten
 
 ## Mac
 
@@ -228,8 +235,8 @@ eine Testkarte zeigen.
 Auf „Zulassen“ klicken. Dann kommen die Meldungen deiner Freunde sofort an, sonst bis zu einer halben Minute später.
 
 Hast du schon abgelehnt, zeigt die App nach ein paar Minuten in der Crew „Die anderen erreichen dich nicht“. Klick dort auf
-„Firewall öffnen“, dann auf „Einstellungen ändern“, und setz bei `poecrew-app-windows-amd64` den Haken. Der Hinweis
-verschwindet, sobald dich jemand erreicht.
+„Firewall öffnen“, dann auf „Einstellungen ändern“, und setz bei `PoE Crew` den Haken. In Version 2.0.0 heißt der
+Eintrag `poecrew-app-windows-amd64`. Der Hinweis verschwindet, sobald dich jemand erreicht.
 
 ### Muss ich Tailscale installieren?
 

@@ -6,7 +6,7 @@
 #   poecrew-server-linux-amd64, poecrew-server-linux-arm64      server program (install.sh)
 #   (no server files for Windows/macOS: the app contains the server and runs it with --server)
 #   poecrew-server-install.sh                                   install/install.sh of this version
-#   poecrew-app-windows-amd64.exe                               the app for Windows, one file, nothing to install
+#   poecrew-app-windows-amd64.exe                               the app for Windows, one file that installs itself
 #   poecrew-app-mac.dmg                                         the app for the Mac (Apple silicon), to download
 #   poecrew-app-mac.zip                                         the same app, for its own update
 #   SHA256SUMS

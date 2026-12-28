@@ -20,17 +20,11 @@ for its updates.
 
 ## Windows
 
-### 1. Put the file in its place
+### 1. Download
 
-There is no installer: the file itself is the app.
-
-1. Download `poecrew-app-windows-amd64.exe`. If your browser holds the download back because the file is not downloaded
-   often, keep it anyway. In Edge: click "…" at the download, then "Keep", then the small arrow next to "Delete" and
-   "Keep anyway" there. The big blue button deletes the file.
-2. Put it in a folder where it can stay, for example `C:\Games\Crew`. Do not leave it in "Downloads".
-
-If you move the file later, switch "Start with Windows" off and on once in the app under **Settings**. Otherwise Windows
-keeps looking for it in the old place.
+Download `poecrew-app-windows-amd64.exe`. If your browser holds the download back because the file is not downloaded often,
+keep it anyway. In Edge: click "…" at the download, then "Keep", then the small arrow next to "Delete" and "Keep anyway"
+there. The big blue button deletes the file.
 
 ### 2. Start it for the first time
 
@@ -41,6 +35,13 @@ Double-click the file. Crew is not signed with Microsoft yet, so Windows asks th
   Crew does not run on that PC at the moment. Do not switch the protection off just for Crew, it covers your whole PC.
 
 Download Crew only from the Releases page above. If you want to be sure, [check the file](#how-do-i-check-the-download).
+
+Crew installs itself at the first start, only for you and without an administrator. After that you start it in the
+**start menu** under "Crew". You can delete the downloaded file.
+
+Did you have version 2.0.0 in a folder of your own? After the update Crew moves by itself. Settings and data stay, "Start
+with Windows" too. You can delete the old file. In a crew without a server Windows may then
+[ask about the firewall](#windows-asks-about-the-firewall) once more.
 
 ### 3. The assistant
 
@@ -79,20 +80,27 @@ You can set other keys in the app under "Overlay & sounds".
 ### Update
 
 The app looks for new versions itself, downloads them in the background and checks their signature. An update is installed
-at the next start of the app, never while you play. If you want it right away: right-click the Crew icon at the bottom
-right, "Quit Crew", then start the app again.
+at the next start of the app, never while you play.
+
+If you want it right away: click "Look for updates" under **Settings**. Once the new version is downloaded, right-click the
+Crew icon at the bottom right, choose "Quit Crew" and start the app again.
 
 ### Remove
 
-In the app: **Settings → Set up again → Uninstall**. This deletes the app, its settings and all its data on this PC and
-cannot be undone. It also signs its device out of the crew's network (Tailscale), which needs the internet. A Tailscale you
-installed yourself stays. A rule in the Windows firewall stays, too. It does no harm; only an administrator can delete it.
+In the app: **Settings → Set up again → Uninstall**. The Windows settings have it too, under **Apps** at "Crew"; the app
+then opens and asks you. Either way the app, its settings and all its data on this PC are deleted, and that cannot be
+undone. It also signs its device out of the crew's network (Tailscale), which needs the internet. A Tailscale you
+installed yourself stays. A rule in the Windows firewall stays, too. It does no harm; only an administrator can delete
+it.
 
 Your crew stays for the others. If you created it, hand it over first on the **Crew** page, otherwise nobody can manage it
 afterwards.
 
-If the app does not start any more, delete the file and the folder `%APPDATA%\PoE Crew` by hand. You can paste that path
-into the address bar of the Explorer.
+If the app does not start any more, delete these two folders by hand. You can paste the paths into the address bar of the
+Explorer:
+
+- `%LOCALAPPDATA%\Programs\PoE Crew`, which holds the program
+- `%APPDATA%\PoE Crew`, which holds settings and data
 
 ## Mac
 
@@ -211,8 +219,8 @@ sounds", "Try it out".
 Click "Allow". Then your friends' news arrives at once, otherwise up to half a minute later.
 
 If you already refused, the app shows "The others cannot reach you" after a few minutes in the crew. Click "Open
-firewall" there, then "Change settings", and tick `poecrew-app-windows-amd64`. The note goes away as soon as somebody
-reaches you.
+firewall" there, then "Change settings", and tick `PoE Crew`. In version 2.0.0 the entry is called
+`poecrew-app-windows-amd64`. The note goes away as soon as somebody reaches you.
 
 ### Do I have to install Tailscale?
 
