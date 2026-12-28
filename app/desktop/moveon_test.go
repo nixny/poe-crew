@@ -260,6 +260,32 @@ func TestRefusalAfterCancelTakesNothing(t *testing.T) {
 	}
 }
 
+// An access code that has to wait (the old server's connection is just being tried) does not undo what the player chose
+// in the meantime: it ended the solo mode that had just begun.
+func TestWaitingAccessCodeLeavesALaterChoice(t *testing.T) {
+	a := testApp(t)
+	a.set.Server, a.set.ServerTSKey = "http://100.64.0.9:8080", "old"
+	tried := false
+	tailnetStart = func(context.Context, tailnet.Options) (*tailnet.Node, error) {
+		tried = true
+		return nil, errors.New("refused")
+	}
+	defer func() { tailnetStart = tailnet.Start }()
+	a.hostMu.Lock()
+	done := make(chan error, 1)
+	go func() {
+		done <- a.useAccessCode(tailnet.EncodeServerAccess(tailnet.ServerAccess{Server: "http://100.64.0.7:8080", Key: "tskey-auth-new"}))
+	}()
+	time.Sleep(300 * time.Millisecond) // it waits now
+	a.mu.Lock()
+	a.set.Solo, a.set.Server, a.set.Token = true, "http://127.0.0.1:1", "solotoken"
+	a.mu.Unlock()
+	a.hostMu.Unlock()
+	if err := <-done; err == nil || tried || !a.set.Solo || a.set.Server != "http://127.0.0.1:1" || a.set.Token != "solotoken" {
+		t.Fatalf("%v, tried %v, solo %v, server %q, token %q", err, tried, a.set.Solo, a.set.Server, a.set.Token)
+	}
+}
+
 // fakeSolo makes the test program stand in for the solo server: "wait" holds its start back until the file goes.
 func fakeSolo(t *testing.T) (wait string) {
 	if runtime.GOOS == "windows" {

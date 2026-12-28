@@ -203,8 +203,18 @@ func (a *app) useAccessCode(code string) error {
 	if err != nil {
 		return err
 	}
-	a.hostMu.Lock()
+	way := func() [3]bool {
+		done := a.setupDone()
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		return [3]bool{done, a.set.Solo, a.set.P2P}
+	}
+	before := way()
+	a.hostMu.Lock() // up to a minute, when the old server's connection is just being tried
 	defer a.hostMu.Unlock()
+	if way() != before {
+		return errors.New("tailnet: another way to play was chosen meanwhile")
+	}
 	a.stopHostTailnet()
 	a.hostTailnetAside() // a new code is a fresh start
 	a.mu.Lock()
