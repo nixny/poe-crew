@@ -2450,7 +2450,7 @@ button.addclip{background:none;font-family:inherit;text-align:left}button.addcli
 .setrow>.befpaar{display:grid;grid-template-columns:1fr 1fr;gap:8px}.setrow>.befpaar .btn{min-width:0;padding:0 8px}.setrow>.befpaar code{font:600 .95rem/1 ui-monospace,Menlo,Consolas,monospace}.setrow>.befpaar .btn:not(.saved) .i{color:var(--mut)}
 .setrow small.pfad{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}.setrow small strong{font-weight:600;color:var(--fg)}.setrow small .i{display:inline-block;vertical-align:-3px;margin-right:6px;color:var(--ok)}
 .setrow small.warnt,.setrow small.warnt .i{color:var(--warn)}.setrow small.zahl{font-variant-numeric:tabular-nums}.setrow small+.lnk{margin-top:4px;font-size:var(--t-xs)}
-.setrow .bar{display:block;height:4px;margin-top:8px;border-radius:2px;overflow:hidden;background:var(--bg)}.setrow .btn .spin{width:16px;height:16px}.setrow .btn:has(.spin){opacity:1}
+.setrow .bar{display:block;height:4px;margin:2px 0 -6px;border-radius:2px;overflow:hidden;background:var(--bg)}.setrow .btn .spin{width:16px;height:16px}.setrow .btn:has(.spin){opacity:1}
 @media (max-width:560px){.cards2>.wide>.setrow{flex-direction:column;align-items:stretch}.cards2>.wide>.setrow>:is(.btn,.befpaar){width:auto}}
 /* Neun Plätze: eine Reihe, dann drei mal drei. Die Kronen, die dort nicht vorkommen, als Marken darunter. */
 .ptitle .chip2{margin-left:0}
