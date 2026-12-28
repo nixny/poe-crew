@@ -431,6 +431,20 @@ func (s *Server) deleteAccount(a *Account) {
 		}
 		s.removeMember(cr, a.ID)
 		cr.Feed = slices.DeleteFunc(cr.Feed, func(f FeedItem) bool { return f.Account == a.ID }) // has their characters' names
+		for i := range cr.Feed {
+			cr.Feed[i].Forget(a.ID, a.Name)
+		}
+		for id := range cr.Members { // nor is anybody asked whether these characters are theirs
+			if o := s.st.Accounts[id]; o != nil {
+				o.Suggested = slices.DeleteFunc(o.Suggested, func(ch *Character) bool {
+					theirs := slices.ContainsFunc(a.Characters, func(own *Character) bool { return strings.EqualFold(own.Name, ch.Name) })
+					if theirs {
+						delete(o.Lines, strings.ToLower(ch.Name))
+					}
+					return theirs
+				})
+			}
+		}
 	}
 	for k, se := range s.st.Sessions {
 		if se.AccountID == a.ID {

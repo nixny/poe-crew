@@ -173,6 +173,38 @@ type News struct {
 	Who  []string `json:"who,omitempty"`
 }
 
+// Forget takes a player out of another one's entry: their account was deleted, and the cards of the others name them
+// (overtaken, a crown or a best time that was theirs).
+func (f *FeedItem) Forget(id, name string) {
+	without := func(names string) string {
+		return strings.Join(slices.DeleteFunc(strings.Split(names, ", "), func(n string) bool { return n == name }), ", ")
+	}
+	cards := []triggers.Card{}
+	for _, c := range f.Cards {
+		if c.For == id {
+			continue
+		}
+		c.With = without(c.With)
+		switch c.Msg {
+		case "overtook", "crown", "crown_tie": // Area: the names of the others
+			if c.Area = without(c.Area); c.Area == "" {
+				continue
+			}
+		}
+		cards = append(cards, c)
+	}
+	f.Cards = cards
+	news := []News{}
+	for _, n := range f.News {
+		n.Who = slices.DeleteFunc(slices.Clone(n.Who), func(w string) bool { return w == id })
+		if n.Kind == "overtook" && len(n.Who) == 0 { // nobody left to name
+			continue
+		}
+		news = append(news, n)
+	}
+	f.News = news
+}
+
 // Member is one player of the crew as the rules see them. The pointers lead into the caller's own data, so applying
 // an event changes it there.
 type Member struct {

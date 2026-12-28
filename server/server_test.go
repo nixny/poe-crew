@@ -443,6 +443,63 @@ func TestAccountDeleteHandsOver(t *testing.T) {
 	}
 }
 
+// Deleting an account takes the name out of everything, also out of what the others' entries say (the privacy notice
+// promises it). What stays in the crew's numbers has no name.
+func TestAccountDeleteLeavesNoName(t *testing.T) {
+	ts := newTestServer(t)
+	us := ts.crewWith("Ben", "Anna", "Cleo")
+	ben, anna, cleo := us[0], us[1], us[2]
+	anna.must("/api/v2/me/characters", map[string]any{"characters": []map[string]any{{"name": "Eisanna"}}})
+	seq := 0
+	send := func(u *user, ev map[string]any) {
+		seq++
+		ev["seq"] = seq
+		u.must("/api/v2/app/events", map[string]any{"epoch": u.name, "events": []map[string]any{ev}})
+	}
+	act := func(u *user, n int) {
+		send(u, map[string]any{"kind": "act", "area_id": fmt.Sprintf("G%d_1", n), "part": "act", "n": n})
+	}
+	run := func(u *user) {
+		send(u, map[string]any{"kind": "map", "area_id": "MapBog", "area": "Bog", "area_level": 70, "value": 200, "deaths": 0})
+	}
+	send(anna, map[string]any{"kind": "death", "character": "Eisanna"})
+	act(ben, 1)
+	act(anna, 2)
+	act(cleo, 2)
+	act(ben, 3) // passes Anna and Cleo
+	run(anna)
+	// The same time as Anna's, and as many runs: her crown is his too. And his log has her character.
+	run(ben)
+	send(ben, map[string]any{"kind": "level", "character": "Eisanna", "class": "Witch", "level": 12})
+	state := func() string {
+		ts.s.mu.Lock()
+		defer ts.s.mu.Unlock()
+		b, err := json.Marshal(ts.s.st)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	before := state()
+	for _, want := range []string{`"area":"Anna, Cleo"`, `"with":"Anna"`, `"msg":"crown_tie","area":"Anna"`, `"for":"` + anna.id, `"suggested":[{"id":"Eisanna"`} {
+		if !strings.Contains(before, want) {
+			t.Fatalf("the test needs an entry with %s: %s", want, before)
+		}
+	}
+	anna.must("/api/v2/me/delete", map[string]any{"confirm": "Anna"})
+	after := state()
+	if strings.Contains(strings.ToLower(after), "anna") || strings.Contains(after, `"for":"`+anna.id) {
+		t.Fatalf("still named: %s", after)
+	}
+	if !strings.Contains(after, `"area":"Cleo"`) {
+		t.Fatalf("the other one passed has to stay: %s", after)
+	}
+	cleo.must("/api/v2/me/delete", map[string]any{"confirm": "Cleo"})
+	if last := state(); strings.Contains(last, "overtook") || strings.Contains(strings.ToLower(last), "cleo") {
+		t.Fatalf("passed nobody that is left: %s", last)
+	}
+}
+
 func TestProfileAndCharacters(t *testing.T) {
 	ts := newTestServer(t)
 	anna := ts.login("Anna")
