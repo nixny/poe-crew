@@ -282,7 +282,8 @@ N.A5 = 880; N.D4 = 293.7; N.B3 = 246.9; N.D5 = 587.3; N.D6 = 1174.7; N.A6 = 1760
 // News" …), so on the examples page the announcer had "Anna" in German and "Albert" in English, who is 10 dB
 // quieter; after switching to English it was not heard any more (nixny, 25.12.; that Albert was the reason is
 // likely, not proven). The Mac's overlay window lists Samantha first and was right before. Best: a voice known as
-// the system's ordinary one, then the system's own default, the right country, a voice on this PC.
+// the system's ordinary one, then the system's own default, the right country. Only a voice on this computer: a
+// browser's online voice (localService false) would send the line to Google or Microsoft (28.12.).
 const VOICE_GOOD = /^(Samantha|Alex|Ava|Allison|Daniel|Karen|Anna|Petra|Markus|Microsoft|Google)\b/;
 const VOICE_JOKE = /^(Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Wobble|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Zarvox|Fred|Junior|Kathy|Ralph|Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley)\b/;
 function voiceFor(lang, voices = speechSynthesis.getVoices()) {
@@ -290,8 +291,8 @@ function voiceFor(lang, voices = speechSynthesis.getVoices()) {
   let best = null, top = -99;
   for (const v of voices) {
     const l = String(v.lang || '').toLowerCase().replace('_', '-');
-    if (!l.startsWith(lang)) continue;
-    const s = (VOICE_GOOD.test(v.name) ? 4 : 0) - (VOICE_JOKE.test(v.name) ? 8 : 0) + (v.default ? 3 : 0) + (l === want ? 2 : 0) + (v.localService ? 1 : 0);
+    if (!l.startsWith(lang) || v.localService === false) continue;
+    const s = (VOICE_GOOD.test(v.name) ? 4 : 0) - (VOICE_JOKE.test(v.name) ? 8 : 0) + (v.default ? 3 : 0) + (l === want ? 2 : 0);
     if (s > top) { best = v; top = s; }
   }
   return best;
@@ -305,14 +306,15 @@ if (window.speechSynthesis) speechSynthesis.getVoices();
 function sayThen(text, after, done) {
   if (!text || !window.speechSynthesis || look.muted || look.volume <= 0) { done(); return; }
   setTimeout(() => {
+    const v = voiceFor(langNow);
+    if (!v) { done(); return; } // left to itself the browser may take an online one
     let over = false;
     const end = () => { if (!over) { over = true; clearTimeout(cap); done(); } };
     const cap = setTimeout(end, Math.min(20000, 3000 + text.length * 90));
     const u = new SpeechSynthesisUtterance(text);
     u.volume = look.volume / 100;
     u.lang = langNow === 'de' ? 'de-DE' : 'en-US';
-    const v = voiceFor(langNow);
-    if (v) u.voice = v;
+    u.voice = v;
     u.onend = end;
     u.onerror = end;
     speechSynthesis.speak(u);

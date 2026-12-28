@@ -1,5 +1,6 @@
 // What the app's page has to do, one function each (page.js runs them). A name says what went wrong before.
 'use strict';
+const vm = require('vm');
 module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, asked, eq, ok, me, at, wiz, doc, ahead, file, ctx }) => {
   const byId = (id) => doc.getElementById(id);
   const next = () => byId('wnext').click();
@@ -341,6 +342,32 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       eq(cut(dash) === cut(page) && cut(page).length > 500, true, 'the same keys');
       const n = (s, re) => (s.match(re) || []).length;
       for (const s of [page, dash]) eq(n(s, /^ *dlgKeys\(/gm), n(s, /h\((?:'div'|'aside'), \{ class: (?:danger \? )?'(?:dlg|panel)[ ']/g), 'every one has its keys');
+    },
+
+    // ── the voice ──
+    'voice: only one of this computer reads a line': async () => {
+      const said = [], voices = [];
+      const sy = { getVoices: () => voices, speak: (u) => { said.push(u.voice ? u.voice.name : '?'); u.onend(); }, cancel() {} };
+      const over = file('overlay.js'), box = vm.createContext({ speechSynthesis: sy, SpeechSynthesisUtterance: class {}, setTimeout, clearTimeout, look: { volume: 50 }, langNow: 'de' });
+      box.window = box;
+      vm.runInContext(over.slice(over.indexOf('const VOICE_GOOD'), over.indexOf('// Song and sound lengths')), box);
+      const both = async () => {
+        said.length = 0;
+        await new Promise((r) => box.sayThen('Hallo', 0, r)); // it must end without a voice too, the queue waits for it
+        if (!said.length) said.push('');
+        run("sayLine({ text: 'x' }, h('button'))");
+        return said.length === 1 ? [said[0], ''] : [...said];
+      };
+      run('0'); ctx('speechSynthesis', sy); ctx('SpeechSynthesisUtterance', class {});
+      try {
+        run("S.lang = 'de'");
+        const online = { name: 'Google Deutsch', lang: 'de-DE', localService: false, default: true }, here = { name: 'Anna', lang: 'de-DE', localService: true };
+        eq(await both(), ['', ''], 'no voice at all');
+        voices.push(online, { name: 'Samantha', lang: 'en-US', localService: true });
+        eq(await both(), ['', ''], 'only an online one');
+        voices.push(here);
+        eq(await both(), ['Anna', 'Anna'], 'one of the computer beside it');
+      } finally { run("S.lang = 'en'"); ctx('speechSynthesis', undefined); }
     },
   };
 };

@@ -3186,14 +3186,24 @@ function phText(text) {
   return String(text || '').split(/(\{(?:Name|Zahl|Grund)\})/).map((p) => (/^\{(Name|Zahl|Grund)\}$/.test(p) ? h('span', { class: 'ph' }, t('lines.ph.' + p.slice(1, -1))) : p));
 }
 
+// lineVoice is the sample's voice, one on this computer as in the overlay (overlay.js, voiceFor): a browser's online
+// voice would send the line to Google or Microsoft. Without one nothing is heard.
+function lineVoice(lang) {
+  const own = speechSynthesis.getVoices().filter((v) => v.localService !== false && String(v.lang || '').toLowerCase().startsWith(lang));
+  return own.find((v) => v.default) || own.find((v) => /^(Samantha|Anna|Microsoft)\b/.test(v.name)) || own[0];
+}
+if (window.speechSynthesis) speechSynthesis.getVoices(); // the first question comes back empty
+
 // sayLine speaks a line with the system's voice (example name, its mark as the number); ▶ glows while it speaks.
 function sayLine(x, btn) {
   const sy = window.speechSynthesis;
   if (!sy) return;
   if (sy.speaking) { sy.cancel(); document.querySelectorAll('.sprs .play.on').forEach((b) => b.classList.remove('on')); return; }
-  const n = medNum(x.mark || 35, 0);
+  const n = medNum(x.mark || 35, 0), v = lineVoice(S.lang === 'de' ? 'de' : 'en');
+  if (!v) return;
   const u = new SpeechSynthesisUtterance(String(x.text).split('{Name}').join(t('lines.example_name')).split('{Zahl}').join(n));
   u.lang = S.lang === 'de' ? 'de-DE' : 'en-US';
+  u.voice = v;
   btn.classList.add('on');
   u.onend = u.onerror = () => btn.classList.remove('on');
   sy.speak(u);
