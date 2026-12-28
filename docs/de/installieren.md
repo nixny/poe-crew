@@ -111,18 +111,34 @@ Sie sagt es dir in der Übersicht: **Jetzt verschieben** holt sie nach „Progra
 
 ### 2. Zum ersten Mal starten
 
-Crew ist noch nicht von Apple geprüft („notarisiert“), deshalb hält macOS den ersten Start an:
+Crew ist noch nicht von Apple geprüft („notarisiert“). Deshalb blockiert macOS den ersten Start, und du gibst Crew einmal
+von Hand frei:
 
-1. Doppelklick auf Crew im Ordner **Programme**. macOS meldet, dass es die App nicht prüfen kann. Schließ die Meldung,
-   aber leg Crew nicht in den Papierkorb.
-2. **Systemeinstellungen → Datenschutz & Sicherheit** öffnen und nach unten zu „Sicherheit“ scrollen. Dort lässt sich Crew
-   mit **„Dennoch öffnen“** freigeben. Das geht etwa eine Stunde lang nach dem Versuch, danach fängst du bei 1 neu an.
-   Auf einem englischen Mac heißt das **System Settings → Privacy & Security** und **„Open Anyway“**.
-3. Die Nachfrage bestätigen. macOS will dafür meist dein Anmeldepasswort.
+1. **Erst starten.** Doppelklick auf Crew im Ordner **Programme**. macOS meldet, dass „Crew“ nicht geöffnet wurde und
+   Apple die App nicht auf Schadsoftware überprüfen konnte. Das heißt nur, dass Apple sie nicht kennt. Klick auf
+   **„Fertig“**, nicht auf „In den Papierkorb legen“. Dieser Versuch muss sein: Vorher gibt es den Knopf aus Schritt 2
+   nicht.
+2. **Dann freigeben.** Öffne **Systemeinstellungen → Datenschutz & Sicherheit** und scroll ganz nach unten zu
+   „Sicherheit“. Dort steht, dass „Crew“ blockiert wurde, um deinen Mac zu schützen. Klick daneben auf
+   **„Dennoch öffnen“**. Der Knopf bleibt etwa eine Stunde. Fehlt er, mach Schritt 1 noch einmal.
+3. **Bestätigen.** macOS fragt noch einmal nach. Klick auf „Dennoch öffnen“ oder „Öffnen“ und gib dein Anmeldepasswort
+   ein. Crew startet, ab jetzt mit einem normalen Doppelklick.
+
+So heißt es auf einem englischen Mac:
+
+| Deutsch | Englisch |
+|---|---|
+| Fertig | Done |
+| In den Papierkorb legen | Move to Trash |
+| Systemeinstellungen | System Settings |
+| Datenschutz & Sicherheit | Privacy & Security |
+| Sicherheit | Security |
+| Dennoch öffnen | Open Anyway |
+| Öffnen | Open |
 
 Hält macOS schon die geladene DMG an, gib sie auf demselben Weg frei.
 
-Danach startet Crew ganz normal. Je nach Version von macOS heißen die Knöpfe etwas anders, Apple beschreibt es
+Je nach Version von macOS heißen die Knöpfe etwas anders, Apple beschreibt es
 [hier](https://support.apple.com/de-de/guide/mac-help/mh40617/mac).
 
 ### 3. Der Assistent und das Spiel

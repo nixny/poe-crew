@@ -108,18 +108,21 @@ you so in the overview: **Move now** takes it to "Applications" and starts it ag
 
 ### 2. Start it for the first time
 
-Crew is not checked by Apple yet ("notarized"), so macOS stops the first start:
+Crew is not checked by Apple yet ("notarized"). So macOS blocks the first start, and you allow Crew once by hand:
 
-1. Double-click Crew in the **Applications** folder. macOS says that it cannot check the app. Close the message, but do
-   not move Crew to the Trash.
-2. Open **System Settings → Privacy & Security** and scroll down to "Security". There you can allow Crew with **"Open
-   Anyway"**. This works for about an hour after the attempt; later than that, begin again at 1.
-3. Confirm the question. macOS usually wants your login password for it.
+1. **Try to start it first.** Double-click Crew in the **Applications** folder. macOS says that "Crew" was not opened and
+   that Apple could not verify it is free of malware. That only means Apple does not know the app. Click **"Done"**, not
+   "Move to Trash". You need this attempt: before it, the button in step 2 does not exist.
+2. **Then allow it.** Open **System Settings → Privacy & Security** and scroll all the way down to "Security". It says
+   "Crew" was blocked to protect your Mac. Click **"Open Anyway"** next to it. The button stays for about an hour. If it
+   is missing, do step 1 again.
+3. **Confirm.** macOS asks once more. Click "Open Anyway" or "Open" and enter your login password. Crew starts, from now
+   on with a normal double-click.
 
 If macOS already stops the downloaded disk image, allow it in the same way.
 
-After that Crew starts like any other app. The buttons are named a little differently depending on the version of macOS;
-Apple describes it [here](https://support.apple.com/en-us/102445).
+The buttons are named a little differently depending on the version of macOS; Apple describes it
+[here](https://support.apple.com/en-us/102445).
 
 ### 3. The assistant and the game
 
