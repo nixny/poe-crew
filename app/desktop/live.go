@@ -292,8 +292,15 @@ func (a *app) netStep(n *netRun) {
 			g.poke()
 		}()
 	}
-	if !a.overlayWanted() {
+	want := a.overlayWanted()
+	if !want {
 		a.stopOverlay() // does nothing when no window runs
+	}
+	a.mu.Lock()
+	want = want && a.set.Overlay
+	a.mu.Unlock()
+	if !want {
+		a.menuOver()
 	}
 	if changed || up != n.wasUp {
 		if on {

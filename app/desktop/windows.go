@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"sync"
 	"time"
@@ -246,7 +247,9 @@ func (a *app) hotkey(id int) {
 	case hotkeySoundID:
 		a.set.OverlayMuted = !a.set.OverlayMuted
 	case hotkeyMenuID:
-		a.menu = overlayMenu{Open: !a.menu.Open}
+		// Only where its window can come: open without one, it held the arrow keys, Enter and Esc of the whole computer,
+		// also in the game's chat, and nothing on the screen said why.
+		a.menu = overlayMenu{Open: !a.menu.Open && a.set.Overlay && (runtime.GOOS != "windows" || webView2Version() != "")}
 	default:
 		a.mu.Unlock()
 		return
@@ -254,6 +257,19 @@ func (a *app) hotkey(id int) {
 	a.save()
 	a.mu.Unlock()
 	a.changes.Add(1)
+}
+
+// menuOver closes a menu that is still open when the overlay's window goes (switched off, or the game is over), and has
+// its keys given back.
+func (a *app) menuOver() {
+	a.mu.Lock()
+	open := a.menu.Open
+	a.menu = overlayMenu{}
+	a.mu.Unlock()
+	if open {
+		a.bump()
+		hotkeysChanged(a)
+	}
 }
 
 const hotkeyShowID, hotkeySoundID, hotkeyMenuID = 1, 2, 3
@@ -270,6 +286,7 @@ type overlayMenu struct {
 // menuKey handles a key while the menu is open: up, down, left, right, enter, esc. It returns whether the menu is
 // still open.
 func (a *app) menuKey(key string) bool {
+	a.gate.seen(&a.gate.show) // used: its window stays (live.go)
 	a.mu.Lock()
 	defer func() { a.save(); a.mu.Unlock(); a.changes.Add(1) }()
 	m := &a.menu

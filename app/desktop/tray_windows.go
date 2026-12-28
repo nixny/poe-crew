@@ -232,8 +232,11 @@ func winKey(k hotkey) (mods, vk uintptr) {
 // registerHotkeys takes the overlay's keys (the player's choice or the default), and gives back the old ones first.
 func registerHotkeys(a *app, hwnd uintptr) {
 	a.mu.Lock()
-	keys := a.hotkeysNow()
+	keys, menu := a.hotkeysNow(), a.menu.Open
 	a.mu.Unlock()
+	if !menu { // closed by the app itself (menuOver)
+		menuKeys(hwnd, false)
+	}
 	for i, name := range hotkeyNames {
 		id := uintptr(hotkeyShowID + i)
 		pUnregisterHotKey.Call(hwnd, id)

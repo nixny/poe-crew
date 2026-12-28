@@ -5,6 +5,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"poecrew/app/core"
 )
 
 // The overlay settings reach the overlay page with defaults, stay in their ranges, and "Defaults" resets them;
@@ -39,6 +42,11 @@ func TestOverlayLook(t *testing.T) {
 func TestOverlayMenu(t *testing.T) {
 	a := testApp(t)
 	a.hotkey(hotkeyMenuID)
+	if a.menu.Open {
+		t.Fatal("open without an overlay: its keys would be taken from every program")
+	}
+	a.set.Overlay = true
+	a.hotkey(hotkeyMenuID)
 	if !a.menu.Open || a.menu.Row != 0 {
 		t.Fatalf("open: %+v", a.menu)
 	}
@@ -72,11 +80,45 @@ func TestOverlayMenuDashboard(t *testing.T) {
 	if e := a.openDashboard(""); e != "server.missing" {
 		t.Fatalf("a dashboard without a crew: %q", e)
 	}
+	a.set.Overlay = true
 	a.hotkey(hotkeyMenuID)
 	for range row {
 		a.menuKey("down")
 	}
 	if a.menuKey("enter") || a.menu.Open {
 		t.Fatal("Enter on the dashboard row left the menu open")
+	}
+}
+
+// A menu left open goes with the overlay's window, and its keys are given back: Enter, Esc and the arrows were dead in
+// every program after the game had ended.
+func TestOverlayMenuEndsWithItsWindow(t *testing.T) {
+	keys := 0
+	old := hotkeysChanged
+	hotkeysChanged = func(*app) { keys++ }
+	defer func() { hotkeysChanged = old }()
+	for _, why := range []string{"the game is over", "switched off"} {
+		a := liveApp(t, &core.Settings{Overlay: true})
+		keys = 0
+		a.hotkey(hotkeyMenuID)
+		a.netStep(&netRun{})
+		if !a.menu.Open || keys != 0 {
+			t.Fatal("closed while its window is there")
+		}
+		if why == "switched off" {
+			a.set.Overlay = false
+		} else {
+			a.gate.show.Store(time.Now().Add(-10 * time.Minute).UnixNano())
+			a.menuKey("down")
+			a.netStep(&netRun{})
+			if !a.menu.Open {
+				t.Fatal("closed although it is being used")
+			}
+			a.gate.show.Store(time.Now().Add(-10 * time.Minute).UnixNano())
+		}
+		a.netStep(&netRun{})
+		if a.menu.Open || keys != 1 {
+			t.Fatalf("%s: open %v, keys given back %d times", why, a.menu.Open, keys)
+		}
 	}
 }
