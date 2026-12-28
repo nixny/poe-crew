@@ -1495,7 +1495,7 @@ html:not(.app),html:not(.app) body{overflow-x:clip} /* auch body: sonst zoomt ei
 /* ── Bewegung (§37): nur als Antwort auf eine Aktion, deshalb auch im App-Fenster erlaubt ── */
 /* Gespeichert, kopiert, übernommen: kurzer Puls, Knopf wird für 1,2 s grün. */
 /* !important: Nach dem Klick steht die Maus noch auf dem Knopf, sonst gewinnt dessen Hover-Farbe und die Schrift ist dunkel auf dunkel (§129). */
-.btn.saved{background:var(--ok)!important;color:#04061A!important;box-shadow:none!important;opacity:1!important;animation:okpuls .18s ease-out}
+.btn.saved{background:rgba(126,224,168,.12)!important;color:var(--ok)!important;box-shadow:inset 0 0 0 1.5px var(--ok)!important;opacity:1!important;animation:okpuls .18s ease-out}.btn.saved>.i{display:none}.btn.saved::before{content:"";flex:none;width:7px;height:13px;margin:-4px 3px 0 3px;border:solid currentColor;border-width:0 2.5px 2.5px 0;border-radius:1px;transform:rotate(43deg)}
 @keyframes okpuls{50%{transform:scale(1.05)}}
 @keyframes bspin{to{transform:rotate(1turn)}}
 /* Seite oder Unterreiter gewechselt: Inhalt blendet kurz ein. .fwd ins Thema hinein, .back zurück zur Liste. */
@@ -2445,16 +2445,13 @@ button.addclip{background:none;font-family:inherit;text-align:left}button.addcli
 .heraus{margin-top:14px;padding-top:12px;border-top:1px solid var(--line2)}.heraus>button.kopf{all:unset;cursor:pointer;color:var(--mut);font-weight:600;font-size:var(--t-s)}.heraus>button.kopf:hover{color:var(--fg)}.heraus>button.kopf:focus-visible{outline:2px solid var(--fokus,#fff);outline-offset:3px;border-radius:4px}
 .heraus .clip{grid-template-columns:32px minmax(0,1fr) auto!important}.heraus .plst{margin:8px -8px 0;padding:0;border:0;background:none;box-shadow:none}.zu>.heraus{margin:0 0 16px}
 .vorzeile{display:flex;gap:8px;flex-wrap:wrap;padding:2px 0 8px}.vorzeile .btn{min-height:34px;padding:0 14px;font-size:var(--t-xs)}.vorzeile:empty{display:none}
-/* Spielbefehle im eigenen Profil (§129): unter den Bestwerten, zu denen sie gehören. Der Befehl ist Text zum Markieren, ein Klick nimmt ihn ganz. */
-.befehle{margin-top:12px;padding:16px;border:1px solid var(--line);border-radius:var(--r-card);background:var(--grad-card);font-size:var(--t-s);color:var(--mut)}
-.befehle h3{display:flex;align-items:center;gap:8px;margin:0;font:600 var(--t-m)/1.3 var(--ui);letter-spacing:0;color:var(--fg)}.befehle h3 .i{flex:none;color:var(--mut)}
-.befehle p{margin:4px 0 0}.befehle .hlp{margin-top:12px}
-.befehle>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}
-.befehle>div>div{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 16px;align-items:center;padding:8px 8px 8px 16px;border:1px solid var(--line);border-radius:10px;background:rgba(4,6,26,.55)}
-.befehle code{font:600 1rem/1.5 ui-monospace,Menlo,Consolas,monospace;color:var(--fg);cursor:text;-webkit-user-select:all;user-select:all}
-.befehle .btn{min-height:36px;min-width:104px;padding:0 12px;font-size:var(--t-s);font-weight:600}
-@media (max-width:1000px){.befehle>div{grid-template-columns:minmax(0,1fr);gap:8px}}
-@media (max-width:520px){.befehle>div>div{grid-template-columns:minmax(0,1fr) auto;padding:12px}.befehle>div span{grid-row:2;grid-column:1/-1}}
+/* Einstellungen, breite Karten (§144): je Handgriff eine Zeile, links Name und eine Zeile Stand, rechts eine Knopfspalte mit einer Breite. */
+.cards2>.wide>.setrow>div:first-child{flex:1;min-width:0}.cards2>.wide>.setrow>:is(.btn,.befpaar){flex:none;width:248px}
+.setrow>.befpaar{display:grid;grid-template-columns:1fr 1fr;gap:8px}.setrow>.befpaar .btn{min-width:0;padding:0 8px}.setrow>.befpaar code{font:600 .95rem/1 ui-monospace,Menlo,Consolas,monospace}.setrow>.befpaar .btn:not(.saved) .i{color:var(--mut)}
+.setrow small.pfad{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}.setrow small strong{font-weight:600;color:var(--fg)}.setrow small .i{display:inline-block;vertical-align:-3px;margin-right:6px;color:var(--ok)}
+.setrow small.warnt,.setrow small.warnt .i{color:var(--warn)}.setrow small.zahl{font-variant-numeric:tabular-nums}.setrow small+.lnk{margin-top:4px;font-size:var(--t-xs)}
+.setrow .bar{display:block;height:4px;margin-top:8px;border-radius:2px;overflow:hidden;background:var(--bg)}.setrow .btn .spin{width:16px;height:16px}.setrow .btn:has(.spin){opacity:1}
+@media (max-width:560px){.cards2>.wide>.setrow{flex-direction:column;align-items:stretch}.cards2>.wide>.setrow>:is(.btn,.befpaar){width:auto}}
 /* Neun Plätze: eine Reihe, dann drei mal drei. Die Kronen, die dort nicht vorkommen, als Marken darunter. */
 .ptitle .chip2{margin-left:0}
 .ranks2.neun{grid-template-columns:repeat(9,minmax(0,1fr))}.neun .rk3{padding:14px 6px}.neun .rk3 span:last-child{line-height:1.3}.neun .rk3.nw b{font:600 var(--t-xs)/1.35 var(--ui)}

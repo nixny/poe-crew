@@ -3384,6 +3384,73 @@ async function perfTick() {
   if (was && perfShape(was) === perfShape(d)) perfPaint(); else refresh(true);
 }
 
+// gameRows is the settings' card "game" (design §144): one row for each thing to do, a name, one line that says how it
+// stands, the button at the right. Everything longer comes only when it is needed.
+function gameRows(st) {
+  const L = st.log_read || {}, none = !!st.log_looked && !st.watcher && !st.log_file && !st.log_path;
+  const row = (title, line, ...right) => h('div', { class: 'setrow' }, h('div', {}, h('b', {}, title), line), ...right);
+  const warn = (text) => h('small', { class: 'warnt' }, ic('warn', 's'), text);
+  // 1. The log: found by itself, or picked with the system's file dialog (wish from the Mac test, 21.12.). Only where
+  // that cannot open is there a field to type into.
+  const setLog = async (path) => {
+    const r = await api('POST', '/api/settings', { log_path: path });
+    if (r.error) return msg(errText(r.error), true);
+    S.logField = false;
+    await refresh();
+    msg(t(path.trim() ? 'settings.saved' : 'settings.log_auto_on'));
+  };
+  const pick = h('button', { type: 'button', class: 'btn ter', onclick: async () => {
+    const r = await api('POST', '/api/pick-log', {});
+    if (r.error) { S.logField = true; refresh(); return msg(errText(r.error), true); }
+    if (r.path) { await refresh(); msg(t('settings.saved')); }
+  } }, t('settings.log_pick'));
+  const where = st.log_path || st.log_file;
+  const log = row(t('settings.log_path'), S.logField ? h('input', { id: 'logp', class: 'inp', value: st.log_path || '', placeholder: st.log_file || t('settings.log_auto'), 'aria-label': t('settings.log_path'), onchange: (e) => setLog(e.target.value) })
+    : none ? warn(t('settings.log_none')) : h('small', { class: 'pfad', title: where || null }, h('bdi', {}, where || t('settings.log_auto'))), pick);
+  if (st.log_path) log.firstChild.append(h('button', { type: 'button', class: 'lnk', onclick: () => setLog('') }, t('settings.log_auto_btn')));
+  // 2. Reading it again (nixny, 28.12.: "einen button der heisst log neu einlesen? und während das passiert so ein warte
+  // icon"). st.log_read: {busy, done, total} in bytes while it reads, by this button or by itself; {at, deaths, levels}
+  // of the last time; error where it failed.
+  let line = h('small', {}, t('settings.read_hint'));
+  if (L.busy) line = h('small', { class: 'zahl' }, L.total ? t('settings.read_of', { done: logBytes(L.done), total: logBytes(L.total) }) : t('settings.read_hint'));
+  else if (L.error && !none) line = warn(errText(L.error));
+  else if (L.at) {
+    const got = ['deaths', 'levels'].filter((k) => L[k] > 0).map((k) => t('settings.read_' + k, { n: L[k] })).join(t('settings.read_and'));
+    line = h('small', {}, got ? [ic('check', 's'), h('strong', {}, t('settings.read_added', { what: got }))] : t('settings.read_nothing'), ' · ' + logWhen(L.at));
+  }
+  const again = h('button', { type: 'button', class: 'btn ter', id: 'logread', disabled: L.busy || none, onclick: async () => {
+    again.disabled = true;
+    const r = await api('POST', '/api/log/read', {});
+    if (r.error) { again.disabled = false; return msg(errText(r.error), true); }
+    refresh();
+  } }, ...(L.busy ? [h('span', { class: 'spin' }), t('settings.read_busy')] : [t('settings.read_btn')]));
+  const read = row(t('settings.read_title'), line, again);
+  read.firstChild.setAttribute('role', 'status');
+  if (L.busy) {
+    const bar = h('i');
+    bar.style.width = (L.total ? Math.min(100, Math.round(L.done / L.total * 100)) : 0) + '%'; // data: how far it is (allowed exception)
+    read.firstChild.append(h('span', { class: 'bar' }, bar));
+  }
+  // 3. The two commands of the game whose answers the app reads: a click copies one, and only then comes when to use it.
+  // They stood in the dashboard's profile; nixny, 28.12.: "die buttons würde ich bei einstellungen bei spiellog machen.
+  // und dashbaord rausnehmen".
+  const cmd = (c) => {
+    const b = h('button', { type: 'button', class: 'btn ter', 'aria-label': t('settings.cmd_copy', { cmd: c }), onclick: async () => {
+      try { await navigator.clipboard.writeText(c); } catch (e) { return msg(t('err.unknown'), true); }
+      saved(b, t('p2p.copied'));
+      msg(t('settings.cmd_when', { cmd: c }));
+    } }, h('code', {}, c), ic('kopie', 's'));
+    return b;
+  };
+  return [log, read, row(t('settings.cmd_title'), h('small', {}, t('settings.cmd_text')), h('div', { class: 'befpaar' }, cmd('/deaths'), cmd('/played')))];
+}
+// The time of today, else the day: with both the line did not fit in one.
+const logWhen = (unix) => {
+  const d = new Date(unix * 1000);
+  return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString(S.lang, { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString(S.lang, { day: '2-digit', month: '2-digit' });
+};
+const logBytes = (n) => (n < 1073741824 ? medNum(n / 1048576, 0) + ' MB' : medNum(n / 1073741824, 1) + ' GB');
+
 function apSettings(st) {
   const up = st.update || {};
   const out = [h('h2', {}, t('settings.title'))];
@@ -3394,31 +3461,7 @@ function apSettings(st) {
   const seg = (label, cur, opts, set) => h('div', { class: 'fld' }, h('label', {}, label), h('div', { class: 'seg' }, ...opts.map(([v, txt]) =>
     h('button', { 'aria-pressed': String(cur === v), onclick: () => set(v) }, ic('check', 's'), txt))));
   gen.push(seg(t('lang'), S.lang, [['de', 'Deutsch'], ['en', 'English']], setLang));
-  // The game log: saved as soon as the field is left (checked that the file is there), or picked with the system's
-  // file dialog (wish from the Mac test, 21.12.); empty = found by itself.
-  const logIn = h('input', { id: 'logp', class: 'inp', value: st.log_path || '', placeholder: st.log_file || t('settings.log_auto'),
-    onchange: async (e) => {
-      const r = await api('POST', '/api/settings', { log_path: e.target.value });
-      if (r.error) return msg(errText(r.error), true);
-      await refresh();
-      msg(t(e.target.value.trim() ? 'settings.saved' : 'settings.log_auto_on'));
-    } });
-  game.push(h('div', { class: 'fld' }, h('label', { for: 'logp' }, t('settings.log_path')),
-    h('div', { class: 'inrow' }, logIn, h('button', { type: 'button', class: 'btn ter', onclick: async () => {
-      const r = await api('POST', '/api/pick-log', {});
-      if (r.error) return msg(errText(r.error), true);
-      if (r.path) { await refresh(); msg(t('settings.saved')); }
-    } }, t('settings.log_pick'))),
-    st.log_path ? h('small', { class: 'hlp' }, h('button', { type: 'button', class: 'lnk', onclick: async () => { await api('POST', '/api/settings', { log_path: '' }); await refresh(); msg(t('settings.log_auto_on')); } }, t('settings.log_auto_btn'))) : ''));
-  // The two commands of the game whose answers the app reads, to copy (design §129). They stood in the dashboard's
-  // profile; nixny, 28.12.: "die buttons würde ich bei einstellungen bei spiellog machen. und dashbaord rausnehmen".
-  const cmd = (c, key) => {
-    const code = h('code', { id: 'cmd-' + key }, c), btn = copyBtn(c);
-    btn.setAttribute('aria-describedby', 'cmd-' + key);
-    return h('div', {}, code, h('span', {}, t('settings.cmd_' + key)), btn);
-  };
-  game.push(h('section', { class: 'befehle', 'aria-labelledby': 'cmd-t' }, h('h3', { id: 'cmd-t' }, ic('chat', 's'), t('settings.cmd_title')), h('p', {}, t('settings.cmd_text')),
-    h('div', {}, cmd('/deaths', 'deaths'), cmd('/played', 'played')), h('p', { class: 'hlp' }, t('settings.cmd_note'))));
+  game.push(...gameRows(st));
   // How the app runs: closing the window keeps it in the menu bar or tray, and starting with the system. They stood
   // on the overview before (nixny, 23.12.: settings belong here).
   // Each a row with a short name, a small line under it and the switch at the right (the long texts in brackets are gone).
