@@ -330,6 +330,7 @@ function wizard(st) {
   const p2p = st.p2p || {};
   const solo = st.solo || {};
   const disc = st.discord || {};
+  const srvMe = w.mode === 'server' && st.logged_in && !solo.on ? st.me : null; // the player's profile at the server: it goes before the app's own Discord sign-in
   const body = [];
   let missing = ''; // the reason "Next" waits, '' = may go on
   let target = null; // the element that is missing
@@ -351,6 +352,8 @@ function wizard(st) {
   // tote seite... die mir nichts sagt"). The crew stands under the sign-in and in the summary instead. A crew made
   // or joined on the step itself keeps the step, as its confirmation (w.crewHere).
   const loadChars = () => {
+    const from = w.mode + '|' + (w.mode === 'server' ? st.server || '' : '');
+    if (w.charsLoad && w.charsFor !== from) { w.charsLoad = null; w.charsLoaded = false; w.have = undefined; } // another server: another profile
     if (!w.charsLoad) {
       w.chars = [];
       // The characters the profile has already (taken over from version 1, or from an earlier setup) stay: the list
@@ -361,8 +364,9 @@ function wizard(st) {
       // the game log as a normal suggestion then.
       const mine = w.mode === 'solo' ? solo.running : w.mode === 'p2p' ? p2p.on : st.logged_in && !solo.on;
       const have = mine ? crewApi('GET', '/api/v2/me') : Promise.resolve(null);
-      w.charsFor = w.mode;
+      w.charsFor = from;
       w.charsLoad = Promise.all([api('GET', '/api/log/characters'), have]).then(([r, me]) => {
+        if (w.charsFor !== from) return;
         w.have = ((me && me.ok && me.data.characters) || []).filter((c) => c.name);
         const known = new Set(w.have.map((c) => c.name.toLowerCase()));
         w.chars = (r.characters || []).filter((c) => !known.has(c.name.toLowerCase())).map((c, i) => ({ ...c, on: i === 0 && !w.have.length, build: '' }));
@@ -447,12 +451,17 @@ function wizard(st) {
       if (!(w.server || srvKnown)) { missing = t('wiz.need_server'); target = 'wserver'; }
     }
     if (!w.mode) { missing = t('wiz.need_mode'); target = 'wtarget'; }
+    // In a crew without a server no other way can be set up (nor can the same one, if that crew has removed the player):
+    // the steps went on to "all ready", and nothing had changed. Leaving the crew stays the player's own doing.
+    else if (p2p.on && (w.mode !== 'p2p' || p2pRefused(p2p))) { missing = t('err.p2p.already_in_crew'); target = 'wtarget'; }
   } else if (step === 3) {
     body.push(h('h2', {}, t('wiz.discord_title')));
     // Solo too (wish from the Mac test, 21.12.): the picture and name come from Discord through the app itself.
     if (w.mode === 'p2p' || w.mode === 'solo') {
       const waits = !disc.id && disc.state === 'waiting'; // then only that stands here: what to do is in the browser
-      if (!disc.id && !waits) body.push(h('p', { class: 'lead' }, t(w.mode === 'solo' ? 'discord.why_solo' : 'discord.why')));
+      // Alone already: name and picture are in the profile and are changed there. Asked for here, both were dropped.
+      const known = w.mode === 'solo' && solo.on;
+      if (!disc.id && !waits) body.push(h('p', { class: 'lead' }, t(known ? 'solo.discord_hint' : w.mode === 'solo' ? 'discord.why_solo' : 'discord.why')));
       const box = h('div', { id: 'wtarget' });
       if (disc.id) box.append(bigOk(t('discord.as', { name: disc.name }), h('p', { class: 'alt' }, h('button', { type: 'button', class: 'lnk', 'data-klick': 'back', onclick: async () => { await api('POST', '/api/discord/logout', {}); refresh(); } }, t('discord.logout')))));
       else {
@@ -470,7 +479,7 @@ function wizard(st) {
         // ohne dc anmeldet, sollte man die möglichkeit haben profilbild hochzuladen"). It waits in the page and goes
         // to the solo server when that runs (apply); the profile page changes it later. Name and picture share a row; the
         // chosen picture shows in the button too, because a small window has no room for the big circle.
-        if (waits) { /* no name, no hint beside it */ } else if (w.mode === 'solo') {
+        if (waits || known) { /* no name, no hint beside it */ } else if (w.mode === 'solo') {
           const pick = h('input', { type: 'file', hidden: true, accept: 'image/png,image/jpeg,image/webp', onchange: async () => {
             const f = pick.files[0] && await fitPic(pick.files[0]);
             if (!pick.files[0]) return;
@@ -485,7 +494,8 @@ function wizard(st) {
         else box.append(h('p', { class: 'hlp' }, t('wiz.discord_needed')));
       }
       body.push(box);
-      if (!(disc.id || (w.mode === 'solo' && (w.name || '').trim()))) { missing = t(w.mode === 'solo' ? 'wiz.need_discord' : 'wiz.need_discord_only'); target = 'wtarget'; }
+      if (waits && w.mode === 'solo') { missing = t('discord.waiting'); target = 'wtarget'; }
+      else if (!(disc.id || known || (w.mode === 'solo' && (w.name || '').trim()))) { missing = t(w.mode === 'solo' ? 'wiz.need_discord' : 'wiz.need_discord_only'); target = 'wtarget'; }
     } else {
       // A server without Discord never gets here: its address does not pass step 2, and the button asks once more.
       if (!st.logged_in && !st.logging_in) body.push(h('p', { class: 'lead' }, t('wiz.server_login'))); // signed in: nothing left to say about how
@@ -502,7 +512,7 @@ function wizard(st) {
       if (!st.logged_in) { missing = t('wiz.need_login'); target = 'wtarget'; }
     }
   } else if (step === 4) {
-    if (w.mode === 'server' ? !(st.me || {}).crew : !p2p.on) w.crewHere = true; // chosen on this step: it stays, as its confirmation
+    if (w.mode === 'server' ? st.me && !st.me.crew : !p2p.on) w.crewHere = true; // chosen on this step: it stays, as its confirmation
     const sub = w.mode === 'p2p' && !p2p.on && ((w.crewPick === 'new' && (w.wayPage || w.dcGuide)) || (w.crewPick === 'join' && w.dcJoin));
     if (!sub) body.push(h('h2', {}, t(w.mode === 'solo' ? 'solo.title' : 'wiz.crew_title'))); // a page within the step has its own heading
     if (w.mode === 'solo') { // set up only after "Yes" on the last step
@@ -585,7 +595,10 @@ function wizard(st) {
     } else {
       const crew = (st.me || {}).crew;
       if (crew) body.push(h('div', { id: 'wtarget' }, bigOk(t('wiz.in_crew', { crew: crew.name || '' }))));
-      else { // creating or joining right here (wish 22.12.: everything in the app, nothing through the dashboard)
+      else if (!st.me) { // the profile has not come yet: whether there is a crew nobody knows
+        body.push(h('div', { id: 'wtarget' }, st.error ? bigWait('verteilen', t('crew.load_server')) : skel()));
+        missing = t(st.error ? 'crew.load_server' : 'crew.loading'); target = 'wtarget';
+      } else { // creating or joining right here (wish 22.12.: everything in the app, nothing through the dashboard)
         body.push(h('p', { class: 'lead' }, t(crewClosed(st) ? 'start.intro_closed' : 'start.intro')), h('div', { id: 'wtarget' }, ...serverCrewJoin(st, w, 'sec')));
         missing = t(crewClosed(st) ? 'wiz.need_join' : 'wiz.need_crew'); target = 'wtarget';
       }
@@ -669,7 +682,7 @@ function wizard(st) {
       crew: () => (w.mode === 'server' ? ((st.me || {}).crew || {}).name : p2p.crew) || t('wiz.sum_no_crew') }[kind]();
     const via = kind === 'solo' ? t('wiz.sum_solo') : w.mode === 'server' ? t('wiz.mode_server')
       : [t('wiz.mode_p2p'), kind === 'new' ? t('wiz.way_' + w.way) : kind === 'join' && overDiscord() ? t('meet.via') : ''].filter(Boolean).join(' \u00b7 ');
-    const you = [disc.name || (st.me || {}).name || (w.name || '').trim() || '\u2013', disc.name ? 'Discord' : '', w.watcher && w.mode !== 'solo' ? t('wiz.sum_watcher') : ''].filter(Boolean).join(' \u00b7 ');
+    const you = [(srvMe || {}).name || disc.name || (st.me || {}).name || (w.name || '').trim() || '\u2013', (srvMe ? srvMe.discord : disc.name) ? 'Discord' : '', w.watcher && w.mode !== 'solo' ? t('wiz.sum_watcher') : ''].filter(Boolean).join(' \u00b7 ');
     const row = (mark, label, value, to, k) => h('div', { class: 'wrow' }, h('span', { class: 'mk' }, ic(mark)), h('div', {}, h('span', { class: 'l' }, label), h('b', {}, value)), link(to, k));
     // A new crew: the line says what follows "Yes", so that the guides after it surprise nobody (design §75).
     const lead = kind === 'new' && w.way === 'both' ? 'wiz.confirm_lead_both' : kind === 'new' && w.way === 'ts' ? 'wiz.confirm_lead_ts' : 'wiz.confirm_lead';
@@ -717,11 +730,11 @@ function wizard(st) {
   }
 
   // Picture side (design .wizart): the logo, or once known the player's Discord picture and name.
-  const meName = disc.name || (st.me || {}).name || ((st.p2p || {}).profile || {}).name || (w.name || '').trim();
+  const meName = (srvMe || {}).name || disc.name || (st.me || {}).name || ((st.p2p || {}).profile || {}).name || (w.name || '').trim();
   const art = h('div', { class: 'wizart' + (meName ? ' me' : ''), 'aria-hidden': 'true' }, h('img', { src: 'logo.svg', alt: '' }));
   if (meName) {
-    art.append(h('div', { class: 'wizme' }, h('span', { class: 'wzav' }, disc.pic ? picImg(disc.pic) : w.picURL && w.mode === 'solo' ? h('img', { class: 'av', alt: '', src: w.picURL }) : crewPic((st.me || {}).avatar, meName)),
-      h('b', {}, meName), h('small', {}, t(disc.id || (w.mode === 'server' && st.logged_in && (!st.me || !!st.me.discord)) ? 'wiz.me_discord'
+    art.append(h('div', { class: 'wizme' }, h('span', { class: 'wzav' }, srvMe && srvMe.avatar ? crewPic(srvMe.avatar, meName) : disc.pic ? picImg(disc.pic) : w.picURL && w.mode === 'solo' ? h('img', { class: 'av', alt: '', src: w.picURL }) : crewPic((st.me || {}).avatar, meName)),
+      h('b', {}, meName), h('small', {}, t((srvMe ? srvMe.discord : disc.id || (w.mode === 'server' && st.logged_in && !st.me)) ? 'wiz.me_discord'
         : w.mode === 'server' && st.logged_in ? 'wiz.me_server' : w.mode === 'solo' ? 'wiz.me_solo' : 'wiz.me_name'))));
   }
 
@@ -756,7 +769,7 @@ function wizard(st) {
     // A new crew or a join asks first ("Crew-Netz einschalten?"): the message comes after the answer there. It lay
     // over the question's title for its whole ten seconds (found by the Mac session, 24.12.).
     if (!(w.mode === 'p2p' && !p2p.on)) msg(t('wiz.applying'), 'busy');
-    if (w.mode === 'solo' && !solo.on) {
+    if (w.mode === 'solo' && !solo.running) { // on, but its server does not run: started again
       const r = await api('POST', '/api/solo', { on: true, name: nm });
       if (r.error) return msg(errText(r.error), true);
       if (!(await waitFor((s) => (s.solo || {}).running && s.logged_in, 30000))) return msg(errText((S.state || {}).error || 'solo.start'), true);
@@ -812,13 +825,14 @@ function wizard(st) {
       // Saving replaces the whole list: the characters the profile already has stay (taken over from version 1 with
       // their deaths and history, or set up before), the picked ones are added (nixny, 22.12.: only ever add, never
       // replace). The profile's main character stays the main one; without one, the first picked becomes it.
+      const link = (v) => { const u = (v || '').trim(); return /^https:\/\//i.test(u) ? u : /^[^\s:/]+\.[^\s]+$/.test(u) ? 'https://' + u : ''; }; // "pobb.in/abc" is a link too
       const cur = await crewApi('GET', '/api/v2/me');
       const had = ((cur.ok && cur.data.characters) || []).map((c) => ({ id: c.id, name: c.name, class: c.class || '', main: !!c.main, hidden: !!c.hidden, build_url: c.build_url || '' }));
       const hadMain = had.some((c) => c.main);
       const chars = [...had];
       w.chars.filter((c) => c.on).forEach((c, i) => {
         if (chars.some((x) => x.name.toLowerCase() === c.name.toLowerCase())) return; // there already: its own values stay
-        chars.push({ name: c.name, class: c.class || '', main: i === 0 && !hadMain, build_url: /^https:\/\//.test(c.build) ? c.build : '',
+        chars.push({ name: c.name, class: c.class || '', main: i === 0 && !hadMain, build_url: link(c.build),
           level: c.level >= 1 && c.level <= 100 ? c.level : undefined });
       });
       const save = (list) => (w.mode === 'p2p'
@@ -877,10 +891,12 @@ function wizard(st) {
           msg('');
         }
         // The characters were read for another way to play: its profile is not this one's.
-        if (w.charsFor && w.charsFor !== w.mode) { w.charsLoad = null; w.charsLoaded = false; w.chars = undefined; w.have = undefined; w.charsFor = ''; }
+        if (w.charsFor && w.charsFor.split('|')[0] !== w.mode) { w.charsLoad = null; w.charsLoaded = false; w.chars = undefined; w.have = undefined; w.charsFor = ''; }
         w.applied = w.mode;
       }
-      if (step === 2 && w.mode === 'server' && !/^POECREW/i.test((w.server || srvKnown || '').trim())) {
+      // An access code is redeemed by the button of the next step. Signed in already (at another server, or alone) that
+      // step has no button: "signed in" stood there, and the code was never used.
+      if (step === 2 && w.mode === 'server' && (!/^POECREW/i.test((w.server || srvKnown || '').trim()) || st.logged_in || st.logging_in)) {
         const r = await useServer(w.server || srvKnown);
         if (!r) return;
         if (r.discord === false) return msg(errText('login.no_discord'), true); // nobody can sign in there: said here, where the address can be changed
@@ -933,7 +949,8 @@ function wizard(st) {
       w.applied = '';
       S.discordURL = '';
     },
-    4: () => { w.crew = ''; w.code = ''; w.crewPick = ''; w.way = ''; w.wayPage = false; w.hook = ''; w.dcGuide = false; w.dcJoin = false; w.codeInfo = null; w.joinWay = ''; },
+    4: () => { w.crew = ''; w.code = ''; w.crewPick = ''; w.way = ''; w.wayPage = false; w.hook = ''; w.dcGuide = false; w.dcJoin = false; w.codeInfo = null; w.joinWay = '';
+      w.jpick = w.jname = w.jcode = w.v1name = w.v1pin = w.v1code = ''; }, // typed for this server, not for the next one
     // The characters' choices go back to how the step begins. Which characters there are is no choice: it stays
     // known, so the count of steps does not jump while going back (seen by the design: "4 von 6" became "4 von 7").
     5: () => { (w.chars || []).forEach((c, i) => { c.on = i === 0 && !(w.have || []).length; c.build = ''; }); },
@@ -1161,13 +1178,20 @@ document.addEventListener('keydown', async (e) => {
 async function useServer(v) {
   v = (v || '').trim();
   if (!v) { msg(t('wiz.need_server'), true); return null; }
-  const code = /^POECREW/i.test(v);
-  if (code && v === (S.state || {}).server) return {}; // already joined that server's tailnet: nothing to redo
+  const code = /^POECREW/i.test(v), at = (S.state || {}).server, had = S.accessDone || {};
+  // Taken already, and the app is still at that server: nothing to redo. Every new try to sign in asked about Tailscale
+  // once more and entered another device there.
+  if (code && at && had.code === v && had.server === at) return {};
   if (code && !(await confirmTailnet())) return null;
   msg(t('server.checking'), 'busy');
   const r = await api('POST', '/api/server', { server: v, consent: code });
   if (r.error) { msg(errText(r.error), true); return null; }
   msg('');
+  if (code) {
+    const now = await api('GET', '/api/state');
+    if (now.version) S.state = now; // the address behind the code is known only now
+    S.accessDone = { code: v, server: now.server };
+  }
   return r;
 }
 
@@ -1239,8 +1263,10 @@ function wizPic(w, file) {
 
 function resumeWizard(st) {
   const p2p = st.p2p || {}, solo = st.solo || {};
+  // Run once more, the crew or solo there is may be the one from before: only the player knows how far they were.
+  if (st.onboarded) return { active: true, step: 1, mode: '', applied: '', began: true, again: true };
   const mode = p2p.on ? 'p2p' : solo.on ? 'solo' : st.logged_in ? 'server' : '';
-  const w = { active: true, step: 1, mode, applied: mode, began: true, again: !!st.onboarded }; // again: run once more, may be cancelled
+  const w = { active: true, step: 1, mode, applied: mode, began: true };
   if (p2p.on || solo.on) { w.step = WIZ_STEPS; w.setupDone = true; w.crewHere = true; w.crewPick = p2p.on ? (p2p.creator ? 'new' : 'join') : ''; }
   else if (mode === 'server') { w.step = 3; w.server = st.server || ''; }
   return w;
@@ -3362,7 +3388,9 @@ function loginEnded(st) {
   if (st.logging_in) { S.loginRan = true; return; }
   if (!S.loginRan) return;
   S.loginRan = false;
-  if (!st.logged_in && /^auth\.(cancelled|discord|expired)$/.test(st.error || '')) msg(errText(st.error), true); // nothing else: an older "sign in again" is not this sign-in's news
+  // In the assistant no other place says what went wrong: there every reason is said.
+  const why = S.wiz && S.wiz.active ? st.error && st.error !== 'auth.required' : /^auth\.(cancelled|discord|expired)$/.test(st.error || '');
+  if (!st.logged_in && why) msg(errText(st.error), true); // nothing else: an older "sign in again" is not this sign-in's news
 }
 
 // crewChoose: no way to play yet. Alone and the crew without a server go through the assistant's steps; a crew
