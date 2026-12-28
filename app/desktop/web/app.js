@@ -505,9 +505,9 @@ function wizard(st) {
     if (!sub) body.push(h('h2', {}, t('wiz.crew_title'))); // a page within the step has its own heading
     if (w.mode === 'solo') { // set up only after "Yes" on the last step
       body.push(h('p', { class: 'lead' }, t('solo.intro')), !solo.on ? h('p', { class: 'hlp' }, t('wiz.at_end'))
-        : solo.running ? bigOk(t('solo.running')) : h('div', { class: 'wait' }, h('span', { class: 'spin' }), h('span', {}, t('solo.starting'))));
+        : solo.running ? h('div', { id: 'wtarget' }, bigOk(t('solo.running'))) : h('div', { class: 'wait' }, h('span', { class: 'spin' }), h('span', {}, t('solo.starting'))));
     } else if (w.mode === 'p2p') {
-      if (p2p.on) body.push(bigOk(t('wiz.in_crew', { crew: p2p.crew || '' })));
+      if (p2p.on) body.push(h('div', { id: 'wtarget' }, bigOk(t('wiz.in_crew', { crew: p2p.crew || '' }))));
       else if (w.crewPick === 'new' && w.dcGuide && w.way === 'dc') {
         // The way to the webhook's address stands in the step's place, its path where the steps were and its buttons
         // in the foot (as the network guide after the setup). The address is kept only here, in the page, until
@@ -3124,23 +3124,34 @@ function serverCrewJoin(st, X, cls) {
     h('button', { type: 'button', class: 'choice' + (pick === id ? ' on' : ''), 'aria-pressed': String(pick === id), onclick: () => { X.jpick = id; refresh(); } },
       h('span', { class: 'mk big' }, ic(icon)), h('b', {}, t(title)), h('span', {}, t(sub)))))];
   const inp = (id, key, attrs) => h('input', { id, class: 'inp', value: X[key] || '', autocomplete: 'off', oninput: (e) => { X[key] = e.target.value; }, ...attrs });
+  // In the assistant the step's big check says it (bigOk), a message with the same words is not needed. The button
+  // turns until the app has fetched the profile anew (crewbridge.go): then the crew is there.
+  const inCrew = (crew) => (X === S.wiz ? '' : t('wiz.in_crew', { crew }));
   const done = async (r, text) => {
     if (!r.ok) return msg(crewErr(r), true);
     msg(text);
+    if (!text && window.crewKlick) crewKlick.play('ok');
     X.jpick = ''; S.crewData = null; S.prof = null;
-    setTimeout(refresh, 800); // the app fetches the profile anew (crewbridge.go), then the crew is there
+    await new Promise((ok) => setTimeout(ok, 800));
+    return refresh();
   };
   const go = (label, fn) => h('div', { class: 'arow' }, h('button', { type: 'button', class: 'btn ' + cls, onclick: fn }, label));
+  // A single field has its button beside it (design §152); Enter presses it.
+  const row = (label, field, button, fn, kind) => {
+    const b = h('button', { type: 'button', class: 'btn ' + (kind || cls), onclick: fn }, button);
+    field.onkeydown = (e) => { if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); b.click(); } };
+    return h('div', { class: 'fld' }, h('label', { for: field.id }, label), h('div', { class: 'linkz' }, field, b));
+  };
   if (pick === 'new') {
-    out.push(h('div', { class: 'fld' }, h('label', { for: 'jcname' }, t('start.create_label')), inp('jcname', 'jname', { maxlength: 40 })),
-      go(t('start.create_button'), async () => {
+    out.push(row(t('start.create_label'), inp('jcname', 'jname', { maxlength: 40 }),
+      t('start.create_button'), async () => {
         const name = (X.jname || '').trim();
         if (!name) return document.getElementById('jcname').focus();
-        done(await crewApi('POST', '/api/v2/crews', { name }), t('wiz.in_crew', { crew: name }));
+        return done(await crewApi('POST', '/api/v2/crews', { name }), inCrew(name));
       }));
   } else if (pick === 'join') {
-    out.push(h('div', { class: 'fld' }, h('label', { for: 'jccode' }, t('start.join_label')), inp('jccode', 'jcode', { placeholder: 'XXXX-XXXX-XXXX-XXXX' })),
-      go(t('start.join_button'), async () => {
+    out.push(row(t('start.join_label'), inp('jccode', 'jcode', { placeholder: 'XXXX-XXXX-XXXX-XXXX' }),
+      t('start.join_button'), async () => {
         const code = (X.jcode || '').trim();
         if (!code) return document.getElementById('jccode').focus();
         // A one-time code from version 1 (three groups, a join code has four) belongs to taking over the old player.
@@ -3150,22 +3161,25 @@ function serverCrewJoin(st, X, cls) {
           return refresh();
         }
         const r = await crewApi('POST', '/api/v2/crew/join', { code });
-        done(r, t('wiz.in_crew', { crew: (r.data && r.data.crew) || '' }));
+        return done(r, inCrew((r.data && r.data.crew) || ''));
       }));
   } else if (pick === 'v1') {
-    const claimed = async (body) => { const r = await crewApi('POST', '/api/v2/me/claim-v1', body); done(r, t('v1.claimed', { crew: (r.data || {}).crew || '' })); };
+    const claimed = async (body) => { const r = await crewApi('POST', '/api/v2/me/claim-v1', body); return done(r, t('v1.claimed', { crew: (r.data || {}).crew || '' })); };
     out.push(h('div', { class: 'fld' }, h('label', { for: 'jv1n' }, t('v1.name')), inp('jv1n', 'v1name', { maxlength: 40 })),
       h('div', { class: 'fld' }, h('label', { for: 'jv1p' }, t('v1.pin')), inp('jv1p', 'v1pin', { type: 'password', maxlength: 20 })),
       go(t('v1.button'), () => claimed({ name: (X.v1name || '').trim(), pin: X.v1pin || '' })),
       h('p', { class: 'alt' }, t('v1.or_code')),
-      h('div', { class: 'fld' }, h('label', { for: 'jv1c' }, t('v1.code')), inp('jv1c', 'v1code', { placeholder: 'XXXX-XXXX-XXXX' })),
-      h('div', { class: 'arow' }, h('button', { type: 'button', class: 'btn ter', onclick: () => claimed({ code: (X.v1code || '').trim() }) }, t('v1.button'))));
+      row(t('v1.code'), inp('jv1c', 'v1code', { placeholder: 'XXXX-XXXX-XXXX' }), t('v1.button'), () => claimed({ code: (X.v1code || '').trim() }), 'ter'));
   }
   if (closed) {
     out.push(h('p', { class: 'hlp' }, t('start.create_closed')));
     // Whoever set this server up is no operator yet and needs this number for POECREW_OPERATORS. It stands here,
     // folded, because the setup guide ends on this step for them: the profile would be out of reach.
-    if (me.discord_id) out.push(h('details', { class: 'adv', open: (S.fold || {}).operator || null, ontoggle: (e) => { S.fold = S.fold || {}; S.fold.operator = e.target.open; } },
+    if (me.discord_id) out.push(h('details', { class: 'adv', open: (S.fold || {}).operator || null, ontoggle: (e) => {
+      const f = S.fold = S.fold || {}, el = e.target;
+      if (el.open && !f.operator) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); // in the small window it opened below the edge
+      f.operator = el.open;
+    } },
       h('summary', {}, t('start.operator')),
       h('div', { class: 'fld' }, h('label', { for: 'jcdid' }, t('start.operator_id')),
         h('div', { class: 'linkz' }, h('input', { id: 'jcdid', class: 'inp', value: me.discord_id, readonly: true, onclick: (e) => e.target.select() }), copyBtn(me.discord_id)),

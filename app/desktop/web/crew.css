@@ -2215,8 +2215,8 @@ html.app .ap>.modrow.neu+*{margin-top:16px}
    und Schließen frei bleiben (das Fenster ist mittig, darum 50vh). */
 html.app .ban{max-width:min(640px,calc(100vw - 48px))}
 html.app .ban b{font:600 .9375rem/1.4 var(--ui);letter-spacing:0;text-wrap:pretty}
-html.app:has(.dlg #bugtext) .ban{top:calc(50vh - 236px);left:0;right:0;max-width:min(520px,calc(100vw - 48px))}
-html.app:has(.dlg #bugtext):not(:has(.dlg .tgl)) .ban{top:calc(50vh - 188px)} /* ohne die beiden Schalter ist das Fenster niedriger */
+html.app:has(.dlg #bugtext) .ban:is([data-kind=ok],[data-kind=err],[data-kind=busy]){top:calc(50vh - 236px);left:0;right:0;max-width:min(520px,calc(100vw - 48px))}
+html.app:has(.dlg #bugtext):not(:has(.dlg .tgl)) .ban:is([data-kind=ok],[data-kind=err],[data-kind=busy]){top:calc(50vh - 188px)} /* ohne die beiden Schalter ist das Fenster niedriger */
 /* „Problem melden“ passte mit beiden Schaltern nicht in 720 px: Die Knöpfe unten waren halb abgeschnitten. */
 html.app .dlg:has(#bugtext){max-height:calc(100vh - 24px)}
 html.app .dlg:has(#bugtext) .dh{padding:16px 20px 8px}html.app .dlg:has(#bugtext) .df{margin-top:4px;padding:12px 20px 16px}
@@ -2476,6 +2476,10 @@ html .ban[data-kind=warn]{border-color:var(--warn);box-shadow:0 0 24px rgba(247,
 .ban[data-kind=warn] .mk{background:var(--warn);color:#04061A}.ban[data-kind=neu] .mk{background:var(--fill);color:#fff}
 .ban .btn{flex:none;min-height:40px;margin:0}.ban .vn{flex:none;font-size:var(--t-xs);color:var(--mut);white-space:nowrap}
 html.app #main.steht .ap{padding-top:calc(var(--bh,72px) + 8px)}
+/* Steht ein Fenster offen, bleiben stehende Meldungen und die vom Einlesen an ihrem Platz, unter dem Schleier (§152; nixny, 28.12.:
+   „die sollte gar nicht mitverschoben werden“). Nur ein Ergebnis (ok, err, busy) liegt über dem Fenster: Es gehört zu dem, was man darin tut. */
+html.app:has(.scrim) .ban:is([data-kind=warn],[data-kind=neu],[data-kind=log]){z-index:9}
+details.adv{scroll-margin-bottom:16px} /* aufgeklappt am unteren Rand: nicht in den Verlauf vor dem Fuß */
 @media (max-width:640px){.ban:is([data-kind=warn],[data-kind=neu]){flex-wrap:wrap}.ban:is([data-kind=warn],[data-kind=neu])>div{flex:1 1 60%}.ban:is([data-kind=warn],[data-kind=neu]) .btn{order:9;flex:1 1 100%}}
 .setrow.probl b{display:flex;align-items:center;gap:8px}.setrow.probl b .i{flex:none;color:var(--warn)}.setrow.probl .btn{flex:none}.setrow.probl>div{flex:1;min-width:0}
 /* Neun Plätze: eine Reihe, dann drei mal drei. Die Kronen, die dort nicht vorkommen, als Marken darunter. */
