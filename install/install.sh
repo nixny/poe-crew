@@ -133,7 +133,7 @@ POECREW_TRUSTED_PROXIES=proxy
 # Your Discord application: client ID here, client secret in /etc/poecrew/discord_secret (see docs: Discord app).
 POECREW_DISCORD_ID=
 # Your own Discord ID: you are the operator and the only one who can create a crew.
-# Find it after your first login: step "Your crew" -> "Your Discord ID". Several IDs: comma-separated.
+# Find it after your first login: step "Your crew" -> "You run this server?". Several IDs: comma-separated.
 POECREW_OPERATORS=
 # Who may create crews: "operators" (default, closed server) or "anyone" (open server, think twice).
 # Everyone else joins your crew with its invitation code.
@@ -332,7 +332,7 @@ if [ "$MODE" = tailnet ]; then
     1. sudo nano /etc/poecrew/poecrew.env       -> POECREW_DISCORD_ID
     2. sudo nano /etc/poecrew/discord_secret    -> the client secret, one line
     3. sudo systemctl restart poecrew
-    4. Paste the access code into your app, log in with Discord, copy "Your Discord ID" in the step "Your crew"
+    4. Paste the access code into your app, log in with Discord, copy your ID in the step "Your crew" -> "You run this server?"
     5. sudo nano /etc/poecrew/poecrew.env       -> POECREW_OPERATORS=<that ID>
     6. sudo systemctl restart poecrew           -> now you can create your crew
 
@@ -351,7 +351,7 @@ cat <<EOF
     1. sudo nano /etc/poecrew/poecrew.env       -> POECREW_DISCORD_ID
     2. sudo nano /etc/poecrew/discord_secret    -> the client secret, one line
     3. sudo systemctl restart poecrew
-    4. Enter the address in your Crew app, log in with Discord, copy "Your Discord ID" in the step "Your crew"
+    4. Enter the address in your Crew app, log in with Discord, copy your ID in the step "Your crew" -> "You run this server?"
     5. sudo nano /etc/poecrew/poecrew.env       -> POECREW_OPERATORS=<that ID>
     6. sudo systemctl restart poecrew           -> now you can create your crew
 
