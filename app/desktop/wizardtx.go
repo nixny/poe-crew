@@ -111,6 +111,12 @@ func (a *app) handleWizardUndo(w http.ResponseWriter, r *http.Request) any {
 func (a *app) handleWizardDone(w http.ResponseWriter, r *http.Request) any {
 	os.Remove(a.wizardBeginPath())
 	a.hostTailnetDone()
+	a.mu.Lock()
+	if a.lastErr == "settings.reset" { // the settings were damaged, and the player has just set the app up anew
+		a.lastErr = ""
+		a.bump()
+	}
+	a.mu.Unlock()
 	go a.soloDiscord() // held back while the assistant ran (solo.go)
 	a.charFromLog()
 	return map[string]bool{"ok": true}

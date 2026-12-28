@@ -321,3 +321,46 @@ func TestSoloIsTriedAgain(t *testing.T) {
 	}
 	until("solo does not come back after its server ended", func() bool { return a.solo != nil && a.solo != first })
 }
+
+// At rest nobody asks the server, so "no connection" from before says nothing any more.
+func TestRestForgetsNoConnection(t *testing.T) {
+	a := liveApp(t, &core.Settings{Server: "http://127.0.0.1:1", Token: "tok"})
+	a.gate.seen(&a.gate.asked)
+	n := &netRun{}
+	a.netStep(n)
+	a.lastErr = "network"
+	a.netStep(n)
+	if a.lastErr != "network" {
+		t.Fatal("forgotten while awake")
+	}
+	a.gate.asked.Store(0)
+	told := a.changes.Load()
+	a.netStep(n)
+	if a.lastErr != "" || a.changes.Load() == told {
+		t.Fatalf("at rest: %q", a.lastErr)
+	}
+}
+
+// Notes that are over are not shown any more: a reading of the game's log that found no crew once there is one, and the
+// damaged settings once the app is set up anew.
+func TestNotesThatAreOver(t *testing.T) {
+	a := testApp(t)
+	a.logAgain = &logReadState{Error: "log.no_crew"}
+	state := func() *logReadState {
+		m := a.handleState(httptest.NewRecorder(), httptest.NewRequest("GET", "/api/state", nil)).(map[string]any)
+		return m["log_read"].(*logReadState)
+	}
+	if state() == nil {
+		t.Fatal("not said without a crew")
+	}
+	a.me = &core.Me{ID: "me"}
+	json.Unmarshal([]byte(`{"id":"me","crew":{"id":"c","name":"Crew"}}`), a.me)
+	if l := state(); l != nil {
+		t.Fatalf("still there in a crew: %+v", l)
+	}
+	a.lastErr = "settings.reset"
+	a.handleWizardDone(httptest.NewRecorder(), postJSON("/api/wizard/done", "{}"))
+	if a.lastErr != "" {
+		t.Fatalf("after the assistant: %q", a.lastErr)
+	}
+}
