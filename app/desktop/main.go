@@ -68,11 +68,13 @@ func main() {
 		}
 		return
 	}
-	logToFile(filepath.Join(filepath.Dir(path), "app.log"))
+	logFile := filepath.Join(filepath.Dir(path), "app.log")
 	if !singleInstance(path) {
+		logAppend(logFile) // the running app's: nothing of it is put aside
 		log.Printf("already running: asked it to show its window")
 		return
 	}
+	logToFile(logFile)
 	set, err := core.LoadSettings(path)
 	broken := errors.Is(err, core.ErrSettingsBroken)
 	if err != nil && !broken {
@@ -221,11 +223,16 @@ func errText(err error) string {
 }
 
 // logToFile writes the log to a file next to the settings as well (the Windows app has no console),
-// keeping it small: a log over 1 MB starts fresh.
+// keeping it small: a log over 1 MB starts fresh. The one before stays beside it: what a crash wrote is at its very end,
+// and was gone with the next start.
 func logToFile(p string) {
 	if st, err := os.Stat(p); err == nil && st.Size() > 1<<20 {
-		os.Remove(p)
+		os.Rename(p, p+".old")
 	}
+	logAppend(p)
+}
+
+func logAppend(p string) {
 	os.MkdirAll(filepath.Dir(p), 0o700)
 	f, err := os.OpenFile(p, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {

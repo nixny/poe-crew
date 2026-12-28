@@ -1,9 +1,11 @@
 package main
 
 import (
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"testing"
 	"time"
@@ -27,5 +29,26 @@ func TestCrashGoesToTheLog(t *testing.T) {
 	b, _ := os.ReadFile(p)
 	if s := string(b); !strings.Contains(s, "panic: on purpose, for the log") || !strings.Contains(s, "crashlog_test.go") {
 		t.Fatalf("the log does not say what crashed and where: %q", s)
+	}
+}
+
+// A log that has grown too big is put aside, not deleted: the crash that made the player start the app again is at its
+// end, and a report brings it.
+func TestBigLogIsKeptOnce(t *testing.T) {
+	a := testApp(t)
+	p := filepath.Join(filepath.Dir(a.settingsPath), "app.log")
+	os.WriteFile(p, append(make([]byte, 1<<20), "\npanic: the last line\n"...), 0o600)
+	out := log.Writer()
+	logToFile(p)
+	log.SetOutput(out)
+	debug.SetCrashOutput(nil, debug.CrashOptions{})
+	if b, _ := os.ReadFile(p + ".old"); !strings.HasSuffix(string(b), "panic: the last line\n") {
+		t.Fatal("the old log is gone")
+	}
+	if st, err := os.Stat(p); err != nil || st.Size() != 0 {
+		t.Fatalf("the new log: %v, %v", st, err)
+	}
+	if !strings.Contains(a.appLog(), "panic: the last line") {
+		t.Fatal("a report leaves out what the app said last")
 	}
 }

@@ -52,9 +52,14 @@ func (a *app) dashReportInfo(w http.ResponseWriter) {
 // appLog is the app's own log, made fit to send (report.CleanLog: no keys, invitations, addresses, home folder
 // or user name). The game's log is never part of a report: it holds the chat.
 func (a *app) appLog() string {
-	b, err := os.ReadFile(filepath.Join(filepath.Dir(a.settingsPath), "app.log"))
+	p := filepath.Join(filepath.Dir(a.settingsPath), "app.log")
+	b, err := os.ReadFile(p)
 	if err != nil {
 		return ""
+	}
+	if len(b) < 64<<10 { // just begun anew: why the app was started again stands at the end of the one before (logToFile)
+		old, _ := os.ReadFile(p + ".old")
+		b = append(old, b...)
 	}
 	home, name := whoami()
 	return report.CleanLog(string(b), home, name)
