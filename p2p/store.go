@@ -453,6 +453,16 @@ func (s *Store) docs() []Record {
 	return slices.Clone(s.chain)
 }
 
+// newestDoc is the crew document as it was signed, and what it says.
+func (s *Store) newestDoc() (Record, CrewDoc) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.chain) == 0 {
+		return Record{}, s.doc
+	}
+	return s.chain[len(s.chain)-1], s.doc
+}
+
 // IsMember tells whether id belongs to the crew now (listed or joined, and not removed).
 func (s *Store) IsMember(id string) bool {
 	s.mu.Lock()

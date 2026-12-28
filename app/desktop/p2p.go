@@ -524,6 +524,23 @@ func (a *app) p2pLoop(run *p2pRun, storePath string, seen map[string]bool) {
 		a.p2pSave(run, storePath) // on disk before the others can have it
 		a.p2pCards(run, seen, since)
 	}
+	var told int64 // the version of the crew document that everybody gets with the round
+	// What the creator changes in the middle of a round goes out at once, as a death does (p2pTell): with somebody who
+	// does not answer the next round is 15 seconds away (found by the Mac session, 28.12.).
+	tell := func() {
+		news()
+		r, ok := run.node.CrewSince(told)
+		if !ok {
+			return
+		}
+		told = r.Seq
+		peers := a.p2pPeers(run)
+		go func() {
+			ctx, cancel := context.WithTimeout(run.ctx, 10*time.Second)
+			defer cancel()
+			run.node.Publish(ctx, peers, r)
+		}()
+	}
 	tick := time.NewTicker(30 * time.Second)
 	defer tick.Stop()
 	for {
@@ -591,7 +608,8 @@ func (a *app) p2pLoop(run *p2pRun, storePath string, seen map[string]bool) {
 		if up {
 			tried, refused := len(a.p2pPeers(run)), 0
 			var who map[string]bool
-			run.meanwhile(news, func() { reached, refused, who = a.syncAll(run, 20*time.Second) })
+			_, told = run.node.Store.Doc()
+			run.meanwhile(tell, func() { reached, refused, who = a.syncAll(run, 20*time.Second) })
 			a.heardCheck(run, who, time.Now())
 			run.mu.Lock()
 			if run.reached != reached || run.tried != tried || run.refused != refused {
@@ -627,7 +645,7 @@ func (a *app) p2pLoop(run *p2pRun, storePath string, seen map[string]bool) {
 			return
 		}
 		if reached > 0 { // last: who is there and what is new shows at once, however long the crew's songs take
-			run.meanwhile(news, func() { a.p2pFiles(run) })
+			run.meanwhile(tell, func() { a.p2pFiles(run) })
 		}
 		select {
 		case <-tick.C:

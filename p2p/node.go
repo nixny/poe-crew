@@ -142,6 +142,13 @@ func (n *Node) UpdateCrew(edit func(*CrewDoc) error) (Record, error) {
 	return r, nil
 }
 
+// CrewSince returns the crew document if this player, the creator, changed it after version v: something to send right
+// away (Publish). A crew handed over or deleted is told by the exchange alone, where the app sees who knows it.
+func (n *Node) CrewSince(v int64) (Record, bool) {
+	r, d := n.Store.newestDoc()
+	return r, r.Seq > v && r.Author == n.ID.ID() && d.Creator == r.Author && !d.Ended
+}
+
 // settle puts the files of lists from before where they belong now: those until 24.12. in their pool, or gone if the list
 // has none, so nothing counts as space that no page shows; the GIFs of the two pools until 27.12. in the stages; and
 // standard files out of lists the crew's own have filled. Every app reads the document so and comes to the same answer,
