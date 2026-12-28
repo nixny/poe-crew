@@ -26,7 +26,8 @@ Jeder von euch installiert nur die App. Einen Server braucht ihr nicht.
 ### Windows
 
 1. **Laden:** Klick oben auf „Download für Windows“ und leg die Datei in einen Ordner, in dem sie bleiben kann, zum
-   Beispiel `C:\Spiele\Crew`. Lass sie nicht in „Downloads“.
+   Beispiel `C:\Spiele\Crew`. Lass sie nicht in „Downloads“. Hält der Browser den Download an, weil die Datei selten
+   geladen wird, behalte sie trotzdem ([Schritt für Schritt](docs/de/installieren.md#windows)).
 2. **Starten:** Doppelklick. Meldet Windows „Der Computer wurde durch Windows geschützt“, wähl **Weitere Informationen**
    und dann **Trotzdem ausführen**. Die App ist nicht mit einem gekauften Zertifikat signiert, deshalb kann die Meldung
    einmal kommen.
