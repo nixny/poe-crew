@@ -132,6 +132,13 @@ type Tracker struct {
 	reason  string // its last critical line, classified
 }
 
+// notPlaces are what the game writes where an area's name belongs, but is none: "(null)" and "(unknown)" while it loads,
+// "Act 3" and "Atlas" when the player opens the world map (known from version 1).
+var notPlaces = regexp.MustCompile(`^(\(.*|Act \d+|Atlas)?$`)
+
+// Place tells whether the name the game wrote is an area's. If not, the player still is where they were.
+func Place(name string) bool { return !notPlaces.MatchString(strings.TrimSpace(name)) }
+
 // Feed takes one log event and returns what it completes.
 func (t *Tracker) Feed(e Event) []Found {
 	var out []Found
@@ -160,6 +167,9 @@ func (t *Tracker) Feed(e Event) []Found {
 			t.reason = r
 		}
 	case "area_name":
+		if !Place(e.Area) {
+			break
+		}
 		t.area = e.Area
 		if t.run != nil && t.run.Area == "" {
 			t.run.Area = e.Area

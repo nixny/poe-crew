@@ -97,7 +97,9 @@ func (g *Game) apply(m *Member, e Event, at int64, roll bool, cards []triggers.C
 		p.CharSure, p.DeathsTold, p.DeathsToldAt, p.PlayedTold = false, 0, 0, 0
 		return nil
 	case "area_name":
-		p.LastArea = clip(e.Area, 60)
+		if gameplay.Place(e.Area) { // an app until test.11 passes on what is none
+			p.LastArea = clip(e.Area, 60)
+		}
 		return nil
 	case "played":
 		if e.Value > 0 && e.Value < 100*365*86400 {
@@ -162,7 +164,7 @@ func (g *Game) own(m *Member, e Event, at int64, roll bool, cards []triggers.Car
 	ch.note(e, at, areaID)
 	if e.Kind == "death" {
 		area := p.LastArea
-		if e.Area != "" {
+		if gameplay.Place(e.Area) {
 			area = clip(e.Area, 60)
 		}
 		if g.Crew != nil {
@@ -209,7 +211,7 @@ func (g *Game) own(m *Member, e Event, at int64, roll bool, cards []triggers.Car
 		p.count(map[string]int64{"fun_rolls": 1, "fun_hits": int64(funHit(cards))}, nil)
 	}
 	area := p.LastArea
-	if e.Area != "" {
+	if gameplay.Place(e.Area) {
 		area = clip(e.Area, 60)
 	}
 	return &FeedItem{At: at, Account: m.ID, Character: ch.Name, Kind: e.Kind, Level: ch.Level, Class: ch.Class,

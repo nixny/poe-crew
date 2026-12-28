@@ -74,3 +74,20 @@ func TestPastOnThePages(t *testing.T) {
 		t.Errorf("the title for ten deaths: %d, want a time only known to be before", at)
 	}
 }
+
+// The world map opened or an area still loading: the player is where they were, and dies there.
+func TestNoPlace(t *testing.T) {
+	g, m := pastGame()
+	at := int64(1_800_000_000)
+	g.Apply(m, Event{Kind: "area_name", Area: "The Riverbank"}, at, true, nil)
+	for i, no := range []string{"(null)", "Act 3", "Atlas"} {
+		g.Apply(m, Event{Kind: "area_name", Area: no}, at+int64(i), true, nil)
+		if it := g.Apply(m, Event{Kind: "death", Character: "IceAnna", Area: no}, at+int64(i), true, nil); it.Area != "The Riverbank" {
+			t.Errorf("after %q the card says %q", no, it.Area)
+		}
+	}
+	g.Past(m, []Past{{Kind: "death", Character: "IceAnna", Area: "(null)", At: at - 1000}}, at+10)
+	if !reflect.DeepEqual(m.P.AreaDeaths, map[string]int{"The Riverbank": 3}) || m.Chars[0].Deaths != 4 {
+		t.Errorf("%v, %d deaths", m.P.AreaDeaths, m.Chars[0].Deaths)
+	}
+}

@@ -81,6 +81,8 @@ func TestDeathKeepsArea(t *testing.T) {
 	a.plays("A")
 	a.p2pEvent(&core.LogEvent{Kind: "area_gen", AreaID: "G1_2"})
 	a.p2pEvent(&core.LogEvent{Kind: "area_name", Area: "Clearfell"})
+	a.p2pEvent(&core.LogEvent{Kind: "area_name", Area: "Act 3"}) // the world map was opened
+	a.p2pEvent(&core.LogEvent{Kind: "area_name", Area: "(null)"})
 	a.p2pEvent(&core.LogEvent{Kind: "death", Character: "A"})
 	feed := a.p2p.node.Store.Feed(5)
 	if len(feed) == 0 || feed[0].Area != "Clearfell" || feed[0].AreaID != "G1_2" {

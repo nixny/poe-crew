@@ -28,6 +28,7 @@ import (
 
 	"poecrew/app/core"
 	"poecrew/crewstate"
+	"poecrew/gameplay"
 	"poecrew/media"
 	"poecrew/p2p"
 	"poecrew/server"
@@ -803,6 +804,9 @@ func (a *app) p2pEvent(e *core.LogEvent) {
 		run.mu.Unlock()
 		return
 	case "area_name":
+		if !gameplay.Place(e.Area) {
+			return
+		}
 		pe.Type = "area"
 	case "session_end": // the game was closed: whoever was with them no longer is (crewstate: together.go)
 		pe.Type = e.Kind

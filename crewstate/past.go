@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"slices"
 
+	"poecrew/gameplay"
 	"poecrew/triggers"
 )
 
@@ -72,7 +73,10 @@ func (g *Game) Past(m *Member, lines []Past, now int64) (deaths, levels int) {
 			ch.Died(GamePart(clip(l.AreaID, 60)))
 			deaths++
 			rec := DeathRec{At: l.At, Acc: m.ID, Part: PartOf(l.AreaID, p.ActBest), Act: GamePart(clip(l.AreaID, 60)),
-				Area: clip(l.Area, 60), Old: true}
+				Old: true}
+			if gameplay.Place(l.Area) {
+				rec.Area = clip(l.Area, 60)
+			}
 			if hasDeath(listed, rec) {
 				continue // of a character that was taken out of the profile and is back: the crew's list kept it
 			}

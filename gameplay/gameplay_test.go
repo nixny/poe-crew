@@ -37,7 +37,9 @@ func TestTracker(t *testing.T) {
 	got = nil
 	// A clean map, then one with a death long before leaving, then a lost one.
 	feed(Event{Kind: "area_gen", AreaID: "MapCrypt", AreaLevel: 70, Seed: "1", At: at(200)})
+	feed(Event{Kind: "area_name", Area: "(null)", At: at(200)}) // while it loads: no place
 	feed(Event{Kind: "area_name", Area: "Crypt", At: at(201)})
+	feed(Event{Kind: "area_name", Area: "Atlas", At: at(202)}) // the world map was opened
 	feed(Event{Kind: "area_gen", AreaID: "HideoutFelled", At: at(400)})
 	feed(Event{Kind: "area_gen", AreaID: "MapBog", AreaLevel: 72, Seed: "2", At: at(500)})
 	feed(Event{Kind: "death", Character: "Hero", At: at(510)})
@@ -264,6 +266,16 @@ func TestMapBoss(t *testing.T) {
 		}
 		if got = tr.Feed(Event{Kind: "area_gen", AreaID: "HideoutX", At: at(300)}); len(got) != 1 || got[0].Boss != "" || got[0].BossDied != nil {
 			t.Errorf("%s, the map after it: %+v", c.name, got)
+		}
+	}
+}
+
+// What the game writes where an area's name belongs is not always one (version 1).
+func TestPlace(t *testing.T) {
+	for name, want := range map[string]bool{"Crypt": true, "The Riverbank": true, "Atlas of Bones": true, "Act 3 Camp": true,
+		"(null)": false, "(unknown)": false, "Act 3": false, "Act 10": false, "Atlas": false, "": false, " ": false} {
+		if Place(name) != want {
+			t.Errorf("%q is a place: %v", name, !want)
 		}
 	}
 }
