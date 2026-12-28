@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -274,5 +275,47 @@ func TestLogReadFails(t *testing.T) {
 	b, _ := json.Marshal(logReadState{Busy: true, Done: 5, Total: 10})
 	if string(b) != `{"busy":true,"done":5,"total":10}` || !strings.Contains(string(must(json.Marshal(logReadState{Busy: true, Total: 9}))), `"done":0`) {
 		t.Errorf("%s", b)
+	}
+}
+
+// The quick look at a line lets through everything the patterns of the kinds read could match: a pattern that got
+// other words would otherwise be skipped without a sound.
+func TestHistoryWordsCoverThePatterns(t *testing.T) {
+	for _, kind := range []string{"death", "level", "area_gen", "area_name"} {
+		pats := core.EnglishLogPatterns[kind]
+		if len(pats) == 0 {
+			t.Fatalf("no pattern for %s", kind)
+		}
+		for _, p := range pats {
+			if !slices.ContainsFunc(historyWords, func(w string) bool { return strings.Contains(strings.ReplaceAll(p, `\[`, "["), w) }) {
+				t.Errorf("no word for the pattern %q of %s", p, kind)
+			}
+		}
+	}
+	for _, l := range []string{logLine(1, ": Kaikai has been slain."), logLine(2, ": Kaikai has committed suicide."), logLine(3, ": Kaikai (Warrior) is now level 3"),
+		logLine(4, `Generating level 3 area "G1_2" with seed 1`), logLine(5, "[SCENE] Set Source [Clearfell]"), logLine(6, ": You have entered Clearfell.")} {
+		if !historyLine(l) {
+			t.Errorf("skipped: %s", l)
+		}
+	}
+	if historyLine(logLine(7, "[SHADER] Delay: OFF")) {
+		t.Error("a line of no interest is parsed")
+	}
+}
+
+// A file chosen a moment ago is the one that is read, also before the reader that follows the game has taken it up.
+func TestLogReadTakesTheChosenFile(t *testing.T) {
+	h := &historyServer{chars: []string{"Kaikai"}, seen: map[string]bool{}}
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	a := historyApp(t, srv, []string{logLine(1, "[SHADER] the old file has nothing")})
+	chosen := filepath.Join(t.TempDir(), "Client.txt")
+	if err := os.WriteFile(chosen, []byte(logLine(2, ": Kaikai has been slain.")+"\r\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a.set.LogPath = chosen
+	a.startLogRead(true)
+	if st := awaitRead(t, a); st.Error != "" || st.Deaths != 1 {
+		t.Errorf("%+v", st)
 	}
 }

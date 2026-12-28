@@ -72,6 +72,7 @@ func (a *app) eventLoop() {
 	owed := false // crew without a server: something that counts was read, and the place in the log is not written yet
 	lastRunCheck, wasRunning := time.Time{}, false
 	lastRead := time.Time{} // the last look into the log
+	lastPath := ""          // the path the player gave when the log was last looked for
 	for {
 		time.Sleep(time.Second)
 		a.mu.Lock()
@@ -91,7 +92,11 @@ func (a *app) eventLoop() {
 		}
 
 		// Find the log (again) when there is none yet, or the game moved to another file.
-		if tail == nil || time.Now().Second()%30 == 0 {
+		// The player chose another file, or went back to "find it": looked for at once. It used to take up to half a minute,
+		// in which the settings showed the new path and "read log again" still read the old file (found by the Windows
+		// session, 28.12.).
+		if tail == nil || userPath != lastPath || time.Now().Second()%30 == 0 {
+			lastPath = userPath
 			p := core.FindGameLog(userPath)
 			a.mu.Lock()
 			if !a.logLooked { // from now on a missing log is known to be missing (the page waits for this with its warning)

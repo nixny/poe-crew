@@ -154,14 +154,18 @@ func (a *app) startLogRead(fresh bool) string {
 	if a.logFile == "" || a.set.Watcher { // none found, or a viewer, who does not play: nothing is started
 		return "log.none"
 	}
+	path := a.logFile
+	if a.set.LogPath != "" { // chosen a moment ago: the reader that follows the game takes it up within a second
+		path = a.set.LogPath
+	}
 	st := &logReadState{Busy: true}
-	if info, err := os.Stat(a.logFile); err == nil {
+	if info, err := os.Stat(path); err == nil {
 		st.Total = info.Size() // from the first answer on: the page shows "x of y" (design §145)
 	}
 	a.logAgain = st
 	a.logAgainTried = time.Now()
 	a.bump()
-	go a.logReadRun(a.logFile, fresh)
+	go a.logReadRun(path, fresh)
 	return ""
 }
 
@@ -242,6 +246,9 @@ func (a *app) logReadRun(path string, fresh bool) {
 			return
 		}
 		for _, l := range lines {
+			if !historyLine(l) {
+				continue
+			}
 			e := parser.Parse(l)
 			if e == nil {
 				continue
@@ -274,6 +281,20 @@ func (a *app) logReadRun(path string, fresh bool) {
 	if send() {
 		end(out)
 	}
+}
+
+// historyWords are in every line the reading wants: a death, a level-up, and the area the player went into
+// (core.EnglishLogPatterns). Nearly all lines of a log have none of them and need no pattern tried on them: 420 MB
+// took up to two minutes of a whole core without this, mostly spent there (measured by the Windows session, 28.12.).
+var historyWords = []string{" has been slain", " has committed suicide", " is now level ", "Generating level ", "Set Source [", "You have entered "}
+
+func historyLine(l string) bool {
+	for _, w := range historyWords {
+		if strings.Contains(l, w) {
+			return true
+		}
+	}
+	return false
 }
 
 // sendHistory gives a batch to the crew: to its server, or into the crew's own copy where there is none. That one may
