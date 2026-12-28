@@ -80,7 +80,7 @@ class El {
   click() { return this.onclick && this.onclick({ target: this, currentTarget: this, preventDefault() {} }); }
 }
 const doc = { hidden: false, on: {}, createElement: (t) => new El(t), createElementNS: (_, t) => new El(t), createTextNode: (s) => ({ data: String(s), get textContent() { return this.data; }, set textContent(v) { this.data = v; } }),
-  addEventListener() {}, getElementById: (id) => doc.documentElement.querySelector('#' + id), querySelector: (s) => doc.documentElement.querySelector(s), querySelectorAll: (s) => doc.documentElement.querySelectorAll(s), contains: (x) => doc.documentElement.contains(x) };
+  addEventListener(ev, f, capture) { (this.on[ev] = this.on[ev] || []).push([f, !!capture]); }, getElementById: (id) => doc.documentElement.querySelector('#' + id), querySelector: (s) => doc.documentElement.querySelector(s), querySelectorAll: (s) => doc.documentElement.querySelectorAll(s), contains: (x) => doc.documentElement.contains(x) };
 doc.documentElement = new El('html');
 doc.body = new El('body');
 doc.documentElement.append(doc.body);
@@ -115,6 +115,18 @@ const look = () => doc.getElementById('main').textContent;
 const said = () => { const b = doc.getElementById('ban'); return b.classList.contains('on') ? b.textContent : ''; };
 const T = (k, v) => run('t')(k, v);
 const button = (text, root = doc.body) => root.querySelectorAll('button').find((b) => b.textContent.includes(text) && b.isConnected);
+// press is a key on the keyboard: it goes to where the focus is and up to the document. A Tab nobody takes leaves the
+// dialog, as in the Mac's window, which goes past every button.
+function press(key, more) {
+  let stop = false;
+  const e = { type: 'keydown', key, code: '', target: doc.activeElement, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() { stop = true; }, ...more };
+  const top = (capture) => { for (const [f, c] of doc.on.keydown || []) if (c === capture) f(e); };
+  top(true);
+  for (let p = doc.activeElement; p && !stop; p = p.parentElement) p.dispatchEvent(e);
+  if (!stop) top(false);
+  if (key === 'Tab' && !e.defaultPrevented) doc.activeElement = doc.body;
+  return e;
+}
 const poll = () => tickers.find((x) => x[1] === 2000)[0]();
 const asked = (m, p) => app.calls.filter((c) => c[0] === m && c[1] === p);
 const eq = (a, b, what) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(what + ': ' + JSON.stringify(a) + ', want ' + JSON.stringify(b)); };
@@ -135,7 +147,7 @@ async function at(state, page = 'ueb', answers = {}) {
   app.calls.length = 0;
 }
 const wiz = (w) => { ctx.W = { active: true, began: true, again: true, ...w }; run('S.wiz = W'); return run('refresh()'); };
-const tests = require('./page_tests.js')({ app, run, wait, until, look, said, T, button, poll, asked, eq, ok, me, at, wiz, doc, ahead: (ms) => { shift += ms; } });
+const tests = require('./page_tests.js')({ app, run, wait, until, look, said, T, button, press, poll, asked, eq, ok, me, at, wiz, doc, ahead: (ms) => { shift += ms; }, file: (p) => fs.readFileSync(path.join(web, p), 'utf8'), ctx: (k, v) => { ctx[k] = v; } });
 
 let now = ''; // a test that waits for ever ends the program: that is no success
 process.on('exit', () => { if (now) { console.log('FAIL  ' + now + ': waits for ever'); process.exitCode = 1; } });

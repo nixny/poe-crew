@@ -635,7 +635,7 @@ async function openFeed() {
   // back to the bell, which the page draws anew.
   const close = async () => { panel.classList.remove('on'); scrim.classList.remove('on'); pageStill(); panel.inert = true; await render(); const bell = document.querySelector('header .ib'); if (bell) bell.focus({ preventScroll: true }); };
   scrim.onclick = close;
-  panel.onkeydown = (e) => { if (e.key === 'Escape') close(); else tabInside(panel, e); };
+  dlgKeys(panel, close);
   panel.inert = false;
   const st = { q: '', kind: '', who: '' };
   const list = h('div', { class: 'feed' });
@@ -981,7 +981,7 @@ function dialog({ title, text, ok, input }) {
       h('div', { class: 'df' }, okBtn, h('button', { class: 'btn ter', 'data-klick': 'back', onclick: () => close(false) }, t('ui.cancel'))));
     okBtn.onclick = () => close(field ? field.value.trim() : true);
     scrim.onclick = () => close(false);
-    dlg.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(false); });
+    dlgKeys(dlg, () => close(false));
     document.body.append(scrim, dlg);
     pageStill();
     requestAnimationFrame(() => { dlg.classList.add('on'); (field || okBtn).focus(); });
@@ -1225,14 +1225,26 @@ function pageStill() {
   }
 }
 
-// tabInside keeps Tab within a dialog or panel while it is open.
-function tabInside(box, e) {
-  if (e.key !== 'Tab') return;
-  const f = [...box.querySelectorAll('button, input, textarea, select, a[href]')].filter((x) => !x.disabled && x.offsetParent !== null);
-  if (!f.length) return;
-  const first = f[0], last = f[f.length - 1];
-  if (e.shiftKey && (document.activeElement === first || document.activeElement === box)) { e.preventDefault(); last.focus(); }
-  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+// dlgKeys gives a dialog its keys: shut closes it. They are taken at the document, wherever the focus is: a click on a
+// heading, or in the Mac's window one Tab (it goes past every button), left it on the page behind, and Esc closed
+// nothing any more (found by the Mac session, 28.12.). Only the dialog on top answers, and a held Esc closes one.
+function dlgKeys(dlg, shut) { dlg.setAttribute('tabindex', '-1'); dlg.shut = shut; }
+document.addEventListener('keydown', (e) => {
+  const dlg = [...document.querySelectorAll('.dlg.on, .panel.on')].filter((x) => x.shut).pop(), at = document.activeElement;
+  if (!dlg || e.defaultPrevented || e.ctrlKey || e.metaKey) return;
+  if (e.key === 'Escape') { if (!e.repeat) dlg.shut(); return; }
+  if (e.key === 'Tab') return tabInside(dlg, e);
+  // The arrow keys and the like scroll the dialog, not the page behind it.
+  if ((at === document.body || at === dlg) && /^(Arrow|Page|Home|End| )/.test(e.key)) (dlg.querySelector('.db[tabindex]') || dlg).focus({ preventScroll: true });
+});
+// tabInside takes Tab through a dialog, button by button and round again.
+function tabInside(dlg, e) {
+  const f = [...dlg.querySelectorAll('button, input, textarea, select, a[href], [tabindex="0"]')].filter((x) => !x.disabled && x.offsetParent !== null);
+  e.preventDefault();
+  if (!f.length) return dlg.focus();
+  const i = f.indexOf(document.activeElement), to = f[e.shiftKey ? (i > 0 ? i : f.length) - 1 : (i + 1) % f.length];
+  to.focus();
+  if (to.tagName === 'INPUT') to.select(); // as the browser's own Tab does
 }
 
 function titleDialog(x, pd) {
@@ -1255,7 +1267,7 @@ function titleDialog(x, pd) {
       S.info.solo ? '' : h('h4', {}, tw('titles.in_crew', { n: crew.filter((c) => c.at !== undefined).length, of: crew.length })),
       S.info.solo ? '' : h('div', { class: 'crewlist' }, ...crew.map((c) => h('div', { class: c.at === undefined ? 'no' : null }, avatar(S.members && S.members.find((m) => m.id === c.a.account) || { name: c.a.name }), c.a.name,
         h('time', {}, c.at === undefined ? tw('titles.not_yet') : fmtDay(Math.abs(c.at))))))));
-  dlg.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); else tabInside(dlg, e); });
+  dlgKeys(dlg, close);
   scrim.onclick = close;
   document.body.append(dlg);
   scrim.classList.add('on'); pageStill(); // at once, not with the next frame: a window in the background draws none

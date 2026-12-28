@@ -223,7 +223,7 @@ function dialog({ title, text, ok, cancel, list, tick, input, first, danger, hol
       okBtn.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) press(); } });
     } else okBtn.onclick = () => close(field ? field.value.trim() : true);
     scrim.onclick = () => close(false);
-    dlg.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(false); else tabInside(dlg, e); });
+    dlgKeys(dlg, () => close(false));
     document.body.append(scrim, dlg);
   pageStill();
     // The focus goes to the field, else to the dialog itself: Enter right after it opened must not confirm
@@ -250,16 +250,28 @@ function pageStill() {
   }
 }
 
-// tabInside keeps Tab within a dialog; focusBack returns the focus to what opened it (or to its like after the
-// window was drawn again).
+// dlgKeys gives a dialog its keys: shut closes it. They are taken at the document, wherever the focus is: a click on a
+// heading, or in the Mac's window one Tab (it goes past every button), left it on the page behind, and Esc closed
+// nothing any more (found by the Mac session, 28.12.). Only the dialog on top answers, and a held Esc closes one.
+function dlgKeys(dlg, shut) { dlg.setAttribute('tabindex', '-1'); dlg.shut = shut; }
+document.addEventListener('keydown', (e) => {
+  const dlg = [...document.querySelectorAll('.dlg.on, .panel.on')].filter((x) => x.shut).pop(), at = document.activeElement;
+  if (!dlg || e.defaultPrevented || e.ctrlKey || e.metaKey) return;
+  if (e.key === 'Escape') { if (!e.repeat) dlg.shut(); return; }
+  if (e.key === 'Tab') return tabInside(dlg, e);
+  // The arrow keys and the like scroll the dialog, not the page behind it.
+  if ((at === document.body || at === dlg) && /^(Arrow|Page|Home|End| )/.test(e.key)) (dlg.querySelector('.db[tabindex]') || dlg).focus({ preventScroll: true });
+});
+// tabInside takes Tab through a dialog, button by button and round again.
 function tabInside(dlg, e) {
-  if (e.key !== 'Tab') return;
-  const f = [...dlg.querySelectorAll('button, input, textarea, select, a[href]')].filter((x) => !x.disabled && x.offsetParent !== null);
-  if (!f.length) return;
-  const first = f[0], last = f[f.length - 1];
-  if (e.shiftKey && (document.activeElement === first || document.activeElement === dlg)) { e.preventDefault(); last.focus(); }
-  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  const f = [...dlg.querySelectorAll('button, input, textarea, select, a[href], [tabindex="0"]')].filter((x) => !x.disabled && x.offsetParent !== null);
+  e.preventDefault();
+  if (!f.length) return dlg.focus();
+  const i = f.indexOf(document.activeElement), to = f[e.shiftKey ? (i > 0 ? i : f.length) - 1 : (i + 1) % f.length];
+  to.focus();
+  if (to.tagName === 'INPUT') to.select(); // as the browser's own Tab does
 }
+// focusBack returns the focus to what opened the dialog (or to its like after the window was drawn again).
 function focusBack(el) {
   if (!el || el === document.body) return;
   if (document.contains(el)) return el.focus({ preventScroll: true });
@@ -1063,7 +1075,7 @@ async function bugDialog() {
     // Two ways fit the footer only without "Cancel"; the dialog still closes with ✕, Esc and a click beside it.
     h('div', { class: 'df' }, send, viaGithub || h('button', { class: 'btn ter', 'data-klick': 'back', onclick: close }, t('ui.cancel'))));
   scrim.onclick = close;
-  dlg.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); else tabInside(dlg, e); });
+  dlgKeys(dlg, close);
   document.body.append(scrim, dlg);
   pageStill();
   requestAnimationFrame(() => { dlg.classList.add('on'); text.focus(); });
@@ -1115,7 +1127,7 @@ async function numbersDialog() {
         fact('chat', 'long', t('num.words_n', { n: n(d.longestPrompt) }), t('num.longest', { n: n(Math.round(d.total.words / d.total.prompts)) })))),
     h('p', { class: 'hlp' }, t('num.how', { day: day(d.asOf, { year: 'numeric' }) })));
   scrim.onclick = close;
-  dlg.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); else tabInside(dlg, e); });
+  dlgKeys(dlg, close);
   document.body.append(scrim, dlg);
   pageStill();
   requestAnimationFrame(() => { dlg.classList.add('on'); dlg.focus({ preventScroll: true }); });
@@ -1137,7 +1149,7 @@ function privacyDialog() {
     h('div', { class: 'dh' }, h('div', {}, h('h3', {}, t('privacy.title')), h('p', {}, t('privacy.asof'))),
       h('button', { class: 'close', 'data-klick': 'back', 'aria-label': t('ui.close'), title: t('ui.close'), onclick: close }, ic('x'))), body);
   scrim.onclick = close;
-  dlg.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); else tabInside(dlg, e); });
+  dlgKeys(dlg, close);
   document.body.append(scrim, dlg);
   requestAnimationFrame(() => { scrim.classList.add('on'); dlg.classList.add('on'); pageStill(); body.focus({ preventScroll: true }); });
 }
@@ -2933,7 +2945,7 @@ function medGiphyLink(st, l, has) {
       h('div', { class: 'fld' }, h('label', { for: 'glink' }, t('giphy.link_label')), field), line, pic),
     h('div', { class: 'df' }, add, h('button', { class: 'btn ter', 'data-klick': 'back', onclick: close }, t('ui.cancel'))));
   scrim.onclick = close;
-  dlg.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); else tabInside(dlg, e); });
+  dlgKeys(dlg, close);
   say(''); blank();
   document.body.append(scrim, dlg);
   pageStill();
@@ -3033,7 +3045,7 @@ function medCutDialog(file, p, lim, one) {
       h('div', { class: 'df' }, bad, okBtn, h('button', { class: 'btn ter', 'data-klick': 'back', onclick: () => close(false) }, t('ui.cancel'))));
     okBtn.onclick = () => close(rows.map((r) => [r.from, r.to, r.place]));
     scrim.onclick = () => close(false);
-    dlg.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(false); else tabInside(dlg, e); });
+    dlgKeys(dlg, () => close(false));
     document.body.append(scrim, dlg);
     pageStill();
     check();

@@ -1,6 +1,6 @@
 // What the app's page has to do, one function each (page.js runs them). A name says what went wrong before.
 'use strict';
-module.exports = ({ app, run, wait, until, look, said, T, button, poll, asked, eq, ok, me, at, wiz, doc, ahead }) => {
+module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, asked, eq, ok, me, at, wiz, doc, ahead, file, ctx }) => {
   const byId = (id) => doc.getElementById(id);
   const next = () => byId('wnext').click();
   const why = () => byId('wwhy').textContent;
@@ -289,6 +289,58 @@ module.exports = ({ app, run, wait, until, look, said, T, button, poll, asked, e
       app.answers['GET /api/crew/v2/crew'] = { crew: { id: 'c1', name: 'Crew', blocked: true, my_role: 'member', members: [] } };
       await run('refresh()');
       await until(() => look().includes(T('err.crew.blocked')), 'the reason');
+    },
+    // ── dialogs ──
+    'dialogs: Esc closes and Tab stays, wherever the focus is': async () => {
+      await at(srv);
+      const open = { privacy: 'privacyDialog()', numbers: 'numbersDialog()', bug: 'bugDialog()', question: "dialog({ title: 'x', text: 'y' })", giphy: "medGiphyLink(S.state, { kind: 'gif' }, new Set())" };
+      for (const [name, start] of Object.entries(open)) {
+        const dlg = () => doc.querySelector('.dlg.on');
+        const p = run('void ' + start) || (await until(dlg, name), dlg());
+        eq(p.getAttribute('tabindex'), '-1', name + ': a click on its text stays in it');
+        const inside = () => p.contains(doc.activeElement) && doc.activeElement !== p;
+        doc.activeElement = doc.body;
+        press('Tab');
+        eq(inside(), true, name + ': Tab brings the focus back');
+        const seen = new Set();
+        for (let i = 0; i < 30; i++) { press('Tab'); if (!inside()) throw new Error(name + ': Tab left it'); seen.add(doc.activeElement); }
+        eq(seen.has(p.querySelector('.close')), true, name + ': Tab comes to ✕');
+        const first = doc.activeElement;
+        press('Tab'); press('Tab', { shiftKey: true });
+        eq(doc.activeElement === first, true, name + ': and back');
+        doc.activeElement = doc.body;
+        press('Escape');
+        eq(!!dlg(), false, name + ': still there after Esc');
+        await until(() => !p.isConnected, 'the end of ' + name);
+      }
+    },
+    'dialogs: Esc closes only the one on top, a held key no second one': async () => {
+      await at(srv);
+      run("void privacyDialog()"); await until(() => doc.querySelector('.dsg.on'), 'the first');
+      run("void dialog({ title: 'x', text: 'y' })"); await until(() => doc.querySelectorAll('.dlg.on').length === 2, 'the second');
+      press('Escape'); press('Escape', { repeat: true });
+      eq([doc.querySelectorAll('.dlg.on').length, !!doc.querySelector('.dsg.on')], [1, true], 'left');
+      press('Escape');
+      eq(doc.querySelectorAll('.dlg.on').length, 0, 'left after the second press');
+    },
+    'dialogs: the arrow keys scroll the text, and the recording of a key keeps its Esc': async () => {
+      await at(srv);
+      run("void privacyDialog()"); await until(() => doc.querySelector('.dsg.on'), 'the dialog');
+      doc.activeElement = doc.querySelector('.dsg');
+      eq(press('ArrowDown').defaultPrevented, false, 'taken from the browser');
+      eq(doc.activeElement === doc.querySelector('.dsg .db'), true, 'the text has the focus');
+      run("S.recKey = 'overlay'");
+      press('Escape');
+      eq([run('S.recKey'), !!doc.querySelector('.dsg.on')], ['', true], 'the recording ends, the dialog stays');
+      press('Escape');
+      eq(!!doc.querySelector('.dsg.on'), false, 'then the dialog');
+    },
+    'dialogs: the dashboard has the same, and none is without it': async () => {
+      const page = file('app.js'), dash = file('../../../server/web/app.js');
+      const cut = (s) => s.slice(s.indexOf('// dlgKeys gives'), s.indexOf('}', s.indexOf('if (to.tagName')));
+      eq(cut(dash) === cut(page) && cut(page).length > 500, true, 'the same keys');
+      const n = (s, re) => (s.match(re) || []).length;
+      for (const s of [page, dash]) eq(n(s, /^ *dlgKeys\(/gm), n(s, /h\((?:'div'|'aside'), \{ class: (?:danger \? )?'(?:dlg|panel)[ ']/g), 'every one has its keys');
     },
   };
 };
