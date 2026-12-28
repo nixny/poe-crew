@@ -1353,15 +1353,26 @@ function standNow(st) {
   return all.filter((n) => !off[n.key] && !n.on.includes(S.ap));
 }
 
+// standRoom moves the page down by the height of a message that stays, so that it covers nothing (#main.steht, --bh): one
+// that stands, and the orange one while the log is read (it lay over the tabs of the media page; found by the Windows
+// session, 28.12.). What only informs for a moment covers what is under it; room that is there already stays meanwhile.
+function standRoom(px) {
+  const main = document.getElementById('main'), was = S.room || 0, ap = main.querySelector('.ap');
+  main.classList.toggle('steht', px > 0);
+  if (px) main.style.setProperty('--bh', px + 'px'); // data: how high it is (allowed exception)
+  S.room = px;
+  if (was === px || !ap || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  ap.animate([{ paddingTop: (was ? was + 8 : 0) + 'px' }, {}], { duration: 260, easing: 'ease-out' }); // it glides, it does not jump
+}
+
 // standShow puts the first of them into the place at the top, unless another message is there: it comes back after that
-// one (banOff). The page makes room for it (#main.steht, --bh), so it covers nothing.
+// one (banOff).
 function standShow() {
   const el = document.getElementById('ban'), main = document.getElementById('main');
   if (!el || !main || !S.state) return;
   const list = standNow(S.state), n = list[0], on = el.classList.contains('on'), mine = STANDS.includes(el.dataset.kind);
-  main.classList.toggle('steht', !!n && !!S.standSeen); // the page keeps the room while another message is there
-  if (on && !mine) return;
-  if (!n) { S.standSeen = false; el.classList.remove('on'); return; }
+  if (on && !mine) return standRoom(el.dataset.kind === 'log' ? el.offsetHeight : S.room || 0);
+  if (!n) { el.classList.remove('on'); return standRoom(0); }
   const sig = [n.key, n.title, n.text, list.length, S.lang].join('|');
   if (!on || el.dataset.sig !== sig) {
     const away = (how) => { S.standOff[n.key] = how; standShow(); };
@@ -1376,9 +1387,7 @@ function standShow() {
     el.dataset.sig = sig;
     el.classList.add('on');
   }
-  main.style.setProperty('--bh', el.offsetHeight + 'px'); // data: how high it is (allowed exception)
-  main.classList.add('steht');
-  S.standSeen = true;
+  standRoom(el.offsetHeight);
 }
 
 // newChars: the characters the game log found that are not in the profile yet (the server's or the crew's list of
@@ -3563,6 +3572,7 @@ function logNote(L) {
       h('button', { class: 'close', 'aria-label': t('ui.close'), onclick: () => { S.logShut = true; banOff(el); } }, ic('x')), logBar(L));
     el.dataset.kind = 'log';
     el.classList.add('on');
+    standShow(); // the page makes room
   }
   el.querySelector('.zahl').textContent = L.total ? logDone(L) : '';
   el.querySelector('.bar i').style.width = logPart(L); // data: how far it is (allowed exception)
