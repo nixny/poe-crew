@@ -1,38 +1,38 @@
 {
-  "asOf": "2026-12-24",
+  "asOf": "2026-12-28",
   "total": {
-    "hours": 68,
-    "prompts": 1501,
-    "words": 30524,
-    "corrections": 520,
-    "images": 200,
-    "wishes": 265,
-    "decisions": 470
+    "hours": 80,
+    "prompts": 1744,
+    "words": 34110,
+    "corrections": 585,
+    "wishes": 300,
+    "decisions": 580,
+    "images": 225
   },
   "v1": {
     "hours": 33,
-    "prompts": 764,
-    "words": 16676,
+    "prompts": 761,
+    "words": 16526,
     "corrections": 280,
-    "images": 75,
     "wishes": 155,
-    "decisions": 190
+    "decisions": 190,
+    "images": 75
   },
   "v2": {
-    "hours": 35,
-    "prompts": 737,
-    "words": 13848,
-    "corrections": 240,
-    "images": 125,
-    "wishes": 110,
-    "decisions": 280
+    "hours": 47,
+    "prompts": 983,
+    "words": 17584,
+    "corrections": 305,
+    "wishes": 145,
+    "decisions": 390,
+    "images": 150
   },
-  "days": 13,
-  "night": 453,
+  "days": 17,
+  "night": 521,
   "longestPrompt": 420,
   "longestDay": {
     "date": "2026-12-21",
-    "prompts": 275,
+    "prompts": 273,
     "hours": 12
   }
 }
