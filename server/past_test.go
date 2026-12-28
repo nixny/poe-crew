@@ -1,8 +1,12 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -241,5 +245,37 @@ func TestLogReadAgainKnowsWhatWasCounted(t *testing.T) {
 	}
 	if got := anna.history(ts, line("death", "IceAnna", "x3", start.Add(-2*time.Hour), nil)); got != "0 deaths 0 levels" {
 		t.Errorf("a player from version 1: %s", got)
+	}
+}
+
+// Alone the log is read again too, and a long one is not slowed down: that server runs on the player's own computer.
+func TestLogReadAgainAlone(t *testing.T) {
+	ts := newTestServer(t)
+	ts.s.cfg.Solo, ts.s.cfg.Addr = true, "127.0.0.1:9999"
+	if err := ts.s.soloSetup(); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(filepath.Join(ts.s.cfg.DataDir, "solo.key"))
+	anon := &user{t: t, ts: ts, c: &http.Client{}}
+	_, m := anon.post("/auth/solo", map[string]any{"key": strings.TrimSpace(string(b)), "for": "app", "name": "Anna"})
+	bearer := map[string]string{"Authorization": "Bearer " + m["token"].(string), "Content-Type": "application/json"}
+	send := func(path string, in any) map[string]any {
+		t.Helper()
+		body, _ := json.Marshal(in)
+		st, r := anon.do("POST", path, bytes.NewReader(body), bearer)
+		if st != 200 {
+			t.Fatalf("%s: %d %v", path, st, r)
+		}
+		return r
+	}
+	send("/api/v2/me/characters", map[string]any{"characters": []map[string]any{{"name": "SoloHero"}}})
+	n := 0
+	for i := range 320 { // more parts than a crew's server takes in five minutes
+		r := send("/api/v2/app/events/history", map[string]any{"now": ts.now.Unix(), "events": []map[string]any{
+			line("death", "SoloHero", fmt.Sprintf("s%03d", i%300), ts.now.Add(time.Duration(i%300-1000)*time.Hour), nil)}})
+		n += int(r["deaths"].(float64))
+	}
+	if n != 300 || ts.char("Anna", "SoloHero").Deaths != 300 {
+		t.Errorf("%d deaths counted, %d in the profile, want 300", n, ts.char("Anna", "SoloHero").Deaths)
 	}
 }
