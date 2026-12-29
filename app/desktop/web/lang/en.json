@@ -1825,6 +1825,7 @@
   "glance.both1": "Both hands",
   "glance.both2": "Both hands, weapon set 2",
   "glance.keystone": "Keystone",
+  "glance.notable": "Notable",
   "glance.title": "Overview",
   "ap.key_glance": "Overview (your build)",
   "glance.error": "Not available right now.",
@@ -1835,5 +1836,17 @@
   "glance.no_item": "Nothing checked yet. Copy an item in the game with Ctrl+C, then press {key}.",
   "glance.no_key": "Nothing checked yet. Choose a key for “Price of the copied item” in the app, under Overlay.",
   "glance.no_build": "No build yet. Add one in the window “Builds”.",
-  "glance.level": "Level {n}"
+  "glance.row_level": "Level",
+  "glance.not_own": "{n} (you: {own})",
+  "glance.act": "Act {n}",
+  "glance.act_own": "Act {n} · now",
+  "glance.new_act": "New in act {n}",
+  "overlay.menu.keys_row": "← → level · Enter: next change · Esc closes",
+  "overlay.menu.keys_row1": "← → level · Esc closes",
+  "overlay.menu.keys_set": "← → turn · Enter: other set · Esc closes",
+  "overlay.menu.keys_level": "← → turn · Enter: next level · Esc closes",
+  "overlay.menu.keys_act": "← → turn · Enter: next act · Esc closes",
+  "overlay.menu.keys1_set": "Enter: other set · Esc closes",
+  "overlay.menu.keys1_level": "Enter: next level · Esc closes",
+  "overlay.menu.keys1_act": "Enter: next act · Esc closes"
 }

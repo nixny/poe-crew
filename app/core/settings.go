@@ -74,7 +74,9 @@ type Settings struct {
 	DiscordStatus bool   `json:"discord_status,omitempty"`
 	// LastChar is the character of the last level-up in the game log, for the profile banner of the app window.
 	LastChar *CharSeen `json:"last_char,omitempty"`
-	TrayHint bool      `json:"tray_hint,omitempty"`
+	// LastAct is where the player is in the campaign, from the area they entered last: the act, 100 after the campaign.
+	LastAct  int  `json:"last_act,omitempty"`
+	TrayHint bool `json:"tray_hint,omitempty"`
 	// WelcomeSeen: the welcome animation with its tune ran in the app (only once, at the first start; 22.12.).
 	WelcomeSeen bool `json:"welcome_seen,omitempty"`
 	// Crew without a server (P2P-PLAN.md): data in <settings dir>/p2p, exchange over the tailnet.

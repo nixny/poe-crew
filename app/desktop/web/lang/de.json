@@ -1825,6 +1825,7 @@
   "glance.both1": "Beide Hände",
   "glance.both2": "Beide Hände, Waffensatz 2",
   "glance.keystone": "Schlüsselpunkt",
+  "glance.notable": "Wichtiger Punkt",
   "glance.title": "Überblick",
   "ap.key_glance": "Überblick (dein Build)",
   "glance.error": "Gerade nicht zu bekommen.",
@@ -1835,5 +1836,17 @@
   "glance.no_item": "Noch nichts geprüft. Kopiere im Spiel einen Gegenstand mit Strg+C und drücke dann {key}.",
   "glance.no_key": "Noch nichts geprüft. Lege in der App unter Overlay die Taste „Preis des kopierten Gegenstands“ fest.",
   "glance.no_build": "Noch kein Build. Füge einen im Fenster „Builds“ hinzu.",
-  "glance.level": "Level {n}"
+  "glance.row_level": "Level",
+  "glance.not_own": "{n} (du: {own})",
+  "glance.act": "Akt {n}",
+  "glance.act_own": "Akt {n} · jetzt",
+  "glance.new_act": "Neu in Akt {n}",
+  "overlay.menu.keys_row": "← → Level · Enter: nächste Änderung · Esc schließt",
+  "overlay.menu.keys_row1": "← → Level · Esc schließt",
+  "overlay.menu.keys_set": "← → blättern · Enter: anderer Satz · Esc schließt",
+  "overlay.menu.keys_level": "← → blättern · Enter: nächstes Level · Esc schließt",
+  "overlay.menu.keys_act": "← → blättern · Enter: nächster Akt · Esc schließt",
+  "overlay.menu.keys1_set": "Enter: anderer Satz · Esc schließt",
+  "overlay.menu.keys1_level": "Enter: nächstes Level · Esc schließt",
+  "overlay.menu.keys1_act": "Enter: nächster Akt · Esc schließt"
 }

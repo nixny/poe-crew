@@ -17,12 +17,16 @@
 .qpic{position:relative;display:block;min-width:0;border-radius:6px;background:rgba(66,36,120,.6);box-shadow:inset 0 0 0 1px #513A90}
 .qpic img{position:absolute;inset:3px;width:calc(100% - 6px);height:calc(100% - 6px);object-fit:contain}
 .qpic.gem{border-radius:50%}.qpic.gem img{inset:0;width:100%;height:100%;border-radius:50%}
+.qpic>.i{position:absolute;inset:0;margin:auto;width:min(28px,60%);height:min(28px,60%);color:#9160F2}
+/* Kommt erst später: Bild blass, das Level als dunkle Marke, wie im Fenster „Builds“. */
+.qpic.later>:is(img,.i){opacity:.5}.qab{display:inline-block;padding:0 6px;border-radius:4px;background:rgba(11,5,24,.85);color:#fff;font-style:normal;font-weight:600}
 .qpic.big{flex:none;width:48px;height:48px;border-radius:8px}
 /* Blättern: oben die Bilder in einer Reihe, das gewählte groß in der Mitte, die Nachbarn klein daneben. Darunter der Text. */
 .qturn{overflow:hidden;margin:0 -12px;padding:0 12px}
 .qstage{position:relative;height:128px;margin:-4px -12px 8px}
 .qstage>.qpic{position:absolute;left:50%;top:50%}
 .qgo{position:absolute;top:50%;width:9px;height:9px;margin-top:-5px;border:solid #C3A6FF;border-width:2px 2px 0 0}.qgo.l{left:16px;transform:rotate(-135deg)}.qgo.r{right:16px;transform:rotate(45deg)}
+.omr>.qgo{position:static;flex:none;margin:0 2px}.omr.fold.ad>.qgo+b{flex:none;min-width:2.2em;text-align:center;color:#fff;font-variant-numeric:tabular-nums}
 .qcards{display:grid;align-items:start}.qcard{grid-area:1/1;min-width:0;visibility:hidden}.qcard.on{visibility:visible}
 .qhead{display:flex;align-items:center;gap:12px;padding-bottom:8px;margin-bottom:8px;border-bottom:1px solid #513A90}
 .qhead>div{flex:1;min-width:0}.qhead b{display:block;font:600 1rem/1.25 var(--disp);overflow-wrap:anywhere}.qcard.uq .qhead b{color:#F2A36B}

@@ -324,6 +324,14 @@ func (a *app) buildPath(file string) (string, bool) {
 	return filepath.Join(dir, file), true
 }
 
+// buildTitle is a file's name without its part ("Act 3 - ").
+func buildTitle(file string) string {
+	if _, rest, ok := strings.Cut(file, " - "); ok {
+		return rest
+	}
+	return file
+}
+
 func (a *app) handleBuild(w http.ResponseWriter, r *http.Request) any {
 	path, ok := a.buildPath(r.URL.Query().Get("file"))
 	if !ok {
@@ -343,7 +351,10 @@ func (a *app) handleBuild(w http.ResponseWriter, r *http.Request) any {
 	}
 	a.mu.Lock()
 	if last := filepath.Base(path); a.set.BuildOpen != last && r.URL.Query().Get("peek") == "" { // the overlay's menu shows this one (glance.go)
-		a.set.BuildOpen, a.menu.Page = last, [4]int{} // another one: it starts at its first thing
+		if buildTitle(last) != buildTitle(a.set.BuildOpen) { // another build, not only another act: the overview starts at its first thing
+			a.menu.Page = [5]int{}
+		}
+		a.set.BuildOpen = last
 		a.save()
 	}
 	a.mu.Unlock()
@@ -361,6 +372,7 @@ type builtPart struct {
 	Pic      string      `json:"pic,omitempty"` // for /api/art
 	Color    string      `json:"color,omitempty"`
 	Supports []builtPart `json:"supports,omitempty"`
+	New      bool        `json:"new,omitempty"` // the level chosen in the overview brings it (glance.go)
 }
 
 type builtPiece struct {

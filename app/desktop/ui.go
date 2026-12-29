@@ -78,31 +78,32 @@ type app struct {
 	updateTotal    int64
 	updateErr      string
 
-	p2p      *p2pRun           // crew without a server, when on
-	ghost    *p2pRun           // a crew this player deleted, still passing the deletion on (p2pghost.go)
-	crewFile sync.Mutex        // one writing of the crew's copy at a time (p2pSave)
-	turn     crewTurn          // one making, joining, moving or ending of that crew at a time (p2pturn.go)
-	discord  *discordLogin     // Discord login in progress or just finished (crew without a server)
-	tracker  *gameplay.Tracker // acts, map runs and crashes in the player's log (track.go)
-	afkMax   int64             // the longest pause so far, in seconds (counters.go)
-	afkSent  int64             // the longest pause reported
-	menu     overlayMenu       // the overlay menu (Shift+F10), see windows.go
-	menuUsed menuUse           // the overlay's keys tried out in the assistant (windows.go)
-	tryUntil time.Time         // until then they are only tried out
-	keysFree bool              // the player chooses a key: the app holds none (hotkeys.go)
-	keysBack *time.Timer       // when it takes them again without a word from the page
-	keysTold []string          // keys another program has: said already
-	trySet   core.Settings     // what the menu changes meanwhile
-	sounds   *soundCache       // crew sounds from the server, for the overlay
-	host2    *hostTailnet      // connection to a crew server that is only in the tailnet
-	hostMu   sync.Mutex        // one start of that connection at a time (hosttailnet.go startHostTailnet)
-	gate     liveGate          // whether the app is needed now or rests (live.go)
-	dash     *dashRun          // the crew's dashboard on this PC, while it is open (dash.go)
-	mir      *mirror           // the app's copy of the crew's data on its server (mirror.go)
-	solo     *core.SoloServer  // running local server in solo mode
-	soloBusy bool
-	soloWait time.Duration // before a solo server that ended by itself is started again (soloWatch)
-	soloRun  int           // counts the times solo mode ended: a start still on its way then is not wanted any more
+	p2p        *p2pRun           // crew without a server, when on
+	ghost      *p2pRun           // a crew this player deleted, still passing the deletion on (p2pghost.go)
+	crewFile   sync.Mutex        // one writing of the crew's copy at a time (p2pSave)
+	turn       crewTurn          // one making, joining, moving or ending of that crew at a time (p2pturn.go)
+	discord    *discordLogin     // Discord login in progress or just finished (crew without a server)
+	tracker    *gameplay.Tracker // acts, map runs and crashes in the player's log (track.go)
+	afkMax     int64             // the longest pause so far, in seconds (counters.go)
+	afkSent    int64             // the longest pause reported
+	menu       overlayMenu       // the overlay menu (Shift+F10), see windows.go
+	glanceKeys glanceSteps       // what Enter goes through in the overview (glance.go)
+	menuUsed   menuUse           // the overlay's keys tried out in the assistant (windows.go)
+	tryUntil   time.Time         // until then they are only tried out
+	keysFree   bool              // the player chooses a key: the app holds none (hotkeys.go)
+	keysBack   *time.Timer       // when it takes them again without a word from the page
+	keysTold   []string          // keys another program has: said already
+	trySet     core.Settings     // what the menu changes meanwhile
+	sounds     *soundCache       // crew sounds from the server, for the overlay
+	host2      *hostTailnet      // connection to a crew server that is only in the tailnet
+	hostMu     sync.Mutex        // one start of that connection at a time (hosttailnet.go startHostTailnet)
+	gate       liveGate          // whether the app is needed now or rests (live.go)
+	dash       *dashRun          // the crew's dashboard on this PC, while it is open (dash.go)
+	mir        *mirror           // the app's copy of the crew's data on its server (mirror.go)
+	solo       *core.SoloServer  // running local server in solo mode
+	soloBusy   bool
+	soloWait   time.Duration // before a solo server that ended by itself is started again (soloWatch)
+	soloRun    int           // counts the times solo mode ended: a start still on its way then is not wanted any more
 
 	tools          toolState     // the windows and data of the tools (tools.go)
 	cards          *overlayQueue // cards for the overlay page

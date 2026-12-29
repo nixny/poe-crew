@@ -933,24 +933,25 @@ func TestGlance(t *testing.T) {
 	}
 	for _, c := range [][2]string{
 		{"", "gear gear"}, // the first time: the gear
-		{"up", "item gear"},
+		{"up up", "item gear"},
 		{"enter", "item item"},
-		{"down", "gear item"},
+		{"down down", "gear item"},
 		{"enter right right", "gear gear"},
 		{"down left", "skills gear"}, // another row's arrow folds nothing in
 		{"right", "skills skills"},
 		{"left left down down right left", "item "}, // the item has nothing to turn: ← folds it in
+		{"down", "level "},                          // folds nothing out
 	} {
 		if got := keys(c[0]); got != c[1] {
 			t.Errorf("%s: %q, want %q", c[0], got, c[1])
 		}
 	}
 	reopen := func() { a.hotkey(hotkeyGlanceID); a.hotkey(hotkeyGlanceID) }
-	if reopen(); !a.menu.Open || a.menu.Fold != "" || a.menu.Row != 0 {
+	if reopen(); !a.menu.Open || a.menu.Fold != "" || a.menu.Row != 1 {
 		t.Errorf("all folded in: %+v", a.menu)
 	}
 	keys("enter")
-	if reopen(); a.menu.Fold != "gear" || a.menu.Page != [4]int{2, -2} {
+	if reopen(); a.menu.Fold != "gear" || a.menu.Page != [5]int{0, 2, -2} {
 		t.Errorf("opened again: %+v", a.menu)
 	}
 	a.tryUntil = time.Now().Add(time.Minute) // the assistant's page: the menu's key counts, also with the glance open
@@ -992,11 +993,11 @@ func TestGlance(t *testing.T) {
 	if a.set.BuildOpen = "y.build"; one("&peek=1").(map[string]any)["file"] != "x.build" || a.set.BuildOpen != "y.build" {
 		t.Error("a look at another part of a build opened it")
 	}
-	a.menu.Page = [4]int{9}
-	if one("&peek=1"); a.menu.Page[0] != 9 {
+	a.menu.Page = [5]int{0, 9}
+	if one("&peek=1"); a.menu.Page[1] != 9 {
 		t.Error("a look at another part turned the overview back")
 	}
-	if one(""); a.set.BuildOpen != "x.build" || a.menu.Page[0] != 0 {
+	if one(""); a.set.BuildOpen != "x.build" || a.menu.Page[1] != 0 {
 		t.Error("the opened build is not kept")
 	}
 	if a.set.BuildOpen = "gone.build"; !strings.Contains(get("build"), "Greathelm") { // none looked at yet: the first of the folder
@@ -1004,6 +1005,127 @@ func TestGlance(t *testing.T) {
 	}
 	if got := get("head"); got != `{"item":null,"level":25}` {
 		t.Error(got)
+	}
+}
+
+// The overview's level, weapon set and act: at first the character's own, and Enter goes on.
+func TestGlanceSteps(t *testing.T) {
+	a := testApp(t)
+	a.set.Overlay, a.set.BuildDir = true, t.TempDir()
+	write := func(file, body string) {
+		os.WriteFile(filepath.Join(a.set.BuildDir, file), []byte(body), 0o600)
+	}
+	weapon := `{"inventory_id":"Weapon1","level_interval":[%[1]d,100],"additional_text":"Sword %[1]d"}`
+	write("Act 1 - B.build", `{"name":"Act 1 - B","passives":["p1"],"skills":["y/One"],"inventory_slots":[`+fmt.Sprintf(weapon, 5)+`]}`)
+	write("Act 2 - B.build", `{"name":"Act 2 - B","ascendancy":"Titan","passives":["p1","p2"],"skills":["y/One",{"id":"y/Two","level_interval":[16,100]}],"inventory_slots":[`+fmt.Sprintf(weapon, 16)+`,{"inventory_id":"Weapon2","additional_text":"Mace"}]}`)
+	write("Act 3 - B.build", `{"name":"Act 3 - B","ascendancy":"Titan","passives":["p1","p2","p3"],"skills":["y/One",{"id":"y/Two","level_interval":[16,100]},{"id":"y/Three","level_interval":[30,100]}],"inventory_slots":[`+fmt.Sprintf(weapon, 33)+`]}`)
+	write("Act 9 - Other.build", `{"name":"Act 9 - Other"}`)
+	a.set.BuildOpen = "Act 1 - B.build"
+	a.set.LastChar = &core.CharSeen{Level: 12}
+	a.hotkey(hotkeyGlanceID)
+	ask := func() map[string]any {
+		return a.handleGlance(nil, httptest.NewRequest("GET", fmt.Sprintf("/api/glance?what=build&level=%d&act=%d", a.menu.Level, a.menu.Act), nil)).(map[string]any)
+	}
+	is := func(when string, act, level int) {
+		t.Helper()
+		if v := ask(); v["act"] != act || v["level"] != level || v["acts"] != 3 || v["asc"] == "" {
+			t.Errorf("%s: act %v, level %v, %v acts, %q; want act %d, level %d", when, v["act"], v["level"], v["acts"], v["asc"], act, level)
+		}
+	}
+	keys := func(names string) {
+		for k := range strings.FieldsSeq(names) {
+			a.menuKey(k)
+			ask()
+		}
+	}
+	is("the act that fits the level", 2, 12)
+	a.actSeen(&core.LogEvent{Kind: "area_gen", AreaID: "G1_4"})
+	is("the act the player is in", 1, 12)
+	a.actSeen(&core.LogEvent{Kind: "area_gen", AreaID: "HideoutFelled"})
+	is("in the hideout", 1, 12)
+	keys("down down enter enter") // the tree opened, then the next act
+	is("next act", 2, 12)
+	if got := fmt.Sprint(ask()["fresh"]); got != "[p2]" {
+		t.Errorf("new in the act: %s", got)
+	}
+	if b, _ := json.Marshal(ask()["gear"]); strings.Count(string(b), `"slot":"Weapon1"`) != 2 || !strings.Contains(string(b), "[5,15]") {
+		t.Errorf("before level 16 the weapon of act 1 is still worn: %s", b)
+	}
+	a.menuKey("enter")
+	a.menuKey("enter") // twice before the page has asked: past the last, back to the player's own
+	if is("round", 1, 12); a.menu.Act != 0 {
+		t.Errorf("the player's own act is chosen: %+v", a.menu)
+	}
+	keys("up up up right") // the level's row
+	is("one level up", 2, 13)
+	keys("left")
+	if is("back", 1, 12); a.menu.Level != 0 {
+		t.Errorf("the player's own level is chosen: %+v", a.menu)
+	}
+	for _, want := range []int{13, 16, 17, 30, 33, 12} { // 13: past the own level act 2 fits, 17: act 3
+		if keys("enter"); ask()["level"] != want {
+			t.Errorf("the next change: level %v, want %d", ask()["level"], want)
+		}
+	}
+	keys("down down enter enter") // the skills
+	is("the next skill", 2, 16)
+	keys("up enter enter") // the gear: act 2 has a second set
+	if a.menu.Set != 1 || a.menu.Fold != "gear" {
+		t.Errorf("the other weapons: %+v", a.menu)
+	}
+	a.hotkey(hotkeyGlanceID)
+	if a.hotkey(hotkeyGlanceID); a.menu.Level != 0 || a.menu.Act != 0 || a.menu.Set != 0 {
+		t.Errorf("opened again, not at the character's: %+v", a.menu)
+	}
+	keys("up")
+	if a.menu.Level = 100; a.menu.Row == 0 {
+		keys("right")
+	}
+	if a.menu.Level != 100 {
+		t.Errorf("past the last level: %+v", a.menu)
+	}
+	a.menu.Level, a.menu.Act = 16, 0
+	if b, _ := json.Marshal(ask()); strings.Count(string(b), `"new":true`) != 2 { // the skill and the sword of level 16
+		t.Errorf("what level 16 brings: %s", b)
+	}
+	a.menu.Level = 0
+	if b, _ := json.Marshal(ask()); strings.Contains(string(b), `"new":true`) {
+		t.Errorf("new on the player's own level: %s", b)
+	}
+	a.menu.Fold, a.menu.Row = "tree", 3
+	a.menu.Act = 3
+	ask()
+	a.menuKey("enter") // back to the own act
+	if a.menuKey("enter"); a.menu.Act != 2 {
+		t.Errorf("a second press before the page asked: act %d", a.menu.Act)
+	}
+	a.menu.Act = 0
+	a.actSeen(&core.LogEvent{Kind: "area_gen", AreaID: "MapSteppe"})
+	is("in the maps", 3, 12)
+	a.menu.Level = 13
+	is("a higher level never leads back to an act that is over", 3, 13)
+	a.menu.Level = 0
+	a.set.BuildOpen = "Act 9 - Other.build"
+	if v := ask(); v["acts"] != 1 || v["act"] != 9 {
+		t.Errorf("another build's acts: %v", v)
+	}
+	a.menuKey("esc")
+
+	// One file: levels stand on points too, and past the last level it names nothing changes any more.
+	steps := func(body string) string {
+		write("One.build", body)
+		a.set.BuildOpen = "One.build"
+		ask()
+		return fmt.Sprint(a.glanceKeys.all, a.glanceKeys.skills)
+	}
+	if got := steps(`{"name":"One","passives":["a",{"id":"b","level_interval":[20,100]}],"skills":[{"id":"y/One","level_interval":[1,70]}]}`); got != "[1 20] [1]" {
+		t.Errorf("steps %s", got)
+	}
+	// Enter before the page has asked: the open row stays open.
+	a.glanceKeys, a.set.MenuFold = glanceSteps{}, "gear"
+	a.hotkey(hotkeyGlanceID)
+	if a.menuKey("enter"); a.menu.Fold != "gear" {
+		t.Errorf("folded in before anything was known: %+v", a.menu)
 	}
 }
 

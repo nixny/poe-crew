@@ -3,8 +3,8 @@
 // which row is open and how often ← → were pressed in it.
 'use strict';
 
-const G = { data: {}, at: {}, busy: {}, pics: {}, wait: [], loads: 0, v: 0, n: {} }; // v goes up with everything new: only then the menu is drawn again
-const GLANCE = { gear: 'schwerter', skills: 'edelstein', tree: 'verteilen', item: 'suche' }; // the rows, with their sign
+const G = { data: {}, at: {}, busy: {}, pics: {}, wait: [], loads: 0, v: 0, n: {}, want: '', got: '', spot: {} }; // v goes up with everything new: only then the menu is drawn again
+const GLANCE = { level: 'level', gear: 'schwerter', skills: 'edelstein', tree: 'verteilen', item: 'suche' }; // the rows, with their sign
 const GLANCE_FOR = { head: 3e4, build: 3e4, item: 2000 }; // how long an answer stands while the menu is open, in ms
 const glanceFrom = (row) => (row === 'item' ? 'item' : 'build'); // three rows show the build
 
@@ -12,11 +12,13 @@ const glanceAsk = (path) => fetch('/api/' + path, { headers: { 'X-PoeCrew-UI': S
 
 // glanceOf returns what is known ("build", "item", "head": what stands beside the rows), and asks the app for it.
 function glanceOf(what) {
-  if (!G.busy[what] && Date.now() - (G.at[what] || 0) > GLANCE_FOR[what]) {
+  const want = what === 'build' ? G.want : ''; // another level or act was chosen: asked for at once
+  if (!G.busy[what] && (want && want !== G.got || Date.now() - (G.at[what] || 0) > GLANCE_FOR[what])) {
     G.busy[what] = true;
-    glanceAsk('glance?what=' + what).then((r) => r.json()).catch(() => ({ error: 'app.unreachable' })).then((d) => {
+    glanceAsk('glance?what=' + what + want).then((r) => r.json()).catch(() => ({ error: 'app.unreachable' })).then((d) => {
       G.at[what] = Date.now(); G.busy[what] = false;
-      if (JSON.stringify(d) !== JSON.stringify(G.data[what])) { if (what === 'build') delete G.data.tree; G.data[what] = d; G.v++; G.n[what] = G.v; if (what === 'item') G.at.head = 0; }
+      if (want) G.got = want;
+      if (JSON.stringify(d) !== JSON.stringify(G.data[what])) { if (what === 'build' && d.asc !== (G.data.build || {}).asc) delete G.data.tree; G.data[what] = d; G.v++; G.n[what] = G.v; if (what === 'item') G.at.head = 0; }
     });
   }
   return G.data[what] || null;
@@ -40,7 +42,9 @@ function glanceNext() {
 }
 function glancePic(pic, cls) {
   const box = el('span', 'qpic ' + (cls || ''));
-  if (pic) glanceLoad(pic).then((url) => { if (!url) return; const img = el('img', ''); img.alt = ''; img.src = url; box.append(img); });
+  const none = () => box.append(icon(/gem/.test(cls) ? 'edelstein' : 'schwerter')); // no picture: a sign, never an empty frame
+  if (!pic) none();
+  else glanceLoad(pic).then((url) => { if (!url) return none(); const img = el('img', ''); img.alt = ''; img.src = url; box.append(img); });
   return box;
 }
 
@@ -56,7 +60,8 @@ function glanceNow(list, level, end) {
 }
 const glanceEnd = (list) => Math.max(...list.map((x) => x.span[1]));
 const glanceSoon = (x, y) => x.span[0] - y.span[0];
-const glanceWhen = (x, level) => (x.span[0] > (level || 1) ? t('builds.from', { n: x.span[0] }) : '');
+const glanceLater = (x, level) => !!level && x.span[0] > level; // the level is not known: nothing is said to be later
+const glanceWhen = (x, level, b) => (b && x.new ? t('builds.new_from', { n: b.level }) : x.span[0] > (level || 1) ? t('builds.from', { n: x.span[0] }) : '');
 
 // glanceMod is a line of what a thing does, its numbers and kinds set off.
 function glanceMod(line) {
@@ -67,10 +72,13 @@ function glanceMod(line) {
 
 const GEAR = ['Weapon1', 'Offhand1', 'Weapon2', 'Offhand2', 'Helm1', 'BodyArmour1', 'Gloves1', 'Boots1', 'Belt1', 'Amulet1', 'Ring1', 'Ring2'];
 
-// What is worn now, from the weapon down, then what the build puts on later.
-function glanceGear(b) {
+const glanceSets = (b) => ['1', '2'].every((n) => b.gear.some((g) => g.slot === 'Weapon' + n || g.slot === 'Offhand' + n));
+
+// What is worn now, from the weapon down, then what the build puts on later. Of two weapon sets only the chosen one.
+function glanceGear(b, set) {
   const slots = new Map(GEAR.map((s) => [s + ':0', []]));
-  for (const g of b.gear) { const id = g.slot + ':' + (g.x || 0); if (!slots.has(id)) slots.set(id, []); slots.get(id).push(g); }
+  const other = glanceSets(b) ? new RegExp('^(Weapon|Offhand)' + (set ? 1 : 2)) : /^$/;
+  for (const g of b.gear) if (!other.test(g.slot)) { const id = g.slot + ':' + (g.x || 0); if (!slots.has(id)) slots.set(id, []); slots.get(id).push(g); }
   const now = [], later = [], end = glanceEnd(b.gear);
   for (const list of slots.values()) if (list.length) { const [n, l] = glanceNow(list.sort(glanceSoon), b.level, end); now.push(...n); later.push(...l); }
   const all = [...now, ...later.sort(glanceSoon)], is = (g) => JSON.stringify([g.name, g.text, g.span, g.pic]);
@@ -79,7 +87,7 @@ function glanceGear(b) {
   return all.filter((g) => !pair(g, 'Offhand', 'Weapon')).map((g) => {
     const key = pair(g, 'Weapon', 'Offhand') ? 'glance.both' + g.slot.slice(-1) : 'builds.s_' + g.slot.toLowerCase(), s = t(key), slot = s === key ? g.slot : s;
     const lines = (g.text || '').split('\n').filter((l) => l.trim()).map((l) => l.replace(/^\s*(\d+[.)]|[-•*])\s+/, ''));
-    return { pic: g.pic, w: g.w || 2, h: g.h || 2, what: g.name ? slot : '', name: g.name || slot, when: glanceWhen(g, b.level), uq: g.unique,
+    return { key: [g.slot + (g.x || 0), g.name], fresh: g.new ? 2 : 0, pic: g.pic, w: g.w || 2, h: g.h || 2, what: g.name ? slot : '', name: g.name || slot, when: glanceWhen(g, b.level, b), later: glanceLater(g, b.level), uq: g.unique,
       rows: lines.map(glanceMod), none: 'builds.no_props' };
   });
 }
@@ -89,9 +97,10 @@ function glanceSkills(b) {
   const [now, later] = glanceNow(b.skills, b.level, glanceEnd(b.skills));
   return [...now, ...later.sort(glanceSoon)].map((s) => {
     const from = b.level ? Math.max(b.level, s.span[0]) : 0, all = s.supports || [], [n, l] = glanceNow(all, from, s.span[1]);
-    return { pic: s.pic, w: 2, h: 2, gem: true, what: '', name: s.name, when: glanceWhen(s, b.level), text: s.text, none: 'builds.no_supports',
+    return { key: [s.name], fresh: s.new ? 2 : all.some((x) => x.new) ? 1 : 0, // a new skill before a new support
+      pic: s.pic, w: 2, h: 2, gem: true, what: b.level && glanceHolds(s, b.level) ? t('builds.now') : '', name: s.name, when: glanceWhen(s, b.level, b), later: glanceLater(s, b.level), text: s.text, none: 'builds.no_supports',
       rows: [...n, ...l.sort(glanceSoon)].map((x) => {
-        const row = el('div', 'qsup'), when = glanceWhen(x, from);
+        const row = el('div', 'qsup'), when = glanceWhen(x, from, b);
         row.append(glancePic(x.pic, 'gem'), el('span', '', x.name));
         if (when) row.append(el('small', '', when));
         return row;
@@ -99,15 +108,16 @@ function glanceSkills(b) {
   });
 }
 
-// The points with a name of their own, each lit up in the tree above.
+// The points with a name of their own, each lit up in the tree above; first those the act adds to the one before.
 function glancePoints(b, tree) {
   const had = new Set(), [now, later] = glanceNow(b.points, b.level, glanceEnd(b.points));
-  return [...now, ...later.sort(glanceSoon)].filter((p) => {
+  const fresh = new Set(b.fresh), all = [...now, ...later.sort(glanceSoon)];
+  return [...all.filter((p) => fresh.has(p.id)), ...all.filter((p) => !fresh.has(p.id))].filter((p) => {
     const n = tree.nodes[tree.at.get(p.id)];
     return n && (n[3] === 'n' || n[3] === 'k') && !had.has(p.id) && had.add(p.id);
   }).map((p) => {
     const at = tree.at.get(p.id), n = tree.nodes[at];
-    return { at, sign: treePic(tree, n, 36), what: n[3] === 'k' ? t('glance.keystone') : '', name: n[4], when: glanceWhen(p, b.level), rows: (n[7] || '').split('\n').filter(Boolean).map(glanceMod) };
+    return { key: [p.id], at, sign: treePic(tree, n, 36), what: t(n[3] === 'k' ? 'glance.keystone' : 'glance.notable'), name: n[4], when: fresh.has(p.id) ? t('glance.new_act', { n: b.act }) : glanceWhen(p, b.level), rows: (n[7] || '').split('\n').filter(Boolean).map(glanceMod) };
   });
 }
 
@@ -121,7 +131,7 @@ function glanceTurn(cards, show) {
   else {
     const stage = el('div', 'qstage');
     pics = cards.map((c) => {
-      const p = glancePic(c.pic, c.gem ? 'gem' : ''), cell = Math.min(116 / c.h, 116 / c.w, 64);
+      const p = glancePic(c.pic, (c.gem ? 'gem' : '') + (c.later ? ' later' : '')), cell = Math.min(116 / c.h, 116 / c.w, 64);
       p.style.width = cell * c.w + 'px'; p.style.height = cell * c.h + 'px';
       return p;
     });
@@ -131,7 +141,9 @@ function glanceTurn(cards, show) {
   }
   const all = cards.map((c, i) => {
     const card = el('div', 'qcard' + (c.uq ? ' uq' : '')), head = el('div', 'qhead'), say = el('div', ''), list = el('div', 'qlist'), more = el('p', 'qlater qmore');
-    say.append(el('b', '', c.name), el('small', '', [c.what, c.when].filter(Boolean).join(' · ')));
+    const under = el('small', '', c.what);
+    if (c.when) under.append(c.what ? ' ' : '', el('i', 'qab', c.when)); // later is said clearly, as in the window
+    say.append(el('b', '', c.name), under);
     if (c.sign) head.append(c.sign);
     head.append(say, el('span', 'qnr', (i + 1) + ' / ' + n));
     list.append(...c.rows);
@@ -163,6 +175,7 @@ function glanceTurn(cards, show) {
     was = page;
   };
   box.many = n > 1;
+  box.cards = cards;
   return box;
 }
 
@@ -181,10 +194,18 @@ function glanceFit(box) {
   }
 }
 
+// glanceEye looks at the whole way, with room for the signs at its edge; the chosen one with its ring is always whole.
+function glanceEye(tree, all, w, h, pick) {
+  const eye = fitTree(tree, all, w - 24, h - 24, 300), n = tree.nodes[pick];
+  if (!n) return eye;
+  const keep = (v, at, size) => { const free = Math.max(0, size / 2 - 32) / eye.z; return Math.max(at - free, Math.min(at + free, v)); };
+  return { ...eye, x: keep(eye.x, n[1], w), y: keep(eye.y, n[2], h) };
+}
+
 // glanceBuild returns what the row shows; what ← → turn has a turn(page).
-function glanceBuild(b, row) {
+function glanceBuild(b, row, set) {
   if (row !== 'tree') {
-    const cards = row === 'gear' ? glanceGear(b) : glanceSkills(b);
+    const cards = row === 'gear' ? glanceGear(b, set) : glanceSkills(b);
     return cards.length ? glanceTurn(cards) : el('p', 'qlater', t('builds.no_' + row));
   }
   if (b.lost >= b.points.length) return el('p', 'qlater', b.lost ? t('builds.lost', { n: b.lost }) : t('builds.no_points'));
@@ -194,13 +215,14 @@ function glanceBuild(b, row) {
   const ids = (list) => new Set(list.map((p) => tree.at.get(p.id)).filter((i) => i !== undefined));
   const taken = ids(glanceNow(b.points, b.level, glanceEnd(b.points))[0]), all = ids(b.points), cv = el('canvas', 'qtree');
   let pick = -1;
-  const paint = () => { if (cv.clientWidth) paintTree(cv, tree, taken, fitTree(tree, all, cv.clientWidth, cv.clientHeight, 700), -1, 9, null, pick); };
+  const paint = () => { if (cv.clientWidth) paintTree(cv, tree, taken, glanceEye(tree, all, cv.clientWidth, cv.clientHeight, pick), -1, 9, null, pick); };
   treeSheet(tree, paint);
   requestAnimationFrame(paint);
   const box = el('div', '');
   box.append(cards.length ? glanceTurn(cards, { el: cv, turn: (c) => { pick = c.at; paint(); } }) : cv, b.lost ? el('p', 'qlater', t('builds.lost', { n: b.lost })) : '');
-  return Object.assign(box, { turn: box.firstChild.turn, many: box.firstChild.many });
+  return Object.assign(box, glanceTurns(box));
 }
+const glanceTurns = (box) => ({ turn: box.firstChild.turn, many: box.firstChild.many, cards: box.firstChild.cards });
 
 // glanceNeedTree fetches the tree and the code that draws it: only for the one who looks at this page.
 function glanceNeedTree(b) {
@@ -229,13 +251,30 @@ function glanceItem(d) {
 }
 
 // glanceBox is what the open row folds out to.
-function glanceBox(row) {
+function glanceBox(row, set) {
   const d = glanceOf(glanceFrom(row)), box = el('div', 'qfold');
   if (!d) box.append(el('div', 'qwait', '…'));
   else if (d.error) box.append(el('p', 'qlater', t('glance.error')));
   else if (row === 'item') box.append(...glanceItem(d));
-  else box.append(d.name ? glanceBuild(d, row) : el('p', 'qlater', t('glance.no_build')));
-  return Object.assign(box, { turn: box.firstChild.turn, many: box.firstChild.many });
+  else box.append(d.name ? glanceBuild(d, row, set) : el('p', 'qlater', t('glance.no_build')));
+  return Object.assign(box, glanceTurns(box));
+}
+
+// glancePage is which card stands there. The app only counts ← →; when the cards were made anew, for another level or
+// act, the thing looked at stays, or what the chosen level brings comes up. Other weapons and another act start at the first.
+function glancePage(fold, open, m, build) {
+  const page = (m.page || [])[GLANCE_ROWS.indexOf(open)] || 0, n = fold.cards.length, was = G.spot[open];
+  const part = [(build.name || '').replace(/^.+? - /, ''), open === 'gear' ? m.set || 0 : open === 'tree' ? build.act || 0 : 0].join(), level = build.level;
+  const most = Math.max(...fold.cards.map((c) => c.fresh || 0)), news = most ? fold.cards.findIndex((c) => c.fresh === most) : -1;
+  let shift = was ? was.shift : Math.max(news, 0) - page; // the app may still count from an earlier window
+  if (was && was.fold !== fold) {
+    const fresh = was.level !== level ? news : -1;
+    const same = (parts) => fold.cards.findIndex((c) => c.key.slice(0, parts).join() === was.key.slice(0, parts).join());
+    if (was.part !== part) shift = -page;
+    else shift = (fresh >= 0 ? fresh : same(2) >= 0 ? same(2) : Math.max(same(1), 0)) - was.page;
+  }
+  G.spot[open] = { fold, part, level, page, shift, key: fold.cards[(((page + shift) % n) + n) % n].key };
+  return page + shift;
 }
 
 // drawGlance draws the card into the menu's box (overlay.js drawMenu). What is folded out stays the same element while
@@ -243,20 +282,26 @@ function glanceBox(row) {
 function drawGlance(box, m) {
   const head = glanceOf('head') || {}, build = glanceOf('build') || {}, open = GLANCE_ROWS.includes(m.fold) ? m.fold : '';
   const item = ((open === 'item' && G.data.item) || head).item, worth = item && item.ex > 0 ? itemWorth(item, item.stack || 1, langNow) : '';
-  const is = JSON.stringify([open, langNow, G.n[glanceFrom(open)], !!G.data.tree, look.keys, innerWidth, innerHeight]);
+  const is = JSON.stringify([open, langNow, G.n[glanceFrom(open)], !!G.data.tree, open === 'gear' && m.set, look.keys, innerWidth, innerHeight]);
   let fold = null;
   if (open && G.box && G.box.is === is) { fold = G.box; fold.classList.remove('new'); }
-  else if (open) { fold = glanceBox(open); fold.is = is; fold.row = open; if (!G.box || G.box.row !== open) fold.classList.add('new'); }
+  else if (open) { fold = glanceBox(open, m.set); fold.is = is; fold.row = open; if (!G.box || G.box.row !== open) fold.classList.add('new'); }
   G.box = fold;
+  const own = build.own || head.level || 0, level = m.level || own, sets = !!build.gear && glanceSets(build);
+  // What stands at the right of a row: which level, weapon set and act are looked at.
+  const val = { level: !level ? '–' : own && level !== own ? t('glance.not_own', { n: level, own }) : level, item: worth, gear: sets ? t('builds.set', { n: m.set ? 2 : 1 }) : '',
+    tree: build.acts ? t(build.act_own ? 'glance.act_own' : 'glance.act', { n: build.act }) : '' };
   const rows = GLANCE_ROWS.map((r, i) => {
     const row = el('div', 'omr fold ad' + (i === m.row ? ' on' : '') + (r === open ? ' open' : ''));
-    row.append(icon(GLANCE[r]), el('span', '', t(r === 'item' ? 'overlay.menu.item' : 'builds.tab_' + r)), el('b', '', r === 'item' ? worth : ''), icon('runter', 'chev'));
+    row.append(icon(GLANCE[r]), el('span', '', t(r === 'item' ? 'overlay.menu.item' : r === 'level' ? 'glance.row_level' : 'builds.tab_' + r)), ...(r === 'level' ? [el('i', 'qgo l'), el('b', '', val[r]), el('i', 'qgo r')] : [el('b', '', val[r] || ''), icon('runter', 'chev')]));
     return r === open ? [row, fold] : row;
   });
-  const title = el('div', 'omh qtop'), on = GLANCE_ROWS[m.row], help = open !== on ? 'keys_open' : fold.many ? 'keys_pages' : 'keys_shut';
-  title.append(el('span', '', t('glance.title')), el('small', '', head.level ? t('glance.level', { n: head.level }) : ''));
+  const title = el('div', 'omh qtop'), on = GLANCE_ROWS[m.row];
+  const next = { gear: sets && 'set', skills: build.skill_steps && 'level', tree: build.acts > 1 && 'act' }[on]; // what Enter goes on to in the open row
+  const help = on === 'level' ? (build.steps ? 'keys_row' : 'keys_row1') : open !== on ? 'keys_open' : next ? (fold.many ? 'keys_' : 'keys1_') + next : fold.many ? 'keys_pages' : 'keys_shut';
+  title.append(el('span', '', t('glance.title')));
   box.replaceChildren(title, el('p', 'qname', build.name ? partName(build.name) : '\u00a0'), ...rows.flat(), el('div', 'omf', t('overlay.menu.' + help)));
   if (!fold) return;
-  if (fold.turn) fold.turn((m.page || [])[GLANCE_ROWS.indexOf(open)] || 0);
+  if (fold.turn) fold.turn(glancePage(fold, open, m, build));
   glanceFit(fold); // also when it stayed the same: a row above may have grown by a line
 }
