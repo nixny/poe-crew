@@ -682,7 +682,7 @@ func TestNoBuild(t *testing.T) {
 		t.Errorf("the item: %+v, kept %q", a.menu, a.set.MenuFold)
 	}
 	os.WriteFile(filepath.Join(a.set.BuildDir, "bad.build"), []byte("{"), 0o600)
-	if got := get(); got != `{"broken":1,"name":"","other":false,"who":""}` || !a.menu.None {
+	if got := get(); got != `{"broken":1,"name":"","other":false,"who":"","who_class":""}` || !a.menu.None {
 		t.Error(got)
 	}
 	var pob bytes.Buffer

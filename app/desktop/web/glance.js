@@ -285,8 +285,9 @@ function glancePage(fold, open, m, build) {
 // does not tell which one was chosen (player.go). Only with several of them.
 function charRow(m, i) {
   if (!(m.chars > 1)) return [];
+  const build = glanceOf('build') || {}, who = m.who || !build.who && build.who_class || '–'; // one that is not in the profile yet has no name here: its class tells which one is meant
   const row = el('div', 'omr fold ad' + (i === m.row ? ' on' : ''));
-  row.append(icon(GLANCE.char), el('span', '', t('glance.row_char')), el('i', 'qgo l'), el('b', 'wer', m.who || '–'), el('i', 'qgo r'));
+  row.append(icon(GLANCE.char), el('span', '', t('glance.row_char')), el('i', 'qgo l'), el('b', 'wer', who), el('i', 'qgo r'));
   return [row];
 }
 

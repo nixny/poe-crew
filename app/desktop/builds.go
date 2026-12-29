@@ -371,7 +371,7 @@ func (a *app) handleBuilds(w http.ResponseWriter, r *http.Request) any {
 	a.mu.Lock()
 	own, open := a.set.BuildDir != "", a.set.BuildOpen
 	a.mu.Unlock()
-	chars, of := a.buildOwners()
+	chars, of := a.buildOwners(rows)
 	return map[string]any{"dir": dir, "game": game, "own_dir": own, "builds": rows, "more": more, "open": open, "chars": chars, "of": of}
 }
 
@@ -633,7 +633,7 @@ func (a *app) handleBuildImport(w http.ResponseWriter, r *http.Request) any {
 		}
 	}
 	dir, _ := a.buildDir()
-	files, added, had, bad, why, all := []string{}, 0, 0, 0, errBuild, []buildRow{}
+	files, fresh, added, had, bad, why, all := []string{}, []string{}, 0, 0, 0, errBuild, []buildRow{}
 	for _, text := range texts {
 		b, f, err := readBuild(string(text))
 		if err != nil {
@@ -659,6 +659,7 @@ func (a *app) handleBuildImport(w http.ResponseWriter, r *http.Request) any {
 			had++
 		} else {
 			added++
+			fresh = append(fresh, file)
 		}
 		files = append(files, file)
 	}
@@ -669,7 +670,7 @@ func (a *app) handleBuildImport(w http.ResponseWriter, r *http.Request) any {
 		return map[string]string{"error": why.Error()}
 	}
 	a.bump() // the app's page says whether there is a build
-	return map[string]any{"file": files[0], "files": files, "added": added, "had": had, "bad": bad}
+	return map[string]any{"file": files[0], "files": files, "fresh": fresh, "added": added, "had": had, "bad": bad}
 }
 
 // putBuild writes a build into the folder. One that is there already with the same content is not put there twice (had);

@@ -76,7 +76,7 @@ func (a *app) profileChars() (out []core.CharSeen, hidden []string) {
 func (a *app) whoPlays() (who core.CharSeen, all []core.CharSeen) {
 	all = a.ownChars()
 	a.mu.Lock()
-	named, last := slices.Clone(a.set.Played), a.set.LastChar
+	named, last, file := slices.Clone(a.set.Played), a.set.LastChar, a.logFile
 	a.mu.Unlock()
 	if len(all) == 0 {
 		if last != nil {
@@ -84,8 +84,8 @@ func (a *app) whoPlays() (who core.CharSeen, all []core.CharSeen) {
 		}
 		return who, nil
 	}
-	if len(named) > 8 { // the names of others are forgotten here, where the player's own are known: they never push one out
-		own := slices.DeleteFunc(slices.Clone(named), func(n string) bool { return n != named[0] && charIn(all, n) < 0 })
+	if len(named) > 8 && file != "" { // the names of others are forgotten here, where the player's own are known: they never push one out
+		own := slices.DeleteFunc(slices.Clone(named), func(n string) bool { return n != named[0] && charIn(all, n) < 0 && newChar(n).Level == 0 })
 		a.mu.Lock()
 		if len(a.set.Played) > 0 && a.set.Played[0] == named[0] {
 			a.set.Played = own
@@ -145,8 +145,10 @@ func (a *app) offered(name string) bool {
 // also if a new one that is not in the profile may be playing: nobody else's class is shown, and no wrong one either.
 func (a *app) publicChar() (who *core.CharSeen, profile bool) {
 	all, hidden := a.profileChars()
-	if len(all) == 0 {
-		return nil, false
+	if len(all) == 0 { // the profile can still be on its way: until it says who is hidden, nobody is shown
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		return nil, a.p2p == nil && a.me == nil && (a.set.Token != "" || a.set.P2P || a.set.Solo)
 	}
 	at := 0
 	for _, n := range a.namedLast() {
@@ -257,18 +259,20 @@ func (a *app) buildNow() (file string, f *buildFile, who core.CharSeen, all []co
 // by the name inside, for a copy has a number in its file's name and others call theirs as they like.
 type buildSet map[string]buildOne
 
-type buildOne struct{ title, asc string } // two classes under one name are two builds
+type buildOne struct{ title, asc, file string } // two classes under one name are two builds; file: it has no parts
 
 func buildsOf(rows []buildRow) buildSet {
 	out, asc := buildSet{}, map[string][]string{}
 	for _, r := range rows {
-		if title := buildTitle(r.Name); r.asc != "" && !slices.Contains(asc[title], r.asc) {
+		if title := buildTitle(r.Name); title != r.Name && r.asc != "" && !slices.Contains(asc[title], r.asc) {
 			asc[title] = append(asc[title], r.asc)
 		}
 	}
 	for _, r := range rows {
-		p := buildOne{buildTitle(r.Name), r.asc}
-		if of := asc[p.title]; p.asc == "" && len(of) == 1 { // the first acts of one often name none
+		p := buildOne{title: buildTitle(r.Name), asc: r.asc}
+		if p.title == r.Name {
+			p.file = r.File
+		} else if of := asc[p.title]; p.asc == "" && len(of) == 1 { // the first acts of one often name none
 			p.asc = of[0]
 		}
 		if !r.Broken {
@@ -391,10 +395,11 @@ func (a *app) giveBuild(char, file string) {
 	a.save()
 }
 
-// buildOwners is what the window says of it: the characters, if there are several, and whose build is which file.
-func (a *app) buildOwners() (names []string, of map[string]string) {
+// buildOwners is what the window says of it: the characters, if there are several, and whose build is which file of the
+// folder. If that act is gone it is another one of the same build, as in the overview (buildNow).
+func (a *app) buildOwners(rows []buildRow) (names []string, owned map[string]string) {
 	_, all := a.whoPlays()
-	of = map[string]string{}
+	set, of := buildsOf(rows), map[string]string{}
 	if len(all) < 2 {
 		return []string{}, of
 	}
@@ -403,6 +408,11 @@ func (a *app) buildOwners() (names []string, of map[string]string) {
 	for _, c := range all {
 		names = append(names, c.Name)
 		if file := a.set.BuildOf[strings.ToLower(c.Name)]; file != "" {
+			if _, ok := set[file]; !ok {
+				if i := slices.IndexFunc(rows, func(r buildRow) bool { return !r.Broken && set.same(r.File, file) }); i >= 0 {
+					file = rows[i].File
+				}
+			}
 			of[c.Name] = file
 		}
 	}

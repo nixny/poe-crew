@@ -275,7 +275,7 @@ func (a *app) glanceBuild(level, act int) any {
 		if slices.ContainsFunc(rows, func(r buildRow) bool { return !r.Broken }) { // there are some, but none for this character
 			broken = 0
 		}
-		return map[string]any{"name": "", "who": who.Name, "broken": broken, "other": len(rows) > 0 && broken == 0}
+		return map[string]any{"name": "", "who": who.Name, "who_class": who.Class, "broken": broken, "other": len(rows) > 0 && broken == 0}
 	}
 	own := who.Level
 	parts, steps := a.buildActs(file, f), glanceSteps{chars: chars, who: who.Name, level: own}
@@ -339,7 +339,7 @@ func (a *app) glanceBuild(level, act int) any {
 	if level > 1 && level != own && act == 0 {
 		markNew(v, one, shown, heldAt(at(shown-1), shown-1))
 	}
-	v["who"], v["own"], v["level"], v["items"] = who.Name, own, shown, a.itemLang()
+	v["who"], v["who_class"], v["own"], v["level"], v["items"] = who.Name, who.Class, own, shown, a.itemLang()
 	v["acts"], v["act_own"] = steps.acts, steps.act == steps.own
 	v["steps"], v["skill_steps"] = len(steps.all) > 1, len(steps.skills) > 1
 	if steps.acts > 0 {

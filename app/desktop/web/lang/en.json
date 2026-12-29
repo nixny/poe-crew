@@ -1900,7 +1900,7 @@
   "glance.none_for": "No build for {name} yet",
   "glance.none_for_text": "Add one, or open one you have in the “Builds” window and choose the character there under “For”.",
   "glance.none_new": "No build for this character yet",
-  "glance.none_new_text": "It is not in your profile yet. Add it there, then it can have a build of its own.",
+  "glance.none_new_text": "Add the character to your profile first, then it can have a build of its own.",
   "overlay.menu.keys_char": "↑ ↓ choose · ← → change character · Esc closes",
   "builds.for": "For",
   "builds.for_has": "The overview shows it when this character plays.",

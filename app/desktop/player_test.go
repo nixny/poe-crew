@@ -72,7 +72,7 @@ func TestBuildPerCharacter(t *testing.T) {
 	profile(`{"name":"HammerOne","class":"Titan","level":87,"main":true}`)
 	a.set.BuildOpen = "Frost.build"
 	shows("one character", "HammerOne", "Frost", 87)
-	if names, _ := a.buildOwners(); len(names) != 0 {
+	if names, _ := a.buildOwners(nil); len(names) != 0 {
 		t.Errorf("one character: %v to choose from", names)
 	}
 
@@ -120,18 +120,31 @@ func TestBuildPerCharacter(t *testing.T) {
 	if v := a.handleGlance(nil, httptest.NewRequest("GET", "/api/glance?what=head", nil)).(map[string]any); v["char"] != "" || v["level"] != 4 {
 		t.Errorf("a new one: %v", v)
 	}
+	if v := a.handleGlance(nil, httptest.NewRequest("GET", "/api/glance?what=build", nil)).(map[string]any); v["who"] != "" || v["who_class"] != "Monk" {
+		t.Errorf("the overview names no class for it: %v", v)
+	}
 
+	for i := range 12 { // the names of others go, that of the new one does not
+		say(core.LogEvent{Kind: "death", Character: fmt.Sprint("Next", i)})
+	}
+	if who, _ := a.whoPlays(); who.Level != 4 || len(a.set.Played) > 8 {
+		t.Errorf("the new one after many deaths nearby: %+v %v", who, a.set.Played)
+	}
+	line("the new one after many deaths nearby", "")
 	was := a.me
 	profile(`{"name":"FrostOne","class":"Stormweaver","level":31,"hidden":true},{"name":"HammerOne","class":"Titan","level":87,"main":true}`)
 	say(core.LogEvent{Kind: "death", Character: "FrostOne"})
 	line("hidden from the crew", "")
 	shows("hidden from the crew", "FrostOne", "Frost", 31) // the player's own overlay
+	a.me, a.set.Token = nil, "t"
+	line("the profile is still on its way", "") // whoever is hidden, nobody knows yet
+	a.set.Token = ""
 	a.me = was
 	for i := range 40 { // a busy evening with others: whose turn it is stays known, and the settings do not collect names
 		say(core.LogEvent{Kind: "death", Character: fmt.Sprint("Near", i)})
 	}
 	shows("after many deaths nearby", "FrostOne", "Frost", 31)
-	if len(a.set.Played) > 3 {
+	if len(a.set.Played) > 4 {
 		t.Errorf("kept: %v", a.set.Played)
 	}
 	say(core.LogEvent{Kind: "death", Character: "HammerOne"})
@@ -144,7 +157,7 @@ func TestBuildPerCharacter(t *testing.T) {
 	shows("its own, of another class", "HammerOne", "Frost", 87)
 	say(core.LogEvent{Kind: "death", Character: "FrostOne"})
 	shows("the only one that fits is the other's", "FrostOne", "", 0)
-	if names, of := a.buildOwners(); len(names) != 2 || names[0] != "HammerOne" || of["HammerOne"] != "Frost.build" || of["FrostOne"] != "" {
+	if names, of := a.buildOwners(nil); len(names) != 2 || names[0] != "HammerOne" || of["HammerOne"] != "Frost.build" || of["FrostOne"] != "" {
 		t.Errorf("owners: %v %v", names, of)
 	}
 	if a.ownerLevel("Frost.build") != 87 || a.ownerLevel("Act 1 - Swords.build") != 0 {
@@ -201,6 +214,15 @@ func TestBuildPerCharacter(t *testing.T) {
 	os.Remove(filepath.Join(a.set.BuildDir, "Act 1 - Swords.build"))
 	say(core.LogEvent{Kind: "death", Character: "HammerOne"})
 	shows("one act is gone", "HammerOne", "- Swords", 87)
+	rows, _ := a.buildRows()
+	if _, of := a.buildOwners(rows); of["HammerOne"] == "" || of["HammerOne"] == "Act 1 - Swords.build" || a.readBuildOf(of["HammerOne"]) == nil {
+		t.Errorf("the window after an act is gone: %v", of)
+	}
+	// Without parts in its name a build is one by itself, as in the window: the copy is the other's, this one is free.
+	set := buildsOf([]buildRow{{File: "Slam.build", Name: "Slam", asc: "Warrior1"}, {File: "Slam (2).build", Name: "Slam", asc: "Warrior1"}, {File: "Act 1 - S.build", Name: "Act 1 - S"}, {File: "x.build", Name: "Act 2 - S", asc: "Warrior1"}})
+	if set.same("Slam.build", "Slam (2).build") || !set.same("Act 1 - S.build", "x.build") || !set.same("Act 9 - S.build", "x.build") || set["Act 1 - S.build"].asc != "Warrior1" {
+		t.Errorf("which files are one build: %v", set)
+	}
 	say(core.LogEvent{Kind: "death", Character: "FrostOne"})
 	shows("its file is gone", "FrostOne", "Frost", 31)
 }
@@ -284,6 +306,7 @@ func TestTwoCharactersP2P(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.p2p = a.p2pRunOf(n, false)
+	t.Cleanup(a.p2pStop)
 	if _, err := a.p2pAction("profile", p2pIn{Name: "Anna", Characters: []p2p.Character{{Name: "HammerOne", Class: "Titan", Level: 60, Main: true}, {Name: "FrostOne", Class: "Sorceress", Level: 31}, {Name: "Quiet", Class: "Lich", Level: 12, Hidden: true}}}); err != nil {
 		t.Fatal(err)
 	}

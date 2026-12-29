@@ -353,16 +353,18 @@ async function lookBuilds() {
 // importBuilds adds what was typed or chosen: each is { text } or { zip }, a package in base64.
 async function importBuilds(what) {
   const n = { added: 0, had: 0, bad: 0 };
-  const files = [];
+  const files = [], fresh = [];
   let error = '';
   for (const one of what) {
     const d = one.error ? one : await api('POST', '/api/builds/import', one);
     if (d.error) { error = d.error; n.bad++; continue; }
     files.push(...d.files);
+    fresh.push(...d.fresh);
     for (const k in n) n[k] += d[k];
   }
   if (!files.length) return msg(t('err.' + error), true);
-  const char = ((await api('POST', '/api/builds/give', { files })).chars || [])[0]; // several characters: to the one of its class
+  // Several characters: to the one of its class. One that was there already stays with whom the player gave it.
+  const char = fresh.length ? ((await api('POST', '/api/builds/give', { files: fresh })).chars || [])[0] : '';
   B.code = '';
   B.add = false;
   await loadBuilds(files[0]);
@@ -399,10 +401,12 @@ function buildGroups(list) {
   return out;
 }
 
-// buildOwners are the characters a build belongs to: the file kept for one can be any part of it.
-function buildOwners(file) {
+// buildOwners are the characters a build belongs to. The file kept for one can be any act of it: the overview changes over
+// to the one that is played. Of other parts ("Endgame - …") it shows just the one it was given; whole: any part counts.
+function buildOwners(file, whole) {
   const g = buildGroups(B.list.builds).find((x) => x.list.some((y) => y.b.file === file)), of = B.list.of || {};
-  return g ? (B.list.chars || []).filter((c) => g.list.some((x) => x.b.file === of[c])) : [];
+  const act = (name) => /^(act|akt) \d+ - /i.test(name), open = g && act(g.list.find((x) => x.b.file === file).b.name);
+  return g ? (B.list.chars || []).filter((c) => g.list.some((x) => x.b.file === of[c] && (whole || x.b.file === file || open && act(x.b.name)))) : [];
 }
 
 // giveBuild gives the open build to a character, or takes it back.
@@ -461,7 +465,7 @@ function drawBuilds() {
         h('button', { class: 'btn ter', onclick: () => setBuildDir(B.dir) }, t('builds.use_dir'))) : '') : '',
     has ? h('div', { class: 'two' },
       h('section', { class: 'card wahl1' }, h('p', { class: 'ch' }, ic('plan', 's'), t('builds.yours')),
-        h('div', { class: 'blist' }, buildGroups(d.builds).map((g) => (g.name ? h('div', { class: 'bgrp', role: 'group', 'aria-label': g.name }, h('p', { class: 'bname' }, h('b', {}, g.name), g.asc || buildOwners(g.list[0].b.file).length ? h('small', {}, [g.asc, ...buildOwners(g.list[0].b.file)].filter(Boolean).join(' · ')) : ''), g.list.map((x) => row(x.b, x.part))) : row(g.list[0].b)))),
+        h('div', { class: 'blist' }, buildGroups(d.builds).map((g) => (g.name ? h('div', { class: 'bgrp', role: 'group', 'aria-label': g.name }, h('p', { class: 'bname' }, h('b', {}, g.name), g.asc || buildOwners(g.list[0].b.file, true).length ? h('small', {}, [g.asc, ...buildOwners(g.list[0].b.file, true)].filter(Boolean).join(' · ')) : ''), g.list.map((x) => row(x.b, x.part))) : row(g.list[0].b)))),
         d.more ? h('p', { class: 'hlp' }, t('builds.more')) : ''),
       B.one ? buildView(B.one) : '') : '',
     foot());

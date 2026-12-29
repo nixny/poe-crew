@@ -421,10 +421,12 @@ func (a *app) sendQueued(st *sendState, urgent bool) {
 		a.set.EventSeq = max(a.set.EventSeq, seq)
 		a.queueNew = true
 		a.lastBeat = time.Now() // "last reported to the server" means any contact, not only the heartbeat
-		if slices.ContainsFunc(batch, func(e core.SeqEvent) bool { return e.Kind == "level" }) {
-			a.meAt = time.Time{} // a level changes the profile (a character's level, a newly found character): fetch it again
-		}
 		a.mu.Unlock()
+		// A level changes the profile (a character's level, a newly found character): fetch it again, for the overview
+		// also while the app's window is closed (player.go).
+		if slices.ContainsFunc(batch, func(e core.SeqEvent) bool { return e.Kind == "level" }) {
+			a.fetchMe(c)
+		}
 		st.max = sendMax
 		a.bump()
 	case errors.As(err, &refused) && refused.Status == http.StatusBadRequest:
