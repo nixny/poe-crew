@@ -23,6 +23,29 @@ func appName() string {
 	return "PoE Crew"
 }
 
+// sidePort keeps the fixed local ports of the two apps apart.
+func sidePort(usual int) int {
+	if sideName != "" {
+		return usual + 10
+	}
+	return usual
+}
+
+// dashCookie opens the dashboard in a browser. Browsers do not tell ports apart: two apps need two names.
+var dashCookie = func() string {
+	if sideName != "" {
+		return "crew_side"
+	}
+	return "crew_local"
+}()
+
+// sideLook keeps a build at the side out of the installed app's way, also after a reset: silent, in the other corner.
+func sideLook(s *core.Settings) {
+	if sideName != "" {
+		s.OverlayMuted, s.OverlayCorner = true, "tl"
+	}
+}
+
 // windowClass names the app's windows for Windows ("tray", "app", "overlay", …).
 func windowClass(kind string) string {
 	if sideName != "" {
@@ -42,8 +65,9 @@ func usualSettings() (string, error) {
 	if _, err := os.Stat(p); err == nil {
 		return p, nil
 	}
-	b, err := json.MarshalIndent(core.Settings{Lang: "de", Overlay: true, OverlayMuted: true, OverlayAnyTime: true, OverlayCorner: "tl", UpdateMode: "notify",
-		Onboarded: true, WelcomeSeen: true, Hotkeys: map[string]string{"show": "Ctrl+Shift+F8", "sound": "Ctrl+Shift+F9", "menu": "Ctrl+Shift+F10"}}, "", " ")
+	first := core.Settings{Lang: "de", Overlay: true, OverlayAnyTime: true, UpdateMode: "notify", Onboarded: true, WelcomeSeen: true}
+	sideLook(&first)
+	b, err := json.MarshalIndent(first, "", " ")
 	if err == nil {
 		err = os.MkdirAll(filepath.Dir(p), 0o700)
 	}

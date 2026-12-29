@@ -92,6 +92,9 @@ func defaultHotkeys() map[string]string {
 	if runtime.GOOS == "darwin" {
 		return map[string]string{"show": "Alt+Cmd+O", "sound": "Alt+Cmd+M", "menu": "Alt+Cmd+P", "item": "Alt+Cmd+K"}
 	}
+	if sideName != "" { // the installed app beside it has the others; it knows no key for an item
+		return map[string]string{"show": "Ctrl+Shift+F8", "sound": "Ctrl+Shift+F9", "menu": "Ctrl+Shift+F10", "item": "Shift+F7"}
+	}
 	return map[string]string{"show": "Shift+F8", "sound": "Shift+F9", "menu": "Shift+F10", "item": "Shift+F7"}
 }
 

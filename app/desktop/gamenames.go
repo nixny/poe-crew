@@ -56,7 +56,7 @@ var gameNames = sync.OnceValue(func() *gameNameList {
 			}
 			continue
 		}
-		if n.Cat != "ascendancy" {
+		if n.Cat != "ascendancy" && !strings.HasPrefix(n.ID, "Metadata/") { // two are written "Metadata/items/…"
 			n.ID = "Metadata/Items/" + n.ID
 		}
 		l.id[n.ID] = n

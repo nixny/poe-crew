@@ -260,7 +260,7 @@ func TestSideBuild(t *testing.T) {
 		t.Fatalf("%s %v", p, err)
 	}
 	set, err := core.LoadSettings(p)
-	if err != nil || !set.OverlayMuted || !set.Onboarded || set.Server != "" || set.Solo || set.Hotkeys["show"] != "Ctrl+Shift+F8" {
+	if err != nil || !set.OverlayMuted || !set.Onboarded || set.Server != "" || set.Solo || set.OverlayCorner != "tl" || defaultHotkeys()["show"] == "Shift+F8" || assetName() != "" || sidePort(47821) == 47821 {
 		t.Errorf("%+v %v", set, err)
 	}
 	set.Lang = "en"
@@ -471,11 +471,11 @@ func TestBuilds(t *testing.T) {
 		t.Error("the file is not what was given")
 	}
 	one := a.handleBuild(nil, httptest.NewRequest("GET", "/?file=Bow+run+one.build", nil)).(map[string]any)
-	if one["description"] != "Fast and loud" || one["link"] != "https://example.org/b" || one["passives"] != 2 {
+	if one["description"] != "Fast and loud" || one["link"] != "https://example.org/b" {
 		t.Errorf("%v", one)
 	}
 	view, _ := json.Marshal(one)
-	for _, want := range []string{`"take first"`, `"levels":"5–20"`, `"levels":"50"`, `"Headhunter"`, `"Other"`, `"Nope"`} {
+	for _, want := range []string{`"take first"`, `"levels":"5–20"`, `"levels":"50"`, `"Headhunter"`, `"Other"`, `"Nope"`, `"span":[50,100]`, `"id":"a2","span":[1,100],"set":1`} {
 		if !strings.Contains(string(view), want) {
 			t.Errorf("%s is not in %s", want, view)
 		}
@@ -750,4 +750,99 @@ func TestToolsRealData(t *testing.T) {
 	}
 	u, _, err := a.uniques(out["league"].(string), time.Now())
 	t.Logf("%d unique items %v, Headhunter %v", len(u), err, u["headhunter"])
+}
+
+// The drawing data is whole: every line of the tree joins two points that are there, and names are found as authors
+// write them.
+func TestBuildArt(t *testing.T) {
+	l := buildArt()
+	if len(l.nodes) < 4000 || len(l.edges) < 4000 || len(l.gem) < 1000 {
+		t.Fatalf("%d nodes, %d edges, %d gems", len(l.nodes), len(l.edges), len(l.gem))
+	}
+	for _, e := range l.edges { // an arc's ends are equally far from its centre
+		if a, b := l.nodes[e.A], l.nodes[e.B]; e.Arc && math.Abs(math.Hypot(a.X-e.CX, a.Y-e.CY)-math.Hypot(b.X-e.CX, b.Y-e.CY)) > 12 {
+			t.Errorf("the arc from %s to %s is off its circle", a.ID, b.ID)
+		}
+	}
+	for text, want := range map[string]string{"Topaz Ring": "Topaz Ring", "any Topaz Ring with life": "Topaz Ring", "Headhunter": "Headhunter", "good boots": "", "": "", "Kopfjäger": "Headhunter",
+		"Spaltzunge": "" /* two unique items */, "Verziertes Langschwert": "", "Ornate Longsword": "Ornate Longsword"} {
+		got := ""
+		if x := l.find(text); x != nil {
+			got = x.En
+		}
+		if got != want {
+			t.Errorf("%q: %q, want %q", text, got, want)
+		}
+	}
+	if l.gem["Metadata/items/Gems/SkillGemStaffUnleash"].Pic == "" || gameNames().id["Metadata/items/Gems/SkillGemStaffUnleash"] == nil {
+		t.Error("an id in the other spelling is not found")
+	}
+	if _, err := parseBuild([]byte(`{"name":"x","inventory_slots":[{}` + strings.Repeat(",{}", 600) + `]}`)); err == nil {
+		t.Error("a build with 600 slots was taken")
+	}
+	tree := l.treeView("Warrior1", "de")
+	nodes := tree["nodes"].([][]any)
+	own := 0
+	for _, n := range nodes {
+		if n[5] == true {
+			own++
+			if math.Hypot(float64(n[1].(int)), float64(n[2].(int))) > 1300 {
+				t.Errorf("%v is not in the middle", n)
+			}
+		}
+	}
+	if own != 17 {
+		t.Errorf("%d points of the ascendancy", own)
+	}
+	for _, e := range tree["edges"].([][]int) {
+		if e[0] >= len(nodes) || e[1] >= len(nodes) {
+			t.Fatal("a line leads nowhere")
+		}
+	}
+}
+
+// Only pictures of the list are fetched, each once, and only what is a picture is kept.
+func TestBuildPictures(t *testing.T) {
+	const ring = "2DItems/Rings/Basetypes/TopazRing"
+	webp, asked := "RIFF\x00\x00\x00\x00WEBPVP8 ", 0
+	body := "<html>"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { asked++; io.WriteString(w, body) }))
+	defer srv.Close()
+	old := artURL
+	artURL = srv.URL + "/"
+	defer func() { artURL = old }()
+	a := testApp(t)
+	for _, bad := range []string{"", "../settings", "http://example.org/x", ring + "?x"} {
+		if _, err := a.picture(bad); err == nil {
+			t.Errorf("%q was fetched", bad)
+		}
+	}
+	if asked != 0 {
+		t.Error("asked for a picture that is not in the list")
+	}
+	if _, err := a.picture(ring); err == nil {
+		t.Error("a page was taken for a picture")
+	}
+	body, a.tools.art.fail = webp, nil // a minute later
+	for range 2 {
+		if b, err := a.picture(ring); err != nil || string(b) != webp {
+			t.Errorf("%v", err)
+		}
+	}
+	if asked != 2 {
+		t.Errorf("asked %d times", asked)
+	}
+	// What failed is not asked for again at once; without a way there, nothing is.
+	const other = "2DItems/Rings/Basetypes/RubyRing"
+	body = "<html>"
+	a.picture(other)
+	a.picture(other)
+	if asked != 3 {
+		t.Errorf("a missing picture was asked for %d times", asked-2)
+	}
+	srv.Close()
+	a.picture("2DItems/Rings/Basetypes/SapphireRing")
+	if !a.tools.art.failed("") {
+		t.Error("it goes on asking without a connection")
+	}
 }

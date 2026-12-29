@@ -69,7 +69,8 @@ function draw(...nodes) {
   const was = had && had !== main && main.contains(had) ? key(had) : '', field = was && /^(TEXTAREA|INPUT)$/.test(had.tagName);
   const at = field ? [had.selectionStart, had.selectionEnd] : null;
   main.className = 'wrap tools';
-  main.replaceChildren(h('div', { class: 'ap' }, ...nodes));
+  const page = main.querySelector(':scope > .ap'), next = h('div', { class: 'ap' }, ...nodes);
+  if (page) page.replaceChildren(...next.childNodes); else main.replaceChildren(next); // the same element: it fades in only once
   const now = was && [...main.querySelectorAll('button,input,select,textarea,a')].find((el) => key(el) === was);
   if (!now) return;
   now.focus({ preventScroll: true });
@@ -258,22 +259,6 @@ async function setBuildDir(dir) {
   if (d.error) return msg(t('err.' + d.error), true);
   B.one = B.dir = null;
   loadBuilds();
-}
-
-function buildPart(p) {
-  return h('li', {}, h('b', {}, p.name), p.levels ? ' · ' + t('builds.levels', { levels: p.levels }) : '',
-    p.supports ? h('small', {}, p.supports.map((s) => s.name + (s.levels ? ' (' + s.levels + ')' : '') + (s.text ? ': ' + s.text : '')).join(' · ')) : '', p.text ? h('small', {}, p.text) : '');
-}
-
-function buildView(b) {
-  const part = (title, list, make) => (list.length ? [h('h3', { class: 'tsub' }, title), h('ul', { class: 'gems' }, list.map(make))] : '');
-  const slot = (id) => { const k = 'builds.s_' + id.toLowerCase(); return S.fallback[k] ? t(k) : id; };
-  return card('plan', [b.ascendancy, t('builds.n_passives', { n: b.passives })].filter(Boolean).join(' · '),
-    h('h3', {}, b.name), b.author ? h('p', { class: 'hlp' }, t('builds.by', { name: b.author })) : '', b.description ? h('p', {}, b.description) : '',
-    h('div', { class: 'arow' }, h('button', { class: 'btn pri', onclick: copyCode }, ic('kopie', 's'), t('builds.copy')),
-      b.link ? h('a', { class: 'lnk', href: b.link, target: '_blank', rel: 'noopener noreferrer' }, t('builds.link')) : ''),
-    part(t('builds.skills'), b.skills, buildPart), part(t('builds.gear'), b.slots, (s) => buildPart({ ...s, name: slot(s.name) })),
-    part(t('builds.notes'), b.notes, (n) => h('li', {}, n.text)));
 }
 
 function drawBuilds() {

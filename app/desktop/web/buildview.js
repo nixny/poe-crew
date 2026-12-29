@@ -1,0 +1,202 @@
+// A build drawn (the window "Builds", tools.js): the gear as in the game's inventory, the passive tree, the skills with
+// their supports. A level chosen above dims what does not hold yet or any more.
+'use strict';
+
+const V = { tab: 'gear', level: 0, set: 1, slot: '', file: '', trees: {}, pics: {}, eye: null, over: -1 };
+// Where each slot stands in the grid (build.css); several of one kind are told apart by their number.
+const DOLL = ['Weapon', 'Offhand', 'Helm1', 'Amulet1', 'Ring1', 'Ring2', 'BodyArmour1', 'Gloves1', 'Boots1', 'Belt1', 'Flask1:0', 'Flask1:1', 'Charm1:0', 'Charm1:1', 'Charm1:2'];
+
+const holds = (x) => x.span[0] <= V.level && V.level <= x.span[1];
+function spanText(x) {
+  const [a, b] = x.span;
+  return a <= 1 && b >= 100 ? '' : b >= 100 ? t('builds.from', { n: a }) : a <= 1 ? t('builds.until', { n: b }) : a === b ? t('builds.levels', { levels: a }) : t('builds.between', { a, b });
+}
+const slotName = (id) => { const k = 'builds.s_' + id.split(':')[0].toLowerCase(); return S.fallback[k] ? t(k) : id.split(':')[0]; };
+
+// art is one of the game's pictures. Without it (no connection) the place stays as it is: every picture has its name beside it.
+function art(pic, cls) {
+  const img = h('img', { class: cls, alt: '', draggable: 'false' });
+  if (!pic) return img;
+  if (V.pics[pic] === undefined) {
+    V.pics[pic] = fetch('/api/art?p=' + encodeURIComponent(pic), { headers: { 'X-PoeCrew-UI': SECRET } })
+      .then((r) => (r.ok ? r.blob() : null)).then((b) => (b ? URL.createObjectURL(b) : null)).catch(() => null)
+      .then((url) => { if (!url) delete V.pics[pic]; return url; }); // asked again the next time
+  }
+  V.pics[pic].then((url) => { if (url) img.src = url; });
+  return img;
+}
+
+// ── The gear ──
+
+// inSlot is what a build plans for a slot, in the order of the levels.
+const inSlot = (b, id) => b.gear.filter((g) => {
+  const [slot, x] = id.split(':');
+  return g.slot === (slot === 'Weapon' || slot === 'Offhand' ? slot + V.set : slot) && (x === undefined || g.x === +x);
+}).sort((x, y) => x.span[0] - y.span[0]);
+// The one that holds now, else the next to come, else the last.
+const nowOf = (list) => list.filter(holds).pop() || list.find((g) => g.span[0] > V.level) || list[list.length - 1];
+
+function gearView(b) {
+  if (!b.gear.length) return h('p', {}, t('builds.no_gear'));
+  const known = new Set(DOLL.flatMap((id) => (id === 'Weapon' || id === 'Offhand' ? [id + 1, id + 2] : [id])));
+  const others = [...new Set(b.gear.map((g) => (known.has(g.slot) || known.has(g.slot + ':' + g.x) ? '' : g.slot + ':' + g.x)).filter(Boolean))];
+  if (!V.slot || !inSlot(b, V.slot).length) V.slot = [...DOLL, ...others].find((id) => inSlot(b, id).length) || '';
+  const chosen = slotName(V.slot === 'Weapon' || V.slot === 'Offhand' ? V.slot + V.set : V.slot);
+  const place = (id) => {
+    const list = inSlot(b, id), g = nowOf(list), what = slotName(id === 'Weapon' || id === 'Offhand' ? id + V.set : id);
+    return h('button', { type: 'button', 'data-k': 'slot ' + id, class: ['b-slot', 'b-' + id.toLowerCase().replace(':', '-'), !g && 'none', g && !holds(g) && 'later', g && g.unique && 'uq', id === V.slot && 'on'].filter(Boolean).join(' '),
+      disabled: !g, 'aria-pressed': String(id === V.slot), 'aria-label': what + ': ' + (g ? [g.name, spanText(g)].filter(Boolean).join(', ') : t('builds.free')),
+      onclick: () => { V.slot = id; drawBuilds(); } }, g && g.pic ? art(g.pic, 'b-pic') : h('span', {}, what), g && !holds(g) && g.span[0] > V.level ? h('em', {}, g.span[0]) : '');
+  };
+  const sets = b.gear.some((g) => /^(Weapon|Offhand)2$/.test(g.slot));
+  return [sets ? h('div', { class: 'seg', role: 'group', 'aria-label': t('builds.gear') }, [1, 2].map((n) => h('button', { type: 'button', class: V.set === n ? 'on' : null, 'aria-pressed': String(V.set === n), onclick: () => { V.set = n; drawBuilds(); } }, t('builds.set', { n })))) : '',
+    h('div', { class: 'b-gear' },
+      h('div', {}, h('div', { class: 'b-doll' }, DOLL.map(place)), others.length ? [h('h3', { class: 'tsub' }, t('builds.other_gear')), h('div', { class: 'b-more' }, others.map(place))] : ''),
+      h('div', { class: 'b-info' }, inSlot(b, V.slot).map((g) => h('div', { class: holds(g) ? null : 'later' },
+        h('p', { class: 'hlp' }, [chosen, spanText(g)].filter(Boolean).join(' · ')),
+        h('h3', { class: g.unique ? 'uq' : null }, g.name || chosen),
+        g.text ? h('ul', {}, g.text.split('\n').filter((l) => l.trim()).map((l) => h('li', {}, l.replace(/^\s*(\d+[.)]|[-•*])\s+/, '')))) : ''))))];
+}
+
+// ── The skills ──
+
+function skillView(b) {
+  if (!b.skills.length) return h('p', {}, t('builds.no_skills'));
+  const words = (g) => [h('b', {}, g.name), spanText(g) ? h('small', {}, spanText(g)) : '', g.text ? h('small', {}, g.text) : ''];
+  return h('ul', { class: 'b-skills' }, b.skills.map((s) => h('li', { class: holds(s) ? null : 'later' },
+    h('div', { class: 'b-skill' }, art(s.pic, 'b-gem'), h('span', {}, words(s))),
+    s.supports ? h('ul', {}, s.supports.map((g) => h('li', { class: holds(g) ? null : 'later' }, art(g.pic, 'b-gem small'), h('span', {}, words(g))))) : h('p', { class: 'hlp' }, t('builds.no_supports')))));
+}
+
+// ── The passive tree ──
+
+const treeKey = (b) => S.lang + ' ' + (b.asc || ''); // the names in it are in the page's language
+const treeOf = (b) => V.trees[treeKey(b)];
+const SIZE = { k: 95, n: 62, j: 62, a: 80 }; // in the tree's own measure; a small one has 38
+
+async function loadTree(b) {
+  const id = treeKey(b);
+  if (V.trees[id]) return;
+  const d = await api('GET', '/api/builds/tree?asc=' + encodeURIComponent(b.asc || ''));
+  if (d.error) return msg(t('err.' + d.error), true);
+  d.at = new Map(d.nodes.map((n, i) => [n[0], i]));
+  V.trees[id] = d;
+  if (B.one === b) drawBuilds();
+}
+
+// fitTree looks at what the build takes; without a point at the whole tree.
+function fitTree(tree, taken, w, height) {
+  const pts = taken.size ? tree.nodes.filter((n, i) => taken.has(i)) : tree.nodes;
+  const xs = pts.map((n) => n[1]), ys = pts.map((n) => n[2]), a = Math.min(...xs) - 400, b = Math.max(...xs) + 400, c = Math.min(...ys) - 400, d = Math.max(...ys) + 400;
+  return { x: (a + b) / 2, y: (c + d) / 2, z: Math.min(w / (b - a), height / (d - c)), file: V.file };
+}
+
+function paintTree(cv, tree, taken) {
+  const w = cv.clientWidth, height = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+  if (!w) return;
+  if (!V.eye || V.eye.file !== V.file) V.eye = fitTree(tree, taken, w, height);
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(height * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(height * dpr); }
+  const g = cv.getContext('2d'), css = getComputedStyle(cv);
+  const col = (name) => css.getPropertyValue(name).trim();
+  const { x, y, z } = V.eye;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, cv.width, cv.height);
+  g.setTransform(dpr * z, 0, 0, dpr * z, dpr * (w / 2 - x * z), dpr * (height / 2 - y * z));
+  const seen = (n) => Math.abs(n[1] - x) * z < w / 2 + 150 && Math.abs(n[2] - y) * z < height / 2 + 150;
+  const lines = (on) => {
+    g.beginPath();
+    for (const [i, j, cx, cy] of tree.edges) {
+      const a = tree.nodes[i], b = tree.nodes[j];
+      if ((taken.has(i) && taken.has(j)) !== on || !seen(a) && !seen(b)) continue;
+      g.moveTo(a[1], a[2]);
+      if (cx === undefined) { g.lineTo(b[1], b[2]); continue; }
+      const from = Math.atan2(a[2] - cy, a[1] - cx), to = Math.atan2(b[2] - cy, b[1] - cx), turn = (to - from + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
+      g.arc(cx, cy, Math.hypot(a[1] - cx, a[2] - cy), from, to, turn < 0); // the short way round
+    }
+    g.lineWidth = on ? Math.max(20, 2 / z) : Math.max(8, 0.6 / z);
+    g.strokeStyle = col(on ? '--b-on' : '--b-line');
+    g.stroke();
+  };
+  lines(false);
+  lines(true);
+  tree.nodes.forEach((n, i) => {
+    if (!seen(n)) return;
+    const on = taken.has(i), r = SIZE[n[3]] || 38;
+    g.beginPath();
+    g.arc(n[1], n[2], on ? Math.max(r, 2.5 / z) : r, 0, 2 * Math.PI);
+    g.fillStyle = col(on ? '--b-on' : '--b-dot');
+    g.fill();
+    if (i === V.over || on && (n[3] === 'n' || n[3] === 'k')) { g.lineWidth = Math.max(14, 1.5 / z); g.strokeStyle = col('--b-ring'); g.stroke(); }
+  });
+}
+
+function treeView(b) {
+  if (!b.points.length) return h('p', {}, t('builds.no_points'));
+  const tree = treeOf(b);
+  if (!tree) { loadTree(b); return h('p', {}, '…'); }
+  const now = b.points.filter(holds), taken = new Set(now.map((p) => tree.at.get(p.id)).filter((i) => i !== undefined)), notes = new Map(b.points.map((p) => [p.id, p]));
+  const cv = h('canvas', { class: 'b-tree', role: 'img', 'aria-label': t('builds.tree_label', { n: now.length }) }), tip = h('div', { class: 'b-tip', hidden: true });
+  const paint = () => paintTree(cv, tree, taken);
+  const zoom = (f, px, py) => { // the point under the mouse stays where it is
+    const e = V.eye, z = Math.min(0.6, Math.max(0.012, e.z * f)), dx = (px === undefined ? 0 : px - cv.clientWidth / 2), dy = (py === undefined ? 0 : py - cv.clientHeight / 2);
+    e.x += dx / e.z - dx / z; e.y += dy / e.z - dy / z; e.z = z;
+    paint();
+  };
+  const spot = (ev) => { const r = cv.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; };
+  const look = (px, py) => {
+    const e = V.eye, x = e.x + (px - cv.clientWidth / 2) / e.z, y = e.y + (py - cv.clientHeight / 2) / e.z;
+    let best = -1, near = Math.max(60, 9 / e.z);
+    tree.nodes.forEach((n, i) => { const d = Math.hypot(n[1] - x, n[2] - y); if (d < near) { near = d; best = i; } });
+    if (best !== V.over) { V.over = best; paint(); }
+    tip.hidden = best < 0;
+    if (best < 0) return;
+    const n = tree.nodes[best], p = notes.get(n[0]);
+    tip.replaceChildren(h('b', {}, n[4]), ...[p && p.set ? t('builds.set', { n: p.set }) : '', p ? spanText(p) : '', p && p.text].filter(Boolean).map((s) => h('small', {}, s)));
+    tip.style.left = Math.min(px + 14, cv.clientWidth - tip.offsetWidth - 8) + 'px';
+    tip.style.top = Math.min(py + 14, cv.clientHeight - tip.offsetHeight - 8) + 'px';
+  };
+  let drag = null;
+  cv.onpointerdown = (e) => { drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); };
+  cv.onpointerup = cv.onpointercancel = () => { drag = null; };
+  cv.onpointermove = (e) => {
+    if (!drag) return look(...spot(e));
+    V.eye.x -= (e.clientX - drag[0]) / V.eye.z; V.eye.y -= (e.clientY - drag[1]) / V.eye.z;
+    drag = [e.clientX, e.clientY]; tip.hidden = true;
+    paint();
+  };
+  cv.onpointerleave = () => { tip.hidden = true; if (V.over >= 0) { V.over = -1; paint(); } };
+  cv.addEventListener('wheel', (e) => { e.preventDefault(); zoom(Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.004), ...spot(e)); }, { passive: false });
+  if (V.watch) V.watch.disconnect();
+  V.watch = new ResizeObserver(paint); // also the first time: only then is its size known
+  V.watch.observe(cv);
+  const big = [...taken].map((i) => tree.nodes[i]).filter((n) => n[3] === 'n' || n[3] === 'k');
+  const btn = (label, sign, go) => h('button', { type: 'button', class: 'btn ter', 'aria-label': label, title: label, onclick: go }, sign);
+  return [h('div', { class: 'b-treebox' }, cv, tip, h('div', { class: 'b-zoom' }, btn(t('builds.zoom_in'), '+', () => zoom(1.4)), btn(t('builds.zoom_out'), '−', () => zoom(1 / 1.4)),
+    btn(t('builds.fit'), t('builds.fit'), () => { V.eye = null; paint(); }))),
+  big.length ? [h('h3', { class: 'tsub' }, t('builds.big_points')), h('div', { class: 'b-big' }, big.map((n) => h('button', { type: 'button', class: 'lnk', 'data-k': 'node ' + n[0],
+    onclick: () => { V.eye = { ...V.eye, x: n[1], y: n[2], z: Math.max(V.eye.z, 0.16) }; V.over = tree.at.get(n[0]); paint(); cv.scrollIntoView({ block: 'nearest' }); } }, n[4])))] : ''];
+}
+
+// ── The whole ──
+
+function buildView(b) {
+  if (V.file !== b.file) { // another build: from its beginning
+    Object.assign(V, { file: b.file, slot: '', set: 1, over: -1 });
+    if (!V.level) V.level = b.level > 1 ? b.level : 100;
+  }
+  const all = [...b.gear, ...b.skills, ...b.skills.flatMap((s) => s.supports || []), ...b.points], steps = all.some((x) => x.span[0] > 1 || x.span[1] < 100);
+  const notes = [...new Set(b.points.map((p) => p.text).filter(Boolean))];
+  const tabs = [['gear', 'builds.tab_gear', gearView], ['tree', 'builds.tab_tree', treeView], ['skills', 'builds.tab_skills', skillView], ...(notes.length || b.description ? [['notes', 'builds.notes', () => [b.description ? h('p', { class: 'b-text' }, b.description) : '', notes.length ? h('ul', { class: 'gems' }, notes.map((n) => h('li', {}, n))) : '']]] : [])];
+  const tab = tabs.find((x) => x[0] === V.tab) || tabs[0], says = h('b', {}, t('builds.at_level', { n: V.level }));
+  const hasOwn = b.level > 1, mine = h('button', { type: 'button', class: 'lnk', hidden: !hasOwn || b.level === V.level, onclick: () => { V.level = b.level; drawBuilds(); } }, t('builds.my_level'));
+  const range = h('input', { type: 'range', min: 1, max: 100, 'data-k': 'level', 'aria-label': t('builds.at_level', { n: V.level }), value: V.level });
+  range.style.setProperty('--p', (V.level - 1) / 99 * 100 + '%');
+  range.oninput = () => { V.level = +range.value; range.style.setProperty('--p', (V.level - 1) / 99 * 100 + '%'); says.textContent = t('builds.at_level', { n: V.level }); range.setAttribute('aria-label', says.textContent); mine.hidden = !hasOwn || b.level === V.level; body.replaceChildren(...[tab[2](b)].flat(Infinity).filter(Boolean)); };
+  const body = h('div', { class: 'b-body' }, tab[2](b));
+  return h('section', { class: 'card b-view' },
+    h('div', { class: 'b-head' }, h('div', { class: 'b-title' }, h('h3', {}, b.name), h('p', { class: 'hlp' }, [b.ascendancy, b.author && t('builds.by', { name: b.author }), t('builds.n_passives', { n: b.points.length })].filter(Boolean).join(' · '))),
+      b.link ? h('a', { class: 'lnk', href: b.link, target: '_blank', rel: 'noopener noreferrer' }, t('builds.link')) : '', h('button', { class: 'btn pri', onclick: copyCode }, ic('kopie', 's'), t('builds.copy'))),
+    h('div', { class: 'seg', role: 'group', 'aria-label': b.name }, tabs.map(([id, name]) => h('button', { type: 'button', class: tab[0] === id ? 'on' : null, 'aria-pressed': String(tab[0] === id), onclick: () => { V.tab = id; drawBuilds(); } }, t(name)))),
+    steps && tab[0] !== 'notes' ? h('div', { class: 'b-level' }, says, range, mine) : '',
+    body, tab[0] === 'gear' || tab[0] === 'skills' ? h('p', { class: 'hlp' }, t('builds.pics')) : '');
+}

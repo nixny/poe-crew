@@ -51,7 +51,12 @@ var (
 )
 
 // assetName is the release file for this platform, or "" where self-update is not available.
-func assetName() string { return updateAsset() }
+func assetName() string {
+	if sideName != "" { // a build at the side would turn into the released app
+		return ""
+	}
+	return updateAsset()
+}
 
 func (a *app) stagingDir() string { return filepath.Join(filepath.Dir(a.settingsPath), "updates") }
 

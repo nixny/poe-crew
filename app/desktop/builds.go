@@ -52,6 +52,7 @@ type buildPart struct {
 	ID       string
 	Levels   buildLevels
 	Text     string
+	Set      int // a passive of only one weapon set: 1 or 2
 	Supports []buildPart
 }
 
@@ -63,6 +64,7 @@ func (p *buildPart) UnmarshalJSON(b []byte) error {
 		ID       string      `json:"id"`
 		Levels   buildLevels `json:"level_interval"`
 		Text     string      `json:"additional_text"`
+		Set      int         `json:"weapon_set"`
 		Supports []buildPart `json:"support_skills"`
 	}
 	if err := json.Unmarshal(b, &o); err != nil {
@@ -77,6 +79,7 @@ type buildSlot struct {
 	Levels buildLevels `json:"level_interval"`
 	Unique string      `json:"unique_name"`
 	Text   string      `json:"additional_text"`
+	X      int         `json:"slot_x"` // which one of several: flasks, charms
 }
 
 // buildLevels is a level or a range of levels.
@@ -92,6 +95,17 @@ func (l *buildLevels) UnmarshalJSON(b []byte) error {
 	}
 	*l = buildLevels{*n}
 	return nil
+}
+
+// span is the first and the last level it holds for.
+func (l buildLevels) span() [2]int {
+	switch len(l) {
+	case 0:
+		return [2]int{1, 100}
+	case 1:
+		return [2]int{l[0], 100} // "from this level on"
+	}
+	return [2]int{l[0], l[1]}
 }
 
 func (l buildLevels) String() string {
@@ -136,6 +150,14 @@ func parseBuild(b []byte) (*buildFile, error) {
 	f := &buildFile{}
 	b = bytes.TrimPrefix(b, []byte("\xef\xbb\xbf"))
 	if len(b) > buildMax || !utf8.Valid(b) || tooDeep(b) || json.Unmarshal(b, f) != nil || strings.TrimSpace(f.Name) == "" {
+		return nil, errBuild
+	}
+	// A real one has some 15 slots, 10 skills and 120 passives; a made-up one with thousands would only hang the window.
+	many := len(f.Slots) > 500 || len(f.Skills) > 300 || len(f.Passives) > 2000
+	for _, s := range f.Skills {
+		many = many || len(s.Supports) > 50
+	}
+	if many {
 		return nil, errBuild
 	}
 	return f, nil
@@ -315,50 +337,89 @@ func (a *app) handleBuild(w http.ResponseWriter, r *http.Request) any {
 
 // buildView is a build for the window, with the names in the player's language and without the game's formatting.
 func (a *app) buildView(f *buildFile) map[string]any {
-	lang := a.toolLang()
+	lang, art := a.toolLang(), buildArt()
 	type part struct {
 		Name     string `json:"name"`
 		Levels   string `json:"levels,omitempty"`
+		Span     [2]int `json:"span"` // the first and the last level it holds for
 		Text     string `json:"text,omitempty"`
+		Pic      string `json:"pic,omitempty"` // for /api/art
+		Color    string `json:"color,omitempty"`
 		Supports []part `json:"supports,omitempty"`
 	}
-	name := func(id string) string {
-		if n := gameNames().id[id]; n != nil {
-			return n.in(lang)
-		}
-		return id[strings.LastIndex(id, "/")+1:]
+	type piece struct {
+		part
+		Slot   string `json:"slot"`
+		X      int    `json:"x"`
+		W      int    `json:"w,omitempty"`
+		H      int    `json:"h,omitempty"`
+		Unique bool   `json:"unique,omitempty"`
 	}
-	skills, slots, notes := []part{}, []part{}, []part{}
+	type taken struct {
+		ID   string `json:"id"`
+		Span [2]int `json:"span"`
+		Set  int    `json:"set,omitempty"`
+		Text string `json:"text,omitempty"`
+	}
+	gem := func(s buildPart) part {
+		p := part{Name: s.ID[strings.LastIndex(s.ID, "/")+1:], Levels: s.Levels.String(), Span: s.Levels.span(), Text: plainText(s.Text)}
+		if n := gameNames().id[s.ID]; n != nil {
+			p.Name = n.in(lang)
+		}
+		g := art.gem[s.ID]
+		p.Pic, p.Color = g.Pic, g.Color
+		return p
+	}
+	skills, gear, points := []part{}, []piece{}, []taken{}
 	for _, s := range f.Skills {
-		p := part{Name: name(s.ID), Levels: s.Levels.String(), Text: plainText(s.Text)}
+		p := gem(s)
 		for _, u := range s.Supports {
-			p.Supports = append(p.Supports, part{Name: name(u.ID), Levels: u.Levels.String(), Text: plainText(u.Text)})
+			p.Supports = append(p.Supports, gem(u))
 		}
 		skills = append(skills, p)
 	}
 	for _, s := range f.Slots {
-		p := part{Name: s.Slot, Levels: s.Levels.String(), Text: plainText(s.Text)}
-		if s.Unique != "" {
-			u := s.Unique
-			if n := gameNames().unique[strings.ToLower(u)]; len(n) > 0 {
-				u = n[0].in(lang)
+		p := piece{part: part{Levels: s.Levels.String(), Span: s.Levels.span(), Text: plainText(s.Text)}, Slot: s.Slot, X: s.X, Unique: s.Unique != ""}
+		first, rest, _ := strings.Cut(p.Text, "\n")
+		look := first
+		if p.Unique {
+			look = s.Unique
+			p.Name = s.Unique
+		}
+		x := art.find(look)
+		if x != nil {
+			p.Pic, p.W, p.H = x.Pic, x.W, x.H
+			if name := strings.TrimSpace(look); strings.EqualFold(name, x.En) || strings.EqualFold(name, x.De) {
+				p.Name = x.En
+				if lang == "de" {
+					p.Name = x.De
+				}
 			}
-			p.Supports = []part{{Name: u}}
 		}
-		slots = append(slots, p)
+		if !p.Unique {
+			if p.Name == "" { // more than a name, or one nobody knows: as the author wrote it
+				p.Name = strings.TrimSpace(first)
+			}
+			p.Text = strings.TrimSpace(rest)
+		}
+		gear = append(gear, p)
 	}
-	for _, s := range f.Passives { // a passive's id says nothing to a player, a note on it does
-		if t := plainText(s.Text); t != "" && !slices.ContainsFunc(notes, func(n part) bool { return n.Text == t }) {
-			notes = append(notes, part{Name: s.ID, Text: t})
-		}
+	for _, s := range f.Passives {
+		points = append(points, taken{s.ID, s.Levels.span(), s.Set, plainText(s.Text)})
 	}
 	link := ""
 	if strings.HasPrefix(f.Link, "https://") {
 		link = f.Link
 	}
+	level := 0
+	a.mu.Lock()
+	if c := a.set.LastChar; c != nil {
+		level = c.Level
+	}
+	a.mu.Unlock()
 	row := rowOf("", f, lang)
-	return map[string]any{"name": f.Name, "author": f.Author, "link": link, "description": plainText(f.Description), "ascendancy": row.Ascendancy,
-		"passives": len(f.Passives), "skills": skills, "slots": slots, "notes": notes}
+	return map[string]any{"name": f.Name, "author": f.Author, "link": link, "description": plainText(f.Description), "ascendancy": row.Ascendancy, "asc": f.Ascendancy,
+		"skills": skills, "gear": gear, "points": points, "level": level}
 }
 
 // buildFileName makes a file name every system takes out of a build's name.

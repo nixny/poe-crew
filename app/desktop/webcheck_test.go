@@ -34,7 +34,7 @@ func TestPagesCallOnlyWhatExists(t *testing.T) {
 	params := regexp.MustCompile(`\(([^()]*)\)\s*=>|function\s*[\w$]*\s*\(([^)]*)\)|(?:const|let|var)\s*\{([^}]*)\}`)
 	calls := regexp.MustCompile(`(^|[^.\w$]|\.\.\.)([A-Za-z_$][\w$]*)\s*\(`) // after a dot a method, after ... a spread call
 	// Each page with the scripts it shares one scope with (they use each other's functions).
-	for _, page := range [][]string{{"web/app.js"}, {"web/overlay.js", "web/worth.js"}, {"web/overlay-demo.js", "web/overlay.js", "web/worth.js"}, {"web/tools.js", "web/worth.js"},
+	for _, page := range [][]string{{"web/app.js"}, {"web/overlay.js", "web/worth.js"}, {"web/overlay-demo.js", "web/overlay.js", "web/worth.js"}, {"web/tools.js", "web/buildview.js", "web/worth.js"},
 		{"../../server/web/app.js", "../../server/web/stats.js"}} {
 		f, src := page[0], ""
 		for _, name := range page {

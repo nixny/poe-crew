@@ -853,6 +853,7 @@ func (a *app) handleSettings(w http.ResponseWriter, r *http.Request) any {
 	if in.Reset {
 		a.set.OverlayCorner, a.set.OverlaySize, a.set.OverlayOpacity, a.set.OverlayVolume = "", 0, 0, 0
 		a.set.OverlayMuted, a.set.OverlayHidden = false, false
+		sideLook(a.set)
 		a.set.SoundScope, a.set.SoundOff, a.set.SoundFor = "", nil, nil
 		if a.set.Hotkeys != nil {
 			a.set.Hotkeys = nil

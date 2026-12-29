@@ -13,7 +13,7 @@ import (
 // resetDirs are the app's own data folders next to the settings that belong to a setup: the crew without a
 // server, the solo server, the tailnet of a server, and the copies of a crew. "webview2" and "updates" stay: they
 // belong to the PC, not to a setup.
-var resetDirs = []string{"p2p", "solo", "tailnet-server", "mirror", "media-cache"}
+var resetDirs = []string{"p2p", "solo", "tailnet-server", "mirror", "media-cache", "art"}
 
 // handleReset puts the app back to its first start (wish from the Mac test, 21.12.): it ends what runs (crew
 // without a server, solo server, tailnet), signs out of the server, and starts with fresh settings. Nothing is
@@ -52,6 +52,7 @@ func (a *app) handleReset(w http.ResponseWriter, r *http.Request) any {
 	a.mu.Lock()
 	old := a.set
 	fresh := core.DefaultSettings()
+	sideLook(fresh)
 	fresh.Lang, fresh.DashKey = old.Lang, old.DashKey
 	fresh.Autostart, fresh.QuitOnClose, fresh.TrayHint, fresh.WelcomeSeen = old.Autostart, old.QuitOnClose, old.TrayHint, old.WelcomeSeen
 	// A version that did not start here is not fetched again; and the place in the game's log goes on: the app reads on

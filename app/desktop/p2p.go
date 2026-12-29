@@ -253,7 +253,7 @@ func (a *app) p2pUp(run *p2pRun, tn *tailnet.Node) error {
 	port := a.set.P2PPort
 	a.mu.Unlock()
 	if port == 0 {
-		port = defaultP2PPort
+		port = sidePort(defaultP2PPort)
 	}
 	listen := ""
 	if ip := tailnetIPv4(); ip != "" {

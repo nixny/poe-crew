@@ -24,9 +24,14 @@ import (
 
 // dashPort is the fixed local port of the dashboard for a tailnet-only server; Discord's redirect is registered
 // for it, so it is the same on every PC (tailnet.LocalDashboard, which the server uses as its address).
-const dashPort = 47822
+var dashPort = sidePort(47822)
 
-func dashURL() string { return tailnet.LocalDashboard }
+func dashURL() string {
+	if sideName != "" {
+		return "http://127.0.0.1:" + itoa(dashPort)
+	}
+	return tailnet.LocalDashboard
+}
 
 func itoa(n int) string { return (&net.TCPAddr{Port: n}).String()[1:] }
 

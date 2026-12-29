@@ -43,7 +43,6 @@ var dashFresh = 15 * time.Second
 const (
 	dashTimeout = 8 * time.Second // how long a live read may take before the kept copy is shown
 	dashMaxBody = 64 << 20        // largest upload passed on (the server's own limits apply on top)
-	dashCookie  = "crew_local"
 )
 
 // dashRun is the running local dashboard.

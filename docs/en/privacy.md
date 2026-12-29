@@ -65,7 +65,8 @@ Your app gets some things straight from the internet, and the provider then sees
 profile pictures, sync, reporting a problem), Giphy (GIFs) and GitHub (updates).
 
 If you use the tools, Grinding Gear Games (exchange prices) and poe2scout.com (prices of unique items, price history)
-are added. They are not told which item you check; poe2scout.com learns only its kind, armour for example.
+are added. They are not told which item you check; poe2scout.com learns only its kind, armour for example. The
+pictures in the window “Builds” come from GitHub, which sees which pictures are loaded.
 
 YouTube is added only if you play the trailer. These providers may process data outside the EU too.
 
