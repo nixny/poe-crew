@@ -560,6 +560,7 @@ func (a *app) handleState(w http.ResponseWriter, r *http.Request) any {
 		"app_loose":       appLoose(), // it works, but lies in "downloads" or on the "desktop"
 		"update_mode":     a.set.UpdateMode,
 		"lang":            a.set.Lang,
+		"items":           a.itemLangNow(), // the language of the names from the game
 		"onboarded":       a.set.Onboarded,
 		"wizard_open":     wizardOpen, // the assistant was begun and not finished: nothing is live until it is (wizardtx.go)
 		"platform":        runtime.GOOS,
@@ -835,6 +836,7 @@ func (a *app) handleSettings(w http.ResponseWriter, r *http.Request) any {
 		Autostart    *bool             `json:"autostart"`
 		WelcomeSeen  *bool             `json:"welcome_seen"`
 		Status       *bool             `json:"discord_status"`
+		ItemLang     *string           `json:"item_lang"` // of the names from the game: de or en
 	}
 	if !readBody(r, &in) {
 		return map[string]string{"error": "input.invalid"}
@@ -925,6 +927,9 @@ func (a *app) handleSettings(w http.ResponseWriter, r *http.Request) any {
 	}
 	if in.Lang != nil && len(*in.Lang) <= 10 {
 		a.set.Lang = *in.Lang
+	}
+	if in.ItemLang != nil && slices.Contains([]string{"de", "en"}, *in.ItemLang) {
+		a.set.ItemLang = *in.ItemLang
 	}
 	if in.QuitOnClose != nil {
 		a.set.QuitOnClose = *in.QuitOnClose

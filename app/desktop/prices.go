@@ -241,6 +241,7 @@ func (a *app) priceLeague(d *digest) *leaguePrices {
 	return d.Leagues[0]
 }
 
+// toolLang is the language of the tools' own texts, the app's. What comes from the game has its own (itemLang).
 func (a *app) toolLang() string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -294,7 +295,7 @@ func (a *app) handlePrices(w http.ResponseWriter, r *http.Request) any {
 		}
 		a.mu.Unlock()
 	}
-	l, lang := a.priceLeague(d), a.toolLang()
+	l, lang := a.priceLeague(d), a.itemLang()
 	var old *leaguePrices
 	if before != nil {
 		old = before.league(l.Name)

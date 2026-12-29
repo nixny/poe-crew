@@ -22,10 +22,10 @@ func (a *app) handleGlance(w http.ResponseWriter, r *http.Request) any {
 	case "head":
 		return a.glanceHead()
 	case "item":
-		st := &a.tools.item
+		st, lang := &a.tools.item, a.itemLang()
 		st.mu.Lock()
 		defer st.mu.Unlock()
-		return map[string]any{"item": st.last}
+		return map[string]any{"item": st.last.in(lang)}
 	case "build":
 		level, _ := strconv.Atoi(r.URL.Query().Get("level"))
 		act, _ := strconv.Atoi(r.URL.Query().Get("act"))
@@ -34,12 +34,23 @@ func (a *app) handleGlance(w http.ResponseWriter, r *http.Request) any {
 	return map[string]string{"error": "input.invalid"}
 }
 
-// glanceHead is what stands beside the rows: the player's level and what the item checked last is worth.
+// glanceHead is what stands beside the rows: whose level it is (nixny, 29.12.: "welcher charakter spielt sollte auch
+// angezeigt werden"), the level and what the item checked last is worth. The log names a character only when it levels up.
 func (a *app) glanceHead() any {
-	st := &a.tools.item
+	char, st := "", &a.tools.item
+	a.mu.Lock()
+	if c := a.set.LastChar; c != nil {
+		char = c.Name
+	}
+	a.mu.Unlock()
+	// The log also has the level-ups of everybody nearby (scanLogChars): a name that is not in the profile is not shown.
+	if own, _ := a.ownCharacters(false); len(own) > 0 && !slices.ContainsFunc(own, func(n string) bool { return strings.EqualFold(n, char) }) {
+		char = ""
+	}
+	level, lang := a.charLevel(), a.itemLang()
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	return map[string]any{"level": a.charLevel(), "item": st.last}
+	return map[string]any{"char": char, "level": level, "item": st.last.in(lang)}
 }
 
 // charLevel is the level of the character played last; 0: not known.
@@ -335,7 +346,7 @@ func (a *app) glanceBuild(level, act int) any {
 	if level > 1 && level != own && act == 0 {
 		markNew(v, one, shown, heldAt(at(shown-1), shown-1))
 	}
-	v["own"], v["level"] = own, shown
+	v["own"], v["level"], v["items"] = own, shown, a.itemLang()
 	v["acts"], v["act_own"] = steps.acts, steps.act == steps.own
 	v["steps"], v["skill_steps"] = len(steps.all) > 1, len(steps.skills) > 1
 	if steps.acts > 0 {

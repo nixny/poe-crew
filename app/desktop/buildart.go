@@ -200,7 +200,7 @@ func (l *buildArtList) treeView(asc, lang string) map[string]any {
 }
 
 func (a *app) handleBuildTree(w http.ResponseWriter, r *http.Request) any {
-	return buildArt().treeView(r.URL.Query().Get("asc"), a.toolLang())
+	return buildArt().treeView(r.URL.Query().Get("asc"), a.itemLang())
 }
 
 // artState keeps the pictures' downloads apart: a few at a time, each once.

@@ -260,7 +260,7 @@ func findItems(text, lang string, l *leaguePrices, uniq map[string]uniquePrice) 
 // handleItemNames answers while the player types. Without text it only fetches the prices, for the first letter.
 func (a *app) handleItemNames(w http.ResponseWriter, r *http.Request) any {
 	p := a.knownPrices(findWait)
-	out := map[string]any{"names": append([]foundName{}, findItems(r.URL.Query().Get("q"), a.toolLang(), p.l, p.uniq)...), "late": p.late}
+	out := map[string]any{"names": append([]foundName{}, findItems(r.URL.Query().Get("q"), a.itemLang(), p.l, p.uniq)...), "late": p.late}
 	if p.l != nil {
 		out["div"], out["chaos"] = p.l.Div, p.l.Chaos
 	}
@@ -270,7 +270,7 @@ func (a *app) handleItemNames(w http.ResponseWriter, r *http.Request) any {
 // checkTyped prices the item a typed name means. en is the English name of the suggestion taken, "" if the player took
 // none: then the likeliest counts, and the answer says which one that is.
 func (a *app) checkTyped(text, en string, now time.Time) *itemAnswer {
-	p, lang := a.knownPrices(0), a.toolLang()
+	p, lang := a.knownPrices(0), a.itemLang()
 	found := findItems(text, lang, p.l, p.uniq)
 	if len(found) == 0 {
 		return &itemAnswer{How: "unnamed", At: now.Unix()}
@@ -281,6 +281,6 @@ func (a *app) checkTyped(text, en string, now time.Time) *itemAnswer {
 		it.Rarity, it.Base = "unique", cmp.Or(p.uniq[strings.ToLower(n.En)].Base, "?")
 	}
 	out := a.priceItem(it, now)
-	out.Name, out.Base, out.Pic = n.in(lang), "", cmp.Or(out.Pic, n.Pic)
+	out.n, out.Name, out.Base, out.Pic = n, n.in(lang), "", cmp.Or(out.Pic, n.Pic)
 	return out
 }

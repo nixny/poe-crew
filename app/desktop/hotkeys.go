@@ -107,11 +107,13 @@ func parseHotkey(s string) (hotkey, error) {
 	return k, nil
 }
 
-// defaultHotkeys are the keys without a choice of the player: Shift+F8/F9/F10, F7 and F6; on a Mac ⌘⌥O/M/P/K/G, because the
-// F-keys of a MacBook need fn there (the Mac version also takes Shift+F8 … while the keys are the default).
+// defaultHotkeys are the keys without a choice of the player: Shift+F8/F9/F10, F7 and F6; on a Mac ⌘⌥O/M/P, because the
+// F-keys of a MacBook need fn there (the Mac version also takes Shift+F8 … while the keys are the default), and ⌃⌥W and
+// ⌃⌥B for what an item is worth and the build: many letters with ⌘⌥ are taken in drawing programs, and four keys at
+// once are too many (nixny, 29.12.).
 func defaultHotkeys() map[string]string {
 	if runtime.GOOS == "darwin" {
-		return map[string]string{"show": "Alt+Cmd+O", "sound": "Alt+Cmd+M", "menu": "Alt+Cmd+P", "item": "Ctrl+Alt+Cmd+K", "glance": "Ctrl+Alt+Cmd+G"}
+		return map[string]string{"show": "Alt+Cmd+O", "sound": "Alt+Cmd+M", "menu": "Alt+Cmd+P", "item": "Ctrl+Alt+W", "glance": "Ctrl+Alt+B"}
 	}
 	if sideName != "" { // the installed app beside it has the others; it knows no key for an item or the glance
 		return map[string]string{"show": "Ctrl+Shift+F8", "sound": "Ctrl+Shift+F9", "menu": "Ctrl+Shift+F10", "item": "Shift+F7", "glance": "Shift+F6"}

@@ -838,12 +838,7 @@ func TestToolWindows(t *testing.T) {
 		}
 	}
 	for _, lang := range []string{"de", "en"} { // the example is one the check understands
-		b, err := webFS.ReadFile("web/lang/" + lang + ".json")
-		var words map[string]string
-		if err != nil || json.Unmarshal(b, &words) != nil {
-			t.Fatal(lang, err)
-		}
-		if it, ok := parseItem(words["item.sample"]); !ok || it.Stack != 3 || it.Name == "" {
+		if it, ok := parseItem(itemSample[lang]); !ok || it.Stack != 3 || it.Name == "" {
 			t.Errorf("example in %s: %+v", lang, it)
 		}
 	}
@@ -1071,7 +1066,17 @@ func TestGlance(t *testing.T) {
 	a.set.BuildDir, a.set.BuildOpen = t.TempDir(), "x.build"
 	os.WriteFile(filepath.Join(a.set.BuildDir, "x.build"), []byte(`{"name":"x","skills":[{"id":"y/One","level_interval":[1,100],"support_skills":[{"id":"y/Late","level_interval":[40,100]}]}],
 		"inventory_slots":[{"inventory_id":"Helm1","level_interval":[30,100],"additional_text":"Rusted Greathelm"},{"inventory_id":"Belt1","level_interval":[1,20],"additional_text":"old"}]}`), 0o600)
-	a.set.LastChar = &core.CharSeen{Level: 25}
+	a.set.LastChar = &core.CharSeen{Name: "Mondklinge", Level: 25}
+	if got := get("head"); !strings.Contains(got, `"char":"Mondklinge"`) || !strings.Contains(got, `"level":25`) {
+		t.Error(got)
+	}
+	if err := json.Unmarshal([]byte(`{"crew":{"id":"c"},"characters":[{"name":"Sonnenklinge"}]}`), &a.me); err != nil {
+		t.Fatal(err)
+	}
+	if got := get("head"); !strings.Contains(got, `"char":""`) { // somebody nearby levelled up
+		t.Error(got)
+	}
+	a.me = nil
 	if got := get("build"); !strings.Contains(got, `"level":25`) || !strings.Contains(got, "Greathelm") || !strings.Contains(got, "Late") {
 		t.Error(got)
 	}
@@ -1091,7 +1096,7 @@ func TestGlance(t *testing.T) {
 	if a.set.BuildOpen = "gone.build"; !strings.Contains(get("build"), "Greathelm") { // none looked at yet: the first of the folder
 		t.Error(get("build"))
 	}
-	if got := get("head"); got != `{"item":null,"level":25}` {
+	if got := get("head"); got != `{"char":"Mondklinge","item":null,"level":25}` {
 		t.Error(got)
 	}
 }
@@ -1402,7 +1407,7 @@ func TestTypedNameIsPriced(t *testing.T) {
 	})
 	a := testApp(t)
 	a.mu.Lock()
-	a.set.Lang = "de"
+	a.set.ItemLang = "de"
 	a.mu.Unlock()
 	for _, c := range []struct {
 		text, en, how, name string
@@ -1414,7 +1419,7 @@ func TestTypedNameIsPriced(t *testing.T) {
 		{"Großes Spektrum", "Grand Spectrum", "unique", "Großes Spektrum", 2000},
 		{"xqzwv", "", "unnamed", "", 0},
 		{"my shopping list\nmilk", "", "empty", "", 0},
-		{itemEN, "", "exchange", "Orb of Alchemy", 1},
+		{itemEN, "", "exchange", "Sphäre der Alchemie", 1}, // copied in English, shown in the language of the names
 	} {
 		in, _ := json.Marshal(map[string]string{"text": c.text, "en": c.en})
 		x := a.handleItemCheck(nil, httptest.NewRequest("POST", "/api/item", strings.NewReader(string(in)))).(map[string]any)["last"].(*itemAnswer)

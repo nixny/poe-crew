@@ -653,7 +653,7 @@ function wizard(st) {
   } else if (step === 6) {
     // Two pages, one thing on each (nixny, 28.12., of the page that had it all at once: "das ui ist hässlich
     // unverständlich"): first where the cards come and whose sounds
-    // to hear, then the three keys, each pressed once.
+    // to hear, then the key of the menu, pressed once.
     const look = st.overlay_look || {};
     if (!st.webview2) { // no overlay window on this system (Windows without WebView2, Linux); the Mac has one
       body.push(h('h2', {}, t('wiz.test_title')), h('p', { class: 'lead' }, t('wiz.test_none')));
@@ -678,13 +678,14 @@ function wizard(st) {
       if (w.testRun) missing = t('wiz.test_running');
     } else {
       // The app holds these keys for the whole computer, so this page never sees them: the app says which were pressed
-      // (menuWatch), and each line gets its check then. While this page is open they change nothing (windows.go trying);
-      // how the menu is used, the open menu says itself.
+      // (menuWatch), and the line gets its check then. While this page is open they change nothing (windows.go trying);
+      // how the menu is used, the open menu says itself. Only this one key: the others stand in the settings (nixny,
+      // 29.12.: "noch mehr tasten? ziel war weniger").
       const line = (k) => { const rec = S.recKey === k; return h('li', { 'data-lern': k }, h('span', { class: 'tstate' }), h('span', { class: 'kaps' }, ...keyCaps(k).map((c) => h('kbd', {}, c))),
-        h('span', { class: 'lwas' }, h('b', {}, t('wiz.key_' + k)), h('small', {}, t('wiz.key_' + k + '_sub'))),
+        h('span', { class: 'lwas' }, h('b', {}, t('wiz.key_' + k)), h('small', rec ? { role: 'status' } : {}, t(rec ? 'wiz.key_how' : 'wiz.key_' + k + '_sub'))),
         h('button', { type: 'button', id: 'key-' + k, class: 'keyf' + (rec ? ' rec' : ''), 'aria-pressed': String(rec), 'aria-label': t('wiz.key_other') + ': ' + t('wiz.key_' + k), onclick: () => recSet(rec ? '' : k) }, t(rec ? 'wiz.key_rec' : 'wiz.key_other'))); };
       body.push(h('h2', {}, t('wiz.keys_title')), h('p', { class: 'lead', id: 'lernlead' }, t('wiz.keys_lead')),
-        h('ol', { class: 'lern still keys', id: 'wlern' }, line('show'), line('sound'), line('menu')));
+        h('ol', { class: 'lern still keys', id: 'wlern' }, line('menu')), h('p', { class: 'hlp' }, t('wiz.keys_more')));
       if (!keysDone(w)) { missing = t('wiz.need_keys'); target = 'wlern'; }
     }
   } else if (!w.setupDone) {
@@ -718,7 +719,7 @@ function wizard(st) {
         h('div', { class: 'u' }, h('span', {}, ic(kind === 'solo' ? 'spieler' : 'verteilen'), via), link(change('crew'), 'crew')))),
       h('div', { class: 'wrows' }, row('spieler', t('wiz.sum_you'), you, change('you'), 'you'),
         row('schwerter', t('wiz.sum_chars'), on.length ? on.join(', ') : t(watching ? 'wiz.sum_watch' : 'wiz.sum_none'), change('chars'), 'chars'),
-        addonStep ? row('plan', t('wiz.sum_build'), wizBuildHas(w) ? wizBuildName(wizBuildHas(w)) : t('wiz.sum_build_none'), change('build'), 'build') : ''));
+        addonStep ? row('plan', t('wiz.sum_build'), [wizBuildHas(w) ? wizBuildName(wizBuildHas(w)) : wizLink(w) ? '' : t('wiz.sum_build_none'), wizLink(w) ? t('wiz.sum_link', { site: wizSite(w) }) : ''].filter(Boolean).join(' \u00b7 '), change('build'), 'build') : ''));
   } else if (w.mode === 'p2p' && w.crewPick === 'new' && p2p.on && p2p.creator && !p2p.builtin_tailscale && !p2p.meet_only && !w.tsLater) {
     // A new crew without a server: its network right away (the setup guide of the crew tab), or later. The guide's
     // path stands where the assistant's steps were (they are done), its buttons in the assistant's foot.
@@ -851,7 +852,7 @@ function wizard(st) {
       const r = await api('POST', '/api/settings', { watcher: watch });
       if (r.error) lateErr = errText(r.error);
     }
-    if (!watch && w.chars && w.chars.some((c) => c.on)) {
+    if (!watch && ((w.chars || []).some((c) => c.on) || w.buildLink !== undefined && (w.have || []).length)) {
       // The first one switched on is the main character (if the profile has none); the profile changes that later. The level the game log
       // shows goes along as a quiet start value: the server and the crew take it only while they know none, with no
       // card and no feed entry (wish 22.12.: everything right after the assistant).
@@ -859,14 +860,18 @@ function wizard(st) {
       // their deaths and history, or set up before), the picked ones are added (nixny, 22.12.: only ever add, never
       // replace). The profile's main character stays the main one; without one, the first picked becomes it.
       const cur = await crewApi('GET', '/api/v2/me');
-      const had = ((cur.ok && cur.data.characters) || []).map((c) => ({ id: c.id, name: c.name, class: c.class || '', main: !!c.main, hidden: !!c.hidden, build_url: c.build_url || '' }));
+      const had = ((cur.ok ? cur.data.characters : w.have) || []).map((c) => ({ id: c.id, name: c.name, class: c.class || '', main: !!c.main, hidden: !!c.hidden, build_url: c.build_url || '' }));
       const hadMain = had.some((c) => c.main);
       const chars = [...had];
-      w.chars.filter((c) => c.on).forEach((c, i) => {
+      (w.chars || []).filter((c) => c.on).forEach((c, i) => {
         if (chars.some((x) => x.name.toLowerCase() === c.name.toLowerCase())) return; // there already: its own values stay
         chars.push({ name: c.name, class: c.class || '', main: i === 0 && !hadMain, build_url: '',
           level: c.level >= 1 && c.level <= 100 ? c.level : undefined });
       });
+      if (w.buildLink !== undefined) { // typed on the tools' page: it belongs to the main character
+        const m = wizMain(w), to = m && chars.find((c) => c.name.toLowerCase() === m.name.toLowerCase()); // the one the page named
+        if (to) to.build_url = w.buildLink;
+      }
       const save = (list) => (w.mode === 'p2p'
         ? api('POST', '/api/p2p/profile', { name: (((S.state || {}).p2p || {}).profile || {}).name || nm, characters: list })
         : api('POST', '/api/server/characters', { characters: list }));
@@ -874,6 +879,7 @@ function wizard(st) {
       // A server older than the quiet start level refuses the unknown field: then the list without levels.
       if (r && r.error === 'input.invalid') r = await save(chars.map(({ level, ...c }) => c));
       if (r && r.error) lateErr = errText(r.error); // the profile takes the characters later; the crew is not lost for it
+      else { S.prof = null; S.bannerAt = 0; } // the profile page reads it anew: its old list would undo this one
     }
     if (!watch && w.build) { // chosen on the tools' page; until here it was only looked at
       const r = await addBuilds(w.build.what);
@@ -958,6 +964,7 @@ function wizard(st) {
       }
       if (onAddon) {
         if (!(await wizBuildCode(w))) return refresh(); // a code still in the field: said here if it is none
+        if (!wizLinkKeep(w)) return;
         w.addonDone = true;
         if (w.backTo) { w.step = w.backTo; w.backTo = 0; w.menuPage = true; } // the keys were pressed already
         return refresh();
@@ -998,7 +1005,7 @@ function wizard(st) {
     // The characters' choices go back to how the step begins. Which characters there are is no choice: it stays
     // known, so the count of steps does not jump while going back (seen by the design: "4 von 6" became "4 von 7").
     5: () => { (w.chars || []).forEach((c, i) => { c.on = i === 0 && !(w.have || []).length; }); },
-    6: () => { w.testRun = w.testDone = w.menuPage = w.addonDone = false; w.build = null; w.buildCode = ''; },
+    6: () => { w.testRun = w.testDone = w.menuPage = w.addonDone = false; w.build = null; w.buildCode = ''; w.buildLink = undefined; w.linkFrom = ''; w.buildMore = false; },
   };
   const back = h('button', { type: 'button', class: 'btn ter', id: 'wback', hidden: step === 1 || !!w.setupDone, disabled: w.applying || null, onclick: async (e) => {
     if (w.applying) return; // "Yes" is being carried out: no way back into a step meanwhile (the Mac session, 26.12.)
@@ -1048,13 +1055,32 @@ function wizBuild(w) {
     if (what.length) await wizBuildTake(w, what);
   } });
   const choose = (cls, label) => h('button', { type: 'button', id: 'wbfile', class: cls, onclick: () => pick.click() }, ic('upload', 's'), t(label));
-  const code = h('div', { class: 'tbar' }, h('input', { id: 'wbcode', class: 'inp', autocomplete: 'off', spellcheck: 'false', 'aria-label': t('builds.k_code'), placeholder: t('wiz.addon_code'), value: w.buildCode || '',
-    oninput: (e) => { w.buildCode = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); wizBuildCode(w); } } }),
-  h('button', { type: 'button', class: 'btn ter', onclick: () => wizBuildCode(w) }, t('wiz.addon_take')));
+  const code = h('input', { id: 'wbcode', class: 'inp', autocomplete: 'off', spellcheck: 'false', 'aria-label': t('builds.k_code'), placeholder: t('wiz.addon_code'), value: w.buildCode || '',
+    // Pasted, it is looked at right away: a button "Check" beside it only raised the question what it is good for (nixny,
+    // 29.12.). Whoever types it presses Enter.
+    oninput: (e) => { w.buildCode = e.target.value; if (/^insertFrom(Paste|Drop)/.test(e.inputType || '')) wizBuildCode(w); }, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); wizBuildCode(w); } } });
+  // The link to where the build comes from (nixny, 29.12.: "zum verlinken zur quelle ... auch bei lila als auswahl"): the
+  // same one the profile has at the character. The overview cannot read it, so it stands apart from the file and the code.
+  const who = wizMain(w);
+  // Without a build it is a row of the same card: the list below, of which builds work, stays in sight.
+  const link = !who ? '' : h('input', { id: 'wblink', class: 'inp', type: 'text', inputmode: 'url', autocomplete: 'off', spellcheck: 'false', 'aria-label': t('profile.char_build'), placeholder: has ? 'https://…' : t('wiz.addon_link'), value: wizLink(w), oninput: (e) => { w.buildLink = e.target.value; } });
+  const source = !who || !has ? '' : h('div', { class: 'card wbau quelle' }, h('label', { for: 'wblink' }, t('profile.char_build')), link, h('small', { class: 'hlp' }, t('wiz.addon_link_hint', { name: who.name })));
   return [h('h2', {}, t('wiz.addon_title')), h('p', { class: 'lead' }, t('wiz.addon_lead', { key: keyName('glance') })),
-    has ? h('div', { class: 'card wbau da' }, h('span', { class: 'mk' }, ic('check')), h('div', {}, h('b', {}, wizBuildName(has)), h('span', {}, t(w.build ? 'wiz.addon_ok' : 'wiz.addon_here'))), choose('lnk', 'wiz.addon_other'), code, pick)
-      : h('div', { class: 'card wbau' }, choose('btn ter breit', 'wiz.addon_file'), code, pick),
+    has ? h('div', { class: 'card wbau da' }, h('span', { class: 'mk' }, ic('check')), h('div', {}, h('b', {}, wizBuildName(has)), h('span', {}, t(w.build ? 'wiz.addon_ok' : 'wiz.addon_here'))), h('button', { type: 'button', id: 'wbmore', class: 'lnk', 'aria-expanded': String(!!w.buildMore), onclick: () => { w.buildMore = !w.buildMore; if (!w.buildMore) w.buildCode = ''; refresh(); } }, ic(w.buildMore ? 'x' : 'upload', 's'), t(w.buildMore ? 'ui.close' : 'wiz.addon_other'))) : '',
+    has && !w.buildMore ? '' : h('div', { class: 'card wbau' }, h('div', { class: 'tbar' }, choose('btn ter', 'wiz.addon_file'), code), has ? '' : link, pick), source,
     has ? '' : buildKinds(h, ic)];
+}
+// wizMain is the character that is the main one after "Yes" (apply): the profile's, else the first one switched on.
+const wizMain = (w) => { const have = w.have || []; return have.find((c) => c.main) || (w.chars || []).find((c) => c.on) || have[0]; };
+// wizLink is the build link: typed here, else the profile's.
+const wizLink = (w) => { const m = wizMain(w); return !m ? '' : w.buildLink !== undefined ? w.buildLink : m.build_url || ''; };
+const wizSite = (w) => { try { return new URL(wizLink(w)).hostname.replace(/^www\./, ''); } catch (e) { return wizLink(w); } };
+// wizLinkKeep makes a full address of what was typed; false if it is none.
+function wizLinkKeep(w) {
+  const typed = wizLink(w).trim(), link = !typed ? typed : 'https://' + typed.replace(/^https?:\/\//i, '');
+  if (link && (link.length > 300 || !/^https:\/\/[^\s/<>"]+\.[^\s<>"]+$/.test(link))) { msg(t('err.character.build_url'), true); return false; }
+  if (w.buildLink !== undefined) w.buildLink = link;
+  return true;
 }
 // wizBuildHas is the build chosen here, else the one that was there already.
 const wizBuildHas = (w) => w.build || w.builds && { builds: [w.builds.all.find((b) => b.file === w.builds.open) || w.builds.all[0]] };
@@ -1073,13 +1099,32 @@ async function wizBuildTake(w, what) {
   if (error) msg(errText(error), true); else if (bad) msg(t('builds.many_bad', { bad }), true); else msg('');
   if (!good.length) return false;
   w.build = { what: good, builds };
+  const from = (builds.find((b) => b.link) || {}).link;
+  if (!wizLink(w) || w.linkFrom && w.linkFrom === w.buildLink) { // the file says where it is from; another file, another link
+    if (from || w.linkFrom) w.buildLink = from || undefined;
+    w.linkFrom = from || '';
+  }
   w.buildCode = '';
+  w.buildMore = false;
   const field = document.getElementById('wbcode');
   if (field) field.value = ''; // used: drawn empty again (uiKeep)
   await refresh();
   return true;
 }
-const wizBuildCode = async (w) => !(w.buildCode || '').trim() || wizBuildTake(w, [{ text: w.buildCode }]);
+async function wizBuildCode(w) {
+  const code = (w.buildCode || '').trim();
+  if (!code) return true;
+  if (!/^https?:\/\/\S+$/i.test(code) || !wizMain(w)) return wizBuildTake(w, [{ text: code }]);
+  // A link put into the field of the code goes where links belong, and the message says what the overview needs.
+  w.buildLink = code;
+  w.buildCode = '';
+  const field = document.getElementById('wbcode'), link = document.getElementById('wblink');
+  if (field) field.value = '';
+  if (link) link.value = code;
+  msg(t('wiz.addon_link_moved'));
+  await refresh();
+  return false;
+}
 // addBuilds puts builds into the folder; the overview shows the first of them.
 async function addBuilds(what) {
   let file = '', error = '';
@@ -1293,14 +1338,16 @@ const recTake = async (e) => {
   e.stopPropagation();
   if (e.key === 'Escape') { recStop(); return; }
   const key = keyOf(e);
-  if (!key) return; // a modifier alone: wait for the key itself
+  if (!key && /^(Control|Alt|AltGraph|Shift|Meta|OS|CapsLock|Fn)$/.test(e.key)) return; // a modifier alone: wait for the key itself
+  if (!key) return msg(t('err.hotkey.unknown'), true); // Space, ö, an arrow: it said nothing before, and the field seemed broken
   const v = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Cmd'].filter(Boolean).concat(key).join('+');
   const which = S.recKey;
   recTake.button = e.type === 'mousedown' ? e.button : -1;
   clearTimeout(recEnd);
   S.recKey = ''; // the app takes its keys again with the choice
   const r = await api('POST', '/api/settings', { hotkeys: { [which]: v } });
-  if (r.error) msg(errText(r.error), true);
+  if (r.error) { msg(errText(r.error), true); return recSet(which); } // it goes on waiting: the next try needs no click
+  msg('');
   refresh();
 };
 document.addEventListener('keydown', recTake, true);
@@ -3748,7 +3795,7 @@ async function noBuild() {
   return true;
 }
 // tryBtn shows something in the overlay now; what has rows is opened as its key does it.
-const tryBtn = (kind, label) => h('button', { class: 'btn ter', 'data-k': 'try ' + kind, onclick: async () => { if (kind === 'glance' && (await noBuild())) return; await opened(api('POST', '/api/overlay/test', { kind, text: kind === 'price' ? t('item.sample') : undefined })); } }, ic('play', 's'),
+const tryBtn = (kind, label) => h('button', { class: 'btn ter', 'data-k': 'try ' + kind, onclick: async () => { if (kind === 'glance' && (await noBuild())) return; await opened(api('POST', '/api/overlay/test', { kind })); } }, ic('play', 's'),
   h('span', {}, label.split(/ · | \(|\)$/)[0], label.split(/ · | \(|\)$/)[1] ? h('small', {}, label.split(/ · | \(|\)$/)[1]) : ''));
 
 function apOverlay(st) {
@@ -3820,12 +3867,18 @@ function apTools(st) {
   loadHasBuild();
   const tool = (id, icon, vars) => h('section', { class: 'card einl' }, h('span', { class: 'mk' }, ic(icon)), h('div', {}, h('b', {}, t('tools.' + id)), h('span', {}, t('tools.' + id + (id === 'builds' && S.hasBuild === false ? '_none' : '_text'), vars))),
     h('button', { class: 'btn ter', 'aria-label': t('tools.open') + ': ' + t('tools.' + id), onclick: () => opened(api('POST', '/api/tools/open', { tool: id })) }, t('tools.open')));
+  // The language of the names from the game (itemlang.go): English, or German for who plays in it (nixny, 29.12.).
+  const names = h('section', { class: 'card wide' }, h('div', { class: 'setrow' },
+    h('div', {}, h('b', {}, t('tools.names')), h('small', {}, t('tools.names_hint'))),
+    h('div', { class: 'seg', role: 'group', 'aria-label': t('tools.names') }, ...[['en', 'English'], ['de', 'Deutsch']].map(([v, txt]) =>
+      h('button', { type: 'button', 'data-k': 'names ' + v, 'aria-pressed': String(st.items === v), onclick: () => setSetting({ item_lang: v }) }, ic('check', 's'), txt)))));
   return [h('h2', {}, t('ap.tools')), h('p', { class: 'lead' }, t('tools.lead')),
     h('div', { class: 'cards2 addon' }, tool('prices', 'muenzen'), tool('item', 'suche', { key: keyName('item') }), tool('builds', 'plan'),
       h('section', { class: 'card' }, h('p', { class: 'ch' }, ic('chat', 's'), t('tools.status')),
         tgl([h('b', {}, t('tools.status_on')), h('small', {}, t('tools.status_hint'))], st.discord_status, async (on) => { await setSetting({ discord_status: on }); loadDcStatus(); }),
         // Always there, also while it is off: the card does not grow with the switch and nothing moves (nixny, 29.12.).
         h('p', { class: 'hlp zustand' }, dcLine(st))),
+      names,
       // Their keys and what they show in the overlay stand here, not among the overlay's own (nixny, 29.12.).
       ...(st.overlay ? [
         card('schluessel', 'ovt.g_keys', h('div', { class: 'keys addon' }, ...[['glance', 'ap.key_glance'], ['item', 'ap.key_item']].map(keyField)), h('p', { class: 'hlp' }, t('tools.keys_hint'))),
@@ -3960,7 +4013,7 @@ function menuWatch() {
   if (run === !!S.menuTimer) return;
   if (run) { S.menuTimer = setInterval(menuTick, 300); menuTick(); } else { clearInterval(S.menuTimer); S.menuTimer = 0; }
 }
-const keysDone = (w) => ['show', 'sound', 'menu'].every((k) => (w.menuDone || {})[k]);
+const keysDone = (w) => !!(w.menuDone || {}).menu;
 async function menuTick() {
   if (S.menuAsk) return; // the last question is still on its way
   S.menuAsk = true;
@@ -3971,7 +4024,7 @@ async function menuTick() {
   if (!d || !d.used || !w.menuPage) return;
   if (!w.menuFrom) { w.menuFrom = d.used; w.menuDone = {}; }
   const before = keysDone(w);
-  for (const k of ['show', 'sound', 'menu']) if (d.used[k] > (w.menuFrom[k] || 0)) w.menuDone[k] = true;
+  if (d.used.menu > (w.menuFrom.menu || 0)) w.menuDone.menu = true;
   menuPaint();
   if (!before && keysDone(w)) setTimeout(refresh, 400); // "Next" is free, after the last check has popped up
 }
@@ -4148,7 +4201,9 @@ function apSettings(st) {
   const gen = [], game = [], upd = [];
   const seg = (label, cur, opts, set) => h('div', { class: 'fld' }, h('label', {}, label), h('div', { class: 'seg' }, ...opts.map(([v, txt]) =>
     h('button', { 'aria-pressed': String(cur === v), onclick: () => set(v) }, ic('check', 's'), txt))));
-  gen.push(seg(t('lang'), S.lang, [['de', 'Deutsch'], ['en', 'English']], setLang));
+  const lang = seg(t('lang'), S.lang, [['de', 'Deutsch'], ['en', 'English']], setLang);
+  lang.append(h('small', { class: 'hlp' }, t('lang.hint')));
+  gen.push(lang);
   game.push(...gameRows(st));
   // How the app runs: closing the window keeps it in the menu bar or tray, and starting with the system. They stood
   // on the overview before (nixny, 23.12.: settings belong here).

@@ -81,7 +81,7 @@ function draw(...nodes) {
   if (at && at[0] !== null) now.setSelectionRange(...at);
 }
 
-// keyLabel shows a key as this system does: ⌃⌥⌘K on a Mac.
+// keyLabel shows a key as this system does: ⌃⌥W on a Mac.
 function keyLabel(v) {
   const sym = { Ctrl: '⌃', Alt: '⌥', Shift: '⇧', Cmd: '⌘' };
   return (v || '').split('+').map((p) => (S.mac && sym[p]) || keyWord(p, S.lang)).join(S.mac ? '' : '+');
@@ -198,7 +198,7 @@ async function loadItem() {
 
 // The example is a text as the game copies it, for everyone who wants to see an answer before playing.
 function sampleItem() {
-  document.getElementById('itemtext').value = t('item.sample');
+  document.getElementById('itemtext').value = S.sample;
   checkItem();
 }
 
@@ -312,7 +312,7 @@ function drawItem() {
     I.slow ? h('section', { class: 'card buehne' }, h('p', { class: 'grund', role: 'status' }, t('prices.loading'))) : I.last ? itemResult(I.last) : itemWay(),
     h('section', { class: 'card einf' }, h('p', { class: 'ch' }, ic('kopie', 's'), t('item.paste'), h('button', { id: 'sample', type: 'button', class: 'lnk', onclick: sampleItem }, t('item.try'))), h('div', { class: 'tbar' },
       h('div', { class: 'feld' }, h('ul', { id: 'names', role: 'listbox', 'aria-label': t('item.names'), hidden: true }),
-        h('textarea', { id: 'itemtext', class: 'inp', rows: 1, spellcheck: 'false', autocomplete: 'off', 'aria-autocomplete': 'list', 'aria-controls': 'names', 'aria-label': t('item.paste'), placeholder: t('item.paste_hint'), value: I.text,
+        h('textarea', { id: 'itemtext', class: 'inp', rows: 1, spellcheck: 'false', autocomplete: 'off', 'aria-autocomplete': 'list', 'aria-controls': 'names', 'aria-label': t('item.paste'), placeholder: t('item.paste_hint', { name: S.items === 'de' ? 'Göttliche' : 'Divine' }), value: I.text,
           onfocus: () => { if (!I.warm) { I.warm = true; api('GET', '/api/item/names?q='); } }, // the prices, for the first letter
           oninput: (e) => { I.text = e.target.value; askNames(); }, onkeydown: nameKeys, onblur: closeNames })))),
     foot(t('item.once')));
@@ -437,7 +437,7 @@ function drawBuilds() {
       h('button', { class: 'btn pri breit', onclick: () => pick.click() }, ic('upload', 's'), t('wiz.addon_file')), pick,
       h('div', { class: 'tbar' }, h('input', { class: 'inp', autocomplete: 'off', spellcheck: 'false', 'aria-label': t('builds.k_code'), placeholder: t('wiz.addon_code'), value: B.code, oninput: (e) => { B.code = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter') take(); } }),
         h('button', { class: 'btn ter', onclick: take }, t('builds.take'))),
-      buildKinds(h, ic, BUILD_SITES.map(([id, name], i) => [i ? ', ' : '', h('button', { type: 'button', class: 'lnk', onclick: () => api('POST', '/api/builds/site', { site: id }) }, name)])),
+      buildKinds(h, ic, BUILD_SITES.map(([id, name], i) => [i ? ', ' : '', h('button', { type: 'button', class: 'lnk', onclick: () => api('POST', '/api/builds/site', { site: id }) }, name)]).concat(' ' + t('builds.k_ninja'))),
       h('div', { class: 'setrow' }, h('div', {}, h('b', {}, t('builds.dir')), h('small', { class: 'pfad', title: d.dir }, h('bdi', {}, d.dir))),
         d.own_dir ? h('button', { class: 'lnk', onclick: () => setBuildDir('') }, t('builds.reset_dir')) : '',
         h('button', { class: 'lnk', onclick: () => { B.dir = B.dir === null ? d.dir : null; drawBuilds(); } }, t('builds.other_dir')),
@@ -483,8 +483,11 @@ async function look() {
   const first = S.n < 0;
   S.n = c.n;
   S.mac = st.platform === 'darwin';
-  const lang = st.lang || 'en', other = first || lang !== S.lang;
-  if (other) {
+  // The game's names have a language of their own (itemlang.go): what shows them is fetched anew when it changes.
+  const lang = st.lang || 'en', words = first || lang !== S.lang, other = words || st.items !== S.items;
+  S.items = st.items;
+  S.sample = st.sample;
+  if (words) {
     await loadLang(lang);
     document.title = 'Crew – ' + t('tools.' + TOOL);
   }

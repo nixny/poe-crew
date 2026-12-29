@@ -139,6 +139,18 @@ type itemAnswer struct {
 
 	Trend *priceTrend `json:"trend,omitempty"` // the last days (trend.go)
 	of    trendOf
+	n     *gameName // which one it is, if that is certain
+}
+
+// in is the answer with the item's name in a language: another one may be chosen than the game's
+// (itemlang.go), also since the check. The base type is only known as it was copied, so it does not go along.
+func (x *itemAnswer) in(lang string) *itemAnswer {
+	if x == nil || x.n == nil || x.n.in(lang) == x.Name {
+		return x
+	}
+	c := *x
+	c.Name, c.Base = x.n.in(lang), ""
+	return &c
 }
 
 type itemState struct {
@@ -264,8 +276,8 @@ func (a *app) priceItem(it *gameItem, now time.Time) *itemAnswer {
 		if len(names) == 0 { // newer than this app's list: only its English name says something
 			names = []*gameName{{En: it.Name}}
 		}
-		if len(names) == 1 {
-			out.Pic = names[0].Pic
+		if len(names) == 1 && names[0].De != "" {
+			out.Pic, out.n = names[0].Pic, names[0]
 		}
 		for _, n := range names {
 			p, ok := prices[strings.ToLower(n.En)]
@@ -273,6 +285,9 @@ func (a *app) priceItem(it *gameItem, now time.Time) *itemAnswer {
 			// price is better than that of another item.
 			if ok && (len(names) == 1 || gameNames().sameBase(it.Base, p.Base)) {
 				out.How, out.Ex, out.Pic = "unique", p.Ex, n.Pic
+				if n.De != "" {
+					out.n = n
+				}
 				out.of = trendOf{unique: true, kind: p.Kind, key: uniqueKey(n.En, p.Base)}
 				break
 			}
@@ -284,11 +299,14 @@ func (a *app) priceItem(it *gameItem, now time.Time) *itemAnswer {
 	if len(known) > 0 {
 		out.Pic = known[0].Pic
 	}
+	if len(known) == 1 {
+		out.n = known[0]
+	}
 	for _, n := range known {
 		if p, ok := l.Items[n.ID]; ok {
 			_, wild := l.sinceYesterday(old, n.ID)
 			out.How, out.Ex, out.Thin = "exchange", p.Ex, p.Units < thinUnits || wild
-			out.of, out.Pic = trendOf{key: n.ID}, n.Pic
+			out.of, out.Pic, out.n = trendOf{key: n.ID}, n.Pic, n
 			return out
 		}
 	}
@@ -377,18 +395,19 @@ func (a *app) itemKey() {
 		defer a.tools.item.busy.Store(false)
 		out := a.checkText(text)
 		a.awaitOverlay()
-		a.cards.push(overlayEvent{Kind: "price", Price: out, Silent: true})
+		a.cards.push(overlayEvent{Kind: "price", Price: out.in(a.itemLang()), Silent: true})
 	}()
 }
 
 // handleItem is the last answer, for the window.
 func (a *app) handleItem(w http.ResponseWriter, r *http.Request) any {
+	lang := a.itemLang()
 	a.mu.Lock()
 	key, overlay := a.hotkeysNow()["item"], a.set.Overlay && !a.set.OverlayHidden
 	a.mu.Unlock()
 	a.tools.item.mu.Lock()
 	defer a.tools.item.mu.Unlock()
-	return map[string]any{"last": a.tools.item.last, "key": key, "overlay": overlay}
+	return map[string]any{"last": a.tools.item.last.in(lang), "key": key, "overlay": overlay}
 }
 
 // handleItemCheck checks what the player pasted or typed into the window: a copied item's text, or just a name
@@ -402,7 +421,7 @@ func (a *app) handleItemCheck(w http.ResponseWriter, r *http.Request) any {
 		return map[string]string{"error": "input.invalid"}
 	}
 	if _, ok := parseItem(in.Text); ok || strings.Contains(strings.TrimSpace(in.Text), "\n") {
-		return map[string]any{"last": a.checkText(in.Text)}
+		return map[string]any{"last": a.checkText(in.Text).in(a.itemLang())}
 	}
 	return map[string]any{"last": a.check(func(now time.Time) *itemAnswer {
 		return a.checkTyped(in.Text, in.En, now)

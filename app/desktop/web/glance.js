@@ -19,11 +19,12 @@ function glanceOf(what) {
     glanceAsk('glance?what=' + what + want).then((r) => r.json()).catch(() => ({ error: 'app.unreachable' })).then((d) => {
       G.at[what] = Date.now(); G.busy[what] = false;
       if (want) G.got = want;
-      if (JSON.stringify(d) !== JSON.stringify(G.data[what])) { if (what === 'build' && d.asc !== (G.data.build || {}).asc) delete G.data.tree; G.data[what] = d; G.v++; G.n[what] = G.v; if (what === 'item') G.at.head = 0; }
+      if (JSON.stringify(d) !== JSON.stringify(G.data[what])) { if (what === 'build' && treeWant(d) !== treeWant(G.data.build)) delete G.data.tree; G.data[what] = d; G.v++; G.n[what] = G.v; if (what === 'item') G.at.head = 0; }
     });
   }
   return G.data[what] || null;
 }
+const treeWant = (b) => (b ? (b.items || '') + ' ' + (b.asc || '') : ''); // the tree of a class, with its names in the game's language
 function glanceOver() { G.data = {}; G.at = {}; G.box = null; for (const p in G.pics) if (G.pics[p].none) delete G.pics[p]; } // the menu is closed: the next time it shows what is so then
 
 // glanceLoad gets a picture, two at a time: a browser has six lines to the app, and on a slow one to the pictures all
@@ -231,7 +232,7 @@ function glanceNeedTree(b) {
   G.busy.tree = true;
   const need = window.paintTree ? Promise.resolve() : new Promise((done, fail) => { const s = el('script'); s.src = 'buildtree.js'; s.onload = done; s.onerror = fail; document.head.append(s); });
   need.then(() => glanceAsk('builds/tree?asc=' + encodeURIComponent(b.asc || ''))).then((r) => r.json())
-    .then((x) => { x.at = new Map(x.nodes.map((n, i) => [n[0], i])); G.data.tree = x; G.v++; }).catch(() => {}).then(() => { G.busy.tree = false; });
+    .then((x) => { x.at = new Map(x.nodes.map((n, i) => [n[0], i])); if (treeWant(b) === treeWant(G.data.build)) G.data.tree = x; G.n.build = ++G.v; }).catch(() => {}).then(() => { G.busy.tree = false; });
 }
 
 // ── The item checked last ──
@@ -322,7 +323,7 @@ function drawGlance(box, m) {
   const title = el('div', 'omh qtop'), on = GLANCE_ROWS[m.row];
   const next = { gear: sets && 'set', skills: build.skill_steps && 'level', tree: build.acts > 1 && 'act' }[on]; // what Enter goes on to in the open row
   const help = on === 'level' ? (build.steps ? 'keys_row' : 'keys_row1') : open !== on ? 'keys_open' : next ? (fold.many ? 'keys_' : 'keys1_') + next : fold.many ? 'keys_pages' : 'keys_shut';
-  title.append(el('span', '', t('glance.title')));
+  title.append(el('span', '', t('glance.title')), el('small', 'qwer', head.char || ''));
   box.replaceChildren(title, el('p', 'qname', build.name ? partName(build.name) : '\u00a0'), ...rows.flat(), m.guide ? menuGuide(['pick', 'turn', 'next', 'close']) : el('div', 'omf', t('overlay.menu.' + help)));
   if (!fold) return;
   if (fold.turn) fold.turn(glancePage(fold, open, m, build));

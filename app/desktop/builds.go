@@ -303,14 +303,23 @@ type buildRow struct {
 	Passives   int    `json:"passives"`
 	Skills     int    `json:"skills"`
 	Slots      int    `json:"slots"`
+	Link       string `json:"link,omitempty"` // where it is from
 	Broken     bool   `json:"broken,omitempty"`
 	Stamp      string `json:"stamp,omitempty"` // of what the file holds: the page sees that the open one was written anew
+}
+
+// linked: the file names the page it is from, and the profile would take that address.
+func (f *buildFile) linked() bool {
+	return strings.HasPrefix(f.Link, "https://") && len(f.Link) <= 300 && !strings.ContainsAny(f.Link, " <>\"")
 }
 
 func rowOf(file string, f *buildFile, lang string) buildRow {
 	r := buildRow{File: file, Name: f.Name, Author: f.Author, Passives: len(f.Passives), Skills: len(f.Skills), Slots: len(f.Slots), Ascendancy: f.Ascendancy}
 	if n := gameNames().id[f.Ascendancy]; n != nil {
 		r.Ascendancy = n.in(lang)
+	}
+	if f.linked() {
+		r.Link = f.Link
 	}
 	return r
 }
@@ -330,7 +339,7 @@ func readBuildFile(path string) ([]byte, error) {
 // buildRows is the list of the folder, and whether there are more than it holds.
 func (a *app) buildRows() (rows []buildRow, more bool) {
 	dir, _ := a.buildDir()
-	lang := a.toolLang()
+	lang := a.itemLang()
 	rows = []buildRow{}
 	entries, _ := os.ReadDir(dir) // no folder yet: no builds
 	for _, e := range entries {
@@ -440,9 +449,9 @@ type takenPoint struct {
 	Text string `json:"text,omitempty"`
 }
 
-// buildView is a build for the window, with the names in the player's language and without the game's formatting.
+// buildView is a build for the window, with the names in the game's language and without the game's formatting.
 func (a *app) buildView(f *buildFile) map[string]any {
-	lang, art := a.toolLang(), buildArt()
+	lang, art := a.itemLang(), buildArt()
 	gem := func(s buildPart) builtPart {
 		p := builtPart{Name: s.ID[strings.LastIndex(s.ID, "/")+1:], Levels: s.Levels.String(), Span: s.Levels.span(), Text: plainText(s.Text)}
 		if n := gameNames().id[s.ID]; n != nil {
@@ -494,7 +503,7 @@ func (a *app) buildView(f *buildFile) map[string]any {
 		points = append(points, takenPoint{s.ID, s.Levels.span(), s.Set, plainText(s.Text)})
 	}
 	link := ""
-	if strings.HasPrefix(f.Link, "https://") {
+	if f.linked() {
 		link = f.Link
 	}
 	level := 0
@@ -630,7 +639,7 @@ func (a *app) handleBuildImport(w http.ResponseWriter, r *http.Request) any {
 			continue
 		}
 		if in.Look {
-			all = append(all, rowOf("", f, a.toolLang()))
+			all = append(all, rowOf("", f, a.itemLang()))
 			continue
 		}
 		file, old, err := putBuild(dir, b, f)

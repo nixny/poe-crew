@@ -57,8 +57,8 @@ It starts in English; you can choose another language on the first page. Then it
 4. **Your crew:** create one, or join with the invitation code you got.
 5. **Your characters:** switch on the ones that are yours. The app counts deaths, levels and maps only for them. If you
    chose "I only watch" before, you need none.
-6. **Cards, sound and keys:** choose the place for cards and menu, and click "Test" to see and hear them. After that you
-   press the three keys for overlay, sound and menu once as a try.
+6. **Cards, sound and key:** choose the place for cards and menu, and click "Test" to see and hear them. After that you
+   press the key for the menu once as a try.
 7. **Is this right?** Nothing is set up until you click "Yes, set it up". If you created a crew, you set up the crew
    network after that (see [Tailscale](#do-i-have-to-install-tailscale)).
 
@@ -145,8 +145,8 @@ in the **menu bar** at the top: it keeps running there when you close the window
 | ⌘⌥O | overlay off and on |
 | ⌘⌥M | sound off and on |
 | ⌘⌥P | menu: volume, size, corner, dashboard |
-| ⌘⌥⌃G | overview: gear, skills and passive tree of your build |
-| ⌘⌥⌃K | price of the item you copied in the game |
+| ⌃⌥B | overview: gear, skills and passive tree of your build |
+| ⌃⌥W | price of the item you copied in the game |
 
 ⌥ is the Option key. Shift+F8, F9 and F10 work as well, as long as you have not chosen keys of your own.
 

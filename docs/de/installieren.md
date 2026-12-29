@@ -58,8 +58,8 @@ Er beginnt auf Englisch. Auf der ersten Seite kannst du **Deutsch** wählen. Dan
 4. **Deine Crew:** Erstell eine, oder tritt mit dem Einladungscode bei, den du bekommen hast.
 5. **Deine Charaktere:** Schalte die an, die dir gehören. Nur für sie zählt die App Tode, Level und Maps. Wer vorher „Ich
    schaue nur zu“ gewählt hat, braucht keine.
-6. **Karten, Ton und Tasten:** Wähl den Platz für Karten und Menü und lass dir beides mit „Testen“ vorführen. Danach
-   drückst du die drei Tasten für Overlay, Ton und Menü einmal zur Probe.
+6. **Karten, Ton und Taste:** Wähl den Platz für Karten und Menü und lass dir beides mit „Testen“ vorführen. Danach
+   drückst du die Taste für das Menü einmal zur Probe.
 7. **Passt das so?** Erst mit „Ja, so einrichten“ legt die App alles an. Hast du eine Crew erstellt, richtest du danach das
    Crew-Netz ein (siehe [Tailscale](#muss-ich-tailscale-installieren)).
 
@@ -161,8 +161,8 @@ oben in der **Menüleiste**: Dort läuft es weiter, wenn du das Fenster schließ
 | ⌘⌥O | Overlay aus und an |
 | ⌘⌥M | Ton aus und an |
 | ⌘⌥P | Menü: Lautstärke, Größe, Ecke, Dashboard |
-| ⌘⌥⌃G | Überblick: Ausrüstung, Fertigkeiten und Passivbaum deines Builds |
-| ⌘⌥⌃K | Preis des Gegenstands, den du im Spiel kopiert hast |
+| ⌃⌥B | Überblick: Ausrüstung, Fertigkeiten und Passivbaum deines Builds |
+| ⌃⌥W | Preis des Gegenstands, den du im Spiel kopiert hast |
 
 ⌥ ist die Wahltaste (Option). Shift+F8, F9 und F10 gehen auch, solange du keine eigenen Tasten gewählt hast.
 

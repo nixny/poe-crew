@@ -68,6 +68,7 @@ type Settings struct {
 	// The tools (app/desktop/tools.go): the league whose prices are shown ("" = the busiest one), the folder of the
 	// builds where the player chose one, and whether Discord shows what is played.
 	PriceLeague   string `json:"price_league,omitempty"`
+	ItemLang      string `json:"item_lang,omitempty"` // of the names from the game (app/desktop/itemlang.go): "de", else English
 	BuildDir      string `json:"build_dir,omitempty"`
 	BuildOpen     string `json:"build_open,omitempty"` // the build looked at last
 	MenuFold      string `json:"menu_fold,omitempty"`  // the glance's row that was folded out last ("-": none)

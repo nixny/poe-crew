@@ -110,7 +110,7 @@ function skillView(b) {
 
 // ── The passive tree ──
 
-const treeKey = (b) => S.lang + ' ' + (b.asc || ''); // the names in it are in the page's language
+const treeKey = (b) => S.items + ' ' + (b.asc || ''); // the names in it are in the game's language
 const treeOf = (b) => V.trees[treeKey(b)];
 
 async function loadTree(b) {

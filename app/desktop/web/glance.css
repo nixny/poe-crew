@@ -6,6 +6,7 @@
 .omr.ad>.i:first-child{color:#C3A6FF}.omr.ad.open{background:rgba(66,36,120,.5)}
 .omr.ad.on{background:#32205F;box-shadow:inset 0 0 0 1px #9160F2}
 .qtop{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:2px}.qtop small{font:600 var(--t-xs)/1.2 var(--body);color:#C9BEE6}
+.qwer{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .qname{margin:0 4px 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--t-xs);line-height:1.4;color:#C9BEE6}
 .qfold{margin:4px 0 8px;padding:12px;border-radius:8px;background:linear-gradient(160deg,rgba(58,31,116,.75),rgba(18,8,40,.8) 70%)}
 .qfold.new{animation:qin .18s ease-out}

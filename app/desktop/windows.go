@@ -954,7 +954,6 @@ var overlayExamples = map[string]bool{"streak": true, "level70": true, "map1": t
 func (a *app) handleOverlayTest(w http.ResponseWriter, r *http.Request) any {
 	var in struct {
 		Kind string `json:"kind"`
-		Text string `json:"text"` // "price": an item as the game copies it
 	}
 	readBody(r, &in)
 	a.gate.seen(&a.gate.show) // outside the game no overlay window runs: it comes for the example (live.go)
@@ -970,7 +969,7 @@ func (a *app) handleOverlayTest(w http.ResponseWriter, r *http.Request) any {
 	}
 	a.menuOver() // an open menu would lie over the card
 	if in.Kind == "price" {
-		a.cards.push(overlayEvent{Kind: "price", Price: a.checkText(in.Text), Silent: true})
+		a.cards.push(overlayEvent{Kind: "price", Price: a.checkText(itemSample[a.itemLang()]).in(a.itemLang()), Silent: true})
 		return map[string]bool{"ok": true}
 	}
 	if overlayExamples[in.Kind] {

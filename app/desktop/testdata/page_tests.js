@@ -68,6 +68,12 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
         if (more.type) ok(press('', { type: 'mouseup', button: 3 }).defaultPrevented, 'the button leafs back');
         ok(!press('', { type: 'mouseup', button: 0 }).defaultPrevented, 'a click no longer ends a slider');
       }
+      // A key that cannot be one says so, and the field goes on waiting (nixny, 29.12.: "kann ich die nicht ändern??").
+      field().click();
+      await run('refresh()');
+      press('ö', { code: 'Semicolon' });
+      eq([run('S.recKey'), said().includes(T('err.hotkey.unknown'))], ['glance', true], 'nothing was said');
+      run('recSet')('');
     },
     'without a build the app says what is missing instead of opening an empty overview': async () => {
       let builds = [];
@@ -99,20 +105,42 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       await code('https://pobb.in/x');
       await next();
       ok(look().includes(T('wiz.addon_title')) && said().includes(T('err.build.link')), 'a link is said to be none');
+      // With a character there is a place for it: the build link of the profile (nixny, 29.12.).
+      ok(!byId('wblink'), 'a link and nobody it belongs to');
+      run("S.wiz.chars = [{ name: 'Hero', on: true }]");
+      await code('https://pobb.in/x');
+      await next();
+      eq([run('S.wiz.buildLink'), run('S.wiz.buildCode'), said().includes(T('wiz.addon_link_moved'))], ['https://pobb.in/x', '', true], 'a link in the field of the code');
+      run("S.wiz.buildLink = 'no link'");
+      await next();
+      ok(look().includes(T('wiz.addon_title')) && said().includes(T('err.character.build_url')), 'no address');
+      run("S.wiz.buildLink = 'https://poe.ninja/' + 'x'.repeat(300)");
+      await next();
+      ok(look().includes(T('wiz.addon_title')), 'one the profile would refuse, and the characters with it');
+      run("S.wiz.buildLink = 'poe.ninja/poe2/x'");
       await code('CREWBUILD1:x');
       await next();
       ok(look().includes(T('wiz.card_title')), 'goes on');
       eq(asked('POST', '/api/builds/import').map((c) => c[2].look), [true, true], 'only looked at');
       await byId('wback').click();
       ok(look().includes('Mine') && look().includes(T('wiz.addon_ok')), 'the one chosen is still there');
+      ok(!byId('wbcode') && !byId('wbfile'), 'chosen: nothing asks for one any more');
+      await byId('wbmore').click();
+      await run('refresh()');
+      ok(byId('wbcode') && byId('wbfile') && look().includes('Mine'), 'another one can be chosen, and the first stays until then');
+      await code('CREWBUILDnone');
+      await byId('wbmore').click();
+      eq(run('S.wiz.buildCode'), '', 'closed: a wrong code does not hold up "Next"');
       await wiz({ ...run('S.wiz'), step: 7, addonDone: true, menuPage: true });
-      ok(look().includes(T('wiz.sum_build')) && look().includes('Mine'), 'in the summary');
+      eq(run('S.wiz.buildLink'), 'https://poe.ninja/poe2/x', 'a full address');
+      ok(look().includes(T('wiz.sum_build')) && look().includes('Mine') && look().includes(T('wiz.sum_link', { site: 'poe.ninja' })), 'in the summary');
       await wiz({ step: 6, mode: 'p2p', applied: 'p2p', watcher: true });
       ok(!look().includes(T('wiz.addon_title')), 'who only watches has no build');
       await wiz({ step: 6, mode: 'solo', applied: 'solo' });
-      await code('CREWBUILD1:x');
-      await run('wizBuildCode(S.wiz)');
-      eq([run('S.wiz.buildCode'), byId('wbcode').value], ['', ''], 'the code is used: nothing of it is left');
+      byId('wbcode').value = 'CREWBUILD1:x';
+      byId('wbcode').dispatchEvent({ type: 'input', inputType: 'insertFromPaste', target: byId('wbcode') });
+      await until(() => run('!!S.wiz.build') && !byId('wbcode'), 'pasted, it is looked at right away');
+      eq(run('S.wiz.buildCode'), '', 'the code is used: nothing of it is left');
       await run('wizBuildTake')(run('S.wiz'), [{ text: 'CREWBUILD1:other' }]);
       await next();
       eq(asked('POST', '/api/builds/import').map((c) => c[2].text).slice(-1), ['CREWBUILD1:other'], 'the one chosen last stays, not the code before it');
@@ -121,7 +149,7 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       eq(run('[S.wiz.addonDone, S.wiz.menuPage]'), [false, false], 'chosen anew what one plays: both pages of step 6 come again');
       eq([['Act 1 - Mine', 'Act 2 - Mine'], ['Lightning Arrow - Deadeye'], ['A', 'B']].map((l) => run('wizBuildName')({ builds: l.map((name) => ({ name })) })), ['Mine', 'Lightning Arrow - Deadeye', T('wiz.addon_more#one', { name: 'A' })], 'names');
     },
-    'wizard: the overlay keys are a page of their own, and each one pressed gets its check': async () => {
+    'wizard: the key of the menu has a page of its own, and pressed it gets its check': async () => {
       const keys = { show: 'Alt+Cmd+O', sound: 'Alt+Cmd+M', menu: 'Alt+Cmd+P' }, used = { show: 0, sound: 2, menu: 3 };
       await at({ overlay: true, overlay_look: { keys } }, 'ueb', { 'GET /api/overlay/menu': () => ({ used: { ...used } }) });
       await wiz({ step: 6, mode: 'solo', applied: 'solo', addonDone: true });
@@ -136,25 +164,23 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       eq([why(), byId('wtest').className.includes('pri'), !!byId('wnext')], ['', false, true], 'after the card');
       const step = () => look().match(/\d+ of \d+/)[0], before = step();
       await next();
-      ok(look().includes(T('wiz.keys_title')) && step() !== before, 'no page about the keys, or it does not count as a step');
+      ok(look().includes(T('wiz.keys_title')) && step() !== before, 'no page about the key, or it does not count as a step');
       const lines = (c) => doc.querySelectorAll('.lern li').filter((x) => x.classList.contains(c)).map((x) => x.dataset.lern);
-      eq(doc.querySelectorAll('.lern li')[2].querySelectorAll('kbd').map((k) => k.textContent), ['⌥', '⌘', 'P'], 'caps');
+      eq(doc.querySelectorAll('.lern li')[0].querySelectorAll('kbd').map((k) => k.textContent), ['⌥', '⌘', 'P'], 'caps');
       await until(() => run('!!S.wiz.menuFrom && !S.menuAsk'), 'the first answer');
       await run('menuTick()');
-      eq([lines('ok'), lines('dran')], [[], ['show']], 'what was pressed before counts');
-      eq(why(), T('wiz.need_keys'), 'the keys first');
+      eq([lines('ok'), lines('dran')], [[], ['menu']], 'only the menu\'s key, and what was pressed before counts');
+      eq(why(), T('wiz.need_keys'), 'the key first');
       await next();
-      ok(look().includes(T('wiz.keys_title')), 'goes on without the keys');
-      used.show++; used.menu++;
+      ok(look().includes(T('wiz.keys_title')), 'goes on without the key');
+      used.show++; used.sound++;
       await run('menuTick()');
-      eq([lines('ok'), lines('dran')], [['show', 'menu'], ['sound']], 'after two keys');
-      await run('refresh()');
-      eq(lines('ok'), ['show', 'menu'], 'drawn again');
-      used.sound++;
+      eq(lines('dran'), ['menu'], 'the other keys do not count');
+      used.menu++;
       await run('menuTick()');
-      eq([lines('ok').length, byId('lernlead').textContent], [3, T('wiz.keys_done')], 'all done');
+      eq([lines('ok'), byId('lernlead').textContent], [['menu'], T('wiz.keys_done')], 'done');
       await run('refresh()');
-      eq(why(), '', 'after all three keys');
+      eq([lines('ok'), why()], [['menu'], ''], 'drawn again');
       byId('key-menu').click();
       await run('refresh()');
       ok(byId('key-menu').textContent.includes(T('wiz.key_rec')), 'does not wait for the new key');
@@ -297,6 +323,18 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       ok(look().includes(T('wiz.sum_build')) && look().includes(T('wiz.sum_build_none')), 'none chosen: where it goes on');
       await next();
       eq(asked('POST', '/api/server/characters')[0][2].characters.map((c) => [c.name, c.build_url]), [['A', '']], 'the character');
+      run("S.wiz.active = true; S.wiz.step = 7; S.wiz.setupDone = false; S.wiz.buildLink = 'https://poe.ninja/x'");
+      run("S.wiz.chars = [{ name: 'A', class: 'Monk', on: true }, { name: 'B', class: 'Monk', on: true }]");
+      await run('refresh()');
+      await next();
+      eq(asked('POST', '/api/server/characters').slice(-1)[0][2].characters.map((c) => [c.name, c.build_url]), [['A', 'https://poe.ninja/x'], ['B', '']], 'the link belongs to the main character');
+      eq(run('S.prof'), null, 'the profile page reads the new list');
+      // The profile had somebody the assistant did not know of: the link still goes where the page said.
+      app.answers['GET /api/crew/v2/me'] = me('a', 'x', { characters: [{ id: '1', name: 'Old', main: true, build_url: 'https://old.example/' }] });
+      run("S.wiz.active = true; S.wiz.step = 7; S.wiz.setupDone = false; S.wiz.buildLink = 'https://poe.ninja/y'; S.wiz.chars = [{ name: 'A', class: 'Monk', on: true }]");
+      await run('refresh()');
+      await next();
+      eq(asked('POST', '/api/server/characters').slice(-1)[0][2].characters.map((c) => [c.name, c.build_url]), [['Old', 'https://old.example/'], ['A', 'https://poe.ninja/y']], 'not over the link of another');
     },
     'wizard: what was typed for one server is gone with "Back"': async () => {
       await at({ ...srv, me: me('a1', 'Anna', { crew: null }) });
