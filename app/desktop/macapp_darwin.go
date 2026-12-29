@@ -280,13 +280,13 @@ func goMacMenu(cmd C.int) {
 // ── Global keys ──
 //
 // The overlay's keys are the player's choice or the default (hotkeys.go): ⌘⌥O shows or hides the overlay, ⌘⌥M
-// switches its sound, ⌘⌥P opens its menu, ⌘⌥K prices the copied item. While the keys are the default, Shift+F8/F9/F10/F7 work as well, as on
+// switches its sound, ⌘⌥P opens its menu, ⌘⌥K prices the copied item, ⌘⌥G opens the glance. While the keys are the default, Shift+F8/F9/F10/F7/F6 work as well, as on
 // Windows (on a MacBook with fn). While the overlay menu is open the app holds ↑ ↓ ← → Return Esc.
 
 const (
 	macCmd, macShift, macOption, macControl = 0x0100, 0x0200, 0x0800, 0x1000 // Carbon modifier bits
 	menuKeySlot                             = 10
-	extraKeySlot                            = 20 // Shift+F8/F9/F10/F7 next to the default keys (0–3 are hotkeyNames, 10–15 the menu's)
+	extraKeySlot                            = 20 // Shift+F8/F9/F10/F7/F6 next to the default keys (0–4 are hotkeyNames, 10–15 the menu's)
 )
 
 var macMenuKeyCodes = []int{0x7E, 0x7D, 0x7B, 0x7C, 0x24, 0x35} // in the order of menuKeyNames
@@ -301,6 +301,9 @@ var macKeyCodes = map[string]int{
 	"F1": 0x7A, "F2": 0x78, "F3": 0x63, "F4": 0x76, "F5": 0x60, "F6": 0x61, "F7": 0x62, "F8": 0x64, "F9": 0x65,
 	"F10": 0x6D, "F11": 0x67, "F12": 0x6F, "F13": 0x69, "F14": 0x6B, "F15": 0x71, "F16": 0x6A, "F17": 0x40,
 	"F18": 0x4F, "F19": 0x50, "F20": 0x5A,
+	"Insert": 0x72, "Delete": 0x75, "Home": 0x73, "End": 0x77, "PageUp": 0x74, "PageDown": 0x79,
+	"Num0": 0x52, "Num1": 0x53, "Num2": 0x54, "Num3": 0x55, "Num4": 0x56, "Num5": 0x57, "Num6": 0x58, "Num7": 0x59, "Num8": 0x5B, "Num9": 0x5C,
+	"NumAdd": 0x45, "NumSubtract": 0x4E, "NumMultiply": 0x43, "NumDivide": 0x4B, "NumDecimal": 0x41,
 }
 
 // macKey turns a key as the app writes it into the Mac's key code and modifiers; ok is false for a key a Mac lacks.
@@ -339,7 +342,7 @@ func registerMacKeys(a *app) {
 			a.cards.push(overlayEvent{Kind: "error", Key: "hotkey", Arg: k.String()})
 		}
 	}
-	for i, code := range []int{0x64, 0x65, 0x6D, 0x62} { // Shift+F8/F9/F10/F7, only next to the default keys
+	for i, code := range []int{0x64, 0x65, 0x6D, 0x62, 0x61} { // Shift+F8/F9/F10/F7/F6, only next to the default keys
 		macUnhotkey(extraKeySlot + i)
 		if !chosen {
 			macHotkey(extraKeySlot+i, i+1, code, macShift) // silent: these are extra
@@ -420,7 +423,7 @@ func goMacHotkey(id C.int) {
 		return
 	}
 	switch n := int(id); {
-	case n == hotkeyMenuID:
+	case n == hotkeyMenuID || n == hotkeyGlanceID:
 		a.hotkey(n)
 		a.mu.Lock()
 		open := a.menu.Open

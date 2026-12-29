@@ -1,6 +1,6 @@
 package main
 
-// The overlay menu's first rows fold out (windows.go menuKey): the build looked at last, prices, and the item checked
+// The glance, a card of its own over the game (windows.go menuKey): the build looked at last, prices, and the item checked
 // last. So the player sees them over the game, without leaving it.
 
 import (
@@ -78,9 +78,11 @@ func (a *app) glancePrices(now time.Time) any {
 func (a *app) glanceHead() any {
 	out := map[string]any{"level": a.charLevel()}
 	p := &a.tools.prices
-	p.mu.Lock()
-	d := p.now
-	p.mu.Unlock()
+	var d *digest
+	if p.mu.TryLock() { // else they are being fetched, which can take a while: the page keeps the rate it had and asks again
+		d = p.now
+		p.mu.Unlock()
+	}
 	if d != nil {
 		if l := a.priceLeague(d); l != nil {
 			out["div"] = l.Div

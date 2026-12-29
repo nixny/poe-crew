@@ -48,7 +48,7 @@ func TestOverlayMenu(t *testing.T) {
 	}
 	a.set.Overlay = true
 	a.hotkey(hotkeyMenuID)
-	if !a.menu.Open || a.menu.Fold != "settings" || menuRows[a.menu.Row] != "volume" {
+	if !a.menu.Open || a.menu.Glance || menuRows[a.menu.Row] != "volume" {
 		t.Fatalf("open: %+v", a.menu)
 	}
 	a.menuKey("left") // volume 80 → 70
@@ -130,8 +130,10 @@ func TestOverlayMenuDashboard(t *testing.T) {
 		t.Fatalf("rows: %v", menuRows)
 	}
 	js, _ := webFS.ReadFile("web/overlay.js")
-	if want := "const MENU_ROWS = ['" + strings.Join(menuRows, "', '") + "'];"; !strings.Contains(string(js), want) {
-		t.Fatalf("the overlay page draws other rows than %v", menuRows)
+	for name, rows := range map[string][]string{"MENU_ROWS": menuRows, "GLANCE_ROWS": glanceFold} {
+		if want := "const " + name + " = ['" + strings.Join(rows, "', '") + "'];"; !strings.Contains(string(js), want) {
+			t.Fatalf("the overlay page draws other rows than %v", rows)
+		}
 	}
 	if e := a.openDashboard(""); e != "server.missing" {
 		t.Fatalf("a dashboard without a crew: %q", e)

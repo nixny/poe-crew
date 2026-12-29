@@ -1,25 +1,36 @@
 package main
 
 // The overlay's keys can be chosen by the player (wish from the Mac test, 21.12., as in version 1): "show"
-// (overlay on/off), "sound" (sound on/off), "menu" (the overlay menu), "item" (what the copied item is worth). A key is written "Ctrl+Alt+Shift+Cmd+K":
-// modifiers in that order, then a letter, a digit or F1 to F24. Cmd exists on the Mac only. Not set means the
+// (overlay on/off), "sound" (sound on/off), "menu" (the overlay menu), "item" (what the copied item is worth),
+// "glance" (the quick look at build and prices). A key is written "Ctrl+Alt+Shift+Cmd+K":
+// modifiers in that order, then a letter, a digit, F1 to F24 or one of soloKeys. Cmd exists on the Mac only. Not set means the
 // system's default.
 
 import (
 	"errors"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 )
 
 // hotkeyNames are the overlay's keys, in the order of their ids (hotkeyShowID …).
-var hotkeyNames = []string{"show", "sound", "menu", "item"}
+var hotkeyNames = []string{"show", "sound", "menu", "item", "glance"}
 
 // hotkey is one key with its modifiers.
 type hotkey struct {
 	Ctrl, Alt, Shift, Cmd bool
-	Key                   string // "A"–"Z", "0"–"9", "F1"–"F24"
+	Key                   string // "A"–"Z", "0"–"9", "F1"–"F24", soloKeys
 }
+
+// soloKeys may stand alone, like the F-keys (nixny, 29.12.: more freedom, as in Discord). Nobody writes with them, except
+// numbers on the number pad: such a key is then missing there, and the page says so. Left and right belong to the game. A Mac lets no app see the
+// mouse's other buttons just like that, and has no Pause and no Scroll Lock.
+var soloKeys = []string{"Insert", "Delete", "Home", "End", "PageUp", "PageDown", "Pause", "ScrollLock", "Mouse3", "Mouse4", "Mouse5",
+	"Num0", "Num1", "Num2", "Num3", "Num4", "Num5", "Num6", "Num7", "Num8", "Num9", "NumAdd", "NumSubtract", "NumMultiply", "NumDivide", "NumDecimal"}
+
+func (k hotkey) solo() bool  { return slices.Contains(soloKeys, k.Key) }
+func (k hotkey) mouse() bool { return strings.HasPrefix(k.Key, "Mouse") }
 
 func (k hotkey) String() string {
 	var parts []string
@@ -61,8 +72,14 @@ func parseHotkey(s string) (hotkey, error) {
 			}
 			continue
 		}
+		solo := slices.IndexFunc(soloKeys, func(s string) bool { return strings.EqualFold(s, p) })
 		p = strings.ToUpper(p)
 		switch {
+		case solo >= 0:
+			p = soloKeys[solo]
+			if runtime.GOOS == "darwin" && (strings.HasPrefix(p, "Mouse") || p == "Pause" || p == "ScrollLock") {
+				return k, errHotkey
+			}
 		case len(p) == 1 && (p[0] >= 'A' && p[0] <= 'Z' || p[0] >= '0' && p[0] <= '9'):
 		case len(p) >= 2 && p[0] == 'F':
 			n, err := strconv.Atoi(p[1:])
@@ -74,7 +91,7 @@ func parseHotkey(s string) (hotkey, error) {
 		}
 		k.Key = p
 	}
-	if k.Key == "" || k.Key[0] != 'F' && !(k.Ctrl || k.Alt || k.Shift || k.Cmd) {
+	if k.Key == "" || !k.solo() && (len(k.Key) == 1) && !(k.Ctrl || k.Alt || k.Shift || k.Cmd) {
 		return k, errHotkey
 	}
 	if k.Cmd && runtime.GOOS != "darwin" {
@@ -86,16 +103,16 @@ func parseHotkey(s string) (hotkey, error) {
 	return k, nil
 }
 
-// defaultHotkeys are the keys without a choice of the player: Shift+F8/F9/F10 and F7; on a Mac ⌘⌥O/M/P/K, because the
+// defaultHotkeys are the keys without a choice of the player: Shift+F8/F9/F10, F7 and F6; on a Mac ⌘⌥O/M/P/K/G, because the
 // F-keys of a MacBook need fn there (the Mac version also takes Shift+F8 … while the keys are the default).
 func defaultHotkeys() map[string]string {
 	if runtime.GOOS == "darwin" {
-		return map[string]string{"show": "Alt+Cmd+O", "sound": "Alt+Cmd+M", "menu": "Alt+Cmd+P", "item": "Alt+Cmd+K"}
+		return map[string]string{"show": "Alt+Cmd+O", "sound": "Alt+Cmd+M", "menu": "Alt+Cmd+P", "item": "Alt+Cmd+K", "glance": "Alt+Cmd+G"}
 	}
-	if sideName != "" { // the installed app beside it has the others; it knows no key for an item
-		return map[string]string{"show": "Ctrl+Shift+F8", "sound": "Ctrl+Shift+F9", "menu": "Ctrl+Shift+F10", "item": "Shift+F7"}
+	if sideName != "" { // the installed app beside it has the others; it knows no key for an item or the glance
+		return map[string]string{"show": "Ctrl+Shift+F8", "sound": "Ctrl+Shift+F9", "menu": "Ctrl+Shift+F10", "item": "Shift+F7", "glance": "Shift+F6"}
 	}
-	return map[string]string{"show": "Shift+F8", "sound": "Shift+F9", "menu": "Shift+F10", "item": "Shift+F7"}
+	return map[string]string{"show": "Shift+F8", "sound": "Shift+F9", "menu": "Shift+F10", "item": "Shift+F7", "glance": "Shift+F6"}
 }
 
 // hotkeysNow are the keys in use: the player's choice, else the default. A default the player gave to something else

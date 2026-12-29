@@ -45,6 +45,25 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       await q;
       eq(asked('POST', '/api/server').length, 2, 'after going back');
     },
+    'overlay keys: a side button of the mouse and the number pad can be chosen, a click stays a click': async () => {
+      await at({ platform: 'windows', overlay: true, overlay_look: { keys: { show: 'Shift+F8', glance: 'Ctrl+PageUp' } } }, 'ovt');
+      const field = () => doc.getElementById('key-glance');
+      eq(field().textContent, 'Ctrl+' + run("keyWord('PageUp', S.lang)"), 'what the key is called');
+      for (const [more, want] of [[{ type: 'mousedown', button: 3 }, 'Mouse4'], [{ code: 'NumpadAdd', ctrlKey: true }, 'Ctrl+NumAdd'], [{ code: 'Insert' }, 'Insert'], [{ code: 'Numpad7', key: 'Home' }, 'Home']]) {
+        app.calls.length = 0;
+        field().click();
+        await run('refresh()');
+        press('', { type: 'mousedown', button: 0 });
+        press('Shift', { code: 'ShiftLeft', shiftKey: true });
+        eq(run('S.recKey'), 'glance', 'still waits');
+        press('', more);
+        await until(() => asked('POST', '/api/settings').length, want);
+        eq(asked('POST', '/api/settings')[0][2], { hotkeys: { glance: want } }, 'sent');
+        eq(run('S.recKey'), '', 'chosen');
+        if (more.type) ok(press('', { type: 'mouseup', button: 3 }).defaultPrevented, 'the button leafs back');
+        ok(!press('', { type: 'mouseup', button: 0 }).defaultPrevented, 'a click no longer ends a slider');
+      }
+    },
     'wizard: the overlay keys are a page of their own, and each one pressed gets its check': async () => {
       const keys = { show: 'Alt+Cmd+O', sound: 'Alt+Cmd+M', menu: 'Alt+Cmd+P' }, used = { show: 0, sound: 2, menu: 3 };
       await at({ overlay: true, overlay_look: { keys } }, 'ueb', { 'GET /api/overlay/menu': () => ({ used: { ...used } }) });

@@ -264,7 +264,7 @@ func TestSideBuild(t *testing.T) {
 		t.Errorf("%+v %v", set, err)
 	}
 	a := testApp(t) // the menu's "all to default" keeps it silent and in its corner
-	a.menu = overlayMenu{Open: true, Fold: "settings", Row: slices.Index(menuRows, "defaults")}
+	a.menu = overlayMenu{Open: true, Row: slices.Index(menuRows, "defaults")}
 	if a.menuKey("enter"); !a.set.OverlayMuted || a.set.OverlayCorner != "tl" {
 		t.Errorf("%v %q", a.set.OverlayMuted, a.set.OverlayCorner)
 	}
@@ -906,19 +906,19 @@ func TestBuildPictures(t *testing.T) {
 func TestGlance(t *testing.T) {
 	a := testApp(t)
 	a.set.Overlay = true
-	a.hotkey(hotkeyMenuID)
+	a.hotkey(hotkeyGlanceID)
 	keys := func(names string) string {
 		for k := range strings.FieldsSeq(names) {
 			a.menuKey(k)
 		}
-		return menuRows[a.menu.Row] + " " + a.menu.Fold
+		return glanceFold[a.menu.Row] + " " + a.menu.Fold
 	}
 	for _, c := range [][2]string{
-		{"up", "settings settings"},
-		{"up enter", "item item"},
-		{"down down", "dashboard item"}, // the settings are folded in: past their rows
-		{"up up up up enter", "build build"},
-		{"right right", "build build"},
+		{"", "build build"}, // the first time: the build
+		{"up", "item build"},
+		{"enter", "item item"},
+		{"down", "build item"},
+		{"enter right right", "build build"},
 		{"down left", "prices build"}, // another row's arrow folds nothing in
 		{"right", "prices prices"},
 		{"left", "prices "},
@@ -927,16 +927,32 @@ func TestGlance(t *testing.T) {
 			t.Errorf("%s: %q, want %q", c[0], got, c[1])
 		}
 	}
-	reopen := func() { a.hotkey(hotkeyMenuID); a.hotkey(hotkeyMenuID) }
-	if reopen(); a.menu.Fold != "" || a.menu.Row != 0 {
+	reopen := func() { a.hotkey(hotkeyGlanceID); a.hotkey(hotkeyGlanceID) }
+	if reopen(); !a.menu.Open || a.menu.Fold != "" || a.menu.Row != 0 {
 		t.Errorf("all folded in: %+v", a.menu)
 	}
 	keys("enter")
-	if reopen(); a.menu.Fold != "build" || a.menu.Row != 0 || a.menu.Page != 2 {
+	if reopen(); a.menu.Fold != "build" || a.menu.Page != 2 {
 		t.Errorf("opened again: %+v", a.menu)
 	}
 	if keys("right"); a.menu.Page != 0 {
 		t.Errorf("after the last page: %+v", a.menu)
+	}
+	a.tryUntil = time.Now().Add(time.Minute) // the assistant's page: the menu's key counts, also with the glance open
+	if a.hotkey(hotkeyMenuID); a.menuUsed.Menu != 1 || !a.menu.Open || a.menu.Glance || !a.menu.try {
+		t.Errorf("tried out over the glance: %+v %+v", a.menuUsed, a.menu)
+	}
+	a.tryUntil = time.Time{}
+	a.hotkey(hotkeyGlanceID)
+	// One window, two cards: the other's key changes over, its own closes.
+	if a.hotkey(hotkeyMenuID); !a.menu.Open || a.menu.Glance || a.menu.Fold != "" {
+		t.Errorf("over to the settings: %+v", a.menu)
+	}
+	if a.hotkey(hotkeyGlanceID); !a.menu.Open || !a.menu.Glance || a.menu.Fold != "build" {
+		t.Errorf("back to the glance: %+v", a.menu)
+	}
+	if a.hotkey(hotkeyGlanceID); a.menu.Open {
+		t.Errorf("its own key did not close it: %+v", a.menu)
 	}
 	get := func(what string) string {
 		b, _ := json.Marshal(a.handleGlance(nil, httptest.NewRequest("GET", "/api/glance?what="+what, nil)))

@@ -116,12 +116,12 @@ const look = () => doc.getElementById('main').textContent;
 const said = () => { const b = doc.getElementById('ban'); return b.classList.contains('on') ? b.textContent : ''; };
 const T = (k, v) => run('t')(k, v);
 const button = (text, root = doc.body) => root.querySelectorAll('button').find((b) => b.textContent.includes(text) && b.isConnected);
-// press is a key on the keyboard: it goes to where the focus is and up to the document. A Tab nobody takes leaves the
+// press is a key on the keyboard, or with type 'mousedown' a button of the mouse: it goes to where the focus is and up to the document. A Tab nobody takes leaves the
 // dialog, as in the Mac's window, which goes past every button.
 function press(key, more) {
   let stop = false;
   const e = { type: 'keydown', key, code: '', target: doc.activeElement, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() { stop = true; }, ...more };
-  const top = (capture) => { for (const [f, c] of doc.on.keydown || []) if (c === capture) f(e); };
+  const top = (capture) => { for (const [f, c] of doc.on[e.type] || []) if (c === capture) f(e); };
   top(true);
   for (let p = doc.activeElement; p && !stop; p = p.parentElement) p.dispatchEvent(e);
   if (!stop) top(false);
@@ -154,6 +154,7 @@ let now = ''; // a test that waits for ever ends the program: that is no success
 process.on('exit', () => { if (now) { console.log('FAIL  ' + now + ': waits for ever'); process.exitCode = 1; } });
 (async () => {
   app.state = base();
+  if (fs.existsSync(path.join(web, 'keys.js'))) run(fs.readFileSync(path.join(web, 'keys.js'), 'utf8'));
   run(fs.readFileSync(file, 'utf8'));
   await until(() => tickers.some((x) => x[1] === 2000), 'the page');
   const only = process.argv[3];

@@ -28,3 +28,6 @@ html.addon .ban{background:linear-gradient(180deg,#2B1A58,#180C35)}
 .addon .einl>.mk{background:var(--fill);color:#fff}
 .addon input[type=range]:not(:focus-visible)::-webkit-slider-thumb{box-shadow:0 0 0 3px rgba(145,96,242,.5),0 2px 6px rgba(0,0,0,.45)}
 .addon input[type=range]:not(:focus-visible):hover::-webkit-slider-thumb{box-shadow:0 0 0 5px rgba(145,96,242,.45),0 2px 6px rgba(0,0,0,.45)}
+/* „Overlay & Töne“: die zwei Tasten der Erweiterungen in einer eigenen Reihe. */
+.keys.addon{margin-top:12px}.keys.addon .keyf.rec,.keys.addon .keyf.rec:hover{box-shadow:0 0 18px rgba(145,96,242,.45)}
+@media (min-width:901px){.keys.addon{grid-template-columns:repeat(2,1fr)}}

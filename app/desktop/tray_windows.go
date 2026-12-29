@@ -11,7 +11,11 @@ import (
 	"runtime"
 	"strconv"
 	"sync"
+	"sync/atomic"
+	"time"
 	"unsafe"
+
+	"poecrew/app/core"
 
 	"golang.org/x/sys/windows"
 )
@@ -176,7 +180,7 @@ func showRunningApp() bool {
 }
 
 // Global keys (design, „Overlay & Töne“; the player may choose others, hotkeys.go): Shift+F8 shows or hides the
-// overlay, Shift+F9 switches its sound, Shift+F10 opens its menu. They reach the app wherever the focus is, also in
+// overlay, Shift+F9 switches its sound, Shift+F10 opens its menu, Shift+F6 the glance. They reach the app wherever the focus is, also in
 // the game. A key another program holds is reported once on the overlay.
 const (
 	wmHotkey    = 0x0312
@@ -219,6 +223,60 @@ func init() {
 	}
 }
 
+// winKeyCodes are the virtual key codes of soloKeys (hotkeys.go).
+var winKeyCodes = map[string]uintptr{"Insert": 0x2D, "Delete": 0x2E, "Home": 0x24, "End": 0x23, "PageUp": 0x21, "PageDown": 0x22, "Pause": 0x13, "ScrollLock": 0x91,
+	"Mouse3": 0x04, "Mouse4": 0x05, "Mouse5": 0x06,
+	"Num0": 0x60, "Num1": 0x61, "Num2": 0x62, "Num3": 0x63, "Num4": 0x64, "Num5": 0x65, "Num6": 0x66, "Num7": 0x67, "Num8": 0x68, "Num9": 0x69,
+	"NumAdd": 0x6B, "NumSubtract": 0x6D, "NumMultiply": 0x6A, "NumDivide": 0x6F, "NumDecimal": 0x6E}
+
+// Windows has no hotkeys for the mouse. A hook would sit in the way of every movement in the game, so the app only looks
+// whether the chosen button is down, and only while one is chosen. The game gets the button as well. In
+// other programs it stays what it is there ("back" in a browser): it counts only while the game is in front, or on the
+// assistant's page that tries the keys out.
+type mouseKey struct {
+	id, mods, vk uintptr
+	down         bool
+}
+
+var (
+	pGetAsyncKeyState = user32.NewProc("GetAsyncKeyState")
+	mouseRun          atomic.Int64 // the run of watchMouse that counts
+)
+
+func (a *app) mouseCounts() bool {
+	a.mu.Lock()
+	try := a.trying()
+	a.mu.Unlock()
+	focused, _ := core.GameFocused()
+	return try || focused
+}
+
+func watchMouse(a *app, hwnd uintptr, run int64, keys []mouseKey) {
+	state := func(vk, bits uintptr) bool { r, _, _ := pGetAsyncKeyState.Call(vk); return r&bits != 0 }
+	pressed := func(vk uintptr) bool { return state(vk, 0x8001) } // is down, or was since the last look
+	for i := range keys {
+		keys[i].down = pressed(keys[i].vk) // the press that chose it does not count
+	}
+	for ; mouseRun.Load() == run; time.Sleep(20 * time.Millisecond) {
+		for i := range keys {
+			k := &keys[i]
+			was := k.down
+			if k.down = pressed(k.vk); !k.down || was {
+				continue
+			}
+			mods := uintptr(0)
+			for _, m := range [][2]uintptr{{0x12, 0x0001}, {0x11, 0x0002}, {0x10, modShift}} { // VK_MENU, VK_CONTROL, VK_SHIFT
+				if state(m[0], 0x8000) {
+					mods |= m[1]
+				}
+			}
+			if mods == k.mods && a.mouseCounts() {
+				pPostMessageW.Call(hwnd, wmHotkey, k.id, 0)
+			}
+		}
+	}
+}
+
 // winKey turns a key as the app writes it into Windows' modifiers and virtual key code.
 func winKey(k hotkey) (mods, vk uintptr) {
 	if k.Alt {
@@ -229,6 +287,9 @@ func winKey(k hotkey) (mods, vk uintptr) {
 	}
 	if k.Shift {
 		mods |= modShift
+	}
+	if vk := winKeyCodes[k.Key]; vk != 0 {
+		return mods, vk
 	}
 	if k.Key[0] == 'F' && len(k.Key) > 1 {
 		n, _ := strconv.Atoi(k.Key[1:])
@@ -245,6 +306,7 @@ func registerHotkeys(a *app, hwnd uintptr) {
 	if !menu { // closed by the app itself (menuOver)
 		menuKeys(hwnd, false)
 	}
+	var mouse []mouseKey
 	for i, name := range hotkeyNames {
 		id := uintptr(hotkeyShowID + i)
 		pUnregisterHotKey.Call(hwnd, id)
@@ -253,10 +315,17 @@ func registerHotkeys(a *app, hwnd uintptr) {
 			continue
 		}
 		mods, vk := winKey(k)
+		if k.mouse() {
+			mouse = append(mouse, mouseKey{id: id, mods: mods, vk: vk})
+			continue
+		}
 		if r, _, err := pRegisterHotKey.Call(hwnd, id, mods|modNoRepeat, vk); r == 0 {
 			log.Printf("hotkey %s: %v", k, err)
 			a.cards.push(overlayEvent{Kind: "error", Key: "hotkey", Arg: k.String()})
 		}
+	}
+	if run := mouseRun.Add(1); len(mouse) > 0 {
+		go watchMouse(a, hwnd, run, mouse)
 	}
 }
 
@@ -284,7 +353,7 @@ func trayProc(hwnd, msg, wp, lp uintptr) uintptr {
 		return 0
 	case msg == wmHotkey:
 		switch id := int(wp); {
-		case id == hotkeyMenuID:
+		case id == hotkeyMenuID || id == hotkeyGlanceID:
 			a.hotkey(id)
 			a.mu.Lock()
 			open := a.menu.Open

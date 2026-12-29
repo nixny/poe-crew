@@ -1,32 +1,46 @@
-// What the overlay menu's first rows fold out to (glance.go): the build, prices, the item checked last. So the player
+// The glance, a card of its own over the game (glance.go): the build, prices, the item checked last. So the player
 // never has to leave the game for a look. The app holds the keys and says which row is open and at which page.
 'use strict';
 
-const G = { data: {}, at: {}, busy: {}, pics: {}, v: 0 }; // v goes up with everything new: only then the menu is drawn again
-const GLANCE = { build: 'verteilen', prices: 'muenzen', item: 'suche', settings: 'zahnrad' }; // the rows that fold, with their sign
+const G = { data: {}, at: {}, busy: {}, pics: {}, wait: [], loads: 0, v: 0, n: {} }; // v goes up with everything new: only then the menu is drawn again
+const GLANCE = { build: 'verteilen', prices: 'muenzen', item: 'suche' }; // the rows, with their sign
 const GLANCE_FOR = { head: 3e4, build: 3e4, prices: 6e4, item: 2000 }; // how long an answer stands while the menu is open, in ms
 
 const glanceAsk = (path) => fetch('/api/' + path, { headers: { 'X-PoeCrew-UI': SECRET } });
 
 // glanceOf returns what is known for a row ("head": what stands on the closed rows), and asks the app for it.
 function glanceOf(what) {
-  if (!what || what === 'settings') return null;
+  if (!what) return null;
   if (!G.busy[what] && Date.now() - (G.at[what] || 0) > GLANCE_FOR[what]) {
     G.busy[what] = true;
     glanceAsk('glance?what=' + what).then((r) => r.json()).catch(() => ({ error: 'app.unreachable' })).then((d) => {
       G.at[what] = Date.now(); G.busy[what] = false;
-      if (JSON.stringify(d) !== JSON.stringify(G.data[what])) { if (what === 'build') delete G.data.tree; G.data[what] = d; G.v++; }
+      if (what === 'head' && !d.div && G.data.head) d.div = G.data.head.div; // just being fetched: the last known rate stays
+      if (JSON.stringify(d) !== JSON.stringify(G.data[what])) { if (what === 'build') delete G.data.tree; G.data[what] = d; G.v++; G.n[what] = G.v; if (what === 'item' || what === 'prices') G.at.head = 0; }
     });
   }
   return G.data[what] || null;
 }
-function glanceOver() { G.data = {}; G.at = {}; } // the menu is closed: the next time it shows what is so then
+function glanceOver() { G.data = {}; G.at = {}; G.box = null; for (const p in G.pics) if (G.pics[p].none) delete G.pics[p]; } // the menu is closed: the next time it shows what is so then
 
+// glanceLoad gets a picture, two at a time: a browser has six lines to the app, and on a slow one to the pictures all
+// would wait, the keys of this card with them. What failed is not asked for again until the card is opened anew.
+function glanceLoad(pic) {
+  if (G.pics[pic]) return G.pics[pic].url;
+  const p = G.pics[pic] = { none: false };
+  p.url = new Promise((done) => G.wait.push(() => glanceAsk('art?p=' + encodeURIComponent(pic)).then((r) => (r.ok ? r.blob() : null))
+    .then((b) => (b ? URL.createObjectURL(b) : '')).catch(() => '').then((url) => { p.none = !url; if (!url && !document.getElementById('omenu')) delete G.pics[pic]; done(url); })));
+  glanceNext();
+  return p.url;
+}
+function glanceNext() {
+  if (G.loads >= 2 || !G.wait.length) return;
+  G.loads++;
+  G.wait.shift()().then(() => { G.loads--; glanceNext(); });
+}
 function glancePic(pic, cls) {
   const box = el('span', 'qpic ' + (cls || ''));
-  if (!pic) return box;
-  G.pics[pic] = G.pics[pic] || glanceAsk('art?p=' + encodeURIComponent(pic)).then((r) => (r.ok ? r.blob() : null)).then((b) => (b ? URL.createObjectURL(b) : '')).catch(() => '');
-  G.pics[pic].then((url) => { if (!url) { delete G.pics[pic]; return; } const img = el('img', ''); img.alt = ''; img.src = url; box.append(img); });
+  if (pic) glanceLoad(pic).then((url) => { if (!url) return; const img = el('img', ''); img.alt = ''; img.src = url; box.append(img); });
   return box;
 }
 
@@ -44,48 +58,69 @@ function glanceBuild(b, page) {
 }
 
 function glanceGear(b) {
+  if (!b.gear.length) return [el('p', 'qlater', t('builds.no_gear'))];
+  const pieceName = (g) => { const k = 'builds.s_' + g.slot.toLowerCase(), s = t(k); return g.name || (s === k ? g.slot : s); };
   const doll = el('div', 'qdoll'), later = b.gear.filter((g) => b.level && g.span[0] > b.level && !/2$/.test(g.slot.replace(/^Ring2$/, ''))).sort((x, y) => x.span[0] - y.span[0]);
-  const place = (id, all) => {
-    const now = all.filter((g) => glanceHolds(g, b.level)).pop(), g = now || all[0], box = glancePic(g && g.pic, 'q-' + id.toLowerCase() + (!g ? ' none' : now ? '' : ' later'));
+  const place = (id, all) => { // what holds now, else the next to come, else the last
+    all.sort((x, y) => x.span[0] - y.span[0]);
+    const now = all.filter((g) => glanceHolds(g, b.level)).pop(), g = now || all.find((x) => x.span[0] > b.level) || all[all.length - 1], box = glancePic(g && g.pic, 'q-' + id.toLowerCase() + (!g ? ' none' : now ? '' : ' later'));
     doll.append(box);
   };
   for (const id of DOLL) place(id, b.gear.filter((g) => g.slot === id));
-  const small = b.gear.filter((g) => /^(Flask|Charm)/.test(g.slot));
-  for (let i = 0; i < 5; i++) place('small' + (i + 1), small[i] ? [small[i]] : []);
+  ['Flask1:0', 'Flask1:1', 'Charm1:0', 'Charm1:1', 'Charm1:2'].forEach((id, i) => place('small' + (i + 1), b.gear.filter((g) => g.slot + ':' + g.x === id)));
   const wrap = el('div', 'qgear'), side = el('div', 'qside');
   wrap.append(doll);
-  if (later.length) {
-    side.append(el('h4', '', t('glance.next')));
-    for (const g of later.slice(0, 4)) { const row = el('div', 'qnext'); row.append(el('b', '', g.name), el('small', '', t('glance.from', { n: g.span[0] }))); side.append(row); }
-  } else {
-    side.append(el('h4', '', t('glance.wear')));
-    for (const g of b.gear.filter((g) => DOLL.includes(g.slot) && glanceHolds(g, b.level)).slice(0, 7)) side.append(el('div', 'qnext one', g.name));
-  }
+  const worn = b.gear.filter((g) => DOLL.includes(g.slot) && glanceHolds(g, b.level));
+  if (later.length || worn.length) side.append(el('h4', '', t(later.length ? 'glance.next' : 'glance.wear')));
+  side.append(...glanceList('', (later.length ? later : worn).map((g) => {
+    if (!later.length) return el('div', 'qnext one', pieceName(g));
+    const row = el('div', 'qnext'); row.append(el('b', '', pieceName(g)), el('small', '', t('glance.from', { n: g.span[0] }))); return row;
+  })));
   wrap.append(side);
   return [wrap];
 }
 
 function glanceSkills(b) {
-  const list = el('div', 'qskills'), later = b.skills.filter((s) => b.level && s.span[0] > b.level).sort((x, y) => x.span[0] - y.span[0]);
-  for (const s of b.skills.filter((s) => glanceHolds(s, b.level)).slice(0, 7)) {
+  if (!b.skills.length) return [el('p', 'qlater', t('builds.no_skills'))];
+  const level = b.level ? Math.min(b.level, Math.max(...b.skills.map((s) => s.span[1]))) : 0; // past the build's end: its last state
+  const later = b.skills.filter((s) => b.level && s.span[0] > b.level).sort((x, y) => x.span[0] - y.span[0]);
+  return [...glanceList('qskills', b.skills.filter((s) => glanceHolds(s, level)).map((s) => {
     const row = el('div', 'qskill'), say = el('div', '');
-    say.append(el('b', '', s.name), el('small', '', (s.supports || []).filter((x) => glanceHolds(x, b.level)).map((x) => x.name).join(' · ')));
+    say.append(el('b', '', s.name), el('small', '', (s.supports || []).filter((x) => glanceHolds(x, level)).map((x) => x.name).join(' · ')));
     row.append(glancePic(s.pic, 'gem'), say);
-    list.append(row);
+    return row;
+  })), later.length ? el('p', 'qlater', t('glance.next') + ': ' + later.slice(0, 3).map((s) => s.name + ' ' + t('glance.from', { n: s.span[0] })).join(', ')) : ''];
+}
+
+// glanceList is a list that glanceFit may shorten, and the line that says how many more there are.
+function glanceList(cls, rows) {
+  const list = el('div', (cls + ' qlist').trim()), more = el('p', 'qlater qmore');
+  list.append(...rows);
+  list.all = rows.length;
+  more.hidden = true;
+  return [list, more];
+}
+// glanceFit: over the game nothing can be scrolled. What has no room is taken from the end of the list, and counted.
+function glanceFit(box) {
+  const list = box.querySelector('.qlist'), more = box.querySelector('.qmore');
+  while (list && list.children.length > 1 && box.scrollHeight > box.clientHeight + 1) {
+    list.lastChild.remove();
+    more.textContent = t('glance.more', { n: list.all - list.children.length });
+    more.hidden = false;
   }
-  return [list, later.length ? el('p', 'qlater', t('glance.next') + ': ' + later.slice(0, 3).map((s) => s.name + ' ' + t('glance.from', { n: s.span[0] })).join(', ')) : ''];
 }
 
 function glanceTree(b) {
+  const lost = b.lost ? el('p', 'qlater', t('builds.lost', { n: b.lost })) : '';
+  if (b.lost >= b.points.length) return [lost || el('p', 'qlater', t('builds.no_points'))];
   const tree = G.data.tree;
   if (!tree) { glanceNeedTree(b); return [el('div', 'qwait', '…')]; }
   const taken = new Set(b.points.filter((p) => glanceHolds(p, b.level)).map((p) => tree.at.get(p.id)).filter((i) => i !== undefined));
-  const cv = el('canvas', 'qtree'), big = treeBig(tree, taken), list = el('div', 'qbig');
+  const cv = el('canvas', 'qtree'), big = treeBig(tree, taken);
   const paint = () => { if (cv.clientWidth) paintTree(cv, tree, taken, fitTree(tree, taken, cv.clientWidth, cv.clientHeight, 700), -1, 9); };
   requestAnimationFrame(paint);
   treeSheet(tree, paint);
-  for (const n of big.slice(0, 12)) { const row = el('span', ''); row.append(treePic(tree, n, 26), el('b', '', n[4])); list.append(row); }
-  return [cv, list, big.length > 12 ? el('p', 'qlater', t('glance.more', { n: big.length - 12 })) : ''];
+  return [cv, ...glanceList('qbig', big.map((n) => { const row = el('span', ''); row.append(treePic(tree, n, 26), el('b', '', n[4])); return row; })), lost];
 }
 
 // glanceNeedTree fetches the tree and the code that draws it: only for the one who looks at this page.
@@ -102,7 +137,7 @@ function glanceNeedTree(b) {
 function glancePrices(d) {
   const table = el('div', 'qrates');
   for (const x of d.rows) { // what others are counted in stands in exalted orbs
-    const worth = /\/(CurrencyModValues|CurrencyRerollRare)$/.test(x.id) ? worthNum(x.ex, langNow) + ' Ex' : worthOf(x.ex, d, langNow), c = x.change;
+    const worth = itemWorth({ ...d, ex: x.ex }, 1, langNow), c = x.change;
     table.append(el('span', '', x.name), el('b', '', worth), el('small', ('kurs ' + (c > 0 ? 'up' : c < 0 ? 'down' : '')).trim(), c === undefined || c === null ? '–' : signedPct(c, langNow, true)));
   }
   return [table, el('p', 'qlater', t('glance.since'))];
@@ -130,4 +165,27 @@ function glanceBox(what, page) {
   else if (what === 'build' && !d.name) box.append(el('p', 'qlater', t('glance.no_build')));
   else box.append(...{ build: () => glanceBuild(d, page), prices: () => glancePrices(d), item: () => glanceItem(d) }[what]().filter(Boolean));
   return box;
+}
+
+// drawGlance draws the card into the menu's box (overlay.js drawMenu). What is folded out stays the same element while
+// only the choice moves: else its pictures and the tree were made again at every key, and it blinked.
+function drawGlance(box, m) {
+  const head = glanceOf('head') || {}, open = GLANCE_ROWS.includes(m.fold) ? m.fold : '';
+  const item = ((open === 'item' && G.data.item) || head).item, div = ((open === 'prices' && G.data.prices) || head).div || head.div;
+  const val = { build: head.level ? t('glance.level', { n: head.level }) : '', prices: div ? '1 Div = ' + worthNum(div, langNow) + ' Ex' : '',
+    item: item && item.ex > 0 ? itemWorth(item, item.stack || 1, langNow) : '' };
+  const place = JSON.stringify([open, m.page || 0]), is = JSON.stringify([place, langNow, G.n[open], !!G.data.tree, look.keys, innerWidth, innerHeight]);
+  let fold = null;
+  if (open && G.box && G.box.is === is) { fold = G.box; fold.classList.remove('new'); }
+  else if (open) { fold = glanceBox(open, m.page || 0); fold.is = is; if (!G.box || G.box.place !== place) fold.classList.add('new'); fold.place = place; }
+  const fresh = fold && fold !== G.box;
+  G.box = fold;
+  const rows = GLANCE_ROWS.map((r, i) => {
+    const row = el('div', 'omr fold ad' + (i === m.row ? ' on' : '') + (r === open ? ' open' : ''));
+    row.append(icon(GLANCE[r]), el('span', '', t('overlay.menu.' + r)), el('b', '', val[r]), icon('runter', 'chev'));
+    return r === open ? [row, fold] : row;
+  });
+  const on = GLANCE_ROWS[m.row], help = open !== on ? 'keys_open' : on === 'build' ? 'keys_pages' : 'keys_shut';
+  box.replaceChildren(el('div', 'omh', t('glance.title')), ...rows.flat(), el('div', 'omf', t('overlay.menu.' + help)));
+  if (fresh) glanceFit(fold);
 }

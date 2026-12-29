@@ -27,7 +27,7 @@ function signedPct(c, lang, short) {
 const trendCls = (c) => (c >= 0.05 ? 'up' : c <= -0.05 ? 'down' : '');
 // trendWorth writes a point of an answer's trend in the money of today, or in what it is measured in if today's rate is
 // not known (a league without a trade in divine orbs this hour).
-const trendWorth = (p, x, lang) => (x.trend.in === 'ex' ? worthNum(p, lang) + ' Ex' : x.div > 0 ? worthOf(p * x.div, x, lang) : worthNum(p, lang) + ' Div');
+const trendWorth = (p, x, lang) => (x.trend.in === 'ex' ? worthNum(p, lang) + ' Ex' : x.div > 0 ? worthOf(p * x.div, { div: x.div, chaos: x.ex === x.chaos ? 0 : x.chaos }, lang) : worthNum(p, lang) + ' Div');
 // trendLine draws the last days as a line with a dot at its end (trend.go). A day without a price is bridged. label(p, i)
 // gives a day its text under the mouse; without it nothing can be pointed at (the overlay).
 function trendLine(trend, w, height, label) {

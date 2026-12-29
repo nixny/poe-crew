@@ -70,7 +70,7 @@ type Settings struct {
 	PriceLeague   string `json:"price_league,omitempty"`
 	BuildDir      string `json:"build_dir,omitempty"`
 	BuildOpen     string `json:"build_open,omitempty"` // the build looked at last
-	MenuFold      string `json:"menu_fold,omitempty"`  // the overlay menu's row that was folded out last ("": settings, "-": none)
+	MenuFold      string `json:"menu_fold,omitempty"`  // the glance's row that was folded out last ("-": none)
 	DiscordStatus bool   `json:"discord_status,omitempty"`
 	// LastChar is the character of the last level-up in the game log, for the profile banner of the app window.
 	LastChar *CharSeen `json:"last_char,omitempty"`

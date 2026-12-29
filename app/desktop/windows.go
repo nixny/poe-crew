@@ -274,17 +274,23 @@ func (a *app) hotkey(id int) {
 		a.set.OverlayHidden = !a.set.OverlayHidden
 	case hotkeySoundID:
 		a.set.OverlayMuted = !a.set.OverlayMuted
-	case hotkeyMenuID:
+	case hotkeyMenuID, hotkeyGlanceID:
+		glance := id == hotkeyGlanceID
+		if glance && a.trying() {
+			a.mu.Unlock()
+			return // the assistant's page tries out the settings
+		}
 		// Only where its window can come: open without one, it held the arrow keys, Enter and Esc of the whole computer,
 		// also in the game's chat, and nothing on the screen said why.
-		if !a.menu.Open && a.trying() { // the key works, also where no menu can come: the assistant waits for it
+		if a.trying() && (!a.menu.Open || a.menu.Glance) { // the key works, also where no menu can come: the assistant waits for it
 			a.menuUsed.Menu++
 		}
-		a.menu = overlayMenu{Open: !a.menu.Open && a.set.Overlay && (runtime.GOOS != "windows" || webView2Version() != ""), Page: a.menu.Page}
-		a.menu.unfold(a.set.MenuFold)
+		a.menu = overlayMenu{Glance: glance, Open: !(a.menu.Open && a.menu.Glance == glance) && a.set.Overlay && (runtime.GOOS != "windows" || webView2Version() != ""), Page: a.menu.Page}
+		if glance {
+			a.menu.unfold(a.set.MenuFold)
+		}
 		if a.menu.Open && a.trying() {
 			a.menu.try = true
-			a.menu.unfold("") // what is tried out are the settings
 			a.trySet = *a.set
 		}
 	default:
@@ -309,47 +315,42 @@ func (a *app) menuOver() {
 	}
 }
 
-const hotkeyShowID, hotkeySoundID, hotkeyMenuID, hotkeyItemID = 1, 2, 3, 4
+const hotkeyShowID, hotkeySoundID, hotkeyMenuID, hotkeyItemID, hotkeyGlanceID = 1, 2, 3, 4, 5
 
 // The overlay menu (design: Shift+F10): a card over the stack with rows the arrow keys change. While it is open the
 // app holds ↑ ↓ ← → Enter Esc (so they do not reach the game); the game keeps the focus.
-// Four rows fold out, one at a time: "build", "prices" and "item" to a quick look (glance.go), "settings" to the rows
-// below it. What was open last is open again the next time, so one key is enough for a look.
-var menuRows = []string{"build", "prices", "item", "settings", "volume", "size", "opacity", "sounds", "corner", "defaults", "dashboard", "app"}
-
-const menuFolds, menuSet = 4, 6 // so many rows fold out; so many belong to "settings"
+// The glance (Shift+F6; nixny, 29.12.: "das overlay mit dem der einstellungen trennen") is a card of its own in the same
+// window: its rows fold out, one at a time (glance.go). What was open last is open again the next time, so one key is
+// enough for a look. Only one of the two cards is open: the other's key changes over.
+var (
+	menuRows   = []string{"volume", "size", "opacity", "sounds", "corner", "defaults", "dashboard", "app"}
+	glanceFold = []string{"build", "prices", "item"}
+)
 
 const glancePages = 3 // the build: gear, skills, passive tree
 
 type overlayMenu struct {
-	Open bool           `json:"open"`
-	Row  int            `json:"row"`
-	Fold string         `json:"fold,omitempty"` // the row that is folded out (glance.go)
-	Page int            `json:"page,omitempty"` // the build's page
-	Look map[string]any `json:"look,omitempty"` // opened to try it out: the values to show in it
-	try  bool
+	Open   bool           `json:"open"`
+	Glance bool           `json:"glance,omitempty"` // the glance, not the settings
+	Row    int            `json:"row"`
+	Fold   string         `json:"fold,omitempty"` // the glance's row that is folded out
+	Page   int            `json:"page,omitempty"` // the build's page
+	Look   map[string]any `json:"look,omitempty"` // opened to try it out: the values to show in it
+	try    bool
 }
 
-// unfold opens the menu's part that was open last and puts the choice on it.
-func (m *overlayMenu) unfold(last string) {
-	m.Fold, m.Row = last, 0
-	switch i := slices.Index(menuRows[:menuFolds-1], last); {
-	case last == "-":
-		m.Fold = ""
-	case i >= 0:
-		m.Row = i
-	default:
-		m.Fold, m.Row = "settings", menuFolds // on the volume, as ever
+func (m *overlayMenu) rows() []string {
+	if m.Glance {
+		return glanceFold
 	}
+	return menuRows
 }
 
-// step goes to the next row that is shown: those of the settings only while they are folded out.
-func (m *overlayMenu) step(by int) {
-	for {
-		m.Row = (m.Row + len(menuRows) + by) % len(menuRows)
-		if m.Fold == "settings" || m.Row < menuFolds || m.Row >= menuFolds+menuSet {
-			return
-		}
+// unfold opens the glance's part that was open last ("-": none) and puts the choice on it.
+func (m *overlayMenu) unfold(last string) {
+	m.Row = max(slices.Index(glanceFold, last), 0)
+	if m.Fold = glanceFold[m.Row]; last == "-" {
+		m.Fold = ""
 	}
 }
 
@@ -395,9 +396,10 @@ func (a *app) menuKey(key string) bool {
 		a.changes.Add(1)
 	}()
 	corner, size, opacity, volume := set.OverlayLook()
+	rows := m.rows()
 	fold := func(open bool) {
 		if m.Fold = ""; open {
-			m.Fold = menuRows[m.Row]
+			m.Fold = rows[m.Row]
 		}
 		if set.MenuFold = m.Fold; !open {
 			set.MenuFold = "-"
@@ -406,9 +408,9 @@ func (a *app) menuKey(key string) bool {
 	step := 0
 	switch key {
 	case "up":
-		m.step(-1)
+		m.Row = (m.Row + len(rows) - 1) % len(rows)
 	case "down":
-		m.step(1)
+		m.Row = (m.Row + 1) % len(rows)
 	case "left":
 		step = -1
 	case "right":
@@ -416,9 +418,9 @@ func (a *app) menuKey(key string) bool {
 	case "esc":
 		m.Open = false
 	case "enter":
-		switch menuRows[m.Row] {
-		case "build", "prices", "item", "settings":
-			fold(m.Fold != menuRows[m.Row])
+		switch rows[m.Row] {
+		case "build", "prices", "item":
+			fold(m.Fold != rows[m.Row])
 		case "sounds":
 			set.OverlayMuted = !set.OverlayMuted
 		case "defaults":
@@ -444,9 +446,9 @@ func (a *app) menuKey(key string) bool {
 		}
 	}
 	if step != 0 {
-		switch menuRows[m.Row] {
-		case "build", "prices", "item", "settings":
-			switch open := m.Fold == menuRows[m.Row]; {
+		switch rows[m.Row] {
+		case "build", "prices", "item":
+			switch open := m.Fold == rows[m.Row]; {
 			case open && m.Fold == "build":
 				m.Page = (m.Page + glancePages + step) % glancePages
 			case step > 0 || open:

@@ -871,12 +871,12 @@ function showExample(key) {
 function ovKey(which) {
   const mac = /Mac/.test(navigator.platform || navigator.userAgent);
   const v = (look.keys || {})[which] || { show: mac ? 'Alt+Cmd+O' : 'Shift+F8', sound: mac ? 'Alt+Cmd+M' : 'Shift+F9', menu: mac ? 'Alt+Cmd+P' : 'Shift+F10' }[which];
-  return keyText(v, mac);
+  return v ? keyText(v, mac) : '';
 }
 function keyText(v, mac = /Mac/.test(navigator.platform || navigator.userAgent)) {
-  if (!mac) return v;
+  if (!mac) return v.split('+').map((p) => keyWord(p, langNow)).join('+');
   const sym = { Ctrl: '⌃', Alt: '⌥', Shift: '⇧', Cmd: '⌘' };
-  return v.split('+').map((p) => sym[p] || p).join('');
+  return v.split('+').map((p) => sym[p] || keyWord(p, langNow)).join('');
 }
 
 // ── Settings from the app (corner, size, opacity, volume; Shift+F8 hides, Shift+F9 mutes) ───────────────────────
@@ -911,10 +911,10 @@ function applyLook(d) {
   drawMenu(d.menu || {});
 }
 
-// drawMenu shows the overlay menu (Shift+F10) over the stack: ↑↓ choose a row, ←→ change it, Enter, Esc closes. Four rows
-// fold out, one at a time (m.fold): three to a quick look (glance.js), "settings" to the rows below it.
-const MENU_ROWS = ['build', 'prices', 'item', 'settings', 'volume', 'size', 'opacity', 'sounds', 'corner', 'defaults', 'dashboard', 'app'];
-const MENU_SET = ['volume', 'size', 'opacity', 'sounds', 'corner', 'defaults'];
+// drawMenu shows the overlay menu (Shift+F10) over the stack: ↑↓ choose a row, ←→ change it, Enter, Esc closes. With
+// m.glance it is the other card instead (Shift+F6): three rows that fold out to a quick look, one at a time (glance.js).
+const MENU_ROWS = ['volume', 'size', 'opacity', 'sounds', 'corner', 'defaults', 'dashboard', 'app'];
+const GLANCE_ROWS = ['build', 'prices', 'item'];
 function drawMenu(m) {
   let box = document.getElementById('omenu');
   const s = stack();
@@ -926,28 +926,23 @@ function drawMenu(m) {
   }
   if (!box) { box = el('div', 'omenu'); box.id = 'omenu'; document.body.appendChild(box); }
   if (!drawMenu.soon) drawMenu.soon = setTimeout(() => { drawMenu.soon = 0; poll(); }, 150); // open: its keys show at once
-  const v = m.look || look, head = glanceOf('head') || {}; // tried out in the assistant (m.look): what the keys change is only shown
-  glanceOf(m.fold);
-  const now = JSON.stringify([m, v.corner, v.size, v.opacity, v.volume, v.muted, look.corner, langNow, G.v]);
+  const v = m.look || look; // tried out in the assistant (m.look): what the keys change is only shown
+  if (m.glance) { glanceOf('head'); glanceOf(m.fold); }
+  const now = JSON.stringify([m, v.corner, v.size, v.opacity, v.volume, v.muted, look.corner, look.keys, langNow, G.v, innerHeight]);
   if (now === drawMenu.was) return;
-  box.className = 'omenu ' + look.corner;
+  box.className = 'omenu ' + look.corner + (m.glance ? ' addon' : '');
   box.lang = langNow; // long names break where the language allows it
   s.classList.add('menuopen');
+  if (m.glance) { drawGlance(box, m); drawMenu.was = now; return; }
+  G.box = null; // coming back, the glance is made anew: what was not on the page could not be painted
   const val = { volume: v.volume + ' %', size: v.size + ' %', opacity: v.opacity + ' %',
-    sounds: t(v.muted ? 'overlay.menu.off' : 'overlay.menu.on'), corner: { tr: '↗', tl: '↖', br: '↘', bl: '↙', tc: '↑', bc: '↓' }[v.corner] || '↗',
-    build: head.level ? t('glance.level', { n: head.level }) : '', prices: head.div ? '1 Div = ' + worthNum(head.div, langNow) + ' Ex' : '',
-    item: head.item && head.item.ex > 0 ? itemWorth(head.item, head.item.stack || 1, langNow) : '', settings: '' };
+    sounds: t(v.muted ? 'overlay.menu.off' : 'overlay.menu.on'), corner: { tr: '↗', tl: '↖', br: '↘', bl: '↙', tc: '↑', bc: '↓' }[v.corner] || '↗' };
   const rows = MENU_ROWS.map((r, i) => {
-    if (MENU_SET.includes(r) && m.fold !== 'settings') return [];
-    const sign = GLANCE[r], open = !!sign && m.fold === r;
-    const row = el('div', 'omr' + (i === m.row ? ' on' : '') + (sign ? ' fold' : '') + (sign && r !== 'settings' ? ' ad' : '') + (open ? ' open' : '') + (MENU_SET.includes(r) ? ' in' : ''));
-    if (sign) row.append(icon(sign));
+    const row = el('div', 'omr' + (i === m.row ? ' on' : ''));
     row.append(el('span', '', t('overlay.menu.' + r)), el('b', '', val[r] !== undefined ? val[r] : 'Enter'));
-    if (sign) row.append(icon('runter', 'chev'));
-    return open && r !== 'settings' ? [row, glanceBox(r, m.page || 0)] : row;
+    return row;
   });
-  const on = MENU_ROWS[m.row], help = !GLANCE[on] ? 'keys' : m.fold !== on ? 'keys_open' : on === 'build' ? 'keys_pages' : 'keys_shut';
-  let foot = el('div', 'omf', t('overlay.menu.' + help, { menu: ovKey('menu') }));
+  let foot = el('div', 'omf', t('overlay.menu.keys', { menu: ovKey('menu') }));
   if (m.look) { // the first time it is opened, in the assistant: how it is used, large
     foot = el('div', 'omg');
     for (const [caps, text] of [['↑ ↓', 'pick'], ['← →', 'change'], ['Enter', 'enter'], ['Esc', 'close']]) {
@@ -956,7 +951,7 @@ function drawMenu(m) {
       foot.append(ks, el('span', '', t('overlay.menu.g_' + text)));
     }
   }
-  box.replaceChildren(el('div', 'omh', t('overlay.menu.title')), ...rows.flat(), foot);
+  box.replaceChildren(el('div', 'omh', t('overlay.menu.title')), ...rows, foot);
   drawMenu.was = now; // drawn: only then
 }
 

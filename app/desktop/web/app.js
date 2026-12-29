@@ -1193,9 +1193,10 @@ function privacyDialog() {
 // keyLabel writes a key as the app keeps it ("Ctrl+Alt+Shift+Cmd+K", hotkeys.go) the way this system shows keys:
 // ⌃⌥⇧⌘K on a Mac. keyName is the overlay key in use for show, sound or menu (the player's choice or the default).
 function keyLabel(v) {
-  if (!v || (S.state || {}).platform !== 'darwin') return v || '';
+  if (!v) return '';
+  if ((S.state || {}).platform !== 'darwin') return v.split('+').map((p) => keyWord(p, S.lang)).join('+');
   const sym = { Ctrl: '⌃', Alt: '⌥', Shift: '⇧', Cmd: '⌘' };
-  return v.split('+').map((p) => sym[p] || p).join('');
+  return v.split('+').map((p) => sym[p] || keyWord(p, S.lang)).join('');
 }
 // keyCaps is that key as single caps, one per key to hold.
 const keyCaps = (which) => { const v = (((S.state || {}).overlay_look || {}).keys || {})[which] || ''; return v.split('+').filter(Boolean).map(keyLabel); };
@@ -1208,21 +1209,25 @@ document.addEventListener('click', (e) => { if (S.recKey && !(e.target.closest &
 window.addEventListener('blur', recStop);
 
 // Choosing an overlay key: the field waits for a key with its modifiers (Esc stops), then the app takes it.
-document.addEventListener('keydown', async (e) => {
-  if (!S.recKey) return;
+const recTake = async (e) => {
+  if (!S.recKey || e.type === 'mousedown' && !keyOf(e)) return; // left and right: a click as ever
   e.preventDefault();
   e.stopPropagation();
   if (e.key === 'Escape') { S.recKey = ''; refresh(); return; }
-  const c = e.code || '';
-  const key = /^Key[A-Z]$/.test(c) ? c.slice(3) : /^Digit[0-9]$/.test(c) ? c.slice(5) : /^F([1-9]|1[0-9]|2[0-4])$/.test(c) ? c : '';
+  const key = keyOf(e);
   if (!key) return; // a modifier alone: wait for the key itself
   const v = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Cmd'].filter(Boolean).concat(key).join('+');
   const which = S.recKey;
   S.recKey = '';
+  recTake.button = e.type === 'mousedown' ? e.button : -1;
   const r = await api('POST', '/api/settings', { hotkeys: { [which]: v } });
   if (r.error) msg(errText(r.error), true);
   refresh();
-}, true);
+};
+document.addEventListener('keydown', recTake, true);
+document.addEventListener('mousedown', recTake, true);
+// The button just chosen does not leaf back in the app as well when it is let go.
+document.addEventListener('mouseup', (e) => { if (recTake.button === e.button) { e.preventDefault(); recTake.button = -1; } }, true);
 
 // useServer saves a server's address or access code (an access code first asks about Tailscale) and returns what
 // the server offers ({discord}), or null after showing the error. Every way to sign in calls it first,
@@ -3691,11 +3696,13 @@ function apOverlay(st) {
       h('div', { class: 'fld' }, h('label', {}, t('overlay.style')), h('div', { class: 'seg' }, ...[1, 2, 3].map((n) =>
         h('button', { 'aria-pressed': String((st.overlay_style || 3) === n), onclick: () => setSetting({ overlay_style: n }) }, ic('check', 's'), t('overlay.style_n', { n })))))) : '');
   // The keys: a click, then the new key (wish from the Mac test, 21.12., as in version 1).
-  const keys = card('schluessel', 'ovt.g_keys', h('div', { class: 'keys' }, ...[['show', 'ap.key_overlay'], ['sound', 'ap.key_sound'], ['menu', 'ap.key_menu'], ['item', 'ap.key_item']].map(([k, label]) =>
-    h('div', { class: 'fld' }, h('label', { for: 'key-' + k }, t(label)),
+  const keyField = ([k, label]) => h('div', { class: 'fld' }, h('label', { for: 'key-' + k }, t(label)),
       h('button', { type: 'button', id: 'key-' + k, class: 'keyf' + (S.recKey === k ? ' rec' : ''), 'aria-pressed': String(S.recKey === k), onclick: () => { S.recKey = S.recKey === k ? '' : k; refresh(); } },
-        S.recKey === k ? t('overlay.key_press') : keyName(k))))),
-  h('p', { class: 'hlp' }, t('overlay.keys_hint')));
+        S.recKey === k ? t('overlay.key_press') : keyName(k)));
+  // The two keys of the tools have a row of their own, in the tools' colour (addon.css).
+  const keys = card('schluessel', 'ovt.g_keys', h('div', { class: 'keys' }, ...[['show', 'ap.key_overlay'], ['sound', 'ap.key_sound'], ['menu', 'ap.key_menu']].map(keyField)),
+    h('div', { class: 'keys addon' }, ...[['glance', 'ap.key_glance'], ['item', 'ap.key_item']].map(keyField)),
+    h('p', { class: 'hlp' }, t('overlay.keys_hint')));
   // The three buttons one under the other, each as wide as the card (nixny, 23.12.: side by side they were "lost im
   // raum"); the design's field grid stretches them.
   const tryit = card('play', 'ovt.g_try', h('div', { class: 'btns' },

@@ -84,7 +84,7 @@ function draw(...nodes) {
 // keyLabel shows a key as this system does: ⌥⌘K on a Mac.
 function keyLabel(v) {
   const sym = { Ctrl: '⌃', Alt: '⌥', Shift: '⇧', Cmd: '⌘' };
-  return S.mac ? (v || '').split('+').map((p) => sym[p] || p).join('') : v || '';
+  return (v || '').split('+').map((p) => (S.mac && sym[p]) || keyWord(p, S.lang)).join(S.mac ? '' : '+');
 }
 
 // ── Exchange prices ──
@@ -121,7 +121,7 @@ function fillPrices() {
   const d = P.data, rows = priceRows();
   P.body.replaceChildren(...rows.map((x) => h('tr', { class: x.thin ? 'aus' : null },
     h('th', { scope: 'row', title: x.name }, x.name, x.thin ? h('small', {}, t('prices.thin')) : ''),
-    h('td', { class: 'r j' }, worthOf(x.ex, d, S.lang)), changeCell(x), h('td', { class: 'r' }, Math.round(x.units).toLocaleString(local())))));
+    h('td', { class: 'r j' }, itemWorth({ ...d, ex: x.ex }, 1, S.lang)), changeCell(x), h('td', { class: 'r' }, Math.round(x.units).toLocaleString(local())))));
   if (!rows.length) P.body.append(h('tr', {}, h('td', { colspan: 4 }, t('prices.none'))));
 }
 
