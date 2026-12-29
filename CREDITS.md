@@ -9,10 +9,10 @@ Crew (for Path of Exile 2) is not affiliated with or endorsed by Grinding Gear G
 | Stills from Crew's trailer (`docs/img/crew-trailer.jpg`, `website/bilder/kampf.webp`, `website/bilder/trailer.webp`) | the trailer made for Crew by nixny (pictures generated with Higgsfield) | Rechte bei nixny / rights held by nixny; not covered by the code licence |
 | Font Inter | Rasmus Andersson, [rsms.me/inter](https://rsms.me/inter/) | SIL Open Font License 1.1 (`fonts/OFL-Inter.txt`) |
 | Font Chakra Petch | Cadson Demak | SIL Open Font License 1.1 (`fonts/OFL-ChakraPetch.txt`) |
-| Names of the game's items (`app/desktop/gamenames.tsv`) | [repoe-fork/poe2](https://github.com/repoe-fork/poe2), taken from the game; the names themselves belong to Grinding Gear Games | MIT |
+| Names of the game's items, and which picture belongs to what is traded (`app/desktop/gamenames.tsv`) | [repoe-fork/poe2](https://github.com/repoe-fork/poe2), taken from the game; the names themselves belong to Grinding Gear Games | MIT |
 | Passive tree, and which picture belongs to which item and skill (`app/desktop/buildart.tsv`) | [repoe-fork/poe2](https://github.com/repoe-fork/poe2), taken from the game; names and tree themselves belong to Grinding Gear Games | MIT |
-| Pictures of items and skills in the window "Builds" | Grinding Gear Games, fetched from [repoe-fork](https://repoe-fork.github.io/poe2/) while in use | not part of the app |
-| Pictures of the passives in the window "Builds" | Grinding Gear Games, their [export of the passive tree](https://github.com/grindinggear/poe2-skilltree-export) for tools, fetched while in use | not part of the app |
+| Pictures of items and skills in the tools' windows and the overlay | Grinding Gear Games, fetched from [repoe-fork](https://repoe-fork.github.io/poe2/) while in use | not part of the app |
+| Pictures of the passives there | Grinding Gear Games, their [export of the passive tree](https://github.com/grindinggear/poe2-skilltree-export) for tools, fetched while in use | not part of the app |
 | Prices shown in the tools | the currency exchange's public data by Grinding Gear Games; unique items: [poe2scout.com](https://poe2scout.com) | fetched while in use, not part of the app |
 | Icons (sprite in `index.html`, overlay pages) | made for Crew | as the code (see `LICENSE`) |
 | Software by others inside the programs (Go modules, Go itself, Microsoft's WebView2 loader) | their authors | BSD, MIT, ISC and Apache licences, all texts in [`server/web/licenses.txt`](server/web/licenses.txt), which every program carries (written by `tools/licenses`) |

@@ -49,9 +49,10 @@ function gearView(b) {
       onclick: () => { V.slot = id; drawBuilds(); } }, g && g.pic ? art(g.pic, 'b-pic') : h('span', {}, what), g && !holds(g) && g.span[0] > V.level ? h('em', {}, g.span[0]) : '');
   };
   const sets = b.gear.some((g) => /^(Weapon|Offhand)2$/.test(g.slot));
-  return [sets ? h('div', { class: 'seg', role: 'group', 'aria-label': t('builds.gear') }, [1, 2].map((n) => h('button', { type: 'button', class: V.set === n ? 'on' : null, 'aria-pressed': String(V.set === n), onclick: () => { V.set = n; drawBuilds(); } }, t('builds.set', { n })))) : '',
-    h('div', { class: 'b-gear' },
-      h('div', {}, h('div', { class: 'b-doll' }, DOLL.map(place)), others.length ? [h('h3', { class: 'tsub' }, t('builds.other_gear')), h('div', { class: 'b-more' }, others.map(place))] : ''),
+  // As in the game: I and II beside the weapon, in the free place above the left ring.
+  const swap = sets ? h('div', { class: 'b-set', role: 'group', 'aria-label': t('builds.sets') }, [1, 2].map((n) => h('button', { type: 'button', 'data-k': 'set ' + n, title: t('builds.set', { n }), 'aria-label': t('builds.set', { n }), 'aria-pressed': String(V.set === n), onclick: () => { V.set = n; drawBuilds(); } }, n === 1 ? 'I' : 'II'))) : '';
+  return [h('div', { class: 'b-gear' },
+      h('div', {}, h('div', { class: 'b-doll' }, DOLL.map(place), swap), others.length ? [h('h3', { class: 'tsub' }, t('builds.other_gear')), h('div', { class: 'b-more' }, others.map(place))] : ''),
       h('div', { class: 'b-info' }, inSlot(b, V.slot).map((g) => h('div', { class: holds(g) ? null : 'later' },
         h('p', { class: 'hlp' }, [chosen, spanText(g)].filter(Boolean).join(' · ')),
         h('h3', { class: g.unique ? 'uq' : null }, g.name || chosen),
@@ -148,7 +149,7 @@ function buildView(b) {
   }
   const all = [...b.gear, ...b.skills, ...b.skills.flatMap((s) => s.supports || []), ...b.points], steps = all.some((x) => x.span[0] > 1 || x.span[1] < 100);
   const notes = [...new Set(b.points.map((p) => p.text).filter(Boolean))];
-  const tabs = [['gear', 'builds.tab_gear', gearView], ['tree', 'builds.tab_tree', treeView], ['skills', 'builds.tab_skills', skillView], ...(notes.length || b.description ? [['notes', 'builds.notes', () => [b.description ? h('p', { class: 'b-text' }, b.description) : '', notes.length ? h('ul', { class: 'gems' }, notes.map((n) => h('li', {}, n))) : '']]] : [])];
+  const tabs = [['gear', 'builds.tab_gear', gearView], ['skills', 'builds.tab_skills', skillView], ['tree', 'builds.tab_tree', treeView], ...(notes.length || b.description ? [['notes', 'builds.notes', () => [b.description ? h('p', { class: 'b-text' }, b.description) : '', notes.length ? h('ul', { class: 'gems' }, notes.map((n) => h('li', {}, n))) : '']]] : [])];
   const tab = tabs.find((x) => x[0] === V.tab) || tabs[0], says = h('b', {}, t('builds.at_level', { n: V.level }));
   const hasOwn = b.level > 1, mine = h('button', { type: 'button', class: 'lnk', hidden: !hasOwn || b.level === V.level, onclick: () => { V.level = b.level; drawBuilds(); } }, t('builds.my_level'));
   const range = h('input', { type: 'range', min: 1, max: 100, 'data-k': 'level', 'aria-label': t('builds.at_level', { n: V.level }), value: V.level });
@@ -156,8 +157,8 @@ function buildView(b) {
   range.oninput = () => { V.level = +range.value; range.style.setProperty('--p', (V.level - 1) / 99 * 100 + '%'); says.textContent = t('builds.at_level', { n: V.level }); range.setAttribute('aria-label', says.textContent); mine.hidden = !hasOwn || b.level === V.level; body.replaceChildren(...[tab[2](b)].flat(Infinity).filter(Boolean)); };
   const body = h('div', { class: 'b-body' }, tab[2](b));
   return h('section', { class: 'card b-view' },
-    h('div', { class: 'b-head' }, h('div', { class: 'b-title' }, h('h3', {}, b.name), h('p', { class: 'hlp' }, [b.ascendancy, b.author && t('builds.by', { name: b.author }), t('builds.n_passives', { n: b.points.length })].filter(Boolean).join(' · '))),
-      b.link ? h('a', { class: 'lnk', href: b.link, target: '_blank', rel: 'noopener noreferrer' }, t('builds.link')) : '', h('button', { class: 'btn pri', onclick: copyCode }, ic('kopie', 's'), t('builds.copy'))),
+    h('div', { class: 'b-head' }, h('div', { class: 'b-title' }, h('h3', {}, partName(b.name)), h('p', { class: 'hlp' }, [b.ascendancy, b.author && t('builds.by', { name: b.author }), t('builds.n_passives', { n: b.points.length })].filter(Boolean).join(' · '))),
+      b.link ? h('a', { class: 'lnk', href: b.link, target: '_blank', rel: 'noopener noreferrer' }, t('builds.link')) : '', h('button', { class: 'btn ' + (B.add ? 'ter' : 'pri'), onclick: copyCode }, ic('kopie', 's'), t('builds.copy'))),
     h('div', { class: 'seg', role: 'group', 'aria-label': b.name }, tabs.map(([id, name]) => h('button', { type: 'button', class: tab[0] === id ? 'on' : null, 'aria-pressed': String(tab[0] === id), onclick: () => { V.tab = id; drawBuilds(); } }, t(name)))),
     steps && tab[0] !== 'notes' ? h('div', { class: 'b-level' }, says, range, mine) : '',
     body, tab[0] === 'gear' || tab[0] === 'skills' ? h('p', { class: 'hlp' }, t('builds.pics')) : '');

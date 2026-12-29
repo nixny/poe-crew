@@ -2,7 +2,7 @@
 'use strict';
 
 const KEY_WORDS = {
-  de: { Insert: 'Einfg', Delete: 'Entf', Home: 'Pos1', End: 'Ende', PageUp: 'Bild auf', PageDown: 'Bild ab', ScrollLock: 'Rollen', Mouse: 'Maustaste' },
+  de: { Ctrl: 'Strg', Shift: 'Umschalt', Insert: 'Einfg', Delete: 'Entf', Home: 'Pos1', End: 'Ende', PageUp: 'Bild auf', PageDown: 'Bild ab', ScrollLock: 'Rollen', Mouse: 'Maustaste' },
   en: { Insert: 'Ins', Delete: 'Del', PageUp: 'Page Up', PageDown: 'Page Down', ScrollLock: 'Scroll Lock', Mouse: 'Mouse' },
 };
 const KEY_CODES = /^F[1-9]$|^F1[0-9]$|^F2[0-4]$|^Num[0-9]$|^NumAdd$|^NumSubtract$|^NumMultiply$|^NumDivide$|^NumDecimal$|^Insert$|^Delete$|^Home$|^End$|^PageUp$|^PageDown$|^Pause$|^ScrollLock$/;

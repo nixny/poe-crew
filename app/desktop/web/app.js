@@ -682,7 +682,7 @@ function wizard(st) {
       // how the menu is used, the open menu says itself.
       const line = (k) => { const rec = S.recKey === k; return h('li', { 'data-lern': k }, h('span', { class: 'tstate' }), h('span', { class: 'kaps' }, ...keyCaps(k).map((c) => h('kbd', {}, c))),
         h('span', { class: 'lwas' }, h('b', {}, t('wiz.key_' + k)), h('small', {}, t('wiz.key_' + k + '_sub'))),
-        h('button', { type: 'button', id: 'key-' + k, class: 'keyf' + (rec ? ' rec' : ''), 'aria-pressed': String(rec), 'aria-label': t('wiz.key_other') + ': ' + t('wiz.key_' + k), onclick: () => { S.recKey = rec ? '' : k; refresh(); } }, t(rec ? 'wiz.key_rec' : 'wiz.key_other'))); };
+        h('button', { type: 'button', id: 'key-' + k, class: 'keyf' + (rec ? ' rec' : ''), 'aria-pressed': String(rec), 'aria-label': t('wiz.key_other') + ': ' + t('wiz.key_' + k), onclick: () => recSet(rec ? '' : k) }, t(rec ? 'wiz.key_rec' : 'wiz.key_other'))); };
       body.push(h('h2', {}, t('wiz.keys_title')), h('p', { class: 'lead', id: 'lernlead' }, t('wiz.keys_lead')),
         h('ol', { class: 'lern still keys', id: 'wlern' }, line('show'), line('sound'), line('menu')));
       if (!keysDone(w)) { missing = t('wiz.need_keys'); target = 'wlern'; }
@@ -1204,7 +1204,17 @@ function keyName(which) { return keyLabel((((S.state || {}).overlay_look || {}).
 
 // Choosing an overlay key ends by itself when the player turns to something else: a click anywhere but on a key
 // field, another window. Otherwise the next key typed on any page would be taken as the overlay key.
-const recStop = () => { if (S.recKey) { S.recKey = ''; refresh(); } };
+// Meanwhile the app gives its own keys back (hotkeys.go handleKeysFree): this page would not see one of them otherwise.
+let recEnd = 0;
+const recSet = (k) => {
+  clearTimeout(recEnd);
+  if (k) recEnd = setTimeout(recStop, 25000); // before the app takes them again by itself
+  S.recKey = k;
+  const said = api('POST', '/api/overlay/keys', { on: !!k });
+  refresh();
+  return said;
+};
+const recStop = () => { if (S.recKey) recSet(''); };
 document.addEventListener('click', (e) => { if (S.recKey && !(e.target.closest && e.target.closest('.keys'))) recStop(); }, true);
 window.addEventListener('blur', recStop);
 
@@ -1213,13 +1223,14 @@ const recTake = async (e) => {
   if (!S.recKey || e.type === 'mousedown' && !keyOf(e)) return; // left and right: a click as ever
   e.preventDefault();
   e.stopPropagation();
-  if (e.key === 'Escape') { S.recKey = ''; refresh(); return; }
+  if (e.key === 'Escape') { recStop(); return; }
   const key = keyOf(e);
   if (!key) return; // a modifier alone: wait for the key itself
   const v = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Cmd'].filter(Boolean).concat(key).join('+');
   const which = S.recKey;
-  S.recKey = '';
   recTake.button = e.type === 'mousedown' ? e.button : -1;
+  clearTimeout(recEnd);
+  S.recKey = ''; // the app takes its keys again with the choice
   const r = await api('POST', '/api/settings', { hotkeys: { [which]: v } });
   if (r.error) msg(errText(r.error), true);
   refresh();
@@ -3697,7 +3708,7 @@ function apOverlay(st) {
         h('button', { 'aria-pressed': String((st.overlay_style || 3) === n), onclick: () => setSetting({ overlay_style: n }) }, ic('check', 's'), t('overlay.style_n', { n })))))) : '');
   // The keys: a click, then the new key (wish from the Mac test, 21.12., as in version 1).
   const keyField = ([k, label]) => h('div', { class: 'fld' }, h('label', { for: 'key-' + k }, t(label)),
-      h('button', { type: 'button', id: 'key-' + k, class: 'keyf' + (S.recKey === k ? ' rec' : ''), 'aria-pressed': String(S.recKey === k), onclick: () => { S.recKey = S.recKey === k ? '' : k; refresh(); } },
+      h('button', { type: 'button', id: 'key-' + k, class: 'keyf' + (S.recKey === k ? ' rec' : ''), 'aria-pressed': String(S.recKey === k), onclick: () => recSet(S.recKey === k ? '' : k) },
         S.recKey === k ? t('overlay.key_press') : keyName(k)));
   // The two keys of the tools have a row of their own, in the tools' colour (addon.css).
   const keys = card('schluessel', 'ovt.g_keys', h('div', { class: 'keys' }, ...[['show', 'ap.key_overlay'], ['sound', 'ap.key_sound'], ['menu', 'ap.key_menu']].map(keyField)),

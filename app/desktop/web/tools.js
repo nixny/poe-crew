@@ -99,6 +99,37 @@ async function loadPrices(league) {
   drawPrices();
 }
 
+// itemPic is the place of an item's picture. It is there without one too, so no name moves. The pictures of a long list
+// come when their row is in sight, two at a time, the row looked at now before those scrolled past.
+const L = { eye: null, wait: [], loads: 0 };
+function itemPic(pic, cls) {
+  const box = h('span', { class: 'wpic' + (cls ? ' ' + cls : '') });
+  if (!pic) return box;
+  if (cls || !L.eye || V.pics[pic]) box.append(art(pic)); // had already: no blink while the player types
+  else { box.pic = pic; L.eye.observe(box); }
+  return box;
+}
+function picsStart() {
+  if (L.eye) L.eye.disconnect();
+  L.wait = [];
+  L.eye = new IntersectionObserver((seen) => {
+    for (const e of seen) {
+      e.target.near = e.isIntersecting;
+      if (e.isIntersecting && !e.target.firstChild && !L.wait.includes(e.target)) L.wait.push(e.target);
+    }
+    picsNext();
+  });
+}
+function picsNext() {
+  while (L.loads < 2 && L.wait.length) {
+    const box = L.wait.pop();
+    if (!box.near || !box.isConnected || box.firstChild) continue;
+    L.loads++;
+    box.append(art(box.pic));
+    V.pics[box.pic].then((url) => { L.loads--; if (!url) box.replaceChildren(); picsNext(); });
+  }
+}
+
 // moved: the change since yesterday, if it says anything: a price of a handful of trades jumps by itself.
 const moved = (x) => (x.thin ? undefined : x.change);
 
@@ -118,9 +149,10 @@ function changeCell(x) {
 }
 
 function fillPrices() {
+  picsStart();
   const d = P.data, rows = priceRows();
   P.body.replaceChildren(...rows.map((x) => h('tr', { class: x.thin ? 'aus' : null },
-    h('th', { scope: 'row', title: x.name }, x.name, x.thin ? h('small', {}, t('prices.thin')) : ''),
+    h('th', { scope: 'row', title: x.name }, itemPic(x.pic), x.name, x.thin ? h('small', {}, t('prices.thin')) : ''),
     h('td', { class: 'r j' }, itemWorth({ ...d, ex: x.ex }, 1, S.lang)), changeCell(x), h('td', { class: 'r' }, Math.round(x.units).toLocaleString(local())))));
   if (!rows.length) P.body.append(h('tr', {}, h('td', { colspan: 4 }, t('prices.none'))));
 }
@@ -186,12 +218,12 @@ function trendView(x) {
 
 function itemResult(x) {
   const priced = x.how === 'exchange' || x.how === 'unique', tr = priced && x.trend;
-  const top = h('div', { class: 'itop' }, h('div', {}, x.name ? h('h3', {}, x.name) : '', h('p', { class: 'sub' }, [x.base, x.league].filter(Boolean).join(' · '))),
+  const top = h('div', { class: 'itop' }, x.pic ? itemPic(x.pic, 'big') : '', h('div', {}, x.name ? h('h3', {}, x.name) : '', h('p', { class: 'sub' }, [x.base, x.league].filter(Boolean).join(' · '))),
     ['unique', 'rare', 'none'].includes(x.how) ? h('button', { class: 'btn ter', onclick: () => api('POST', '/api/item/trade', {}) }, ic('pfeil', 's'), t('item.trade')) : '');
-  if (!priced) return h('section', { class: 'card' }, x.name ? top : '', h('p', { class: x.how === 'offline' ? 'hlp warnt' : x.name ? 'grund' : null }, x.how === 'offline' ? ic('warn', 's') : '', t('item.' + x.how)));
+  if (!priced) return h('section', { class: 'card buehne' }, x.name ? top : '', h('p', { class: x.how === 'offline' ? 'hlp warnt' : x.name ? 'grund' : null }, x.how === 'offline' ? ic('warn', 's') : '', t('item.' + x.how)));
   const known = tr ? tr.points.filter((p) => p !== null) : [];
   const worth = (p) => trendWorth(p, x, S.lang); // each day in the money of today, so the numbers fit the price
-  return h('section', { class: 'card' }, top,
+  return h('section', { class: 'card buehne' }, top,
     h('div', { class: 'wert' }, h('div', {}, h('p', { class: 'worth' }, itemWorth(x, x.stack, S.lang)),
       x.stack > 1 ? h('p', { class: 'sub' }, t('item.each', { n: x.stack.toLocaleString(local()), worth: itemWorth(x, 1, S.lang) })) : '',
       tr ? [h('p', { class: ('kurs ' + trendCls(tr.change)).trim() }, t(tr.in === 'ex' ? 'trend.in_ex' : 'trend.days', { change: signedPct(tr.change, S.lang, true), n: tr.points.length })),
@@ -201,21 +233,27 @@ function itemResult(x) {
     h('p', { class: 'hlp' }, t(x.how === 'unique' ? 'item.from_scout' : 'item.from_exchange', { time: time(x.hour) }), tr ? ' ' + t(tr.in === 'ex' ? 'trend.from_ex' : 'trend.from') : ''));
 }
 
+// The way to a price has one place: first how it goes, later the answer. So nothing jumps with the first one.
+function itemWay() {
+  const step = (sign, name, text) => h('li', {}, h('span', { class: 'wt' }, sign), h('b', {}, name), h('small', {}, text));
+  return h('section', { class: 'card buehne' }, h('ol', { class: 'wege' },
+    step(h('kbd', {}, t('item.copy_key')), t('item.way1'), t('item.way1_text')), step(h('kbd', {}, keyLabel(I.key) || '–'), t('item.way2'), t('item.way2_text')),
+    step(ic('muenzen'), t('item.way3'), t(I.overlay ? 'item.step3' : 'item.step3_off'))), S.mac ? h('p', { class: 'hlp' }, t('item.mac')) : '');
+}
+
 function drawItem() {
-  draw(head(t('item.lead')),
-    I.last ? itemResult(I.last) : '',
-    h('div', { class: 'zwei' },
-      card('schluessel', t('item.how'), h('ol', {}, h('li', {}, t('item.step1')), h('li', {}, t('item.step2') + ' ', h('kbd', {}, keyLabel(I.key) || '–')),
-        h('li', {}, t(I.overlay ? 'item.step3' : 'item.step3_off'))), S.mac && !I.last ? h('p', { class: 'hlp' }, t('item.mac')) : ''),
-      card('kopie', t('item.paste'), h('textarea', { id: 'itemtext', class: 'inp', rows: 4, spellcheck: 'false', 'aria-label': t('item.paste'), placeholder: t('item.paste_hint'), value: I.text, oninput: (e) => { I.text = e.target.value; } }),
-        h('button', { id: 'check', class: 'btn pri', 'aria-disabled': I.busy ? 'true' : null, onclick: checkItem }, t(I.busy ? 'prices.loading' : 'item.check')))),
+  draw(head(t('item.lead'), false, I.last ? h('div', { class: 'tasten' }, h('kbd', {}, t('item.copy_key')), ic('pfeil', 's'), h('kbd', {}, keyLabel(I.key) || '–')) : ''),
+    I.last ? itemResult(I.last) : itemWay(),
+    h('section', { class: 'card einf' }, h('p', { class: 'ch' }, ic('kopie', 's'), t('item.paste')), h('div', { class: 'tbar' },
+      h('textarea', { id: 'itemtext', class: 'inp', rows: 2, spellcheck: 'false', 'aria-label': t('item.paste'), placeholder: t('item.paste_hint'), value: I.text, oninput: (e) => { I.text = e.target.value; } }),
+      h('button', { id: 'check', class: 'btn pri', 'aria-disabled': I.busy ? 'true' : null, onclick: checkItem }, t(I.busy ? 'prices.loading' : 'item.check')))),
     foot(t('item.once')));
 }
 
 // ── Builds ──
 
 const SITES = [['mobalytics', 'Mobalytics'], ['maxroll', 'Maxroll'], ['ninja', 'poe.ninja']];
-const B = { list: null, one: null, code: '', dir: null, shown: '' };
+const B = { list: null, one: null, code: '', dir: null, shown: '', add: false }; // add: the card to add one is open
 
 async function loadBuilds(open) {
   const d = await api('GET', '/api/builds');
@@ -254,6 +292,7 @@ async function importBuilds(what) {
   }
   if (!file) return msg(t('err.' + error), true);
   B.code = '';
+  B.add = false;
   await loadBuilds(file);
   const all = n.added + n.had + n.bad;
   msg(all === 1 ? t(n.had ? 'builds.had' : 'builds.added') : [n.added && t('builds.many', n), n.had && t('builds.many_had', n), n.bad && t('builds.many_bad', n)].filter(Boolean).join(' '), !!n.bad);
@@ -280,6 +319,24 @@ async function setBuildDir(dir) {
   loadBuilds();
 }
 
+// buildGroups: builds that are called the same after the first " - " are parts of one, as the acts of a campaign: its name
+// is said once, the parts below it are short.
+function buildGroups(list) {
+  const cut = (b) => (b.broken ? null : /^(.+?) - (.+)$/.exec(b.name)), n = {}, asc = {}, out = [];
+  for (const b of list) { const m = cut(b); if (m && b.ascendancy) (asc[m[2]] = asc[m[2]] || new Set()).add(b.ascendancy); }
+  // Two classes under one name are two builds. A part that names none (the first acts) belongs to the only one there is.
+  const of = (b, name) => name + '\n' + (b.ascendancy || (asc[name] && asc[name].size === 1 ? [...asc[name]][0] : ''));
+  for (const b of list) { const m = cut(b); if (m) n[of(b, m[2])] = (n[of(b, m[2])] || 0) + 1; }
+  for (const b of list) {
+    const m = cut(b), key = m ? of(b, m[2]) : '', name = m && n[key] > 1 ? m[2] : '';
+    let g = name ? out.find((x) => x.key === key) : null;
+    if (!g) out.push(g = { key: name && key, name, asc: name && key.split('\n')[1], list: [] });
+    g.list.push({ b, part: name && partName(m[1]) });
+  }
+  for (const g of out) g.list.sort((x, y) => x.part.localeCompare(y.part, S.lang, { numeric: true }));
+  return out;
+}
+
 function drawBuilds() {
   const d = B.list;
   if (!d) return draw(head());
@@ -289,25 +346,28 @@ function drawBuilds() {
     if (what.length) importBuilds(what);
   } });
   const take = () => { if (B.code.trim()) importBuilds([{ text: B.code }]); };
-  const list = document.querySelector('.wahl1'), top = list ? list.scrollTop : 0;
-  draw(head(t(d.game ? 'builds.lead' : d.own_dir ? 'builds.lead_own' : 'builds.lead_nogame'), !d.game),
-    // One line is enough: the code has none of its own, and in the text of a file they mean nothing.
-    h('div', { class: 'tbar' }, h('input', { class: 'inp', autocomplete: 'off', spellcheck: 'false', 'aria-label': t('builds.code'), placeholder: t('builds.code'), value: B.code, oninput: (e) => { B.code = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter') take(); } }),
-      h('button', { class: 'btn ter', onclick: take }, t('builds.take')), h('button', { class: 'btn ter', onclick: () => pick.click() }, ic('upload', 's'), t('builds.file')), pick),
-    h('p', { class: 'hlp' }, t('builds.sites'), SITES.map(([id, name], i) => [i ? ', ' : ' ', h('button', { type: 'button', class: 'lnk', onclick: () => api('POST', '/api/builds/site', { site: id }) }, name)]), '. ' + t('builds.sites_how')),
-    d.builds.length ? h('div', { class: 'two' },
+  const list = document.querySelector('.wahl1'), top = list ? list.scrollTop : 0, has = d.builds.length > 0;
+  const row = (b, name) => h('button', { type: 'button', 'data-k': b.file, title: b.name, 'aria-pressed': String(!!B.one && B.one.file === b.file), class: [name && 'kurz', B.one && B.one.file === b.file && 'on'].filter(Boolean).join(' ') || null, disabled: b.broken, onclick: () => openBuild(b.file) },
+    h('b', {}, name || partName(b.name)), h('small', {}, b.broken ? t('builds.broken') : [!name && b.ascendancy, t(name ? 'builds.n_points' : 'builds.n_passives', { n: b.passives })].filter(Boolean).join(' · ')));
+  draw(head(has ? t(d.game ? 'builds.lead' : d.own_dir ? 'builds.lead_own' : 'builds.lead_nogame') : t('builds.empty_text'), has && !d.game,
+    has ? h('button', { id: 'add', class: 'btn ter', 'aria-expanded': String(B.add), onclick: () => { B.add = !B.add; drawBuilds(); } }, ic(B.add ? 'x' : 'upload', 's'), t(B.add ? 'ui.close' : 'builds.add')) : ''),
+    B.add || !has ? h('section', { class: 'card neu' }, h('p', { class: 'ch' }, ic('upload', 's'), t('builds.add')),
+      // One line is enough: the code has none of its own, and in the text of a file they mean nothing.
+      h('div', { class: 'tbar' }, h('input', { class: 'inp', autocomplete: 'off', spellcheck: 'false', 'aria-label': t('builds.code'), placeholder: t('builds.code'), value: B.code, oninput: (e) => { B.code = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter') take(); } }),
+        h('button', { class: 'btn pri', onclick: take }, t('builds.take'))),
+      h('div', { class: 'tbar quelle' }, h('button', { class: 'btn ter', onclick: () => pick.click() }, ic('upload', 's'), t('builds.file')), pick,
+        h('p', { class: 'hlp' }, t('builds.sites'), SITES.map(([id, name], i) => [i ? ', ' : ' ', h('button', { type: 'button', class: 'lnk', onclick: () => api('POST', '/api/builds/site', { site: id }) }, name)]), '. ' + t('builds.sites_how'))),
+      h('div', { class: 'setrow' }, h('div', {}, h('b', {}, t('builds.dir')), h('small', { class: 'pfad', title: d.dir }, h('bdi', {}, d.dir))),
+        d.own_dir ? h('button', { class: 'lnk', onclick: () => setBuildDir('') }, t('builds.reset_dir')) : '',
+        h('button', { class: 'lnk', onclick: () => { B.dir = B.dir === null ? d.dir : null; drawBuilds(); } }, t('builds.other_dir')),
+        h('button', { class: 'btn ter', onclick: async () => { const r = await api('POST', '/api/builds/folder', {}); if (r.error) msg(t('err.' + r.error), true); } }, t('builds.show_dir'))),
+      B.dir !== null ? h('div', { class: 'tbar' }, h('input', { class: 'inp', autocomplete: 'off', spellcheck: 'false', 'aria-label': t('builds.dir'), value: B.dir, oninput: (e) => { B.dir = e.target.value; } }),
+        h('button', { class: 'btn ter', onclick: () => setBuildDir(B.dir) }, t('builds.use_dir'))) : '') : '',
+    has ? h('div', { class: 'two' },
       h('section', { class: 'card wahl1' }, h('p', { class: 'ch' }, ic('plan', 's'), t('builds.yours')),
-        h('div', { class: 'blist' }, d.builds.map((b) => h('button', { type: 'button', 'data-k': b.file, title: b.name, 'aria-pressed': String(!!B.one && B.one.file === b.file), class: B.one && B.one.file === b.file ? 'on' : null, disabled: b.broken, onclick: () => openBuild(b.file) },
-          h('b', {}, b.name), h('small', {}, b.broken ? t('builds.broken') : [b.ascendancy, t('builds.n_passives', { n: b.passives })].filter(Boolean).join(' · '))))),
+        h('div', { class: 'blist' }, buildGroups(d.builds).map((g) => (g.name ? h('div', { class: 'bgrp', role: 'group', 'aria-label': g.name }, h('p', { class: 'bname' }, h('b', {}, g.name), g.asc ? h('small', {}, g.asc) : ''), g.list.map((x) => row(x.b, x.part))) : row(g.list[0].b)))),
         d.more ? h('p', { class: 'hlp' }, t('builds.more')) : ''),
-      B.one ? buildView(B.one) : '')
-      : h('div', { class: 'empty' }, h('span', { class: 'mk' }, ic('plan')), h('div', {}, h('b', {}, t('builds.empty')), h('p', {}, t('builds.empty_text')))),
-    h('section', { class: 'card ordn' }, h('div', { class: 'setrow' }, h('div', {}, h('b', {}, t('builds.dir')), h('small', { class: 'pfad', title: d.dir }, h('bdi', {}, d.dir))),
-      d.own_dir ? h('button', { class: 'lnk', onclick: () => setBuildDir('') }, t('builds.reset_dir')) : '',
-      h('button', { class: 'lnk', onclick: () => { B.dir = B.dir === null ? d.dir : null; drawBuilds(); } }, t('builds.other_dir')),
-      h('button', { class: 'btn ter', onclick: async () => { const r = await api('POST', '/api/builds/folder', {}); if (r.error) msg(t('err.' + r.error), true); } }, t('builds.show_dir'))),
-    B.dir !== null ? h('div', { class: 'tbar' }, h('input', { class: 'inp', autocomplete: 'off', spellcheck: 'false', 'aria-label': t('builds.dir'), value: B.dir, oninput: (e) => { B.dir = e.target.value; } }),
-      h('button', { class: 'btn ter', onclick: () => setBuildDir(B.dir) }, t('builds.use_dir'))) : ''),
+      B.one ? buildView(B.one) : '') : '',
     foot());
   // The list scrolls by itself: it stays where it was, and the open one is in sight.
   const now = document.querySelector('.wahl1'), on = now && now.querySelector('.on');

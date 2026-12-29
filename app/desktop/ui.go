@@ -89,6 +89,9 @@ type app struct {
 	menu     overlayMenu       // the overlay menu (Shift+F10), see windows.go
 	menuUsed menuUse           // the overlay's keys tried out in the assistant (windows.go)
 	tryUntil time.Time         // until then they are only tried out
+	keysFree bool              // the player chooses a key: the app holds none (hotkeys.go)
+	keysBack *time.Timer       // when it takes them again without a word from the page
+	keysTold []string          // keys another program has: said already
 	trySet   core.Settings     // what the menu changes meanwhile
 	sounds   *soundCache       // crew sounds from the server, for the overlay
 	host2    *hostTailnet      // connection to a crew server that is only in the tailnet
@@ -239,6 +242,7 @@ func (a *app) startUI() (string, error) {
 	mux.HandleFunc("GET /api/p2p-blob/{sum}", a.handleP2PBlob)
 	mux.HandleFunc("GET /api/overlay/events", a.api(a.handleOverlayEvents))
 	mux.HandleFunc("GET /api/overlay/menu", a.api(a.handleOverlayMenu))
+	mux.HandleFunc("POST /api/overlay/keys", a.api(a.handleKeysFree))
 	mux.HandleFunc("POST /api/overlay/test", a.api(a.handleOverlayTest))
 	mux.HandleFunc("POST /api/webview2/install", a.api(a.handleWebView2Install))
 	mux.HandleFunc("POST /api/update/download", a.api(a.handleUpdateDownload))
@@ -870,10 +874,11 @@ func (a *app) handleSettings(w http.ResponseWriter, r *http.Request) any {
 		a.set.DiscordStatus = *in.Status
 	}
 	if in.Hotkeys != nil {
+		a.keysDone()
+		go hotkeysChanged(a) // reads them once this is through; also with an error: the app holds its keys again
 		if err := a.setHotkeys(in.Hotkeys); err != nil {
 			return map[string]string{"error": err.Error()}
 		}
-		go hotkeysChanged(a)
 	}
 	if in.Corner != nil {
 		a.set.OverlayCorner = *in.Corner

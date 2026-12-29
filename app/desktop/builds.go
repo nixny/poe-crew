@@ -278,12 +278,12 @@ func readBuildFile(path string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(f, buildMax+1))
 }
 
-func (a *app) handleBuilds(w http.ResponseWriter, r *http.Request) any {
-	dir, game := a.buildDir()
+// buildRows is the list of the folder, and whether there are more than it holds.
+func (a *app) buildRows() (rows []buildRow, more bool) {
+	dir, _ := a.buildDir()
 	lang := a.toolLang()
-	rows := []buildRow{}
+	rows = []buildRow{}
 	entries, _ := os.ReadDir(dir) // no folder yet: no builds
-	more := false
 	for _, e := range entries {
 		if e.IsDir() || !strings.EqualFold(filepath.Ext(e.Name()), buildExt) {
 			continue
@@ -303,6 +303,12 @@ func (a *app) handleBuilds(w http.ResponseWriter, r *http.Request) any {
 		rows = append(rows, row)
 	}
 	slices.SortStableFunc(rows, func(x, y buildRow) int { return strings.Compare(strings.ToLower(x.Name), strings.ToLower(y.Name)) })
+	return rows, more
+}
+
+func (a *app) handleBuilds(w http.ResponseWriter, r *http.Request) any {
+	dir, game := a.buildDir()
+	rows, more := a.buildRows()
 	a.mu.Lock()
 	own, open := a.set.BuildDir != "", a.set.BuildOpen
 	a.mu.Unlock()

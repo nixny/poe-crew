@@ -67,20 +67,23 @@ func (a *app) glancePrices(now time.Time) any {
 	})
 	rows := []priceRow{}
 	for _, id := range ids[:min(len(ids), glanceRows)] {
-		row := priceRow{ID: id, Name: gameNames().id[id].in(lang), Ex: l.Items[id].Ex}
+		row := priceRow{ID: id, Name: gameNames().id[id].in(lang), Pic: gameNames().id[id].Pic, Ex: l.Items[id].Ex}
 		row.Change, _ = l.sinceYesterday(old, id)
 		rows = append(rows, row)
 	}
 	return map[string]any{"league": l.Name, "div": l.Div, "chaos": l.Chaos, "rows": rows}
 }
 
-// glanceHead is what stands on the closed rows. It asks nobody: what the app has not looked up yet is left out.
+// glanceHead is what stands on the closed rows. It waits for nobody: what the app has not looked up yet is left out. The
+// first time the prices are fetched beside it, and the page asks again.
 func (a *app) glanceHead() any {
 	out := map[string]any{"level": a.charLevel()}
 	p := &a.tools.prices
 	var d *digest
 	if p.mu.TryLock() { // else they are being fetched, which can take a while: the page keeps the rate it had and asks again
-		d = p.now
+		if d = p.now; d == nil {
+			go a.pricesNow(time.Now())
+		}
 		p.mu.Unlock()
 	}
 	if d != nil {
@@ -110,14 +113,33 @@ func (a *app) glanceBuild() any {
 	a.mu.Lock()
 	file := a.set.BuildOpen
 	a.mu.Unlock()
-	if path, ok := a.buildPath(file); ok {
-		if b, err := readBuildFile(path); err == nil {
-			if f, err := parseBuild(b); err == nil {
-				v := a.buildView(f)
-				v["level"] = a.charLevel()
-				return v
-			}
+	f := a.readBuildOf(file)
+	if f == nil { // none looked at yet, or it is gone: the first of the list, like the window
+		rows, _ := a.buildRows()
+		if i := slices.IndexFunc(rows, func(r buildRow) bool { return !r.Broken }); i >= 0 {
+			f = a.readBuildOf(rows[i].File)
 		}
 	}
-	return map[string]any{"name": ""}
+	if f == nil {
+		return map[string]any{"name": ""}
+	}
+	v := a.buildView(f)
+	v["level"] = a.charLevel()
+	return v
+}
+
+func (a *app) readBuildOf(file string) *buildFile {
+	path, ok := a.buildPath(file)
+	if !ok {
+		return nil
+	}
+	b, err := readBuildFile(path)
+	if err != nil {
+		return nil
+	}
+	f, err := parseBuild(b)
+	if err != nil {
+		return nil
+	}
+	return f
 }

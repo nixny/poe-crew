@@ -301,7 +301,7 @@ func winKey(k hotkey) (mods, vk uintptr) {
 // registerHotkeys takes the overlay's keys (the player's choice or the default), and gives back the old ones first.
 func registerHotkeys(a *app, hwnd uintptr) {
 	a.mu.Lock()
-	keys, menu := a.hotkeysNow(), a.menu.Open
+	keys, menu := a.hotkeysHeld(), a.menu.Open
 	a.mu.Unlock()
 	if !menu { // closed by the app itself (menuOver)
 		menuKeys(hwnd, false)
@@ -321,7 +321,7 @@ func registerHotkeys(a *app, hwnd uintptr) {
 		}
 		if r, _, err := pRegisterHotKey.Call(hwnd, id, mods|modNoRepeat, vk); r == 0 {
 			log.Printf("hotkey %s: %v", k, err)
-			a.cards.push(overlayEvent{Kind: "error", Key: "hotkey", Arg: k.String()})
+			a.keyTaken(k.String())
 		}
 	}
 	if run := mouseRun.Add(1); len(mouse) > 0 {

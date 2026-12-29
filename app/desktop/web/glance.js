@@ -14,7 +14,7 @@ function glanceOf(what) {
   if (!G.busy[what] && Date.now() - (G.at[what] || 0) > GLANCE_FOR[what]) {
     G.busy[what] = true;
     glanceAsk('glance?what=' + what).then((r) => r.json()).catch(() => ({ error: 'app.unreachable' })).then((d) => {
-      G.at[what] = Date.now(); G.busy[what] = false;
+      G.at[what] = Date.now() - (what === 'head' && !d.div ? 27e3 : 0); G.busy[what] = false; // no rate yet: it is on its way, asked again in 3 s
       if (what === 'head' && !d.div && G.data.head) d.div = G.data.head.div; // just being fetched: the last known rate stays
       if (JSON.stringify(d) !== JSON.stringify(G.data[what])) { if (what === 'build') delete G.data.tree; G.data[what] = d; G.v++; G.n[what] = G.v; if (what === 'item' || what === 'prices') G.at.head = 0; }
     });
@@ -54,7 +54,7 @@ const DOLL = ['Weapon1', 'Helm1', 'Amulet1', 'Offhand1', 'Ring1', 'BodyArmour1',
 function glanceBuild(b, page) {
   const at = GLANCE_PAGES[page] || 'gear', tabs = el('div', 'qtabs');
   for (const p of GLANCE_PAGES) tabs.append(el('span', p === at ? 'on' : '', t('builds.tab_' + p)));
-  return [el('p', 'qname', b.name), tabs, ...{ gear: glanceGear, skills: glanceSkills, tree: glanceTree }[at](b)];
+  return [el('p', 'qname', partName(b.name)), tabs, ...{ gear: glanceGear, skills: glanceSkills, tree: glanceTree }[at](b)];
 }
 
 function glanceGear(b) {
@@ -71,7 +71,7 @@ function glanceGear(b) {
   const wrap = el('div', 'qgear'), side = el('div', 'qside');
   wrap.append(doll);
   const worn = b.gear.filter((g) => DOLL.includes(g.slot) && glanceHolds(g, b.level));
-  if (later.length || worn.length) side.append(el('h4', '', t(later.length ? 'glance.next' : 'glance.wear')));
+  if (later.length) side.append(el('h4', '', t('glance.next')));
   side.append(...glanceList('', (later.length ? later : worn).map((g) => {
     if (!later.length) return el('div', 'qnext one', pieceName(g));
     const row = el('div', 'qnext'); row.append(el('b', '', pieceName(g)), el('small', '', t('glance.from', { n: g.span[0] }))); return row;
@@ -103,7 +103,9 @@ function glanceList(cls, rows) {
 // glanceFit: over the game nothing can be scrolled. What has no room is taken from the end of the list, and counted.
 function glanceFit(box) {
   const list = box.querySelector('.qlist'), more = box.querySelector('.qmore');
-  while (list && list.children.length > 1 && box.scrollHeight > box.clientHeight + 1) {
+  const side = box.querySelector('.qside');
+  const tight = () => box.scrollHeight > box.clientHeight + 1 || side && side.scrollHeight > side.clientHeight + 1; // the gear's list ends where the inventory does
+  while (list && list.children.length > 1 && tight()) {
     list.lastChild.remove();
     more.textContent = t('glance.more', { n: list.all - list.children.length });
     more.hidden = false;
@@ -138,7 +140,9 @@ function glancePrices(d) {
   const table = el('div', 'qrates');
   for (const x of d.rows) { // what others are counted in stands in exalted orbs
     const worth = itemWorth({ ...d, ex: x.ex }, 1, langNow), c = x.change;
-    table.append(el('span', '', x.name), el('b', '', worth), el('small', ('kurs ' + (c > 0 ? 'up' : c < 0 ? 'down' : '')).trim(), c === undefined || c === null ? '–' : signedPct(c, langNow, true)));
+    const name = el('span', '');
+    name.append(glancePic(x.pic, 'rate'), el('span', '', x.name));
+    table.append(name, el('b', '', worth), el('small', ('kurs ' + (c > 0 ? 'up' : c < 0 ? 'down' : '')).trim(), c === undefined || c === null ? '–' : signedPct(c, langNow, true)));
   }
   return [table, el('p', 'qlater', t('glance.since'))];
 }
@@ -148,6 +152,7 @@ function glanceItem(d) {
   if (!x || x.how === 'empty') return [el('p', 'qlater', look.keys && look.keys.item ? t('glance.no_item', { key: ovKey('item') }) : t('glance.no_key'))];
   const head = el('div', 'qitem'), say = el('div', ''), n = x.stack || 1;
   say.append(el('span', 'qiname', x.name + (n > 1 ? ' ×' + n : '')), worth ? el('b', 'qworth', itemWorth(x, n, langNow)) : el('span', 'qwhy', t('overlay.price.' + (/^(none|rare|hidden|offline)$/.test(x.how) ? x.how : 'none'))));
+  if (x.pic) head.append(glancePic(x.pic, 'big'));
   head.append(say);
   if (worth && x.trend) {
     const way = el('div', ('kurs ' + trendCls(x.trend.change)).trim());
@@ -178,7 +183,6 @@ function drawGlance(box, m) {
   let fold = null;
   if (open && G.box && G.box.is === is) { fold = G.box; fold.classList.remove('new'); }
   else if (open) { fold = glanceBox(open, m.page || 0); fold.is = is; if (!G.box || G.box.place !== place) fold.classList.add('new'); fold.place = place; }
-  const fresh = fold && fold !== G.box;
   G.box = fold;
   const rows = GLANCE_ROWS.map((r, i) => {
     const row = el('div', 'omr fold ad' + (i === m.row ? ' on' : '') + (r === open ? ' open' : ''));
@@ -187,5 +191,5 @@ function drawGlance(box, m) {
   });
   const on = GLANCE_ROWS[m.row], help = open !== on ? 'keys_open' : on === 'build' ? 'keys_pages' : 'keys_shut';
   box.replaceChildren(el('div', 'omh', t('glance.title')), ...rows.flat(), el('div', 'omf', t('overlay.menu.' + help)));
-  if (fresh) glanceFit(fold);
+  if (fold) glanceFit(fold); // also when it stayed the same: a row above may have grown by a line, with the rate that came
 }

@@ -56,6 +56,7 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
         press('', { type: 'mousedown', button: 0 });
         press('Shift', { code: 'ShiftLeft', shiftKey: true });
         eq(run('S.recKey'), 'glance', 'still waits');
+        eq(asked('POST', '/api/overlay/keys').map((c) => c[2].on), [true], 'the app gives its own keys back');
         press('', more);
         await until(() => asked('POST', '/api/settings').length, want);
         eq(asked('POST', '/api/settings')[0][2], { hotkeys: { glance: want } }, 'sent');

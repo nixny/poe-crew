@@ -267,6 +267,7 @@ func (l *leaguePrices) sinceYesterday(old *leaguePrices, id string) (change *flo
 type priceRow struct {
 	ID     string   `json:"id"`
 	Name   string   `json:"name"`
+	Pic    string   `json:"pic,omitempty"`
 	Cat    string   `json:"cat"`
 	Ex     float64  `json:"ex"`
 	Units  float64  `json:"units"`
@@ -300,7 +301,7 @@ func (a *app) handlePrices(w http.ResponseWriter, r *http.Request) any {
 			n = &gameName{Cat: "currency", ID: id, En: id[strings.LastIndex(id, "/")+1:]}
 			n.De = n.En
 		}
-		row := priceRow{ID: id, Name: n.in(lang), Cat: n.Cat, Ex: p.Ex, Units: p.Units, Thin: p.Units < thinUnits}
+		row := priceRow{ID: id, Name: n.in(lang), Pic: n.Pic, Cat: n.Cat, Ex: p.Ex, Units: p.Units, Thin: p.Units < thinUnits}
 		var wild bool
 		row.Change, wild = l.sinceYesterday(old, id)
 		row.Thin = row.Thin || wild

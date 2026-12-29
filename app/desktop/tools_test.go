@@ -971,6 +971,10 @@ func TestGlance(t *testing.T) {
 	if got := get("build"); !strings.Contains(got, `"level":25`) || !strings.Contains(got, "Greathelm") || !strings.Contains(got, "Late") {
 		t.Error(got)
 	}
+	if a.set.BuildOpen = "gone.build"; !strings.Contains(get("build"), "Greathelm") { // none looked at yet: the first of the folder
+		t.Error(get("build"))
+	}
+	a.tools.prices.tried = time.Now() // nothing is fetched here
 	if got := get("head"); got != `{"item":null,"level":25}` {
 		t.Error(got)
 	}

@@ -328,7 +328,7 @@ func macKey(k hotkey) (code, mods int, ok bool) {
 // Runs on the main thread, like all of Carbon's key handling.
 func registerMacKeys(a *app) {
 	a.mu.Lock()
-	keys, chosen := a.hotkeysNow(), len(a.set.Hotkeys) > 0
+	keys, chosen := a.hotkeysHeld(), len(a.set.Hotkeys) > 0 || a.keysFree
 	a.mu.Unlock()
 	for i, name := range hotkeyNames {
 		macUnhotkey(i)
@@ -339,7 +339,7 @@ func registerMacKeys(a *app) {
 		code, mods, ok := macKey(k)
 		if err != nil || !ok || !macHotkey(i, i+1, code, mods) {
 			log.Printf("hotkey %s: not available", k)
-			a.cards.push(overlayEvent{Kind: "error", Key: "hotkey", Arg: k.String()})
+			a.keyTaken(k.String())
 		}
 	}
 	for i, code := range []int{0x64, 0x65, 0x6D, 0x62, 0x61} { // Shift+F8/F9/F10/F7/F6, only next to the default keys

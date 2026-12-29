@@ -1,7 +1,7 @@
 package main
 
 // What the window "Builds" needs to draw a build (buildart.tsv, written by buildart_gen.go from repoe-fork/poe2, MIT):
-// which picture belongs to an item or a gem, and the passive tree. The pictures themselves belong to Grinding Gear
+// which picture belongs to an item or a gem, and the passive tree. (What the exchange trades: gamenames.tsv.) The pictures themselves belong to Grinding Gear
 // Games and are not part of the app: it fetches the few a build shows from the same project and keeps them.
 
 import (
@@ -215,7 +215,7 @@ func (a *app) artDir() string { return filepath.Join(filepath.Dir(a.settingsPath
 
 // picture returns one of the pictures the list knows, from the disk or from the project's page.
 func (a *app) picture(pic string) ([]byte, error) {
-	if !buildArt().pics[pic] {
+	if !gameNames().pics[pic] && !buildArt().pics[pic] { // the short list first: prices alone need not read the long one
 		return nil, errors.New("no such picture")
 	}
 	s := &a.tools.art

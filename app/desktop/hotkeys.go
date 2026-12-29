@@ -7,11 +7,15 @@ package main
 // system's default.
 
 import (
+	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
 	"runtime"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // hotkeyNames are the overlay's keys, in the order of their ids (hotkeyShowID …).
@@ -131,6 +135,69 @@ func (a *app) hotkeysNow() map[string]string {
 		}
 	}
 	return out
+}
+
+// recMax: a page that chooses a key and is gone without a word gets no longer than this.
+const recMax = 30 * time.Second
+
+// handleKeysFree gives the keys back to the computer while the player chooses one in the app: the system keeps a key the
+// app holds to itself, so the page would never see it and could not say that it is taken.
+func (a *app) handleKeysFree(w http.ResponseWriter, r *http.Request) any {
+	var in struct {
+		On bool `json:"on"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<10)).Decode(&in); err != nil {
+		return map[string]string{"error": "input.invalid"}
+	}
+	a.mu.Lock()
+	a.keysDone()
+	if a.keysFree = in.On; in.On {
+		var t *time.Timer
+		t = time.AfterFunc(recMax, func() {
+			a.mu.Lock()
+			late := a.keysBack != t // chosen meanwhile, or another one is being chosen
+			if !late {
+				a.keysFree, a.keysBack = false, nil
+			}
+			a.mu.Unlock()
+			if !late {
+				hotkeysChanged(a)
+			}
+		})
+		a.keysBack = t
+	}
+	a.mu.Unlock()
+	hotkeysChanged(a)
+	return map[string]bool{"ok": true}
+}
+
+// keysDone ends the choosing of a key; hotkeysChanged then takes the keys again. a.mu is held.
+func (a *app) keysDone() {
+	if a.keysBack != nil {
+		a.keysBack.Stop()
+	}
+	a.keysFree, a.keysBack = false, nil
+}
+
+// keyTaken says on a card that another program has a key; once for each, as the keys are taken anew after every choice.
+func (a *app) keyTaken(k string) {
+	a.mu.Lock()
+	told := slices.Contains(a.keysTold, k)
+	if !told {
+		a.keysTold = append(a.keysTold, k)
+	}
+	a.mu.Unlock()
+	if !told {
+		a.cards.push(overlayEvent{Kind: "error", Key: "hotkey", Arg: k})
+	}
+}
+
+// hotkeysHeld are the keys the app takes from the system now: hotkeysNow, or none while one is chosen. a.mu is held.
+func (a *app) hotkeysHeld() map[string]string {
+	if a.keysFree {
+		return nil
+	}
+	return a.hotkeysNow()
 }
 
 // hotkeysChanged registers the keys again after the player chose new ones; set by the system's part

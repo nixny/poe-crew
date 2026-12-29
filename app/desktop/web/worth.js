@@ -50,3 +50,6 @@ function trendLine(trend, w, height, label) {
   }
   return svg;
 }
+
+// partName: the campaign's parts in the player's language, also where the build says "Act 3".
+const partName = (name) => name.replace(/^Act (\d+)(?= - |$)/, (all, act) => t('builds.act', { n: act }));

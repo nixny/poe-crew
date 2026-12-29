@@ -1,8 +1,12 @@
 package main
 
 import (
+	"net/http/httptest"
 	"runtime"
+	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestHotkeysParseAndChoose(t *testing.T) {
@@ -57,5 +61,34 @@ func TestHotkeysParseAndChoose(t *testing.T) {
 	}
 	if err := a.setHotkeys(map[string]string{"item": "Ctrl+Shift+I"}); err != nil || a.hotkeysNow()["item"] != "Ctrl+Shift+I" {
 		t.Fatalf("a key of its own: %v", err)
+	}
+}
+
+// While a key is chosen the app holds none: the system would keep them from the page, which could not say "taken".
+func TestKeysFreeWhileChoosing(t *testing.T) {
+	a, was := testApp(t), hotkeysChanged
+	var again atomic.Int32
+	hotkeysChanged = func(*app) { again.Add(1) }
+	t.Cleanup(func() { hotkeysChanged = was })
+	say := func(on string) {
+		a.handleKeysFree(nil, httptest.NewRequest("POST", "/api/overlay/keys", strings.NewReader(`{"on":`+on+`}`)))
+	}
+	if say("true"); len(a.hotkeysHeld()) != 0 || a.hotkeysNow()["menu"] == "" || again.Load() != 1 {
+		t.Errorf("chosen: held %v, again %d", a.hotkeysHeld(), again.Load())
+	}
+	say("true") // another field: the first one's end does not count any more
+	if say("false"); a.hotkeysHeld()["menu"] == "" || again.Load() != 3 || a.keysBack != nil {
+		t.Errorf("done: held %v, again %d", a.hotkeysHeld(), again.Load())
+	}
+	say("true") // chosen: the settings take the keys again, also when the choice is refused
+	r := httptest.NewRequest("POST", "/api/settings", strings.NewReader(`{"hotkeys":{"menu":"K"}}`))
+	if d, _ := a.handleSettings(httptest.NewRecorder(), r).(map[string]string); d["error"] == "" || a.hotkeysHeld()["menu"] == "" || a.keysBack != nil {
+		t.Errorf("refused: %v, held %v", d, a.hotkeysHeld())
+	}
+	time.Sleep(50 * time.Millisecond) // its hotkeysChanged runs beside
+	n := len(a.cards.items)
+	a.keyTaken("Shift+F8")
+	if a.keyTaken("Shift+F8"); len(a.cards.items) != n+1 {
+		t.Errorf("said %d times", len(a.cards.items)-n)
 	}
 }

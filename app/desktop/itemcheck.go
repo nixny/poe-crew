@@ -125,6 +125,7 @@ type itemAnswer struct {
 	How    string  `json:"how"`
 	Name   string  `json:"name,omitempty"`
 	Base   string  `json:"base,omitempty"`
+	Pic    string  `json:"pic,omitempty"`
 	Stack  int     `json:"stack,omitempty"`
 	Ex     float64 `json:"ex,omitempty"` // one piece, in exalted orbs
 	Div    float64 `json:"div,omitempty"`
@@ -261,12 +262,15 @@ func (a *app) priceItem(it *gameItem, now time.Time) *itemAnswer {
 		if len(names) == 0 { // newer than this app's list: only its English name says something
 			names = []*gameName{{En: it.Name}}
 		}
+		if len(names) == 1 {
+			out.Pic = names[0].Pic
+		}
 		for _, n := range names {
 			p, ok := prices[strings.ToLower(n.En)]
 			// Some share a name, on another base or only in German: then the base has to be the right one, and no
 			// price is better than that of another item.
 			if ok && (len(names) == 1 || gameNames().sameBase(it.Base, p.Base)) {
-				out.How, out.Ex = "unique", p.Ex
+				out.How, out.Ex, out.Pic = "unique", p.Ex, n.Pic
 				out.of = trendOf{unique: true, kind: p.Kind, key: uniqueKey(n.En, p.Base)}
 				break
 			}
@@ -275,11 +279,14 @@ func (a *app) priceItem(it *gameItem, now time.Time) *itemAnswer {
 	}
 	// The exchange trades by the item's type, whatever the text calls its rarity.
 	known := gameNames().name[strings.ToLower(it.Name)]
+	if len(known) > 0 {
+		out.Pic = known[0].Pic
+	}
 	for _, n := range known {
 		if p, ok := l.Items[n.ID]; ok {
 			_, wild := l.sinceYesterday(old, n.ID)
 			out.How, out.Ex, out.Thin = "exchange", p.Ex, p.Units < thinUnits || wild
-			out.of = trendOf{key: n.ID}
+			out.of, out.Pic = trendOf{key: n.ID}, n.Pic
 			return out
 		}
 	}

@@ -15,6 +15,7 @@ var gameNamesTSV string
 
 type gameName struct {
 	Cat, ID, En, De string
+	Pic             string // its picture (buildart.go); "": none known
 }
 
 func (n *gameName) in(lang string) string {
@@ -28,6 +29,7 @@ type gameNameList struct {
 	id     map[string]*gameName   // by id; unique items are not in it
 	name   map[string][]*gameName // by name in lower case, both languages: what the exchange may trade
 	unique map[string][]*gameName // unique items by name in lower case, both languages; a few share one
+	pics   map[string]bool        // every picture named here
 	base   map[string][]string    // a German base type in lower case → its English names, for those few
 }
 
@@ -37,13 +39,17 @@ func (l *gameNameList) sameBase(text, en string) bool {
 }
 
 var gameNames = sync.OnceValue(func() *gameNameList {
-	l := &gameNameList{id: map[string]*gameName{}, name: map[string][]*gameName{}, unique: map[string][]*gameName{}, base: map[string][]string{}}
+	l := &gameNameList{id: map[string]*gameName{}, name: map[string][]*gameName{}, unique: map[string][]*gameName{}, base: map[string][]string{}, pics: map[string]bool{}}
 	for line := range strings.Lines(gameNamesTSV) {
 		f := strings.Split(strings.TrimRight(line, "\r\n"), "\t")
-		if len(f) != 4 {
+		if len(f) != 4 && len(f) != 5 {
 			continue
 		}
-		n := &gameName{f[0], f[1], f[2], f[3]}
+		n := &gameName{Cat: f[0], ID: f[1], En: f[2], De: f[3]}
+		if len(f) == 5 {
+			n.Pic = f[4]
+			l.pics[n.Pic] = true
+		}
 		en, de := strings.ToLower(n.En), strings.ToLower(n.De)
 		if n.Cat == "base" {
 			l.base[de] = append(l.base[de], en)

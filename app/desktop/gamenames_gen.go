@@ -5,7 +5,8 @@
 //
 //	go run gamenames_gen.go <folder with en/ and de/, each with base_items, uniques and ascendancies .min.json>
 //
-// A line is: category, id (without "Metadata/Items/"), English, German.
+// A line is: category, id (without "Metadata/Items/"), English, German, and for what the exchange trades and the unique
+// items the place of their picture (buildart.go).
 package main
 
 import (
@@ -21,6 +22,9 @@ type base struct {
 	Name    string `json:"name"`
 	Class   string `json:"item_class"`
 	Release string `json:"release_state"`
+	Look    struct {
+		File string `json:"dds_file"`
+	} `json:"visual_identity"`
 }
 
 func load(dir, lang, name string) map[string]base {
@@ -68,26 +72,30 @@ func category(id string, v base) string {
 func main() {
 	dir := os.Args[1]
 	var out []string
-	add := func(cat, id, en, de string) {
+	add := func(cat, id, en, de, pic string) {
 		if de == "" {
 			de = en
 		}
 		if en == "" || strings.Contains(en, "DNT") || strings.Contains(en, "UNUSED") || strings.ContainsAny(en+de, "\t\n") {
 			return
 		}
-		out = append(out, strings.Join([]string{cat, id, en, de}, "\t"))
+		f := []string{cat, id, en, de}
+		if pic = strings.TrimSuffix(strings.TrimPrefix(pic, "Art/"), ".dds"); pic != "" && cat != "skill" {
+			f = append(f, pic)
+		}
+		out = append(out, strings.Join(f, "\t"))
 	}
 	en, de := load(dir, "en", "base_items"), load(dir, "de", "base_items")
 	for id, v := range en {
 		if c := category(id, v); c != "" && v.Release == "released" {
-			add(c, strings.TrimPrefix(id, "Metadata/Items/"), v.Name, de[id].Name)
+			add(c, strings.TrimPrefix(id, "Metadata/Items/"), v.Name, de[id].Name, v.Look.File)
 		}
 	}
 	// Some unique items share a name; only the base type tells them apart. So the bases of their classes are needed too.
 	uen, ude := load(dir, "en", "uniques"), load(dir, "de", "uniques")
 	seen, shared := map[string]string{}, map[string]bool{}
 	for id, v := range uen {
-		add("unique", id, v.Name, ude[id].Name)
+		add("unique", id, v.Name, ude[id].Name, v.Look.File)
 		for _, name := range []string{v.Name, "de " + ude[id].Name} {
 			if name == "de " { // no German name known
 				continue
@@ -100,12 +108,12 @@ func main() {
 	}
 	for id, v := range en {
 		if shared[v.Class] && v.Release == "released" {
-			add("base", strings.TrimPrefix(id, "Metadata/Items/"), v.Name, de[id].Name)
+			add("base", strings.TrimPrefix(id, "Metadata/Items/"), v.Name, de[id].Name, "")
 		}
 	}
 	en, de = load(dir, "en", "ascendancies"), load(dir, "de", "ascendancies")
 	for id, v := range en {
-		add("ascendancy", id, v.Name, de[id].Name)
+		add("ascendancy", id, v.Name, de[id].Name, "")
 	}
 	sort.Strings(out)
 	if err := os.WriteFile("gamenames.tsv", []byte(strings.Join(out, "\n")+"\n"), 0o644); err != nil {

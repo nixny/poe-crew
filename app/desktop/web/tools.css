@@ -5,7 +5,7 @@ html.app main.tools{max-width:1200px;padding:20px 20px 24px}
 .tools .thead{display:flex;align-items:center;gap:12px 16px;flex-wrap:wrap}.tools .ap>.thead{flex-wrap:nowrap;gap:12px}
 .tools .ap>.thead>.mk{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:var(--fill);color:#fff}
 .tools .ap>.thead>.mk .i{width:24px;height:24px}
-.tools .ap>.thead>div{flex:1;min-width:0}
+.tools .ap>.thead>div{flex:1;min-width:0}.tools .ap>.thead>.btn{flex:none}
 .tools .ap>.thead h2{margin:0;font-size:var(--t-h2);line-height:1.15}
 .tools .sub{margin:2px 0 0;color:var(--mut);font-size:var(--t-s);line-height:1.4}.tools .sub.warnt{color:var(--warn)}
 .tools .fuss{color:var(--mut);font-size:var(--t-xs);margin-bottom:0}
@@ -35,25 +35,38 @@ html.app main.tools{max-width:1200px;padding:20px 20px 24px}
 .tools .pf .sortb{display:inline-flex;align-items:center;gap:6px;vertical-align:middle}.tools .pf .sortb::after{margin:0}.tools .pf th.r .sortb{flex-direction:row-reverse}.tools .pf th.r .sortb::after{position:static;margin:0}
 .tools .pf thead th:not(.r){text-align:left}
 .tools .pf tbody tr:first-child>*{border-top:0}
-.tools .pf tbody :is(td,th){height:36px}
+.tools .pf tbody :is(td,th){height:40px;padding-block:4px}
+/* Bild eines Gegenstands. Der Platz ist immer da, auch ohne Bild: Sonst springen die Namen beim Laden. */
+.tools .wpic{display:inline-grid;grid-template:100%/100%;width:28px;height:28px;margin-right:12px;vertical-align:middle}.tools .wpic img{width:100%;height:100%;object-fit:contain}
+.tools .wpic.big{flex:none;width:64px;height:64px;margin:0;padding:6px;border-radius:12px;background:var(--card2);box-shadow:inset 0 0 0 1px var(--line2)}
+.tools .aus .wpic{opacity:.6}
 .tools .up{color:var(--ok)}.tools .down{color:#FF8A94}
 
-/* Gegenstand prüfen */
-.tools .itop{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}.tools .itop>div{min-width:0}
+/* Gegenstand prüfen: Der große Platz oben gehört erst der Anleitung, dann dem Preis. Er ist immer gleich hoch, nichts springt. */
+.tools .buehne{display:flex;flex-direction:column;min-height:clamp(248px,calc(100vh - 380px),340px);padding:24px}
+.tools .buehne>.hlp{margin-bottom:0}.tools .buehne>.grund{margin:auto 0;font-size:1.05rem}.tools .buehne>.wert{margin-block:auto}
+.tools ol.wege{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:auto 0;padding:0;list-style:none}
+.tools .wege li{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;align-content:start;gap:4px;padding:0 24px}.tools .wege li:first-child{padding-left:0}.tools .wege li+li{margin:0;border-left:1px solid var(--line2)}
+.tools .wege .wt{display:flex;align-items:center;min-height:56px;margin-bottom:12px;color:var(--d4)}.tools .wege .wt .i{width:48px;height:48px}
+.tools .wege kbd{max-width:100%;box-sizing:border-box;padding:12px 16px;border-radius:10px;font-size:1.25rem;line-height:28px;white-space:normal;overflow-wrap:anywhere;color:var(--fg);box-shadow:inset 0 -3px 0 var(--line2)}
+.tools .wege b{font-size:1.05rem}.tools .wege small{color:var(--mut);font-size:var(--t-s);line-height:1.45}
+.tools .ap>.thead>.tasten{flex:none;display:flex;align-items:center;gap:8px;color:var(--mut)}.tools .tasten kbd{color:var(--fg)}
+.tools .einf .tbar{align-items:stretch}.tools .einf textarea.inp{flex:1;min-height:64px;resize:none}.tools .einf .btn{min-width:160px}
+.tools .itop{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}.tools .itop>div{flex:1;min-width:0}
 .tools .itop h3{margin:0;font-size:1.25rem;line-height:1.25;overflow-wrap:anywhere}.tools .itop .btn{flex:none;min-height:40px;padding:0 16px}
-.tools .grund{margin:12px 0 0}.tools .card>p:first-child{margin-top:0}
+.tools .card>p:first-child{margin-top:0}
 .tools .wert{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:16px 40px;margin:16px 0}
 .tools .worth{margin:0;font:600 var(--t-h1)/1.1 var(--disp);white-space:nowrap}
 .tools .wert p.kurs{margin:6px 0 0;font-weight:700}
 .tools .verl{min-width:0}.tools .verl .trend{display:block;width:100%;height:auto}
 .tools .verl p{display:flex;justify-content:space-between;margin:4px 0 0;color:var(--mut);font-size:var(--t-xs)}
-.tools .zwei{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-.tools .zwei>.card{display:flex;flex-direction:column}.tools .zwei .inp{flex:1;min-height:112px;resize:none}.tools .zwei .btn{align-self:stretch;margin-top:12px}
-.tools ol{margin:0;padding-left:20px;font-size:var(--t-s)}.tools ol li{padding-left:4px}.tools ol li+li{margin-top:8px}
 .tools kbd{font:600 var(--t-xs) var(--ui);border:1px solid var(--line2);border-radius:6px;padding:2px 8px;background:var(--card2);white-space:nowrap}
 
+/* Build hinzufügen: aufgeklappt unter dem Kopf. Erst der Code, dann Dateien und wo es sie gibt, zuletzt der Ordner. */
+.tools .neu .tbar+.tbar{margin-top:12px}.tools .quelle .hlp{flex:1;min-width:0;margin:0}
+.tools .neu .setrow{margin-top:16px;padding:16px 0 0;border-top:1px solid var(--line)}.tools .neu .setrow>div{flex:1;min-width:0}.tools .neu .setrow>:is(.lnk,.btn){flex:none}
 /* Builds: links die Liste, rechts der offene Build. Die Liste bleibt beim Rollen stehen. */
-.tools .two{display:grid;grid-template-columns:minmax(200px,26%) minmax(0,1fr);gap:16px;align-items:start}
+.tools .two{display:grid;grid-template-columns:minmax(200px,23%) minmax(0,1fr);gap:16px;align-items:start}
 .tools .two>.wahl1{position:sticky;top:16px;max-height:calc(100vh - 40px);overflow-y:auto;padding:16px 8px 8px}.tools .wahl1>.ch{margin:0 8px 8px}
 .tools .blist{display:grid;gap:4px}
 .tools .blist button{display:block;width:100%;text-align:left;background:none;border:0;border-radius:var(--r-btn);padding:8px}
@@ -63,7 +76,9 @@ html.app main.tools{max-width:1200px;padding:20px 20px 24px}
 .tools .blist button.on{background:rgba(145,96,242,.28);box-shadow:inset 0 0 0 1px var(--fill2),0 0 12px rgba(145,96,242,.3)}
 .tools .blist button.on small{color:#DDD3F5}
 .tools .blist button:disabled{opacity:.5;cursor:default}
-.tools .ordn .setrow{padding:0}.tools .ordn .setrow>div{flex:1;min-width:0}.tools .ordn .setrow>.lnk,.tools .ordn .setrow>.btn{flex:none}
-.tools .ordn .tbar{margin-top:12px}
+/* Teile eines Builds: Der gemeinsame Name steht einmal darüber, die Teile sind kurze Zeilen. */
+.tools .bgrp{display:grid;gap:2px}.tools .blist>*+.bgrp,.tools .bgrp+*{margin-top:12px}
+.tools .bname{margin:0;padding:0 8px 6px}.tools .bname b{display:block}
+.tools .blist .kurz{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:36px;padding:4px 8px}.tools .blist .kurz small{margin:0;font-variant-numeric:tabular-nums}
 @media (max-width:820px){.tools .pf col.n{width:100px}.tools .pf col.n:nth-child(3){width:132px}}
-@media (max-width:700px){.tools .two,.tools .zwei,.tools .wert{grid-template-columns:minmax(0,1fr)}.tools .two>.wahl1{position:static;max-height:none}.tools .tbar{flex-wrap:wrap}.tools .ap>.seg{flex-wrap:wrap}.tools .pf col.n{width:88px}}
+@media (max-width:700px){.tools .two,.tools .wert,.tools ol.wege{grid-template-columns:minmax(0,1fr)}.tools .two>.wahl1{position:static;max-height:none}.tools .tbar{flex-wrap:wrap}.tools .wege li,.tools .wege li:first-child{padding:0}.tools .wege li+li{border:0;margin-top:20px}.tools .einf .btn{width:100%}.tools .ap>.seg{flex-wrap:wrap}.tools .pf col.n{width:88px}}
