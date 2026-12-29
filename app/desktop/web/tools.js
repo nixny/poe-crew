@@ -81,7 +81,7 @@ function draw(...nodes) {
   if (at && at[0] !== null) now.setSelectionRange(...at);
 }
 
-// keyLabel shows a key as this system does: ⌥⌘K on a Mac.
+// keyLabel shows a key as this system does: ⌃⌥⌘K on a Mac.
 function keyLabel(v) {
   const sym = { Ctrl: '⌃', Alt: '⌥', Shift: '⇧', Cmd: '⌘' };
   return (v || '').split('+').map((p) => (S.mac && sym[p]) || keyWord(p, S.lang)).join(S.mac ? '' : '+');
@@ -430,12 +430,12 @@ function drawBuilds() {
     !none ? h('button', { id: 'add', class: 'btn ter', 'aria-expanded': String(B.add), onclick: () => { B.add = !B.add; drawBuilds(); } }, ic(B.add ? 'x' : 'upload', 's'), t(B.add ? 'ui.close' : 'builds.add')) : ''),
     none ? h('div', { class: 'modrow warn', role: 'status' }, h('span', { class: 'mk f' }, ic('warn')), h('div', {}, h('b', {}, t(has ? 'builds.bad_title' : 'builds.none_title')), h('span', {}, t(has ? 'builds.bad_text' : 'builds.none_text', { n: d.builds.length })))) : '',
     B.add || none ? h('section', { class: 'card neu' }, h('p', { class: 'ch' }, ic('upload', 's'), t('builds.add')),
-      // One line is enough: the code has none of its own, and in the text of a file they mean nothing.
-      h('div', { class: 'tbar' }, h('input', { class: 'inp', autocomplete: 'off', spellcheck: 'false', 'aria-label': t('builds.code'), placeholder: t('builds.code'), value: B.code, oninput: (e) => { B.code = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter') take(); } }),
-        h('button', { class: 'btn pri', onclick: take }, t('builds.take'))),
-      h('div', { class: 'tbar quelle' }, h('button', { class: 'btn ter', onclick: () => pick.click() }, ic('upload', 's'), t('builds.file')), pick,
-        h('p', { class: 'hlp' }, t('builds.sites'), BUILD_SITES.map(([id, name], i) => [i ? ', ' : ' ', h('button', { type: 'button', class: 'lnk', onclick: () => api('POST', '/api/builds/site', { site: id }) }, name)]), '. ' + t('builds.sites_how'))),
-      buildKinds(h, ic),
+      // The same way and words as the assistant's page (app.js wizBuild): the file first, then a friend's code. One line is
+      // enough for it: the code has none of its own, and in the text of a file, which goes as well, they mean nothing.
+      h('button', { class: 'btn pri breit', onclick: () => pick.click() }, ic('upload', 's'), t('wiz.addon_file')), pick,
+      h('div', { class: 'tbar' }, h('input', { class: 'inp', autocomplete: 'off', spellcheck: 'false', 'aria-label': t('builds.k_code'), placeholder: t('wiz.addon_code'), value: B.code, oninput: (e) => { B.code = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter') take(); } }),
+        h('button', { class: 'btn ter', onclick: take }, t('builds.take'))),
+      buildKinds(h, ic, BUILD_SITES.map(([id, name], i) => [i ? ', ' : '', h('button', { type: 'button', class: 'lnk', onclick: () => api('POST', '/api/builds/site', { site: id }) }, name)])),
       h('div', { class: 'setrow' }, h('div', {}, h('b', {}, t('builds.dir')), h('small', { class: 'pfad', title: d.dir }, h('bdi', {}, d.dir))),
         d.own_dir ? h('button', { class: 'lnk', onclick: () => setBuildDir('') }, t('builds.reset_dir')) : '',
         h('button', { class: 'lnk', onclick: () => { B.dir = B.dir === null ? d.dir : null; drawBuilds(); } }, t('builds.other_dir')),

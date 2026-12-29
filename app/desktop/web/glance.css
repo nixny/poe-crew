@@ -20,6 +20,8 @@
 .qpic>.i{position:absolute;inset:0;margin:auto;width:min(28px,60%);height:min(28px,60%);color:#9160F2}
 /* Kommt erst später: Bild blass, das Level als dunkle Marke, wie im Fenster „Builds“. */
 .qpic.later>:is(img,.i){opacity:.5}.qab{display:inline-block;padding:0 6px;border-radius:4px;background:rgba(11,5,24,.85);color:#fff;font-style:normal;font-weight:600}
+/* Neu mit diesem Level oder Akt: dasselbe Hellblau wie im Fenster „Builds“ (nixny, 29.12.). */
+.omenu.addon{--b-new:#5FD4FF}.qpic.neu{box-shadow:inset 0 0 0 2px var(--b-new)}.qpic.gem.neu{box-shadow:0 0 0 2px var(--b-new)}.qab.neu,.qsup small.neu{color:var(--b-new)}
 .qpic.big{flex:none;width:48px;height:48px;border-radius:8px}
 /* Blättern: oben die Bilder in einer Reihe, das gewählte groß in der Mitte, die Nachbarn klein daneben. Darunter der Text. */
 .qturn{overflow:hidden;margin:0 -12px;padding:0 12px}
@@ -38,7 +40,7 @@
 .qmod{padding:2px 0;font-size:.875rem;line-height:1.35;color:#DDD5F3;overflow-wrap:anywhere}
 .qsup{display:flex;align-items:center;gap:10px;padding:3px 0;font-size:.875rem;line-height:1.3}.qsup span:not(.qpic){flex:1;min-width:0}.qsup .qpic{flex:none;width:26px;height:26px}.qsup small{font-size:var(--t-xs);color:#C9BEE6}
 .qmore{margin-top:4px!important}.qmore[hidden]{display:none}
-.qtree{--b-on:#9160F2;--b-line:#33235F;--b-dot:#513A90;--b-ring:#F5F2FF;--b-dim:#BBB1DC;--b-ground:#0B0518;display:block;width:100%;height:200px;margin-bottom:12px;border-radius:6px;background:rgba(11,5,24,.7)}
+.qtree{--b-on:#9160F2;--b-shade:.15;--b-line:#33235F;--b-dot:#513A90;--b-ring:#F5F2FF;--b-dim:#BBB1DC;--b-ground:#0B0518;display:block;width:100%;height:200px;margin-bottom:12px;border-radius:6px;background:rgba(11,5,24,.7)}
 .qitem{display:flex;justify-content:space-between;align-items:center;gap:16px}.qitem>div:first-child{min-width:0}.qitem>.qpic+div{flex:1}.qiname{display:block;hyphens:auto;overflow-wrap:break-word}.qworth{font:600 1.5rem/1.15 var(--disp)}
 .qitem .kurs{display:grid;justify-items:end;gap:4px;font-size:var(--t-xs)}
 /* Kein Build hinterlegt: was fehlt und welche gehen. Der Haken grün wie überall, das X zurückhaltend: ein Hinweis, kein Fehler. */

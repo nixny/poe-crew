@@ -83,7 +83,11 @@ func TestMacKeyDefaults(t *testing.T) {
 			t.Fatalf("%s: %v", name, err)
 		}
 		code, mods, ok := macKey(k)
-		if !ok || mods != macCmd|macOption {
+		want := macCmd | macOption
+		if name == "item" || name == "glance" { // ⌥⌘G and ⌥⌘K belong to drawing programs
+			want |= macControl
+		}
+		if !ok || mods != want {
 			t.Errorf("%s = %s: code %#x mods %#x ok %v", name, s, code, mods, ok)
 		}
 	}

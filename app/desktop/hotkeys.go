@@ -111,7 +111,7 @@ func parseHotkey(s string) (hotkey, error) {
 // F-keys of a MacBook need fn there (the Mac version also takes Shift+F8 … while the keys are the default).
 func defaultHotkeys() map[string]string {
 	if runtime.GOOS == "darwin" {
-		return map[string]string{"show": "Alt+Cmd+O", "sound": "Alt+Cmd+M", "menu": "Alt+Cmd+P", "item": "Alt+Cmd+K", "glance": "Alt+Cmd+G"}
+		return map[string]string{"show": "Alt+Cmd+O", "sound": "Alt+Cmd+M", "menu": "Alt+Cmd+P", "item": "Ctrl+Alt+Cmd+K", "glance": "Ctrl+Alt+Cmd+G"}
 	}
 	if sideName != "" { // the installed app beside it has the others; it knows no key for an item or the glance
 		return map[string]string{"show": "Ctrl+Shift+F8", "sound": "Ctrl+Shift+F9", "menu": "Ctrl+Shift+F10", "item": "Shift+F7", "glance": "Shift+F6"}

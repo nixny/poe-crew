@@ -109,6 +109,13 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       ok(look().includes(T('wiz.sum_build')) && look().includes('Mine'), 'in the summary');
       await wiz({ step: 6, mode: 'p2p', applied: 'p2p', watcher: true });
       ok(!look().includes(T('wiz.addon_title')), 'who only watches has no build');
+      await wiz({ step: 6, mode: 'solo', applied: 'solo' });
+      await code('CREWBUILD1:x');
+      await run('wizBuildCode(S.wiz)');
+      eq([run('S.wiz.buildCode'), byId('wbcode').value], ['', ''], 'the code is used: nothing of it is left');
+      await run('wizBuildTake')(run('S.wiz'), [{ text: 'CREWBUILD1:other' }]);
+      await next();
+      eq(asked('POST', '/api/builds/import').map((c) => c[2].text).slice(-1), ['CREWBUILD1:other'], 'the one chosen last stays, not the code before it');
       await wiz({ step: 2, mode: 'solo', applied: 'solo', menuPage: true, addonDone: true });
       await next();
       eq(run('[S.wiz.addonDone, S.wiz.menuPage]'), [false, false], 'chosen anew what one plays: both pages of step 6 come again');
@@ -281,11 +288,15 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       await until(() => look().includes('Newbie'), 'the second server\'s character');
       ok(!look().includes('Oldie'), 'the first server\'s character is still there');
     },
-    'wizard: a build link without https:// is kept': async () => {
-      await at(srv);
-      await wiz({ step: 7, mode: 'server', applied: 'server', charsLoaded: true, have: [], chars: [{ name: 'A', class: 'Monk', on: true, build: ' pobb.in/abc ' }, { name: 'B', on: true, build: 'https://maxroll.gg/x' }, { name: 'C', on: true, build: 'mine' }] });
+    'wizard: the build is asked for on one page only, and the summary always names it': async () => {
+      await at({ ...srv, overlay: true }, 'ueb', { 'GET /api/builds': { builds: [], open: '' } });
+      const all = { mode: 'server', applied: 'server', charsLoaded: true, have: [], chars: [{ name: 'A', class: 'Monk', on: true }] };
+      await wiz({ step: 5, ...all });
+      ok(look().includes(T('wiz.chars_title')) && !doc.querySelector('.wizmain input[type=url]') && !/build/i.test(look()), 'the characters\' page is about the characters');
+      await wiz({ step: 7, addonDone: true, menuPage: true, ...all });
+      ok(look().includes(T('wiz.sum_build')) && look().includes(T('wiz.sum_build_none')), 'none chosen: where it goes on');
       await next();
-      eq(asked('POST', '/api/server/characters')[0][2].characters.map((c) => c.build_url), ['https://pobb.in/abc', 'https://maxroll.gg/x', ''], 'links');
+      eq(asked('POST', '/api/server/characters')[0][2].characters.map((c) => [c.name, c.build_url]), [['A', '']], 'the character');
     },
     'wizard: what was typed for one server is gone with "Back"': async () => {
       await at({ ...srv, me: me('a1', 'Anna', { crew: null }) });

@@ -88,7 +88,7 @@ function glanceGear(b, set) {
   return all.filter((g) => !pair(g, 'Offhand', 'Weapon')).map((g) => {
     const key = pair(g, 'Weapon', 'Offhand') ? 'glance.both' + g.slot.slice(-1) : 'builds.s_' + g.slot.toLowerCase(), s = t(key), slot = s === key ? g.slot : s;
     const lines = (g.text || '').split('\n').filter((l) => l.trim()).map((l) => l.replace(/^\s*(\d+[.)]|[-•*])\s+/, ''));
-    return { key: [g.slot + (g.x || 0), g.name], fresh: g.new ? 2 : 0, pic: g.pic, w: g.w || 2, h: g.h || 2, what: g.name ? slot : '', name: g.name || slot, when: glanceWhen(g, b.level, b), later: glanceLater(g, b.level), uq: g.unique,
+    return { key: [g.slot + (g.x || 0), g.name], fresh: g.new ? 2 : 0, news: g.new, pic: g.pic, w: g.w || 2, h: g.h || 2, what: g.name ? slot : '', name: g.name || slot, when: glanceWhen(g, b.level, b), later: glanceLater(g, b.level), uq: g.unique,
       rows: lines.map(glanceMod), none: 'builds.no_props' };
   });
 }
@@ -98,12 +98,12 @@ function glanceSkills(b) {
   const [now, later] = glanceNow(b.skills, b.level, glanceEnd(b.skills));
   return [...now, ...later.sort(glanceSoon)].map((s) => {
     const from = b.level ? Math.max(b.level, s.span[0]) : 0, all = s.supports || [], [n, l] = glanceNow(all, from, s.span[1]);
-    return { key: [s.name], fresh: s.new ? 2 : all.some((x) => x.new) ? 1 : 0, // a new skill before a new support
+    return { key: [s.name], fresh: s.new ? 2 : all.some((x) => x.new) ? 1 : 0, news: s.new, // a new skill before a new support
       pic: s.pic, w: 2, h: 2, gem: true, what: b.level && glanceHolds(s, b.level) ? t('builds.now') : '', name: s.name, when: glanceWhen(s, b.level, b), later: glanceLater(s, b.level), text: s.text, none: 'builds.no_supports',
       rows: [...n, ...l.sort(glanceSoon)].map((x) => {
         const row = el('div', 'qsup'), when = glanceWhen(x, from, b);
-        row.append(glancePic(x.pic, 'gem'), el('span', '', x.name));
-        if (when) row.append(el('small', '', when));
+        row.append(glancePic(x.pic, 'gem' + (x.new ? ' neu' : '')), el('span', '', x.name));
+        if (when) row.append(el('small', x.new ? 'neu' : '', when));
         return row;
       }) };
   });
@@ -118,7 +118,7 @@ function glancePoints(b, tree) {
     return n && (n[3] === 'n' || n[3] === 'k') && !had.has(p.id) && had.add(p.id);
   }).map((p) => {
     const at = tree.at.get(p.id), n = tree.nodes[at];
-    return { key: [p.id], start: fresh.has(p.id), at, sign: treePic(tree, n, 36), what: t(n[3] === 'k' ? 'glance.keystone' : 'glance.notable'), name: n[4], when: fresh.has(p.id) ? t('glance.new_act', { n: b.act }) : glanceWhen(p, b.level), rows: (n[7] || '').split('\n').filter(Boolean).map(glanceMod) };
+    return { key: [p.id], start: fresh.has(p.id), news: fresh.has(p.id), at, sign: treePic(tree, n, 36), what: t(n[3] === 'k' ? 'glance.keystone' : 'glance.notable'), name: n[4], when: fresh.has(p.id) ? t('glance.new_act', { n: b.act }) : glanceWhen(p, b.level), rows: (n[7] || '').split('\n').filter(Boolean).map(glanceMod) };
   });
 }
 
@@ -132,7 +132,7 @@ function glanceTurn(cards, show) {
   else {
     const stage = el('div', 'qstage');
     pics = cards.map((c) => {
-      const p = glancePic(c.pic, (c.gem ? 'gem' : '') + (c.later ? ' later' : '')), cell = Math.min(116 / c.h, 116 / c.w, 64);
+      const p = glancePic(c.pic, (c.gem ? 'gem' : '') + (c.later ? ' later' : '') + (c.news ? ' neu' : '')), cell = Math.min(116 / c.h, 116 / c.w, 64);
       p.style.width = cell * c.w + 'px'; p.style.height = cell * c.h + 'px';
       return p;
     });
@@ -143,7 +143,7 @@ function glanceTurn(cards, show) {
   const all = cards.map((c, i) => {
     const card = el('div', 'qcard' + (c.uq ? ' uq' : '')), head = el('div', 'qhead'), say = el('div', ''), list = el('div', 'qlist'), more = el('p', 'qlater qmore');
     const under = el('small', '', c.what);
-    if (c.when) under.append(c.what ? ' ' : '', el('i', 'qab', c.when)); // later is said clearly, as in the window
+    if (c.when) under.append(c.what ? ' ' : '', el('i', 'qab' + (c.news ? ' neu' : ''), c.when)); // later is said clearly, as in the window
     say.append(el('b', '', c.name), under);
     if (c.sign) head.append(c.sign);
     head.append(say, el('span', 'qnr', (i + 1) + ' / ' + n));
@@ -214,9 +214,9 @@ function glanceBuild(b, row, set) {
   if (!tree) { glanceNeedTree(b); return el('div', 'qwait', '…'); }
   const cards = glancePoints(b, tree);
   const ids = (list) => new Set(list.map((p) => tree.at.get(p.id)).filter((i) => i !== undefined));
-  const taken = ids(glanceNow(b.points, b.level, glanceEnd(b.points))[0]), all = ids(b.points), cv = el('canvas', 'qtree');
+  const taken = ids(glanceNow(b.points, b.level, glanceEnd(b.points))[0]), all = ids(b.points), fresh = ids((b.fresh || []).map((id) => ({ id }))), cv = el('canvas', 'qtree');
   let pick = -1;
-  const paint = () => { if (cv.clientWidth) paintTree(cv, tree, taken, glanceEye(tree, all, cv.clientWidth, cv.clientHeight, pick), -1, 9, null, pick); };
+  const paint = () => { if (cv.clientWidth) paintTree(cv, tree, taken, glanceEye(tree, all, cv.clientWidth, cv.clientHeight, pick), -1, 9, fresh, pick); };
   treeSheet(tree, paint);
   requestAnimationFrame(paint);
   const box = el('div', '');

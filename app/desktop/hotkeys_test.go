@@ -21,7 +21,7 @@ func TestHotkeysParseAndChoose(t *testing.T) {
 			t.Errorf("%q taken", bad)
 		}
 	}
-	if _, err := parseHotkey("Alt+Cmd+K"); (err == nil) != (runtime.GOOS == "darwin") {
+	if _, err := parseHotkey("Ctrl+Alt+Cmd+K"); (err == nil) != (runtime.GOOS == "darwin") {
 		t.Error("Cmd is for the Mac only")
 	}
 	if _, err := parseHotkey("Mouse4"); (err == nil) != (runtime.GOOS != "darwin") {

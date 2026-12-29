@@ -64,3 +64,6 @@ html.addon .ban{background:linear-gradient(180deg,#2B1A58,#180C35)}
 /* Zusammenfassung im Assistenten: Der Build gehört zu den Erweiterungen, sein Zeichen ist darum violett. */
 .wrow>.mk:has([href="#i-plan"]){background:#6D3FD1}
 .wbau.da .tbar{grid-column:1/-1;margin-top:0}
+/* Fenster „Builds“: Datei zuerst, darunter der Code, wie auf der lila Seite. Der Build als dritte Zeile der Zusammenfassung passt ohne Scrollen. */
+.tools .neu>.btn.breit{margin:0 0 12px}.tools .neu>.btn.breit~.bgeht{margin-top:16px}.tools .neu .bgeht .lnk{font-size:inherit}
+.wrows:has(>:nth-child(3)) .wrow{padding-block:9px}.wsum:has(+.wrows>:nth-child(3)) .o{padding-block:14px}

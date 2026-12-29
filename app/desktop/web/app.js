@@ -640,19 +640,14 @@ function wizard(st) {
         h('span', {}, [c.class, c.level ? t('p2p.level', { n: c.level }) : ''].filter(Boolean).join(' · ')), h('em', {}, t('wiz.char_stays')),
         h('input', { type: 'checkbox', role: 'switch', checked: true, disabled: true, 'aria-label': c.name }), h('i', { 'aria-hidden': 'true' })));
     }
-    w.chars.forEach((c, i) => {
+    // Only who plays: the build has a page of its own right after this one. A link asked for here, and refused there, was
+    // two answers to one question (nixny, 29.12.); links to show the crew are entered in the profile.
+    w.chars.forEach((c) => {
       list.append(h('label', { class: 'charrow' }, h('span', { class: 'mk' }, ic('spieler')), h('b', {}, c.name),
         h('span', {}, [c.class, c.level ? t('p2p.level', { n: c.level }) : ''].filter(Boolean).join(' · ')), h('em', {}, ''),
         h('input', { type: 'checkbox', role: 'switch', checked: c.on, 'aria-label': c.name, onchange: (e) => { c.on = e.target.checked; refresh(); } }), h('i', { 'aria-hidden': 'true' })));
-      if (c.on) {
-        const id = 'wbl' + i;
-        const bad = c.build && !/^https:\/\//.test(c.build);
-        list.append(h('div', { class: 'buildfld' }, h('label', { for: id }, t('wiz.build')),
-          h('input', { id, class: 'inp', type: 'url', inputmode: 'url', value: c.build, placeholder: 'https://pobb.in/… · poe.ninja · maxroll', oninput: (e) => { c.build = e.target.value; } }),
-          bad ? h('small', { class: 'hlp warnt' }, ic('warn', 's'), t('wiz.build_https')) : ''));
-      }
     });
-    body.push(list, w.chars.length ? h('p', { class: 'hlp' }, t('wiz.chars_main')) : '', w.chars.some((c) => c.on) ? h('p', { class: 'hlp' }, t('wiz.build_link_hint')) : '');
+    body.push(list, w.chars.length ? h('p', { class: 'hlp' }, t('wiz.chars_main')) : '');
   } else if (onAddon) {
     body.push(...wizBuild(w));
   } else if (step === 6) {
@@ -723,7 +718,7 @@ function wizard(st) {
         h('div', { class: 'u' }, h('span', {}, ic(kind === 'solo' ? 'spieler' : 'verteilen'), via), link(change('crew'), 'crew')))),
       h('div', { class: 'wrows' }, row('spieler', t('wiz.sum_you'), you, change('you'), 'you'),
         row('schwerter', t('wiz.sum_chars'), on.length ? on.join(', ') : t(watching ? 'wiz.sum_watch' : 'wiz.sum_none'), change('chars'), 'chars'),
-        w.build && !watching ? row('plan', t('wiz.sum_build'), wizBuildName(w.build), change('build'), 'build') : ''));
+        addonStep ? row('plan', t('wiz.sum_build'), wizBuildHas(w) ? wizBuildName(wizBuildHas(w)) : t('wiz.sum_build_none'), change('build'), 'build') : ''));
   } else if (w.mode === 'p2p' && w.crewPick === 'new' && p2p.on && p2p.creator && !p2p.builtin_tailscale && !p2p.meet_only && !w.tsLater) {
     // A new crew without a server: its network right away (the setup guide of the crew tab), or later. The guide's
     // path stands where the assistant's steps were (they are done), its buttons in the assistant's foot.
@@ -863,14 +858,13 @@ function wizard(st) {
       // Saving replaces the whole list: the characters the profile already has stay (taken over from version 1 with
       // their deaths and history, or set up before), the picked ones are added (nixny, 22.12.: only ever add, never
       // replace). The profile's main character stays the main one; without one, the first picked becomes it.
-      const link = (v) => { const u = (v || '').trim(); return /^https:\/\//i.test(u) ? u : /^[^\s:/]+\.[^\s]+$/.test(u) ? 'https://' + u : ''; }; // "pobb.in/abc" is a link too
       const cur = await crewApi('GET', '/api/v2/me');
       const had = ((cur.ok && cur.data.characters) || []).map((c) => ({ id: c.id, name: c.name, class: c.class || '', main: !!c.main, hidden: !!c.hidden, build_url: c.build_url || '' }));
       const hadMain = had.some((c) => c.main);
       const chars = [...had];
       w.chars.filter((c) => c.on).forEach((c, i) => {
         if (chars.some((x) => x.name.toLowerCase() === c.name.toLowerCase())) return; // there already: its own values stay
-        chars.push({ name: c.name, class: c.class || '', main: i === 0 && !hadMain, build_url: link(c.build),
+        chars.push({ name: c.name, class: c.class || '', main: i === 0 && !hadMain, build_url: '',
           level: c.level >= 1 && c.level <= 100 ? c.level : undefined });
       });
       const save = (list) => (w.mode === 'p2p'
@@ -1003,7 +997,7 @@ function wizard(st) {
       w.jpick = w.jname = w.jcode = w.v1name = w.v1pin = w.v1code = ''; }, // typed for this server, not for the next one
     // The characters' choices go back to how the step begins. Which characters there are is no choice: it stays
     // known, so the count of steps does not jump while going back (seen by the design: "4 von 6" became "4 von 7").
-    5: () => { (w.chars || []).forEach((c, i) => { c.on = i === 0 && !(w.have || []).length; c.build = ''; }); },
+    5: () => { (w.chars || []).forEach((c, i) => { c.on = i === 0 && !(w.have || []).length; }); },
     6: () => { w.testRun = w.testDone = w.menuPage = w.addonDone = false; w.build = null; w.buildCode = ''; },
   };
   const back = h('button', { type: 'button', class: 'btn ter', id: 'wback', hidden: step === 1 || !!w.setupDone, disabled: w.applying || null, onclick: async (e) => {
@@ -1048,13 +1042,13 @@ function wizBuild(w) {
     w.buildsAsked = true;
     api('GET', '/api/builds').then((d) => { const all = (d.builds || []).filter((b) => !b.broken); if (all.length) { w.builds = { all, open: d.open }; refresh(); } });
   }
-  const found = w.builds && { builds: [w.builds.all.find((b) => b.file === w.builds.open) || w.builds.all[0]] }, has = w.build || found;
+  const has = wizBuildHas(w);
   const pick = h('input', { type: 'file', multiple: true, accept: BUILD_FILES, hidden: true, onchange: async (e) => {
     const what = await Promise.all([...e.target.files].map(buildFrom));
     if (what.length) await wizBuildTake(w, what);
   } });
   const choose = (cls, label) => h('button', { type: 'button', id: 'wbfile', class: cls, onclick: () => pick.click() }, ic('upload', 's'), t(label));
-  const code = h('div', { class: 'tbar' }, h('input', { id: 'wbcode', class: 'inp', autocomplete: 'off', spellcheck: 'false', 'aria-label': t('builds.code'), placeholder: t('wiz.addon_code'), value: w.buildCode || '',
+  const code = h('div', { class: 'tbar' }, h('input', { id: 'wbcode', class: 'inp', autocomplete: 'off', spellcheck: 'false', 'aria-label': t('builds.k_code'), placeholder: t('wiz.addon_code'), value: w.buildCode || '',
     oninput: (e) => { w.buildCode = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); wizBuildCode(w); } } }),
   h('button', { type: 'button', class: 'btn ter', onclick: () => wizBuildCode(w) }, t('wiz.addon_take')));
   return [h('h2', {}, t('wiz.addon_title')), h('p', { class: 'lead' }, t('wiz.addon_lead', { key: keyName('glance') })),
@@ -1062,6 +1056,8 @@ function wizBuild(w) {
       : h('div', { class: 'card wbau' }, choose('btn ter breit', 'wiz.addon_file'), code, pick),
     has ? '' : buildKinds(h, ic)];
 }
+// wizBuildHas is the build chosen here, else the one that was there already.
+const wizBuildHas = (w) => w.build || w.builds && { builds: [w.builds.all.find((b) => b.file === w.builds.open) || w.builds.all[0]] };
 const wizBuildName = (b) => { const names = [...new Set(b.builds.map((x) => x.name.replace(/^Act \d+ - /, '')))]; return names.length > 1 ? t('wiz.addon_more', { name: names[0], n: names.length - 1 }) : names[0]; }; // the acts of one build count as one
 // wizBuildTake looks at what was chosen or typed and keeps it for "Yes".
 async function wizBuildTake(w, what) {
@@ -1078,6 +1074,8 @@ async function wizBuildTake(w, what) {
   if (!good.length) return false;
   w.build = { what: good, builds };
   w.buildCode = '';
+  const field = document.getElementById('wbcode');
+  if (field) field.value = ''; // used: drawn empty again (uiKeep)
   await refresh();
   return true;
 }

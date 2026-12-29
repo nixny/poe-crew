@@ -282,7 +282,7 @@ func goMacMenu(cmd C.int) {
 // ── Global keys ──
 //
 // The overlay's keys are the player's choice or the default (hotkeys.go): ⌘⌥O shows or hides the overlay, ⌘⌥M
-// switches its sound, ⌘⌥P opens its menu, ⌘⌥K prices the copied item, ⌘⌥G opens the glance. While the keys are the default, Shift+F8/F9/F10/F7/F6 work as well, as on
+// switches its sound, ⌘⌥P opens its menu, ⌘⌥⌃K prices the copied item, ⌘⌥⌃G opens the glance. While the keys are the default, Shift+F8/F9/F10/F7/F6 work as well, as on
 // Windows (on a MacBook with fn). While the overlay menu is open the app holds ↑ ↓ ← → Return Esc.
 
 const (

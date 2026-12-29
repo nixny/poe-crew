@@ -43,7 +43,7 @@ const pickSize = (n, z) => Math.max((TREE_SIZE[n[3]] || 38) * z * 1.25, 20);
 // spotlight dims what is drawn so far and puts a glow and a wide ring around the chosen point.
 function spotlight(g, px, py, r, w, height, col) {
   g.save();
-  g.globalAlpha = 0.55;
+  g.globalAlpha = +col.shade || 0.55;
   g.fillStyle = col.ground;
   g.fillRect(0, 0, w, height);
   g.globalAlpha = 1;
@@ -72,7 +72,7 @@ function paintTree(cv, tree, taken, eye, over = -1, least = 9, fresh = null, pic
   if (!w) return;
   if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(height * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(height * dpr); }
   const g = cv.getContext('2d'), css = getComputedStyle(cv), col = {};
-  for (const c of ['on', 'line', 'dot', 'ring', 'dim', 'ground', 'new']) col[c] = css.getPropertyValue('--b-' + c).trim();
+  for (const c of ['on', 'line', 'dot', 'ring', 'dim', 'ground', 'new', 'shade']) col[c] = css.getPropertyValue('--b-' + c).trim();
   const { x, y, z } = eye;
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.clearRect(0, 0, cv.width, cv.height);

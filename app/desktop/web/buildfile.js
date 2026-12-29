@@ -6,9 +6,10 @@ const BUILD_FILES = '.build,.zip,application/json,application/zip';
 const BUILD_SITES = [['mobalytics', 'Mobalytics'], ['maxroll', 'Maxroll'], ['ninja', 'poe.ninja']];
 const BUILD_KINDS = [['yes', 'check', ['file', 'zip', 'code']], ['no', 'x', ['link', 'pob']]]; // builds.k_…
 
-// buildKinds is the list, made with the page's own h and ic: what works, and for the rest the way that does.
-const buildKinds = (h, ic) => h('div', { class: 'bgeht' }, ...BUILD_KINDS.map(([group, sign, kinds]) => h('section', { class: group }, h('h3', {}, t('builds.k_' + group)),
-  h('ul', {}, ...kinds.map((k) => h('li', {}, h('span', { class: 'mk' }, ic(sign, 's')), h('span', {}, h('b', {}, t('builds.k_' + k)), h('small', {}, t('builds.k_' + k + '_sub')))))))));
+// buildKinds is the list, made with the page's own h and ic: what works, and for the rest the way that does. sites
+// stands in place of the names of the sites, where the page can open them.
+const buildKinds = (h, ic, sites) => h('div', { class: 'bgeht' }, ...BUILD_KINDS.map(([group, sign, kinds]) => h('section', { class: group }, h('h3', {}, t('builds.k_' + group)),
+  h('ul', {}, ...kinds.map((k) => h('li', {}, h('span', { class: 'mk' }, ic(sign, 's')), h('span', {}, h('b', {}, t('builds.k_' + k)), h('small', {}, k === 'file' && sites || t('builds.k_' + k + '_sub')))))))));
 
 // buildFrom reads a chosen file: a build, or a package of them ("PK" at its start).
 async function buildFrom(f) {

@@ -161,8 +161,8 @@ oben in der **Menüleiste**: Dort läuft es weiter, wenn du das Fenster schließ
 | ⌘⌥O | Overlay aus und an |
 | ⌘⌥M | Ton aus und an |
 | ⌘⌥P | Menü: Lautstärke, Größe, Ecke, Dashboard |
-| ⌘⌥G | Überblick: Ausrüstung, Fertigkeiten und Passivbaum deines Builds |
-| ⌘⌥K | Preis des Gegenstands, den du im Spiel kopiert hast |
+| ⌘⌥⌃G | Überblick: Ausrüstung, Fertigkeiten und Passivbaum deines Builds |
+| ⌘⌥⌃K | Preis des Gegenstands, den du im Spiel kopiert hast |
 
 ⌥ ist die Wahltaste (Option). Shift+F8, F9 und F10 gehen auch, solange du keine eigenen Tasten gewählt hast.
 
