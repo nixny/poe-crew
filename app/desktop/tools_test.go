@@ -471,6 +471,19 @@ func TestBuilds(t *testing.T) {
 		t.Error("the file is not what was given")
 	}
 	one := a.handleBuild(nil, httptest.NewRequest("GET", "/?file=Bow+run+one.build", nil)).(map[string]any)
+	if lost, ok := one["lost"].(int); !ok || lost > len(one["points"].([]takenPoint)) {
+		t.Errorf("lost points: %v", one["lost"])
+	}
+	var opened []string
+	browser := openBrowser
+	openBrowser = func(u string) error { opened = append(opened, u); return nil }
+	t.Cleanup(func() { openBrowser = browser })
+	for _, s := range []string{"mobalytics", "maxroll", "ninja"} {
+		post(a.handleBuildSite, map[string]string{"site": s})
+	}
+	if r := post(a.handleBuildSite, map[string]string{"site": "https://example.org"}); r["error"] == nil || len(opened) != 3 { // only the known ones
+		t.Errorf("%v %v", r, opened)
+	}
 	if one["description"] != "Fast and loud" || one["link"] != "https://example.org/b" {
 		t.Errorf("%v", one)
 	}
@@ -784,6 +797,12 @@ func TestBuildArt(t *testing.T) {
 	nodes := tree["nodes"].([][]any)
 	own := 0
 	for _, n := range nodes {
+		if p := n[6].([]int); len(p) != 0 && (len(p) != 3 || p[0]+p[2] > 1127 || p[1]+p[2] > 1606) {
+			t.Errorf("%v lies outside the sheet", n)
+		}
+		if n[0] == "lightning14" && n[7] != "15% erhöhte Chance auf Schocken" {
+			t.Errorf("%v", n)
+		}
 		if n[5] == true {
 			own++
 			if math.Hypot(float64(n[1].(int)), float64(n[2].(int))) > 1300 {

@@ -414,7 +414,11 @@ func (a *app) buildView(f *buildFile) map[string]any {
 		}
 		gear = append(gear, p)
 	}
+	lost := 0 // points the tree of today does not have: the build is older or newer, or its program wrote them wrong
 	for _, s := range f.Passives {
+		if _, ok := art.index[s.ID]; !ok {
+			lost++
+		}
 		points = append(points, takenPoint{s.ID, s.Levels.span(), s.Set, plainText(s.Text)})
 	}
 	link := ""
@@ -429,7 +433,24 @@ func (a *app) buildView(f *buildFile) map[string]any {
 	a.mu.Unlock()
 	row := rowOf("", f, lang)
 	return map[string]any{"name": f.Name, "author": f.Author, "link": link, "description": plainText(f.Description), "ascendancy": row.Ascendancy, "asc": f.Ascendancy,
-		"skills": skills, "gear": gear, "points": points, "level": level}
+		"skills": skills, "gear": gear, "points": points, "lost": lost, "level": level}
+}
+
+// buildSites are planners that hand out the game's own .build files. Crew only opens them in the browser: the player
+// loads the file there, nothing is fetched from them.
+var buildSites = map[string]string{"mobalytics": "https://mobalytics.gg/poe-2/builds", "maxroll": "https://maxroll.gg/poe2", "ninja": "https://poe.ninja/poe2/builds"}
+
+func (a *app) handleBuildSite(w http.ResponseWriter, r *http.Request) any {
+	var in struct{ Site string }
+	url := ""
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&in) == nil {
+		url = buildSites[in.Site]
+	}
+	if url == "" {
+		return map[string]string{"error": "input.invalid"}
+	}
+	openBrowser(url)
+	return map[string]bool{"ok": true}
 }
 
 // buildFileName makes a file name every system takes out of a build's name.

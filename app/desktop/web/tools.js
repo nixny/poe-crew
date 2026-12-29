@@ -214,6 +214,7 @@ function drawItem() {
 
 // ── Builds ──
 
+const SITES = [['mobalytics', 'Mobalytics'], ['maxroll', 'Maxroll'], ['ninja', 'poe.ninja']];
 const B = { list: null, one: null, code: '', dir: null };
 
 async function loadBuilds(open) {
@@ -292,6 +293,7 @@ function drawBuilds() {
     // One line is enough: the code has none of its own, and in the text of a file they mean nothing.
     h('div', { class: 'tbar' }, h('input', { class: 'inp', autocomplete: 'off', spellcheck: 'false', 'aria-label': t('builds.code'), placeholder: t('builds.code'), value: B.code, oninput: (e) => { B.code = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter') take(); } }),
       h('button', { class: 'btn ter', onclick: take }, t('builds.take')), h('button', { class: 'btn ter', onclick: () => pick.click() }, ic('upload', 's'), t('builds.file')), pick),
+    h('p', { class: 'hlp' }, t('builds.sites'), SITES.map(([id, name], i) => [i ? ', ' : ' ', h('button', { type: 'button', class: 'lnk', onclick: () => api('POST', '/api/builds/site', { site: id }) }, name)]), '. ' + t('builds.sites_how')),
     d.builds.length ? h('div', { class: 'two' },
       h('section', { class: 'card wahl1' }, h('p', { class: 'ch' }, ic('plan', 's'), t('builds.yours')),
         h('div', { class: 'blist' }, d.builds.map((b) => h('button', { type: 'button', 'data-k': b.file, title: b.name, 'aria-pressed': String(!!B.one && B.one.file === b.file), class: B.one && B.one.file === b.file ? 'on' : null, disabled: b.broken, onclick: () => openBuild(b.file) },

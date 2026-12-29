@@ -28,7 +28,13 @@ var buildArtTSV string
 // artURL is where the pictures are (a variable for the tests).
 var artURL = "https://repoe-fork.github.io/poe2/Art/"
 
-const artMax = 1 << 20 // a picture has a few KB
+// The pictures of the passives come in one sheet, from Grinding Gear Games' own export of the tree
+// (https://github.com/grindinggear/poe2-skilltree-export, made for tools). The places in buildart.tsv belong to this commit.
+const treeSheet = "tree"
+
+var sheetURL = "https://raw.githubusercontent.com/grindinggear/poe2-skilltree-export/1a72b08b75823aae3110523a81f164a99511e7e7/assets/skills.webp"
+
+const artMax = 1 << 20 // a picture has a few KB, the sheet 540
 
 type itemArt struct {
 	En, De, Pic string
@@ -40,6 +46,8 @@ type gemArt struct{ Pic, Color string }
 type treeNode struct {
 	ID, Kind, Asc, En, De string // Kind: "" small, "n" notable, "k" keystone, "j" jewel socket, "a" start of an ascendancy
 	X, Y                  float64
+	Pic                   []int  // x, y and width in the sheet; nil: none
+	Does, Tut             string // what it does, in English and German, a line each
 }
 
 type treeEdge struct {
@@ -58,7 +66,7 @@ type buildArtList struct {
 }
 
 var buildArt = sync.OnceValue(func() *buildArtList {
-	l := &buildArtList{item: map[string]*itemArt{}, gem: map[string]gemArt{}, pics: map[string]bool{}, index: map[string]int{}}
+	l := &buildArtList{item: map[string]*itemArt{}, gem: map[string]gemArt{}, pics: map[string]bool{treeSheet: true}, index: map[string]int{}}
 	num := func(s string) float64 { f, _ := strconv.ParseFloat(s, 64); return f }
 	edges, kind, twice := [][]string{}, map[string]string{}, map[string]bool{}
 	for line := range strings.Lines(buildArtTSV) {
@@ -88,10 +96,19 @@ var buildArt = sync.OnceValue(func() *buildArtList {
 			}
 			l.gem[id] = gemArt{f[2], f[3]}
 			l.pics[f[2]] = true
-		case f[0] == "n" && len(f) == 8:
+		case f[0] == "n" && len(f) == 11:
 			n := treeNode{ID: f[1], X: num(f[2]), Y: num(f[3]), Kind: f[4], Asc: f[5], En: f[6], De: f[7]}
 			if n.De == "" {
 				n.De = n.En
+			}
+			for _, v := range strings.Split(f[8], ",") {
+				if v != "" {
+					n.Pic = append(n.Pic, int(num(v)))
+				}
+			}
+			n.Does = strings.ReplaceAll(f[9], `\n`, "\n")
+			if n.Tut = strings.ReplaceAll(f[10], `\n`, "\n"); n.Tut == "" {
+				n.Tut = n.Does
 			}
 			l.index[n.ID] = len(l.nodes)
 			l.nodes = append(l.nodes, n)
@@ -160,11 +177,11 @@ func (l *buildArtList) treeView(asc, lang string) map[string]any {
 		}
 		at[i] = len(nodes)
 		x, y := place(n.X, n.Y, n.Asc)
-		name := n.En
+		name, does := n.En, n.Does
 		if lang == "de" {
-			name = n.De
+			name, does = n.De, n.Tut
 		}
-		nodes = append(nodes, []any{n.ID, x, y, n.Kind, name, n.Asc != ""})
+		nodes = append(nodes, []any{n.ID, x, y, n.Kind, name, n.Asc != "", n.Pic, does})
 	}
 	for _, e := range l.edges {
 		a, ok1 := at[e.A]
@@ -179,7 +196,7 @@ func (l *buildArtList) treeView(asc, lang string) map[string]any {
 		}
 		edges = append(edges, row)
 	}
-	return map[string]any{"asc": asc, "nodes": nodes, "edges": edges}
+	return map[string]any{"asc": asc, "sheet": treeSheet, "nodes": nodes, "edges": edges}
 }
 
 func (a *app) handleBuildTree(w http.ResponseWriter, r *http.Request) any {
@@ -214,7 +231,11 @@ func (a *app) picture(pic string) ([]byte, error) {
 	s.mu.Unlock()
 	one.Lock()
 	defer one.Unlock()
-	sum := sha256.Sum256([]byte(pic))
+	key := pic
+	if pic == treeSheet { // another version's places belong to another sheet
+		key = sheetURL
+	}
+	sum := sha256.Sum256([]byte(key))
 	file := filepath.Join(a.artDir(), hex.EncodeToString(sum[:12])+".webp")
 	if b, err := os.ReadFile(file); err == nil && isWebP(b) {
 		return b, nil
@@ -258,7 +279,11 @@ func (a *app) fetchArt(pic string) (b []byte, err error) {
 	s := &a.tools.art
 	c := countedClient("other", 6*time.Second)
 	defer c.CloseIdleConnections()
-	r, err := c.Get(artURL + pic + ".webp")
+	from := artURL + pic + ".webp"
+	if pic == treeSheet {
+		from = sheetURL
+	}
+	r, err := c.Get(from)
 	if err != nil {
 		s.note("") // no way there: the others need not try
 		return nil, err

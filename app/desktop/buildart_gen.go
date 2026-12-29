@@ -5,10 +5,13 @@
 // (https://github.com/repoe-fork/poe2, MIT).
 //
 //	go run buildart_gen.go <folder with en/ and de/, each with base_items, uniques and skill_gems .min.json and the
-//	passive_skill_trees/Default.min.json as tree.json>
+//	passive_skill_trees/Default.min.json as tree.json, and from stat_translations passive_skill_stat_descriptions
+//	.min.json as passive_stats.json and stat_descriptions.min.json as stats.json; beside them skills.json, the index of
+//	the official export's pictures (assets/skills.json at the commit treeSheet in buildart.go names)>
 //
 // The lines: b(ase) or u(nique), English, German, picture, width, height; g(em), id, picture, colour;
-// n(ode), id, x, y, kind, ascendancy, English, German; e(dge), node, node, and the centre if it runs along a circle.
+// n(ode), id, x, y, kind, ascendancy, English, German, place in the sheet of pictures (x,y,width), what it does in
+// English and German (lines parted by \n); e(dge), node, node, and the centre if it runs along a circle.
 package main
 
 import (
@@ -17,6 +20,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -57,6 +61,11 @@ type tree struct {
 		Jewel                bool `json:"is_jewel_socket"`
 		Start                bool `json:"is_ascendancy_starting_node"`
 		IconOnly             bool `json:"is_icon_only"`
+		Icon                 string
+		Grants               string         `json:"granted_skill"`
+		Stats                map[string]int `json:"stats"`
+		Points               int            `json:"skill_points"`
+		SetPoints            int            `json:"weapon_set_points"`
 	}
 }
 
@@ -69,6 +78,107 @@ func load[T any](dir, lang, name string) (v T) {
 		panic(err)
 	}
 	return v
+}
+
+// wording is how the game says what some stats together do.
+type wording struct {
+	IDs    []string  `json:"ids"`
+	En, De []variant // read by language below
+}
+
+type variant struct {
+	Condition []struct {
+		Min, Max *float64
+		Negated  bool
+	}
+	Format   []string
+	Handlers [][]string `json:"index_handlers"`
+	String   string
+}
+
+func (w *wording) UnmarshalJSON(b []byte) error {
+	var in struct {
+		IDs             []string `json:"ids"`
+		English, German []variant
+	}
+	err := json.Unmarshal(b, &in)
+	w.IDs, w.En = in.IDs, in.English
+	if w.De = in.German; w.De == nil {
+		w.De = in.English
+	}
+	return err
+}
+
+var handlers = map[string]func(float64) float64{
+	"negate": func(v float64) float64 { return -v }, "add_one": func(v float64) float64 { return v + 1 },
+	"divide_by_one_hundred": func(v float64) float64 { return v / 100 }, "divide_by_ten_1dp_if_required": func(v float64) float64 { return v / 10 },
+	"per_minute_to_per_second": func(v float64) float64 { return v / 60 }, "per_minute_to_per_second_2dp_if_required": func(v float64) float64 { return v / 60 },
+	"milliseconds_to_seconds": func(v float64) float64 { return v / 1000 }, "milliseconds_to_seconds_2dp_if_required": func(v float64) float64 { return v / 1000 },
+	"milliseconds_to_seconds_0dp": func(v float64) float64 { return math.Round(v / 1000) },
+}
+
+var tag = regexp.MustCompile(`\[(?:[^\[\]|]*\|)?([^\[\]|]*)\]`)
+
+// say writes one wording for its values, "" if it says nothing about them.
+func say(vs []variant, vals []float64, comma string) string {
+next:
+	for _, v := range vs {
+		for i, c := range v.Condition {
+			if i < len(vals) && (c.Min != nil && vals[i] < *c.Min || c.Max != nil && vals[i] > *c.Max) != c.Negated {
+				continue next
+			}
+		}
+		out := v.String
+		for i, val := range vals {
+			if i < len(v.Handlers) {
+				for _, h := range v.Handlers[i] {
+					f, ok := handlers[h]
+					if !ok {
+						panic("handler " + h)
+					}
+					val = f(val)
+				}
+			}
+			n := strings.Replace(strconv.FormatFloat(math.Round(val*100)/100, 'f', -1, 64), ".", comma, 1)
+			if i < len(v.Format) && v.Format[i] == "+#" && val > 0 {
+				n = "+" + n
+			}
+			out = strings.ReplaceAll(out, "{"+strconv.Itoa(i)+"}", n)
+		}
+		return strings.ReplaceAll(tag.ReplaceAllString(out, "$1"), "\n", `\n`)
+	}
+	return ""
+}
+
+// effect tells what a point does: every wording that speaks of one of its stats, in the order of the game's list.
+func effect(ws []wording, stats map[string]int, german bool) string {
+	var lines []string
+	done := map[string]bool{}
+	for _, w := range ws {
+		vals, has := make([]float64, len(w.IDs)), false
+		for i, id := range w.IDs {
+			if n, ok := stats[id]; ok && !done[id] {
+				vals[i], has = float64(n), true
+			}
+		}
+		if !has {
+			continue
+		}
+		line := ""
+		if german {
+			line = say(w.De, vals, ",")
+		} else {
+			line = say(w.En, vals, ".")
+		}
+		if line == "" {
+			continue
+		}
+		for _, id := range w.IDs {
+			done[id] = true
+		}
+		lines = append(lines, line)
+	}
+	return strings.Join(lines, `\n`)
 }
 
 var worn = strings.Fields("Amulet Ring Belt Helmet Gloves Boots Quiver Shield Buckler Focus TowerShield Targe CrestShield Bow Crossbow Spear Flail Wand Staff Warstaff Sceptre Dagger Claw Talisman LifeFlask ManaFlask UtilityFlask Jewel Trap TrapTool")
@@ -106,6 +216,23 @@ func main() {
 		}
 	}
 	en, de := load[tree](dir, "en", "tree.json"), load[tree](dir, "de", "tree.json")
+	words := map[string][]wording{}
+	for _, l := range []string{"en", "de"} {
+		words[l] = append(load[[]wording](dir, l, "passive_stats.json"), load[[]wording](dir, l, "stats.json")...)
+	}
+	sheet := load[struct {
+		Frames map[string]struct {
+			Frame struct{ X, Y, W int }
+		}
+	}](dir, "", "skills.json")
+	place := map[string]string{}
+	for name, f := range sheet.Frames {
+		_, icon, _ := strings.Cut(name, ":")
+		if f.Frame.W > 0 && (place[icon] == "" || !strings.HasPrefix(name, "normal")) { // the larger one, if it is there twice
+			place[icon] = fmt.Sprintf("%d,%d,%d", f.Frame.X, f.Frame.Y, f.Frame.W)
+		}
+	}
+	grants := map[string]map[string]item{"en": load[map[string]item](dir, "en", "base_items.min.json"), "de": load[map[string]item](dir, "de", "base_items.min.json")}
 	type spot struct {
 		id     string
 		x, y   float64
@@ -138,7 +265,25 @@ func main() {
 			if dn == n.Name {
 				dn = ""
 			}
-			add("n", n.ID, num(s.x), num(s.y), kind, n.Ascendancy, n.Name, dn)
+			does, tut := effect(words["en"], n.Stats, false), effect(words["de"], n.Stats, true)
+			more := func(e, d string) {
+				does, tut = strings.TrimPrefix(does+`\n`+e, `\n`), strings.TrimPrefix(tut+`\n`+d, `\n`)
+			}
+			if p := n.Points; p == 1 {
+				more("Grants 1 Passive Skill Point", "Gewährt 1 passiven Fertigkeitspunkt")
+			} else if p > 1 {
+				more(fmt.Sprintf("Grants %d Passive Skill Points", p), fmt.Sprintf("Gewährt %d passive Fertigkeitspunkte", p))
+			}
+			if p := n.SetPoints; p > 0 {
+				more(fmt.Sprintf("%d Passive Skill Points become Weapon Set Skill Points", p), fmt.Sprintf("%d passive Fertigkeitspunkte werden zu Punkten für Waffensätze", p))
+			}
+			if g := grants["en"][n.Grants].Name; g != "" {
+				more("Grants Skill: "+g, "Gewährt Fertigkeit: "+grants["de"][n.Grants].Name)
+			}
+			if tut == does {
+				tut = ""
+			}
+			add("n", n.ID, num(s.x), num(s.y), kind, n.Ascendancy, n.Name, dn, place[strings.TrimSuffix(n.Icon, ".dds")+".png"], does, tut)
 		}
 	}
 	for _, g := range en.Groups {

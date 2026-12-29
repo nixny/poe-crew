@@ -66,6 +66,7 @@ func (a *app) toolRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/builds/import", a.api(a.handleBuildImport))
 	mux.HandleFunc("POST /api/builds/dir", a.api(a.handleBuildDir))
 	mux.HandleFunc("POST /api/builds/folder", a.api(a.handleBuildFolder))
+	mux.HandleFunc("POST /api/builds/site", a.api(a.handleBuildSite))
 	mux.HandleFunc("GET /api/glance", a.api(a.handleGlance))
 	mux.HandleFunc("GET /api/status", a.api(a.handleStatus))
 }

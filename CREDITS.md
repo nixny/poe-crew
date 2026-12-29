@@ -12,6 +12,7 @@ Crew (for Path of Exile 2) is not affiliated with or endorsed by Grinding Gear G
 | Names of the game's items (`app/desktop/gamenames.tsv`) | [repoe-fork/poe2](https://github.com/repoe-fork/poe2), taken from the game; the names themselves belong to Grinding Gear Games | MIT |
 | Passive tree, and which picture belongs to which item and skill (`app/desktop/buildart.tsv`) | [repoe-fork/poe2](https://github.com/repoe-fork/poe2), taken from the game; names and tree themselves belong to Grinding Gear Games | MIT |
 | Pictures of items and skills in the window "Builds" | Grinding Gear Games, fetched from [repoe-fork](https://repoe-fork.github.io/poe2/) while in use | not part of the app |
+| Pictures of the passives in the window "Builds" | Grinding Gear Games, their [export of the passive tree](https://github.com/grindinggear/poe2-skilltree-export) for tools, fetched while in use | not part of the app |
 | Prices shown in the tools | the currency exchange's public data by Grinding Gear Games; unique items: [poe2scout.com](https://poe2scout.com) | fetched while in use, not part of the app |
 | Icons (sprite in `index.html`, overlay pages) | made for Crew | as the code (see `LICENSE`) |
 | Software by others inside the programs (Go modules, Go itself, Microsoft's WebView2 loader) | their authors | BSD, MIT, ISC and Apache licences, all texts in [`server/web/licenses.txt`](server/web/licenses.txt), which every program carries (written by `tools/licenses`) |
