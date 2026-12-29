@@ -32,7 +32,7 @@ function art(pic, cls) {
 // or resource in a colour of its own (build.css). The authors write English, some German.
 const MODS = [['fire', /\b(fire|feuer)/i], ['cold', /\b(cold|kälte)/i], ['light', /\b(lightning|blitz)/i], ['chaos', /\bchaos/i], ['phys', /\b(physical|physisch|bleed|blut)/i],
   ['es', /\b(energy shield|energieschild)/i], ['mana', /\bmana/i], ['life', /\b(life|leben)/i]];
-const MOD_WORDS = /([+\-−]?\d[\d.,]*\d%?|[+\-−]?\d%?)|\b(energy shield|energieschild\S*|(?:fire|cold|lightning|chaos|physical|life|mana|feuer|kälte|blitz|leben|physisch)[a-zäöüß]*(?: (?:damage|resistance|regeneration|recovery|schaden))?)/gi;
+const MOD_WORDS = /([+\-−]?\d[\d.,]*\d%?|[+\-−]?\d%?)|\b(energy shield|energieschild\S*|(?:fire|cold|lightning|chaos|physical|life|mana|feuer|kälte|blitz|leben|physisch)[a-zäöüß]*(?: (?:damage|resistances?|regeneration|recovery|schaden[a-zäöüß]*))?)/gi;
 function modLine(line) {
   const kinds = MODS.filter(([, re]) => re.test(line)).map(([k]) => k), out = [];
   let at = 0;
@@ -102,13 +102,17 @@ async function loadTree(b) {
   if (B.one === b) drawBuilds();
 }
 
+// pointKey tells points apart by their weapon set too: one that moves to the other set is a new one.
+const pointKey = (p) => p.id + ' ' + (p.set || 0);
+
 // loadPart reads the points of another part of the build, without opening it.
 async function loadPart(b, file) {
-  V.parts[file] = null; // on its way
+  const parts = V.parts;
+  parts[file] = null; // on its way
   const d = await api('GET', '/api/builds/one?peek=1&file=' + encodeURIComponent(file));
   if (d.error) return;
-  V.parts[file] = new Set(d.points.map((p) => p.id));
-  if (B.one === b) drawBuilds();
+  parts[file] = new Set(d.points.map(pointKey));
+  if (B.one && B.one.file === b.file) drawBuilds(); // it may have been read again meanwhile
 }
 
 function treeView(b) {
@@ -119,8 +123,9 @@ function treeView(b) {
   // What this part adds to the one before it: the points to take next, and those to take back.
   const last = partBefore(b), old = last && V.parts[last.file];
   if (last && old === undefined) loadPart(b, last.file);
-  const ids = new Set(now.map((p) => p.id)), added = old ? [...ids].filter((id) => !old.has(id)) : [], fresh = new Set(added.map((id) => tree.at.get(id)).filter((i) => i !== undefined));
-  const gone = old ? [...old].filter((id) => !ids.has(id) && tree.at.has(id)) : [];
+  const node = (key) => tree.at.get(key.split(' ')[0]), all = new Set(b.points.map(pointKey)); // a point for a later level is not taken back
+  const fresh = new Set(old ? now.map(pointKey).filter((k) => !old.has(k)).map(node).filter((i) => i !== undefined) : []);
+  const gone = old ? [...old].filter((k) => !all.has(k) && node(k) !== undefined) : [];
   const cv = h('canvas', { class: 'b-tree', role: 'img', 'aria-label': t('builds.tree_label', { n: now.length }) }), tip = h('div', { class: 'b-tip', hidden: true });
   const paint = () => {
     if (!cv.clientWidth) return;
@@ -178,7 +183,7 @@ function treeView(b) {
     btn(t('builds.fit'), t('builds.fit'), () => { V.eye = null; paint(); }))),
   big.length ? [h('h3', { class: 'tsub' }, t('builds.big_points')), h('div', { class: 'b-big' }, big.map((n) => h('button', { type: 'button', class: 'b-node' + (fresh.has(tree.at.get(n[0])) ? ' neu' : ''), 'data-k': 'node ' + n[0],
     onclick: () => { show(n); cv.scrollIntoView({ block: 'nearest' }); } },
-    treePic(tree, n, 40), h('span', {}, h('b', {}, n[4]), n[7] ? h('small', {}, n[7]) : ''))))] : ''];
+    treePic(tree, n, 40), h('span', {}, h('b', {}, n[4]), fresh.has(tree.at.get(n[0])) ? h('small', { class: 'b-seit' }, t('builds.new_point', { part: last.name })) : '', n[7] ? h('small', {}, n[7]) : ''))))] : ''];
 }
 
 // ── The whole ──

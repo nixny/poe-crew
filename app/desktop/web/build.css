@@ -54,7 +54,7 @@
 .b-tip small{display:block;color:var(--mut);white-space:pre-line}
 /* Was dieser Teil neu bringt; dieselbe Farbe wie im Baum. */
 .b-neu{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:var(--t-s)}.b-neu i{flex:none;width:12px;height:12px;border-radius:50%;background:var(--b-new)}
-.b-node.neu{border-color:var(--b-new)}
+.b-node.neu{border-color:var(--b-new)}.b-node .b-seit{color:var(--b-new)}
 .b-info .m-num{font-weight:600}.m-fire{color:#FF8A65}.m-cold{color:#7CC4FF}.m-light{color:#FFE066}.m-chaos{color:#E58BD8}.m-phys{color:#E0C9A6}.m-life{color:#FF8F9E}.m-mana{color:#8FA8FF}.m-es{color:#A9E3F0}
 .b-zoom{position:absolute;right:8px;top:8px;display:flex;gap:8px}
 .b-zoom .btn{min-height:36px;min-width:36px;padding:0 12px;font-size:var(--t-s);background:var(--bg)}.b-zoom .btn:hover{background:var(--sel)}

@@ -344,11 +344,21 @@ function buildGroups(list) {
   return out;
 }
 
-// partBefore is the part of the same build that comes before this one: act 3 before act 4.
+// partBefore is the part of the same build that comes before this one: act 3 before act 4. Only a number says so: which
+// of "Leveling" and "Endgame" comes first, nobody told the app. Of several copies of that part the newest counts.
 function partBefore(b) {
+  const step = (name) => { const m = /^(\D*)(\d+)/.exec(name); return m && [m[1].trim().toLowerCase(), +m[2]]; };
+  const copy = (file) => +(/ \((\d+)\)\.build$/i.exec(file) || [0, 1])[1]; // putBuild (builds.go) numbers them
   for (const g of buildGroups(B.list.builds)) {
-    const i = g.name ? g.list.findIndex((x) => x.b.file === b.file) : -1;
-    if (i > 0) return { file: g.list[i - 1].b.file, name: g.list[i - 1].part };
+    const me = g.name && g.list.find((x) => x.b.file === b.file), at = me && step(me.part);
+    if (!me) continue;
+    let best = null;
+    for (const x of at ? g.list : []) {
+      const s = step(x.part);
+      if (!s || s[0] !== at[0] || s[1] >= at[1]) continue;
+      if (!best || s[1] > best.n || s[1] === best.n && copy(x.b.file) > copy(best.file)) best = { file: x.b.file, name: x.part, n: s[1] };
+    }
+    return best;
   }
   return null;
 }
