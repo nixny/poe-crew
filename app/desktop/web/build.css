@@ -4,6 +4,7 @@
 .b-title{flex:1;min-width:200px}.b-title h3{font-size:1.15rem;line-height:1.25}.b-title p{margin-top:2px}
 .b-head .lnk{font-size:var(--t-s);line-height:40px}.b-head .btn{min-height:40px;padding:0 16px}
 .b-title h3,.b-title p{margin:0;overflow-wrap:anywhere}
+.b-wer{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:12px;font-size:var(--t-s)}.b-wer .seg{flex-wrap:wrap;max-width:100%}.b-wer .seg button{min-width:0;overflow-wrap:anywhere}.b-wer small{color:var(--mut);font-size:var(--t-xs)}
 .b-view>.seg{margin:16px 0;width:max-content;max-width:100%}
 /* Reiter und Level teilen sich eine Zeile, solange der Regler lang genug bleibt. Sonst rutscht er von selbst darunter. */
 .b-view{display:flex;flex-wrap:wrap;align-items:center;column-gap:24px}.b-view>*{flex:1 0 100%;min-width:0}

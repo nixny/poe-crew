@@ -1,0 +1,323 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"poecrew/app/core"
+	"poecrew/p2p"
+)
+
+// Two characters, each with a build of its own: the overview and the status in Discord follow the one that plays.
+func TestBuildPerCharacter(t *testing.T) {
+	a := testApp(t)
+	a.set.Overlay, a.set.BuildDir = true, t.TempDir()
+	write := func(file, body string) { os.WriteFile(filepath.Join(a.set.BuildDir, file), []byte(body), 0o600) }
+	write("Act 1 - Swords.build", `{"name":"Act 1 - Swords","passives":["p1"]}`)
+	write("Act 2 - Swords.build", `{"name":"Act 2 - Swords","ascendancy":"Warrior1","passives":["p1","p2"]}`)
+	write("Frost.build", `{"name":"Frost","ascendancy":"Sorceress1","passives":["p3"]}`)
+	profile := func(s string) {
+		t.Helper()
+		a.me = nil
+		if err := json.Unmarshal([]byte(`{"crew":{"id":"c"},"characters":[`+s+`],"suggested":[{"name":"Fresh"}]}`), &a.me); err != nil {
+			t.Fatal(err)
+		}
+	}
+	two := `{"name":"FrostOne","class":"Stormweaver","level":31},{"name":"HammerOne","class":"Titan","level":87,"main":true}`
+	say := func(e core.LogEvent) {
+		if e.Kind == "level" {
+			a.set.LastChar = &core.CharSeen{Name: e.Character, Class: e.Class, Level: e.Level}
+		}
+		a.statusSeen(&e)
+		a.playedSeen(&e)
+	}
+	shows := func(when, who, build string, level int) {
+		t.Helper()
+		v := a.handleGlance(nil, httptest.NewRequest("GET", "/api/glance?what=build", nil)).(map[string]any)
+		name, _ := v["name"].(string)
+		if v["who"] != who || !strings.Contains(name, build) || (build == "") != (name == "") || build != "" && v["own"] != level {
+			t.Errorf("%s: %v, %q, level %v; want %s, %q, level %d", when, v["who"], name, v["own"], who, build, level)
+		}
+	}
+	line := func(when, want string) {
+		t.Helper()
+		if l := a.statusLines(); l[0] != want {
+			t.Errorf("%s: Discord shows %q, want %q", when, l[0], want)
+		}
+	}
+	add := func(char string, bodies ...string) string { // as the pages do it: each into the folder, then all are given
+		files := []string{}
+		for _, body := range bodies {
+			b, _ := json.Marshal(map[string]string{"text": body})
+			v, _ := a.handleBuildImport(nil, httptest.NewRequest("POST", "/", strings.NewReader(string(b)))).(map[string]any)
+			files = append(files, v["files"].([]string)...)
+		}
+		b, _ := json.Marshal(map[string]any{"files": files, "char": char})
+		v, _ := a.handleBuildGive(nil, httptest.NewRequest("POST", "/", strings.NewReader(string(b)))).(map[string]any)
+		return strings.Join(v["chars"].([]string), ",")
+	}
+	give := func(char, file string) bool {
+		b, _ := json.Marshal(map[string]string{"char": char, "file": file})
+		_, ok := a.handleBuildFor(nil, httptest.NewRequest("POST", "/", strings.NewReader(string(b)))).(map[string]bool)
+		return ok
+	}
+
+	// One character: as ever the build looked at last, whatever its class, and nothing to choose.
+	profile(`{"name":"HammerOne","class":"Titan","level":87,"main":true}`)
+	a.set.BuildOpen = "Frost.build"
+	shows("one character", "HammerOne", "Frost", 87)
+	if names, _ := a.buildOwners(); len(names) != 0 {
+		t.Errorf("one character: %v to choose from", names)
+	}
+
+	a.handleBuild(nil, httptest.NewRequest("GET", "/api/builds/one?file=Frost.build", nil))
+	if len(a.set.BuildOf) != 0 { // of another class: for one still to come
+		t.Errorf("a Titan's for good: %v", a.set.BuildOf)
+	}
+	a.handleBuild(nil, httptest.NewRequest("GET", "/api/builds/one?file=Act+1+-+Swords.build", nil))
+	if a.set.BuildOf["hammerone"] != "Act 1 - Swords.build" { // it keeps it when a second character comes
+		t.Errorf("the only character's build: %v", a.set.BuildOf)
+	}
+	a.handleBuild(nil, httptest.NewRequest("GET", "/api/builds/one?peek=1&file=Act+2+-+Swords.build", nil))
+	if a.set.BuildOf["hammerone"] != "Act 1 - Swords.build" {
+		t.Error("a look at another part gave it away")
+	}
+	a.set.BuildOf, a.set.BuildOpen = nil, "Frost.build"
+
+	// Two, and the log has named none: the main one, with a build of its class, not the one looked at last.
+	profile(two)
+	shows("nobody named", "HammerOne", "Swords", 87)
+	line("nobody named", "Titan, Level 87")
+	say(core.LogEvent{Kind: "level", Character: "FrostOne", Class: "Stormweaver", Level: 32})
+	shows("levelled up", "FrostOne", "Frost", 32)
+	line("levelled up", "Stormweaver, Level 32")
+	say(core.LogEvent{Kind: "death", Character: "HammerOne"})
+	shows("died", "HammerOne", "Swords", 87)
+	line("died", "Titan, Level 87")
+	say(core.LogEvent{Kind: "level", Character: "Stranger", Class: "Lich", Level: 3}) // somebody nearby
+	shows("somebody nearby", "HammerOne", "Swords", 87)
+	line("somebody nearby", "Titan, Level 87")
+	// A new one of the player, not in the profile yet. After one level-up it could be a stranger who stood there before.
+	a.logFile = filepath.Join(t.TempDir(), "Client.txt")
+	level := func(n int) string {
+		return fmt.Sprintf("2026/12/30 00:00:0%d 1 a [INFO Client 1] : Fresh (Monk) is now level %d\r\n", n, n)
+	}
+	os.WriteFile(a.logFile, []byte(level(3)), 0o600)
+	say(core.LogEvent{Kind: "level", Character: "Fresh", Class: "Monk", Level: 3})
+	line("once", "Titan, Level 87")
+	shows("once", "HammerOne", "Swords", 87)
+	os.WriteFile(a.logFile, []byte(level(3)+level(4)), 0o600)
+	say(core.LogEvent{Kind: "level", Character: "Fresh", Class: "Monk", Level: 4})
+	line("a new one", "") // nobody can tell it from a stranger, and everybody sees this: not its class, nor an older one's
+	say(core.LogEvent{Kind: "death", Character: "Bystander"})
+	line("somebody died next to it", "")
+	if v := a.handleGlance(nil, httptest.NewRequest("GET", "/api/glance?what=head", nil)).(map[string]any); v["char"] != "" || v["level"] != 4 {
+		t.Errorf("a new one: %v", v)
+	}
+
+	was := a.me
+	profile(`{"name":"FrostOne","class":"Stormweaver","level":31,"hidden":true},{"name":"HammerOne","class":"Titan","level":87,"main":true}`)
+	say(core.LogEvent{Kind: "death", Character: "FrostOne"})
+	line("hidden from the crew", "")
+	shows("hidden from the crew", "FrostOne", "Frost", 31) // the player's own overlay
+	a.me = was
+	for i := range 40 { // a busy evening with others: whose turn it is stays known, and the settings do not collect names
+		say(core.LogEvent{Kind: "death", Character: fmt.Sprint("Near", i)})
+	}
+	shows("after many deaths nearby", "FrostOne", "Frost", 31)
+	if len(a.set.Played) > 3 {
+		t.Errorf("kept: %v", a.set.Played)
+	}
+	say(core.LogEvent{Kind: "death", Character: "HammerOne"})
+
+	// Its own: chosen in the window, any part of it, and only what is there.
+	if give("Nobody", "Frost.build") || give("HammerOne", "gone.build") || !give("hammerone", "Frost.build") {
+		t.Error("whose build it is was not checked")
+	}
+	say(core.LogEvent{Kind: "death", Character: "HammerOne"})
+	shows("its own, of another class", "HammerOne", "Frost", 87)
+	say(core.LogEvent{Kind: "death", Character: "FrostOne"})
+	shows("the only one that fits is the other's", "FrostOne", "", 0)
+	if names, of := a.buildOwners(); len(names) != 2 || names[0] != "HammerOne" || of["HammerOne"] != "Frost.build" || of["FrostOne"] != "" {
+		t.Errorf("owners: %v %v", names, of)
+	}
+	if a.ownerLevel("Frost.build") != 87 || a.ownerLevel("Act 1 - Swords.build") != 0 {
+		t.Error("the window's level is not the owner's")
+	}
+	if give("HammerOne", ""); len(a.set.BuildOf) != 0 {
+		t.Errorf("not taken back: %v", a.set.BuildOf)
+	}
+
+	// Added: to the character of its class, one of no class to nobody.
+	if c := add("", `{"name":"New Frost","ascendancy":"Sorceress1","passives":["p9"]}`); c != "FrostOne" {
+		t.Errorf("added: %v", c)
+	}
+	if c := add("", `{"name":"Any","passives":["p9"]}`); c != "" {
+		t.Errorf("of no class: %v", c)
+	}
+	shows("added", "FrostOne", "New Frost", 31) // the profile's level: the last level-up was another's
+	// Several at once: acts are one build, the first of a class stays, and the assistant's character gets what fits it.
+	a.set.BuildOf = nil
+	acts := []string{`{"name":"Act 1 - Ice","passives":["p1"]}`, `{"name":"Act 2 - Ice","ascendancy":"Sorceress1","passives":["p1"]}`}
+	if c := add("HammerOne", append(acts, `{"name":"Best","ascendancy":"Warrior1","passives":["p1"]}`, `{"name":"Other","ascendancy":"Warrior1","passives":["p1"]}`)...); c != "FrostOne,HammerOne" ||
+		a.set.BuildOf["frostone"] != "Act 1 - Ice.build" || a.set.BuildOf["hammerone"] != "Best.build" {
+		t.Errorf("several: %v %v", c, a.set.BuildOf)
+	}
+	a.set.BuildOf = nil
+	if add("HammerOne", acts...); len(a.set.BuildOf) != 1 || a.set.BuildOf["frostone"] == "" {
+		t.Errorf("one of the other's class: %v", a.set.BuildOf)
+	}
+	a.set.BuildOf = nil
+	if add("HammerOne", `{"name":"Any","passives":["p9"]}`); a.set.BuildOf["hammerone"] != "Any.build" {
+		t.Errorf("the assistant's, of no class: %v", a.set.BuildOf)
+	}
+	// A copy with a number, and files somebody named themselves, are still the other character's build.
+	write("Act 1 - Swords (2).build", `{"name":"Act 1 - Swords","passives":["p1","p5"]}`)
+	write("mine-7.build", `{"name":"Act 3 - Swords","ascendancy":"Warrior1","passives":["p1"]}`)
+	for _, f := range []string{"New Frost.build", "Frost.build", "Act 1 - Ice.build", "Act 2 - Ice.build", "Best.build", "Other.build", "Any.build"} {
+		os.Remove(filepath.Join(a.set.BuildDir, f))
+	}
+	a.set.BuildOf = map[string]string{"hammerone": "Act 2 - Swords.build"}
+	say(core.LogEvent{Kind: "death", Character: "FrostOne"})
+	shows("copies of the other's", "FrostOne", "", 0)
+	if a.ownerLevel("mine-7.build") != 87 || a.ownerLevel("Act 1 - Swords (2).build") != 87 {
+		t.Error("the owner of a copy")
+	}
+	write("Frost.build", `{"name":"Frost","ascendancy":"Sorceress1","passives":["p3"]}`)
+	a.set.BuildOf["frostone"] = "gone.build"
+	was = a.me
+	a.me = nil // the assistant: the profile is still on its way
+	if add("HammerOne", `{"name":"Early","passives":["p9"]}`); a.set.BuildOf["hammerone"] != "Early.build" {
+		t.Errorf("the assistant's build: %v", a.set.BuildOf)
+	}
+	a.me = was
+	a.set.BuildOf["hammerone"] = "Act 1 - Swords.build"
+	os.Remove(filepath.Join(a.set.BuildDir, "Act 1 - Swords.build"))
+	say(core.LogEvent{Kind: "death", Character: "HammerOne"})
+	shows("one act is gone", "HammerOne", "- Swords", 87)
+	say(core.LogEvent{Kind: "death", Character: "FrostOne"})
+	shows("its file is gone", "FrostOne", "Frost", 31)
+}
+
+// The overview's row "Character" goes through them; with one it is not there.
+func TestGlanceCharacter(t *testing.T) {
+	a := testApp(t)
+	a.set.Overlay, a.set.BuildDir = true, t.TempDir()
+	os.WriteFile(filepath.Join(a.set.BuildDir, "x.build"), []byte(`{"name":"x","passives":["p1"]}`), 0o600)
+	row := func() string { return a.menu.rows()[a.menu.Row] }
+	json.Unmarshal([]byte(`{"crew":{"id":"c"},"characters":[{"name":"One","level":87,"main":true}]}`), &a.me)
+	a.hotkey(hotkeyGlanceID)
+	for range 6 {
+		if a.menuKey("up"); row() == "char" {
+			t.Fatal("one character, and a row to choose it")
+		}
+	}
+	a.menuKey("esc")
+	a.me = nil
+	json.Unmarshal([]byte(`{"crew":{"id":"c"},"characters":[{"name":"One","class":"Titan","level":87,"main":true},{"name":"Two","class":"Lich","level":12}]}`), &a.me)
+	a.set.LastAct = actOver
+	a.hotkey(hotkeyGlanceID)
+	if a.menu.Chars != 2 || a.menu.Who != "One" || row() == "char" {
+		t.Fatalf("opened: %+v", a.menu)
+	}
+	for range 6 {
+		if a.menuKey("up"); row() == "char" {
+			break
+		}
+	}
+	a.menu.Level, a.menu.Page[2] = 40, 3
+	if a.menuKey("right"); a.menu.Who != "Two" || a.menu.Level != 0 || a.menu.Page[2] != 0 || a.set.LastAct != 0 || a.set.Played[0] != "Two" {
+		t.Errorf("the next one: %+v, act %d, %v", a.menu, a.set.LastAct, a.set.Played)
+	}
+	if a.menuKey("down"); row() != "level" {
+		t.Errorf("below it: %s", row())
+	}
+	if a.menuKey("right"); a.menu.Level != 13 { // from the level of the one chosen just now
+		t.Errorf("its level: %d", a.menu.Level)
+	}
+	a.menuKey("up")
+	if a.menuKey("left"); a.menu.Who != "One" {
+		t.Errorf("and back: %+v", a.menu)
+	}
+	a.set.BuildDir = t.TempDir() // no build: the row is there as well
+	a.menuKey("esc")
+	if a.hotkey(hotkeyGlanceID); !a.menu.None || row() != "add" {
+		t.Errorf("without a build: %+v", a.menu)
+	}
+	if a.menuKey("up"); row() != "char" {
+		t.Errorf("without a build: %s", row())
+	}
+	if a.menuKey("enter"); a.menu.Who != "Two" || !a.menu.Open {
+		t.Errorf("without a build, the next one: %+v", a.menu)
+	}
+}
+
+func TestClassFits(t *testing.T) {
+	for _, c := range []struct {
+		class, asc string
+		sure, want bool
+	}{{"Titan", "Warrior1", true, true}, {"Warrior", "Warrior1", true, true}, {"Warbringer", "Warrior1", false, false}, {"Witch", "Witch3b", true, true},
+		{"", "Warrior1", true, false}, {"", "Warrior1", false, true}, {"Titan", "", true, false}, {"Titan", "", false, true}} {
+		if got := classFits(c.class, c.asc, c.sure); got != c.want {
+			t.Errorf("%+v: %v", c, got)
+		}
+	}
+}
+
+// In a crew without a server the profile only knows the level a character was added with; the crew's events count over it.
+// A stranger who levels up nearby is in the suggestions there as well, and stays out of Discord.
+func TestTwoCharactersP2P(t *testing.T) {
+	a := testApp(t)
+	id, err := p2p.NewIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, blobs := a.p2pPaths()
+	n, err := p2p.CreateCrew(id, "Ohne Server", "Anna", blobs, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.p2p = a.p2pRunOf(n, false)
+	if _, err := a.p2pAction("profile", p2pIn{Name: "Anna", Characters: []p2p.Character{{Name: "HammerOne", Class: "Titan", Level: 60, Main: true}, {Name: "FrostOne", Class: "Sorceress", Level: 31}, {Name: "Quiet", Class: "Lich", Level: 12, Hidden: true}}}); err != nil {
+		t.Fatal(err)
+	}
+	a.logFile = filepath.Join(t.TempDir(), "Client.txt") // a new one: it does not know the old level-ups
+	log := ""
+	for i, step := range []struct {
+		line, who, discord string
+	}{
+		{"", "HammerOne", "Titan, Level 60"},
+		{"FrostOne (Stormweaver) is now level 90", "FrostOne", "Stormweaver, Level 90"},
+		{"HammerOne (Titan) is now level 61", "HammerOne", "Titan, Level 61"},
+		{"FrostOne has been slain.", "FrostOne", "Stormweaver, Level 90"},
+		{"Passer (Lich) is now level 3", "FrostOne", "Stormweaver, Level 90"},
+		{"Quiet has been slain.", "Quiet", ""},
+	} {
+		if step.line != "" {
+			parser, _ := core.NewLogParser(core.EnglishLogPatterns)
+			line := fmt.Sprintf("2026/12/30 00:00:0%d 1 a [INFO Client 1] : %s", i, step.line)
+			if i != 1 { // the log was made anew after it
+				log += line + "\r\n"
+			}
+			os.WriteFile(a.logFile, []byte(log), 0o600)
+			e := parser.Parse(line)
+			a.mu.Lock()
+			if e.Kind == "level" {
+				a.set.LastChar = &core.CharSeen{Name: e.Character, Class: e.Class, Level: e.Level}
+			}
+			a.playedSeen(e)
+			a.mu.Unlock()
+			a.statusSeen(e)
+			a.p2pEvent(e)
+		}
+		if who, all := a.whoPlays(); who.Name != step.who || len(all) != 3 || a.statusLines()[0] != step.discord {
+			t.Errorf("%q: %+v plays, Discord shows %q; want %s, %q", step.line, who, a.statusLines()[0], step.who, step.discord)
+		}
+	}
+}

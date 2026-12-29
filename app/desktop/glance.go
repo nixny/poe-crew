@@ -35,32 +35,19 @@ func (a *app) handleGlance(w http.ResponseWriter, r *http.Request) any {
 }
 
 // glanceHead is what stands beside the rows: whose level it is (nixny, 29.12.: "welcher charakter spielt sollte auch
-// angezeigt werden"), the level and what the item checked last is worth. The log names a character only when it levels up.
+// angezeigt werden"), the level and what the item checked last is worth.
 func (a *app) glanceHead() any {
-	char, st := "", &a.tools.item
-	a.mu.Lock()
-	if c := a.set.LastChar; c != nil {
-		char = c.Name
-	}
-	a.mu.Unlock()
-	// The log also has the level-ups of everybody nearby (scanLogChars): a name that is not in the profile is not shown.
-	if own, _ := a.ownCharacters(false); len(own) > 0 && !slices.ContainsFunc(own, func(n string) bool { return strings.EqualFold(n, char) }) {
-		char = ""
-	}
-	level, lang := a.charLevel(), a.itemLang()
+	who, _ := a.whoPlays()
+	st, lang := &a.tools.item, a.itemLang()
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	return map[string]any{"char": char, "level": level, "item": st.last.in(lang)}
+	return map[string]any{"char": who.Name, "level": who.Level, "item": st.last.in(lang)}
 }
 
-// charLevel is the level of the character played last; 0: not known.
+// charLevel is the level of the character that plays; 0: not known.
 func (a *app) charLevel() int {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if c := a.set.LastChar; c != nil {
-		return c.Level
-	}
-	return 0
+	who, _ := a.whoPlays()
+	return who.Level
 }
 
 // actSeen notes the act the player is in; towns count, a hideout says nothing. a.mu is held (readLine).
@@ -170,6 +157,10 @@ type glanceSteps struct {
 	all, skills    []int
 	acts, act, own int
 	sets           bool // it has two weapon sets
+
+	chars []core.CharSeen // the profile's characters
+	who   string          // the one that plays
+	level int             // its level
 }
 
 // heldAt is what of a build holds on a level: skills "s", their supports "u", gear "g", passive points "p". Past the last
@@ -256,36 +247,38 @@ func markNew(v map[string]any, f *buildFile, level int, before map[string]bool) 
 	}
 }
 
-// glanceBuild is the build looked at last, as the window shows it. A build of the campaign comes with the act the player
+// glanceBuild is the build of the character that plays (player.go buildNow), as the window shows it. A build of the campaign comes with the act the player
 // is in, or else the one their level fits. level and act are what they chose in the overview (0: nothing chosen).
 func (a *app) glanceBuild(level, act int) any {
 	a.mu.Lock()
-	file, inAct := a.set.BuildOpen, a.set.LastAct
+	inAct := a.set.LastAct
 	a.mu.Unlock()
-	f := a.readBuildOf(file)
-	if f == nil { // none looked at yet, or it is gone: the first of the list, like the window
-		rows, _ := a.buildRows()
-		if i := slices.IndexFunc(rows, func(r buildRow) bool { return !r.Broken }); i >= 0 {
-			file = rows[i].File
-			f = a.readBuildOf(file)
-		}
-	}
+	file, f, who, chars := a.buildNow()
 	a.mu.Lock()
-	if m := &a.menu; m.Open && m.Glance && m.None != (f == nil) { // added or taken away meanwhile
-		m.None = f == nil
-		m.unfold(a.set.MenuFold)
+	if m := &a.menu; m.Open && m.Glance && (m.None != (f == nil) || m.Chars != len(chars) || m.Who != who.Name) { // added or taken away meanwhile, or another plays
+		if row := m.Row; m.None != (f == nil) {
+			m.None = f == nil
+			if m.unfold(a.set.MenuFold); row == 0 { // the characters are being gone through
+				m.Row = 0
+			}
+		}
+		m.Chars, m.Who = len(chars), who.Name
 		a.changes.Add(1)
 	}
 	if f == nil {
-		a.glanceKeys = glanceSteps{all: []int{1}}
+		a.glanceKeys = glanceSteps{all: []int{1}, chars: chars, who: who.Name, level: who.Level}
 	}
 	a.mu.Unlock()
 	if f == nil {
 		rows, _ := a.buildRows()
-		return map[string]any{"name": "", "broken": len(rows)}
+		broken := len(rows)
+		if slices.ContainsFunc(rows, func(r buildRow) bool { return !r.Broken }) { // there are some, but none for this character
+			broken = 0
+		}
+		return map[string]any{"name": "", "who": who.Name, "broken": broken, "other": len(rows) > 0 && broken == 0}
 	}
-	own := a.charLevel()
-	parts, steps := a.buildActs(file, f), glanceSteps{}
+	own := who.Level
+	parts, steps := a.buildActs(file, f), glanceSteps{chars: chars, who: who.Name, level: own}
 	at, one := func(int) *buildFile { return f }, f
 	actOf := func(l int) int { // the act for a level: whoever is further than it says does not fall back on a higher one
 		i := actAt(parts, l)
@@ -346,7 +339,7 @@ func (a *app) glanceBuild(level, act int) any {
 	if level > 1 && level != own && act == 0 {
 		markNew(v, one, shown, heldAt(at(shown-1), shown-1))
 	}
-	v["own"], v["level"], v["items"] = own, shown, a.itemLang()
+	v["who"], v["own"], v["level"], v["items"] = who.Name, own, shown, a.itemLang()
 	v["acts"], v["act_own"] = steps.acts, steps.act == steps.own
 	v["steps"], v["skill_steps"] = len(steps.all) > 1, len(steps.skills) > 1
 	if steps.acts > 0 {
@@ -531,10 +524,7 @@ func wornUntil(f *buildFile, before []actPart, level int) *buildFile {
 // glanceLevel changes the level the overview is looked at with; the player's own is 0, so it stays theirs when it grows.
 // Another level brings the act that fits it. a.mu is held.
 func (a *app) glanceLevel(to func(from int) int) {
-	own := 0
-	if c := a.set.LastChar; c != nil {
-		own = c.Level
-	}
+	own := a.glanceKeys.level
 	from := a.menu.Level
 	if from == 0 {
 		from = own
@@ -557,7 +547,7 @@ func (a *app) holdLevel(key string, step, press int) {
 	time.Sleep(holdWait)
 	for every := holdStep; menuKeyDown(key); every = max(every*9/10, holdFast) {
 		a.mu.Lock()
-		if a.menuPress != press || !a.menu.Open || !a.menu.Glance || glanceFold[a.menu.Row] != "level" { // another key, or closed
+		if a.menuPress != press || !a.menu.Open || !a.menu.Glance || a.menu.rows()[a.menu.Row] != "level" { // another key, or closed
 			a.mu.Unlock()
 			return
 		}
@@ -579,10 +569,7 @@ func (a *app) glanceStep(steps []int) {
 	if len(steps) < 2 {
 		return
 	}
-	own := 0
-	if c := a.set.LastChar; c != nil {
-		own = c.Level
-	}
+	own := a.glanceKeys.level
 	a.glanceLevel(func(from int) int {
 		next := 0
 		if i := slices.IndexFunc(steps, func(l int) bool { return l > from }); i >= 0 {
@@ -598,14 +585,8 @@ func (a *app) glanceStep(steps []int) {
 	})
 }
 
-// hasBuild tells whether there is a build the overview can show.
+// hasBuild tells whether there is a build at all.
 func (a *app) hasBuild() bool {
-	a.mu.Lock()
-	file := a.set.BuildOpen
-	a.mu.Unlock()
-	if a.readBuildOf(file) != nil {
-		return true
-	}
 	rows, _ := a.buildRows()
 	return slices.ContainsFunc(rows, func(r buildRow) bool { return !r.Broken })
 }

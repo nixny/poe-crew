@@ -2653,3 +2653,11 @@ html.app .bans>.ban{position:relative;inset:auto;margin:0;transform:none;animati
 html.app .dlg:has(#bugtext) .dh{padding:10px 20px 4px}html.app .dlg:has(#bugtext) .df{margin-top:0;padding:10px 20px 12px}
 html.app .dlg:has(#bugtext) .db{gap:8px;padding-block:4px}html.app .dlg:has(#bugtext) .db .tgl{padding-block:6px;min-height:0}
 html.app .dlg:has(#bugtext) :is(.db>p:first-child){display:none}html.app #bugtext{height:calc(2lh + 18px);min-height:0}}
+
+/* Je Charakter eine Zeile unter seinem Spieler, ab zwei Charakteren (nixny, 30.12.); .jetzt: der, der gerade spielt.
+   Umbrechen dürfen sie immer: Ein langer Name schob sonst die Spalten rechts aus der Karte. */
+tr:has(+tr.cr) td{border-bottom-color:transparent}
+tr.cr td{padding-top:4px;padding-bottom:8px;color:var(--mut);font-size:var(--t-s)}tr.cr td:nth-child(2){padding-left:50px;white-space:normal;overflow-wrap:anywhere}
+tr.cr b{color:var(--fg);font-weight:600}tr.cr small{margin-left:8px;font-size:var(--t-xs)}
+span.jetzt{margin-left:8px;color:var(--ok);font-size:var(--t-xs);font-weight:600;white-space:nowrap}span.jetzt.mut{color:var(--mut);font-weight:400}
+@media (max-width:640px){tr.cr td:nth-child(2){padding-left:12px}tr.cr :is(small,.jetzt){display:block;margin-left:0}}

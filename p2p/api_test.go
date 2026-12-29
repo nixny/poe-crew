@@ -70,6 +70,9 @@ func TestCrewPages(t *testing.T) {
 		cr.Members[0].Area != "Clearfell" || cr.MaxMembers != MaxMembers || cr.Members[0].Status != "live" {
 		t.Fatalf("crew: %+v", cr)
 	}
+	if cs := cr.Members[0].Characters; len(cs) != 1 || !cs[0].Now { // her level-up named it, as on a server
+		t.Fatalf("the one played last: %+v", cs)
+	}
 	ml := a.n.Store.APIMedia(func(sum, ext string) string { return "/blob/" + sum + "." + ext })
 	if ml.Media == nil || ml.Usage["sound"] == nil || ml.Quota == 0 || len(ml.Themes) == 0 {
 		t.Fatalf("media: %+v", ml)

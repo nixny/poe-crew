@@ -916,7 +916,7 @@ function applyLook(d) {
 // drawMenu shows the overlay menu (Shift+F10) over the stack: ↑↓ choose a row, ←→ change it, Enter, Esc closes. With
 // m.glance it is the other card instead (Shift+F6): rows that fold out to a quick look, one at a time (glance.js).
 const MENU_ROWS = ['volume', 'size', 'opacity', 'sounds', 'corner', 'defaults', 'dashboard', 'app'];
-const GLANCE_ROWS = ['level', 'gear', 'skills', 'tree', 'item'];
+const GLANCE_ROWS = ['char', 'level', 'gear', 'skills', 'tree', 'item'];
 // menuGuide says large how the menu's keys work: ↑ ↓, ← →, Enter and Esc, with these texts.
 function menuGuide(texts) {
   const foot = el('div', 'omg');
@@ -937,9 +937,9 @@ function drawMenu(m) {
     return;
   }
   if (!box) { box = el('div', 'omenu'); box.id = 'omenu'; document.body.appendChild(box); }
-  if (!drawMenu.soon) drawMenu.soon = setTimeout(() => { drawMenu.soon = 0; poll(); }, m.glance && !m.none && GLANCE_ROWS[m.row] === 'level' ? 40 : 150); // open: its keys show at once, and levels that run by (glance.go holdLevel)
+  if (!drawMenu.soon) drawMenu.soon = setTimeout(() => { drawMenu.soon = 0; poll(); }, m.glance && (GLANCE_ROWS[m.row] === 'char' || !m.none && GLANCE_ROWS[m.row] === 'level') ? 40 : 150); // open: its keys show at once, and levels that run by (glance.go holdLevel)
   const v = m.look || look; // tried out in the assistant (m.look): what the keys change is only shown
-  if (m.glance) { G.want = '&level=' + (m.level || 0) + '&act=' + (m.act || 0); glanceOf('head'); glanceOf('build'); if (m.fold === 'item') glanceOf('item'); }
+  if (m.glance) { G.want = '&level=' + (m.level || 0) + '&act=' + (m.act || 0) + '&who=' + encodeURIComponent(m.who || ''); glanceOf('head'); glanceOf('build'); if (m.fold === 'item') glanceOf('item'); }
   const now = JSON.stringify([m, v.corner, v.size, v.opacity, v.volume, v.muted, look.corner, look.keys, langNow, G.v, innerHeight]);
   if (now === drawMenu.was) return;
   box.className = 'omenu ' + look.corner + (m.glance ? ' addon' : '');

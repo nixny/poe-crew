@@ -256,7 +256,11 @@ func (a *app) hotkey(id int) {
 		a.itemKey() // itemcheck.go
 		return
 	}
-	none := id == hotkeyGlanceID && !a.hasBuild() // reads the folder: not while everything waits for a.mu
+	none, now := false, glanceSteps{}
+	if id == hotkeyGlanceID { // reads the folder: not while everything waits for a.mu
+		_, f, who, all := a.buildNow()
+		none, now = f == nil, glanceSteps{chars: all, who: who.Name, level: who.Level}
+	}
 	a.mu.Lock()
 	if try := a.trying(); try && (id == hotkeyShowID || id == hotkeySoundID) {
 		e := overlayEvent{Kind: "info", Key: "try_show", Arg: a.hotkeysNow()["show"]}
@@ -288,7 +292,7 @@ func (a *app) hotkey(id int) {
 		}
 		a.menu = overlayMenu{Glance: glance, Open: !(a.menu.Open && a.menu.Glance == glance) && a.set.Overlay && (runtime.GOOS != "windows" || webView2Version() != ""), Page: a.menu.Page}
 		if glance {
-			a.menu.None = none
+			a.menu.None, a.menu.Chars, a.menu.Who, a.glanceKeys = none, len(now.chars), now.who, now
 			a.menu.unfold(a.set.MenuFold)
 		}
 		a.menu.Guide = a.menu.Open && !(glance && (none || a.set.GlanceSeen) || !glance && a.set.MenuSeen)
@@ -327,8 +331,8 @@ const hotkeyShowID, hotkeySoundID, hotkeyMenuID, hotkeyItemID, hotkeyGlanceID = 
 // enough for a look. Only one of the two cards is open: the other's key changes over.
 var (
 	menuRows   = []string{"volume", "size", "opacity", "sounds", "corner", "defaults", "dashboard", "app"}
-	glanceFold = []string{"level", "gear", "skills", "tree", "item"}
-	glanceNone = []string{"add", "item"} // without a build: what is missing stands above them
+	glanceFold = []string{"char", "level", "gear", "skills", "tree", "item"} // the first only with several characters (player.go)
+	glanceNone = []string{"char", "add", "item"}                             // without a build: what is missing stands above them
 )
 
 type overlayMenu struct {
@@ -336,13 +340,15 @@ type overlayMenu struct {
 	Glance bool           `json:"glance,omitempty"` // the glance, not the settings
 	Row    int            `json:"row"`
 	Fold   string         `json:"fold,omitempty"`  // the glance's row that is folded out
-	Page   [5]int         `json:"page"`            // per row of the glance: how often → was pressed in it, less ←; the page knows how many things there are
+	Page   [6]int         `json:"page"`            // per row of the glance: how often → was pressed in it, less ←; the page knows how many things there are
 	Level  int            `json:"level,omitempty"` // the level the build is looked at with; 0: the character's own
 	Act    int            `json:"act,omitempty"`   // which of the build's acts, from 1; 0: the one the player is in
 	Set    int            `json:"set,omitempty"`   // 1: the second weapon set
 	None   bool           `json:"none,omitempty"`  // the glance has no build to show: it says which ones work and leads to them (nixny, 29.12.)
 	Guide  bool           `json:"guide,omitempty"` // opened for the first time: how its keys work, large (nixny, 29.12.)
 	Look   map[string]any `json:"look,omitempty"`  // opened to try it out: the values to show in it
+	Chars  int            `json:"chars,omitempty"` // how many characters the profile has; from two on they can be gone through
+	Who    string         `json:"who,omitempty"`   // the one the overview is about
 	try    bool
 }
 
@@ -359,10 +365,10 @@ func (m *overlayMenu) rows() []string {
 // unfold opens the glance's part that was open last ("-": none) and puts the choice on it.
 func (m *overlayMenu) unfold(last string) {
 	if m.None {
-		m.Row, m.Fold = 0, ""
+		m.Row, m.Fold = 1, ""
 		return
 	}
-	m.Row = max(slices.Index(glanceFold, last), 1) // the first is the level, which folds nothing out
+	m.Row = max(slices.Index(glanceFold, last), 2) // character and level fold nothing out
 	if m.Fold = glanceFold[m.Row]; last == "-" {
 		m.Fold = ""
 	}
@@ -427,11 +433,16 @@ func (a *app) menuKey(key string) bool {
 		}
 	}
 	step := 0
+	move := func(by int) {
+		if m.Row = (m.Row + by + len(rows)) % len(rows); rows[m.Row] == "char" && m.Chars < 2 { // not there
+			m.Row = (m.Row + by + len(rows)) % len(rows)
+		}
+	}
 	switch key {
 	case "up":
-		m.Row = (m.Row + len(rows) - 1) % len(rows)
+		move(-1)
 	case "down":
-		m.Row = (m.Row + 1) % len(rows)
+		move(1)
 	case "left":
 		step = -1
 	case "right":
@@ -440,6 +451,8 @@ func (a *app) menuKey(key string) bool {
 		m.Open = false
 	case "enter":
 		switch rows[m.Row] {
+		case "char":
+			a.switchChar(1)
 		case "level":
 			a.glanceStep(a.glanceKeys.all)
 		case "gear", "skills", "tree", "item": // open: Enter goes on to the other weapons, the next level or act (nixny, 29.12.)
@@ -492,6 +505,8 @@ func (a *app) menuKey(key string) bool {
 	}
 	if step != 0 {
 		switch rows[m.Row] {
+		case "char":
+			a.switchChar(step)
 		case "level":
 			a.glanceLevel(func(from int) int { return from + step })
 			go a.holdLevel(key, step, a.menuPress)

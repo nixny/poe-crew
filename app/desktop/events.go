@@ -61,6 +61,7 @@ func (a *app) readLine(parser *core.LogParser, line string) []*core.LogEvent {
 	}
 	a.statusSeen(e) // the status in Discord (status.go)
 	a.actSeen(e)    // the act the overview shows of a build (glance.go)
+	a.playedSeen(e) // whose build it shows (player.go)
 	found := a.track(e)
 	if !sentKinds[e.Kind] {
 		return found

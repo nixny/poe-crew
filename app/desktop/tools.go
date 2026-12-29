@@ -81,6 +81,8 @@ func (a *app) toolRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/builds/tree", a.api(a.handleBuildTree))
 	mux.HandleFunc("GET /api/art", a.raw(a.handleArt))
 	mux.HandleFunc("POST /api/builds/import", a.api(a.handleBuildImport))
+	mux.HandleFunc("POST /api/builds/for", a.api(a.handleBuildFor))
+	mux.HandleFunc("POST /api/builds/give", a.api(a.handleBuildGive))
 	mux.HandleFunc("POST /api/builds/dir", a.api(a.handleBuildDir))
 	mux.HandleFunc("POST /api/builds/folder", a.api(a.handleBuildFolder))
 	mux.HandleFunc("POST /api/builds/site", a.api(a.handleBuildSite))

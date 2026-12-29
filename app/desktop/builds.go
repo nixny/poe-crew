@@ -305,6 +305,7 @@ type buildRow struct {
 	Slots      int    `json:"slots"`
 	Link       string `json:"link,omitempty"` // where it is from
 	Broken     bool   `json:"broken,omitempty"`
+	asc        string // the ascendancy as the file writes it
 	Stamp      string `json:"stamp,omitempty"` // of what the file holds: the page sees that the open one was written anew
 }
 
@@ -314,7 +315,7 @@ func (f *buildFile) linked() bool {
 }
 
 func rowOf(file string, f *buildFile, lang string) buildRow {
-	r := buildRow{File: file, Name: f.Name, Author: f.Author, Passives: len(f.Passives), Skills: len(f.Skills), Slots: len(f.Slots), Ascendancy: f.Ascendancy}
+	r := buildRow{File: file, Name: f.Name, Author: f.Author, Passives: len(f.Passives), Skills: len(f.Skills), Slots: len(f.Slots), Ascendancy: f.Ascendancy, asc: f.Ascendancy}
 	if n := gameNames().id[f.Ascendancy]; n != nil {
 		r.Ascendancy = n.in(lang)
 	}
@@ -370,7 +371,8 @@ func (a *app) handleBuilds(w http.ResponseWriter, r *http.Request) any {
 	a.mu.Lock()
 	own, open := a.set.BuildDir != "", a.set.BuildOpen
 	a.mu.Unlock()
-	return map[string]any{"dir": dir, "game": game, "own_dir": own, "builds": rows, "more": more, "open": open}
+	chars, of := a.buildOwners()
+	return map[string]any{"dir": dir, "game": game, "own_dir": own, "builds": rows, "more": more, "open": open, "chars": chars, "of": of}
 }
 
 // buildPath is a file of the list, by its name alone.
@@ -407,10 +409,18 @@ func (a *app) handleBuild(w http.ResponseWriter, r *http.Request) any {
 	if err != nil {
 		return map[string]string{"error": "build.invalid"}
 	}
+	all, peek, fits := a.ownChars(), r.URL.Query().Get("peek") != "", false
+	if len(all) == 1 && !peek { // one of another class is for a character still to come
+		rows, _ := a.buildRows()
+		fits = classFits(all[0].Class, buildsOf(rows)[filepath.Base(path)].asc, false)
+	}
 	a.mu.Lock()
-	if last := filepath.Base(path); a.set.BuildOpen != last && r.URL.Query().Get("peek") == "" { // the overlay's menu shows this one (glance.go)
+	if last := filepath.Base(path); fits && a.set.BuildOf[strings.ToLower(all[0].Name)] != last { // the only character has it, also when a second one comes
+		a.giveBuild(all[0].Name, last)
+	}
+	if last := filepath.Base(path); a.set.BuildOpen != last && !peek { // the overlay's menu shows this one (glance.go)
 		if buildTitle(last) != buildTitle(a.set.BuildOpen) { // another build, not only another act: the overview starts at its first thing
-			a.menu.Page = [5]int{}
+			a.menu.Page = [6]int{}
 		}
 		a.set.BuildOpen = last
 		a.save()
@@ -418,6 +428,9 @@ func (a *app) handleBuild(w http.ResponseWriter, r *http.Request) any {
 	a.mu.Unlock()
 	out := a.buildView(f)
 	out["file"], out["code"] = filepath.Base(path), code
+	if l := a.ownerLevel(filepath.Base(path)); l > 0 {
+		out["level"] = l
+	}
 	return out
 }
 
@@ -506,12 +519,7 @@ func (a *app) buildView(f *buildFile) map[string]any {
 	if f.linked() {
 		link = f.Link
 	}
-	level := 0
-	a.mu.Lock()
-	if c := a.set.LastChar; c != nil {
-		level = c.Level
-	}
-	a.mu.Unlock()
+	level := a.charLevel()
 	row := rowOf("", f, lang)
 	return map[string]any{"name": f.Name, "author": f.Author, "link": link, "description": plainText(f.Description), "ascendancy": row.Ascendancy, "asc": f.Ascendancy,
 		"skills": skills, "gear": gear, "points": points, "lost": lost, "level": level}
@@ -607,7 +615,7 @@ func buildsInZip(b []byte) ([][]byte, error) {
 }
 
 // handleBuildImport puts builds into the folder: a code, the text of a build file, or a package (zip) of such files.
-// It answers which file to show, how many are new, how many were there already and how many could not be read.
+// It answers which files they are, the one to show first, how many are new, how many were there already and how many could not be read.
 func (a *app) handleBuildImport(w http.ResponseWriter, r *http.Request) any {
 	var in struct {
 		Text string `json:"text"`
@@ -625,7 +633,7 @@ func (a *app) handleBuildImport(w http.ResponseWriter, r *http.Request) any {
 		}
 	}
 	dir, _ := a.buildDir()
-	first, added, had, bad, why, all := "", 0, 0, 0, errBuild, []buildRow{}
+	files, added, had, bad, why, all := []string{}, 0, 0, 0, errBuild, []buildRow{}
 	for _, text := range texts {
 		b, f, err := readBuild(string(text))
 		if err != nil {
@@ -652,18 +660,16 @@ func (a *app) handleBuildImport(w http.ResponseWriter, r *http.Request) any {
 		} else {
 			added++
 		}
-		if first == "" {
-			first = file
-		}
+		files = append(files, file)
 	}
 	if len(all) > 0 {
 		return map[string]any{"builds": all, "bad": bad}
 	}
-	if first == "" {
+	if len(files) == 0 {
 		return map[string]string{"error": why.Error()}
 	}
 	a.bump() // the app's page says whether there is a build
-	return map[string]any{"file": first, "added": added, "had": had, "bad": bad}
+	return map[string]any{"file": files[0], "files": files, "added": added, "had": had, "bad": bad}
 }
 
 // putBuild writes a build into the folder. One that is there already with the same content is not put there twice (had);

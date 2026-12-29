@@ -54,9 +54,11 @@ func (a *app) statusSeen(e *core.LogEvent) {
 	}
 }
 
-// statusLines are the two lines: "Titan, Level 87" and the area. The log names the character only at a level-up; until
-// then the first line stays empty, unless the log knows only one character of the player.
+// statusLines are the two lines: "Titan, Level 87" and the area. The character is the one of the profile that plays, as
+// far as it may be shown (player.go publicChar): the log names one only at a level-up or a death, and at level 90 the next may be hours away. Without a profile the first
+// line stays empty until then, unless the log knows only one character.
 func (a *app) statusLines() (lines [2]string) {
+	who, profile := a.publicChar()
 	a.mu.Lock()
 	file := a.logFile
 	a.mu.Unlock()
@@ -65,7 +67,9 @@ func (a *app) statusLines() (lines [2]string) {
 	c := s.char
 	lines[1] = s.area
 	s.mu.Unlock()
-	if c == nil && file != "" {
+	if profile {
+		c = who
+	} else if c == nil && file != "" {
 		if chars, ok := scanLogChars(file); ok && len(chars) == 1 {
 			c = &core.CharSeen{Class: chars[0].Class, Level: chars[0].Level}
 		}

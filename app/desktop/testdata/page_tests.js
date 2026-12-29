@@ -175,12 +175,12 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       ok(look().includes(T('wiz.keys_title')), 'goes on without the key');
       used.show++; used.sound++;
       await run('menuTick()');
-      eq(lines('dran'), ['menu'], 'the other keys do not count');
+      eq([lines('ok'), lines('dran'), why()], [['sound', 'show'], ['menu'], T('wiz.need_keys')], 'the other keys are free: checked, but the menu\'s is still asked for');
       used.menu++;
       await run('menuTick()');
-      eq([lines('ok'), byId('lernlead').textContent], [['menu'], T('wiz.keys_done')], 'done');
+      eq([lines('ok'), byId('lernlead').textContent], [['menu', 'sound', 'show'], T('wiz.keys_done')], 'done');
       await run('refresh()');
-      eq([lines('ok'), why()], [['menu'], ''], 'drawn again');
+      eq([lines('ok'), why()], [['menu', 'sound', 'show'], ''], 'drawn again');
       byId('key-menu').click();
       await run('refresh()');
       ok(byId('key-menu').textContent.includes(T('wiz.key_rec')), 'does not wait for the new key');

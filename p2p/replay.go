@@ -334,7 +334,7 @@ func (s *Store) APICrew(self string, now int64, pic func(sum string) string) *cr
 		v := crewstate.MemberView{ID: m.ID, Name: m.Name, Role: s.roleOf(m.ID), Joined: s.joinedAt(m.ID),
 			LastSeen: rp.lastAt[m.ID], Status: "off", Area: m.P.LastArea, Rank: m.P.ActBest,
 			Title: titles.Shown(m.P.TitleChosen, m.P.Titles)}
-		v.Characters, v.Level = crewstate.CharacterViews(m.Chars)
+		v.Characters, v.Level = crewstate.CharacterViews(m.Chars, m.P.LastChar, m.P.CharSure)
 		if pr, ok := s.profileOf(m.ID); ok {
 			if validSum(pr.Pic) && pic != nil {
 				v.Avatar = pic(pr.Pic)

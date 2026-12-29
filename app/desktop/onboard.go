@@ -178,9 +178,7 @@ func (a *app) handleServerCharacters(w http.ResponseWriter, r *http.Request) any
 	if err := c.Do("POST", "/api/v2/me/characters", map[string]any{"characters": in.Characters}, nil); err != nil {
 		return map[string]string{"error": errText(err)}
 	}
-	a.mu.Lock()
-	a.meAt = a.meAt.AddDate(-1, 0, 0) // the profile changed: fetch it again
-	a.mu.Unlock()
+	a.fetchMe(c)         // the profile changed: a build added right after goes to the character of its class (player.go)
 	a.mirror().changed() // and the local dashboard's kept copy is not fresh any more
 	return map[string]bool{"ok": true}
 }

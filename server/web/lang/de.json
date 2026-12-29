@@ -717,6 +717,8 @@
   "profile.n_crowns_1": "1 Krone",
   "profile.crowns_more": "Weitere Kronen",
   "profile.char": "Charakter",
+  "profile.char_now": "spielt gerade",
+  "profile.char_last": "zuletzt gespielt",
   "profile.char_main": "Hauptcharakter",
   "profile.titles_last": "Zuletzt verdient",
   "feed.got": "{name} hat einen Titel verdient",

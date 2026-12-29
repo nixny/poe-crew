@@ -1031,7 +1031,7 @@ async function pageProfile(args) {
   if (args[0] && args[0] !== me.id) return profileOf(args[0]);
   const [pd] = await Promise.all([profileData(me.id), loadFeed(), loadTitles()]);
   return [profileBanner({ name: me.name, avatar: me.avatar, level: me.level, rank: me.rank, characters: me.characters || [], title: me.title }, true),
-    ...bestTiles({ level: me.level, rank: me.rank }, pd), ...profileRecent(me.id, pd), ...profilePlaces(me.id, pd), ...profileChars(pd, me.characters),
+    ...bestTiles({ level: me.level, rank: me.rank }, pd), ...profileRecent(me.id, pd), ...profilePlaces(me.id, pd), ...profileChars(pd),
     ...profileTitles(me.id, true, pd, me), ...secretCards(me)];
 }
 
@@ -1087,13 +1087,11 @@ function profilePlaces(id, pd) {
 }
 
 // profileChars: deaths and play time of each character, from two on (of a single one the tiles say it).
-function profileChars(pd, list) {
+function profileChars(pd) {
   if (!pd || pd.chars.length < 2) return [];
-  const build = Object.fromEntries((list || []).map((c) => [c.name, webLink(c.build_url)]));
   return [h('div', { class: 'ptitle' }, h('h2', {}, t('profile.chars_title'))),
     h('div', { class: 'card flush' }, sideways(h('table', { class: 'chtab' }, h('thead', {}, h('tr', {}, h('th', {}, t('profile.char')), h('th', { class: 'r' }, t('profile.t_level')), h('th', { class: 'r' }, t('stats.deaths')), h('th', { class: 'r' }, t('profile.t_played')))),
-      h('tbody', {}, ...pd.chars.slice().sort((a, b) => (b.level || 0) - (a.level || 0)).map((c) => h('tr', {}, h('td', {}, h('b', {}, c.name), h('small', {}, [c.class, c.main ? t('profile.char_main') : ''].filter(Boolean).join(' · '),
-        build[c.name] ? [' · ', h('a', { class: 'lnk', href: build[c.name], rel: 'noopener noreferrer', target: '_blank' }, t('crew.build'))] : '')),
+      h('tbody', {}, ...pd.chars.slice().sort((a, b) => (b.level || 0) - (a.level || 0)).map((c) => h('tr', {}, h('td', {}, ...charName(pd, c, c.main ? t('profile.char_main') : '')),
       h('td', { class: 'r' }, String(c.level || '–')), h('td', { class: 'r' }, fmtNum(c.deaths || 0, 0)), h('td', { class: 'r' }, c.played ? fmtHM(c.played) : '–')))))))];
 }
 
@@ -1117,7 +1115,7 @@ async function profileOf(id) {
   const m = (S.members || []).find((x) => x.id === id);
   if (!m) return [empty('spieler', t('profile.gone_title'), t('profile.gone'))];
   const [pd] = await Promise.all([profileData(id), loadFeed(), loadTitles()]);
-  return [profileBanner({ ...m, title: (pd && pd.title) || m.title }, false), ...bestTiles(m, pd), ...profileRecent(id, pd), ...profilePlaces(id, pd), ...profileChars(pd, m.characters),
+  return [profileBanner({ ...m, title: (pd && pd.title) || m.title }, false), ...bestTiles(m, pd), ...profileRecent(id, pd), ...profilePlaces(id, pd), ...profileChars(pd),
     ...profileTitles(id, false, pd)];
 }
 

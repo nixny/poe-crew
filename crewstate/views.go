@@ -296,14 +296,18 @@ type CharacterView struct {
 	Level    int    `json:"level,omitempty"`
 	Main     bool   `json:"main,omitempty"`
 	BuildURL string `json:"build_url,omitempty"`
+	Last     bool   `json:"last,omitempty"` // the one played last: a level-up or a death named it
+	Now      bool   `json:"now,omitempty"`  // and the player was not back at the choice of characters since
 }
 
-// CharacterViews lists the visible characters and the level the crew list shows (main character's, else highest).
-func CharacterViews(chars []*Character) ([]CharacterView, int) {
+// CharacterViews lists the visible characters and the level the crew list shows (main character's, else highest). last
+// is the name of the one played last (Player.LastChar), sure whether it still is (Player.CharSure).
+func CharacterViews(chars []*Character, last string, sure bool) ([]CharacterView, int) {
 	out := []CharacterView{}
 	for _, ch := range chars {
 		if !ch.Hidden {
-			out = append(out, CharacterView{ch.Name, ch.Class, ch.Level, ch.Main, ch.BuildURL})
+			is := last != "" && strings.EqualFold(ch.Name, last)
+			out = append(out, CharacterView{ch.Name, ch.Class, ch.Level, ch.Main, ch.BuildURL, is, is && sure})
 		}
 	}
 	return out, MainLevel(chars)

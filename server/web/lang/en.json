@@ -717,6 +717,8 @@
   "profile.n_crowns_1": "1 crown",
   "profile.crowns_more": "More crowns",
   "profile.char": "Character",
+  "profile.char_now": "playing now",
+  "profile.char_last": "played last",
   "profile.char_main": "main character",
   "profile.titles_last": "Earned last",
   "feed.got": "{name} earned a title",

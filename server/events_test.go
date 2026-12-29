@@ -1,6 +1,9 @@
 package server
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestGameEvents(t *testing.T) {
 	ts := newTestServer(t)
@@ -415,5 +418,38 @@ func TestTitlesSecret(t *testing.T) {
 		if x := x.(map[string]any); x["secret"] == true && (x["v1"] != nil || x["text"] != nil || x["stat"] != nil) {
 			t.Fatalf("the public list tells a secret: %v", x)
 		}
+	}
+}
+
+// Two characters: the crew sees which one was played last (nixny, 30.12.), whoever is the main one.
+func TestCharacterNow(t *testing.T) {
+	ts := newTestServer(t)
+	us := ts.crewWith("Anna", "Ben")
+	anna, ben := us[0], us[1]
+	anna.must("/api/v2/me/characters", map[string]any{"characters": []map[string]any{{"name": "IceAnna", "main": true}, {"name": "FireAnna"}}})
+	who := func(is string) (out []string) {
+		_, crew := ben.get("/api/v2/crew")
+		for _, m := range crew["crew"].(map[string]any)["members"].([]any) {
+			for _, c := range m.(map[string]any)["characters"].([]any) {
+				if c := c.(map[string]any); c[is] == true {
+					out = append(out, c["name"].(string))
+				}
+			}
+		}
+		return out
+	}
+	if n := who("last"); len(n) != 0 {
+		t.Fatalf("nobody played yet: %v", n)
+	}
+	for i, name := range []string{"FireAnna", "IceAnna", "fireanna", "Stranger"} {
+		anna.must("/api/v2/app/events", map[string]any{"epoch": "e", "events": []map[string]any{{"seq": i + 1, "kind": "death", "character": name}}})
+		if n, l, want := who("now"), who("last"), []string{"FireAnna", "IceAnna", "FireAnna", "FireAnna"}[i]; len(n) != 1 || n[0] != want || !slices.Equal(n, l) {
+			t.Fatalf("after %s: %v, last %v, want %s", name, n, l, want)
+		}
+	}
+	// Back at the choice of characters: who comes next, nobody knows yet.
+	anna.must("/api/v2/app/events", map[string]any{"epoch": "e", "events": []map[string]any{{"seq": 9, "kind": "login"}}})
+	if n, l := who("now"), who("last"); len(n) != 0 || len(l) != 1 || l[0] != "FireAnna" {
+		t.Fatalf("after the choice of characters: %v, last %v", n, l)
 	}
 }

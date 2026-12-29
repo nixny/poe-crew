@@ -67,17 +67,20 @@ type Settings struct {
 	OverlayAnyTime bool `json:"overlay_any_time,omitempty"`
 	// The tools (app/desktop/tools.go): the league whose prices are shown ("" = the busiest one), the folder of the
 	// builds where the player chose one, and whether Discord shows what is played.
-	PriceLeague   string `json:"price_league,omitempty"`
-	ItemLang      string `json:"item_lang,omitempty"` // of the names from the game (app/desktop/itemlang.go): "de", else English
-	BuildDir      string `json:"build_dir,omitempty"`
-	BuildOpen     string `json:"build_open,omitempty"` // the build looked at last
-	MenuFold      string `json:"menu_fold,omitempty"`  // the glance's row that was folded out last ("-": none)
-	DiscordStatus bool   `json:"discord_status,omitempty"`
+	PriceLeague   string            `json:"price_league,omitempty"`
+	ItemLang      string            `json:"item_lang,omitempty"` // of the names from the game (app/desktop/itemlang.go): "de", else English
+	BuildDir      string            `json:"build_dir,omitempty"`
+	BuildOpen     string            `json:"build_open,omitempty"` // the build looked at last
+	BuildOf       map[string]string `json:"build_of,omitempty"`   // character (lower case) → its build, if the profile has several (app/desktop/player.go)
+	MenuFold      string            `json:"menu_fold,omitempty"`  // the glance's row that was folded out last ("-": none)
+	DiscordStatus bool              `json:"discord_status,omitempty"`
 	// The overlay's settings and its overview were used once: until then each says large how its keys work.
 	MenuSeen   bool `json:"menu_seen,omitempty"`
 	GlanceSeen bool `json:"glance_seen,omitempty"`
 	// LastChar is the character of the last level-up in the game log, for the profile banner of the app window.
 	LastChar *CharSeen `json:"last_char,omitempty"`
+	// Played are the characters the log named or the player chose, the last one first (app/desktop/player.go).
+	Played []string `json:"played,omitempty"`
 	// LastAct is where the player is in the campaign, from the area they entered last: the act, 100 after the campaign.
 	LastAct  int  `json:"last_act,omitempty"`
 	TrayHint bool `json:"tray_hint,omitempty"`

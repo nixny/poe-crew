@@ -679,13 +679,13 @@ function wizard(st) {
     } else {
       // The app holds these keys for the whole computer, so this page never sees them: the app says which were pressed
       // (menuWatch), and the line gets its check then. While this page is open they change nothing (windows.go trying);
-      // how the menu is used, the open menu says itself. Only this one key: the others stand in the settings (nixny,
-      // 29.12.: "noch mehr tasten? ziel war weniger").
+      // how the menu is used, the open menu says itself. Only the menu's key has to be pressed (nixny, 29.12.: "noch mehr
+      // tasten? ziel war weniger"); muting and hiding stand below it to try or change, as he missed them (30.12.).
       const line = (k) => { const rec = S.recKey === k; return h('li', { 'data-lern': k }, h('span', { class: 'tstate' }), h('span', { class: 'kaps' }, ...keyCaps(k).map((c) => h('kbd', {}, c))),
         h('span', { class: 'lwas' }, h('b', {}, t('wiz.key_' + k)), h('small', rec ? { role: 'status' } : {}, t(rec ? 'wiz.key_how' : 'wiz.key_' + k + '_sub'))),
         h('button', { type: 'button', id: 'key-' + k, class: 'keyf' + (rec ? ' rec' : ''), 'aria-pressed': String(rec), 'aria-label': t('wiz.key_other') + ': ' + t('wiz.key_' + k), onclick: () => recSet(rec ? '' : k) }, t(rec ? 'wiz.key_rec' : 'wiz.key_other'))); };
       body.push(h('h2', {}, t('wiz.keys_title')), h('p', { class: 'lead', id: 'lernlead' }, t('wiz.keys_lead')),
-        h('ol', { class: 'lern still keys', id: 'wlern' }, line('menu')), h('p', { class: 'hlp' }, t('wiz.keys_more')));
+        h('ol', { class: 'lern still keys', id: 'wlern' }, line('menu'), line('sound'), line('show')), h('p', { class: 'hlp' }, t('wiz.keys_more')));
       if (!keysDone(w)) { missing = t('wiz.need_keys'); target = 'wlern'; }
     }
   } else if (!w.setupDone) {
@@ -882,7 +882,7 @@ function wizard(st) {
       else { S.prof = null; S.bannerAt = 0; } // the profile page reads it anew: its old list would undo this one
     }
     if (!watch && w.build) { // chosen on the tools' page; until here it was only looked at
-      const r = await addBuilds(w.build.what);
+      const r = await addBuilds(w.build.what, (wizMain(w) || {}).name);
       if (r.error) lateErr = errText(r.error); else { w.build = null; S.hasBuildAt = 0; }
     }
     // Whom the player left off here is no news on the overview right after ("4 neue Charaktere entdeckt").
@@ -1126,13 +1126,17 @@ async function wizBuildCode(w) {
   return false;
 }
 // addBuilds puts builds into the folder; the overview shows the first of them.
-async function addBuilds(what) {
-  let file = '', error = '';
+async function addBuilds(what, char) {
+  const files = [];
+  let error = '';
   for (const one of what) {
     const r = await api('POST', '/api/builds/import', one);
-    if (r.error) error = r.error; else file = file || r.file;
+    if (r.error) error = r.error; else files.push(...r.files);
   }
-  if (file) await api('GET', '/api/builds/one?file=' + encodeURIComponent(file));
+  if (files.length) {
+    await api('POST', '/api/builds/give', { files, char });
+    await api('GET', '/api/builds/one?file=' + encodeURIComponent(files[0]));
+  }
   return { error };
 }
 
@@ -4024,14 +4028,14 @@ async function menuTick() {
   if (!d || !d.used || !w.menuPage) return;
   if (!w.menuFrom) { w.menuFrom = d.used; w.menuDone = {}; }
   const before = keysDone(w);
-  if (d.used.menu > (w.menuFrom.menu || 0)) w.menuDone.menu = true;
+  for (const k of ['menu', 'sound', 'show']) if (d.used[k] > (w.menuFrom[k] || 0)) w.menuDone[k] = true;
   menuPaint();
   if (!before && keysDone(w)) setTimeout(refresh, 400); // "Next" is free, after the last check has popped up
 }
 function menuPaint(still) {
   const list = document.querySelector('.lern'), done = (S.wiz || {}).menuDone || {};
   if (!list) return;
-  const lines = [...list.querySelectorAll('li')], next = lines.find((x) => !done[x.dataset.lern]);
+  const lines = [...list.querySelectorAll('li')], next = done.menu ? null : lines[0]; // the menu's; the other two are free
   if (!still) list.classList.remove('still'); // a check that comes now jumps in, one drawn again does not
   for (const x of lines) { x.classList.toggle('ok', !!done[x.dataset.lern]); x.classList.toggle('dran', x === next); }
   const lead = document.getElementById('lernlead'), text = t(next ? 'wiz.keys_lead' : 'wiz.keys_done');

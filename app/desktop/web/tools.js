@@ -347,25 +347,27 @@ async function openBuild(file) {
 // The folder is read again when the window is looked at again: a build saved meanwhile is simply there.
 async function lookBuilds() {
   const d = await api('GET', '/api/builds');
-  if (!d.error && B.list && JSON.stringify(d.builds) !== JSON.stringify(B.list.builds)) loadBuilds(B.one && B.one.file);
+  if (!d.error && B.list && JSON.stringify([d.builds, d.chars, d.of]) !== JSON.stringify([B.list.builds, B.list.chars, B.list.of])) loadBuilds(B.one && B.one.file);
 }
 
 // importBuilds adds what was typed or chosen: each is { text } or { zip }, a package in base64.
 async function importBuilds(what) {
   const n = { added: 0, had: 0, bad: 0 };
-  let file = '', error = '';
+  const files = [];
+  let error = '';
   for (const one of what) {
     const d = one.error ? one : await api('POST', '/api/builds/import', one);
     if (d.error) { error = d.error; n.bad++; continue; }
-    file = file || d.file;
+    files.push(...d.files);
     for (const k in n) n[k] += d[k];
   }
-  if (!file) return msg(t('err.' + error), true);
+  if (!files.length) return msg(t('err.' + error), true);
+  const char = ((await api('POST', '/api/builds/give', { files })).chars || [])[0]; // several characters: to the one of its class
   B.code = '';
   B.add = false;
-  await loadBuilds(file);
+  await loadBuilds(files[0]);
   const all = n.added + n.had + n.bad;
-  msg(all === 1 ? t(n.had ? 'builds.had' : 'builds.added') : [n.added && t('builds.many', n), n.had && t('builds.many_had', n), n.bad && t('builds.many_bad', n)].filter(Boolean).join(' '), !!n.bad);
+  msg(all === 1 ? t(n.had ? 'builds.had' : char ? 'builds.added_for' : 'builds.added', { name: char }) : [n.added && t('builds.many', n), n.had && t('builds.many_had', n), n.bad && t('builds.many_bad', n)].filter(Boolean).join(' '), !!n.bad);
 }
 
 async function copyCode() {
@@ -395,6 +397,19 @@ function buildGroups(list) {
   }
   for (const g of out) g.list.sort((x, y) => x.part.localeCompare(y.part, S.lang, { numeric: true }));
   return out;
+}
+
+// buildOwners are the characters a build belongs to: the file kept for one can be any part of it.
+function buildOwners(file) {
+  const g = buildGroups(B.list.builds).find((x) => x.list.some((y) => y.b.file === file)), of = B.list.of || {};
+  return g ? (B.list.chars || []).filter((c) => g.list.some((x) => x.b.file === of[c])) : [];
+}
+
+// giveBuild gives the open build to a character, or takes it back.
+async function giveBuild(char, file) {
+  const d = await api('POST', '/api/builds/for', { char, file });
+  if (d.error) return msg(t('err.' + d.error), true);
+  loadBuilds(B.one && B.one.file);
 }
 
 // partBefore is the part of the same build that comes before this one: act 3 before act 4. Only a number says so: which
@@ -427,7 +442,7 @@ function drawBuilds() {
   const take = () => { if (B.code.trim()) importBuilds([{ text: B.code }]); };
   const list = document.querySelector('.wahl1'), top = list ? list.scrollTop : 0, has = d.builds.length > 0, none = !d.builds.some((b) => !b.broken);
   const row = (b, name) => h('button', { type: 'button', 'data-k': b.file, title: b.name, 'aria-pressed': String(!!B.one && B.one.file === b.file), class: [name && 'kurz', B.one && B.one.file === b.file && 'on'].filter(Boolean).join(' ') || null, disabled: b.broken, onclick: () => openBuild(b.file) },
-    h('b', {}, name || partName(b.name)), h('small', {}, b.broken ? t('builds.broken') : [!name && b.ascendancy, t(name ? 'builds.n_points' : 'builds.n_passives', { n: b.passives })].filter(Boolean).join(' · ')));
+    h('b', {}, name || partName(b.name)), h('small', {}, b.broken ? t('builds.broken') : [!name && b.ascendancy, !name && buildOwners(b.file).join(', ') || t(name ? 'builds.n_points' : 'builds.n_passives', { n: b.passives })].filter(Boolean).join(' · ')));
   draw(head(has ? t(d.game ? 'builds.lead' : d.own_dir ? 'builds.lead_own' : 'builds.lead_nogame') : '', has && !d.game,
     !none ? h('button', { id: 'add', class: 'btn ter', 'aria-expanded': String(B.add), onclick: () => { B.add = !B.add; drawBuilds(); } }, ic(B.add ? 'x' : 'upload', 's'), t(B.add ? 'ui.close' : 'builds.add')) : ''),
     none ? h('div', { class: 'modrow warn', role: 'status' }, h('span', { class: 'mk f' }, ic('warn')), h('div', {}, h('b', {}, t(has ? 'builds.bad_title' : 'builds.none_title')), h('span', {}, t(has ? 'builds.bad_text' : 'builds.none_text', { n: d.builds.length })))) : '',
@@ -446,7 +461,7 @@ function drawBuilds() {
         h('button', { class: 'btn ter', onclick: () => setBuildDir(B.dir) }, t('builds.use_dir'))) : '') : '',
     has ? h('div', { class: 'two' },
       h('section', { class: 'card wahl1' }, h('p', { class: 'ch' }, ic('plan', 's'), t('builds.yours')),
-        h('div', { class: 'blist' }, buildGroups(d.builds).map((g) => (g.name ? h('div', { class: 'bgrp', role: 'group', 'aria-label': g.name }, h('p', { class: 'bname' }, h('b', {}, g.name), g.asc ? h('small', {}, g.asc) : ''), g.list.map((x) => row(x.b, x.part))) : row(g.list[0].b)))),
+        h('div', { class: 'blist' }, buildGroups(d.builds).map((g) => (g.name ? h('div', { class: 'bgrp', role: 'group', 'aria-label': g.name }, h('p', { class: 'bname' }, h('b', {}, g.name), g.asc || buildOwners(g.list[0].b.file).length ? h('small', {}, [g.asc, ...buildOwners(g.list[0].b.file)].filter(Boolean).join(' · ')) : ''), g.list.map((x) => row(x.b, x.part))) : row(g.list[0].b)))),
         d.more ? h('p', { class: 'hlp' }, t('builds.more')) : ''),
       B.one ? buildView(B.one) : '') : '',
     foot());

@@ -112,7 +112,7 @@ async function crewStats(everything) {
     const m = mem[p.account] || { id: p.account, name: p.name };
     const last = p.last_death && p.last_death.ts >= since ? p.last_death : null; // the server names the last one ever
     // played is all the time the game ran: play_secs leaves the time away out, a character's played has it in.
-    return { ...p, cdAll, cdTimed: (p.camp || {}).deaths ?? cdAll, last_death: last, maps: { total: 0, deaths: 0, ...p.maps }, ever: { total: 0, fast_runs: 0, ...everMaps[p.account] }, ch, by, cd, endd, level: ch.level || 0, played: p.play_secs ? p.play_secs + (p.afk_secs || 0) : sum(chars, (c) => c.played), member: m,
+    return { ...p, cdAll, cdTimed: (p.camp || {}).deaths ?? cdAll, last_death: last, maps: { total: 0, deaths: 0, ...p.maps }, ever: { total: 0, fast_runs: 0, ...everMaps[p.account] }, ch, by, cd, endd, level: ch.level || 0, played: p.play_secs ? p.play_secs + (p.afk_secs || 0) : sum(chars, (c) => c.played), member: m, chars,
       mine: !!S.me && p.account === S.me.id };
   });
   // Deaths per act of the period, when the server knows the act of every campaign death in it. A crew brought over
@@ -131,6 +131,23 @@ async function crewStats(everything) {
 // ── Building blocks of the design ───────────────────────────────────────────
 
 const pl = (row) => h('span', { class: 'pl' }, avatar({ ...row.member, level: row.level }, row.member.status), row.name + (row.mine ? ' ' + t('stats.you') : ''));
+// Who plays two characters or more has a line for each below their own (nixny, 30.12.: "die sollen in der tabelle
+// verschieden angezeigt werden"): name, class, the link to its build, level and campaign deaths. The place in the ranking,
+// the act and the times are counted per player, so they stay in the player's line.
+const charView = (x, name) => ((x.member || {}).characters || []).find((c) => c.name === name) || {};
+// playsNow: the game runs, and a level-up or a death named this one. The log names nobody at the choice of characters:
+// after that it is only the one played last, until the next one is named.
+const playsNow = (x, name) => { const v = charView(x, name); return !['live', 'afk'].includes((x.member || {}).status) || !v.last ? '' : t(v.now ? 'profile.char_now' : 'profile.char_last'); };
+const charName = (x, c, more = '') => { const url = webLink(charView(x, c.name).build_url);
+  return [h('b', {}, c.name), playsNow(x, c.name) ? h('span', { class: 'jetzt' + (charView(x, c.name).now ? '' : ' mut') }, playsNow(x, c.name)) : '',
+    h('small', {}, [c.class, more].filter(Boolean).join(' · '), url ? [c.class || more ? ' · ' : '', h('a', { class: 'lnk', href: url, rel: 'noopener noreferrer', target: '_blank' }, t('crew.build'))] : '')]; };
+const charRows = (x, cells) => (x.chars.length < 2 ? [] : x.chars.slice().sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0) || (b.level || 0) - (a.level || 0)).map((c) => {
+  const [name, now, small] = charName(x, c); // one line here: the class first, then who plays
+  return h('tr', { class: 'cr' + (x.mine ? ' mine' : '') }, h('td', { class: 'rk' }), h('td', {}, name, small, now), ...cells(c));
+}));
+const charCamp = (c) => Object.entries(c.deaths_by || {}).reduce((a, [k, n]) => a + (isCampPart(k) ? n : 0), 0);
+// campOpen: some of its deaths have no act (the interludes), so its number could stand below the player's own too low.
+const campOpen = (x, c) => !!(c.deaths_by || {}).other && sum(x.chars, charCamp) !== x.cd;
 const th2 = (icon, label) => h('th', {}, icon ? ic(icon) : '', label);
 const mean = (list) => (list.length ? sum(list, (v) => v) / list.length : 0);
 // avgRow is a table's last row in grey: the crew's average per column; lead: columns before the player.
@@ -345,9 +362,11 @@ async function pageCampaign() {
   const dots = (rank) => h('span', { class: 'acts' }, ...Array.from({ length: actCount }, (_, i) => i + 1).map((n) => h('i', { class: rank >= 100 || rank > n ? 'd' : rank === n ? 'c' : null })));
   const ft = topic('k-fort', 'level', t('stats.progress'), h('div', { class: 'card flush' }, h('table', { class: 'ktab' },
     h('thead', {}, h('tr', {}, h('th', { class: 'rk' }, '#'), so.th('name', '', t('stats.player'), ''), so.th('acts', 'akt', t('stats.acts'), ''), so.th('level', 'level', t('stats.level')), hasEnd ? so.th('end', 'level', t('st.level_end'), 'r o1') : '', so.th('time', 'zeit', t('stats.time')), so.th('deaths', 'tod', t('stats.deaths')))),
-    so.body((x) => h('tr', { class: so.row(x) },
+    so.body((x) => [h('tr', { class: so.row(x) },
       h('td', { class: 'rk' }, so.place(x)), so.name(x), h('td', { class: so.cls('acts', x) || null }, dots(x.rank), ' ', placeName(x.rank)),
       rtd(x.level ? String(x.level) : '–', so.cls('level', x)), hasEnd ? rtd(endLv(x) ? String(endLv(x)) : '–', 'o1 ' + so.cls('end', x)) : '', rtd(campSecs(x) ? fmtHM(campSecs(x)) + (x.camp.done ? '' : ' …') : '–', so.cls('time', x)), rtd(String(x.cd), so.cls('deaths', x))),
+    // The period counts the players' deaths, a character's are of all time: not side by side.
+    ...charRows(x, (c) => [h('td'), rtd(c.level ? String(c.level) : '–'), hasEnd ? h('td', { class: 'o1' }) : '', h('td'), rtd(d.period ? '' : campOpen(x, c) ? '–' : String(charCamp(c)))])],
     inCamp.length > 1 ? avgRow(1, h('td'), rtd(fmtNum(mean(inCamp.map((x) => x.level).filter(Boolean)), 0)), hasEnd ? rtd(fmtNum(mean(rows.map(endLv).filter(Boolean)), 0), 'o1') : '', rtd(timed.length ? fmtHM(mean(timed.map(campSecs))) : '–'), rtd(fmtNum(perHead, 0))) : ''))));
   if (!anyCamp) ft.append(h('p', { class: 'note2 mt8' }, t('st.time_is_camp')));
   if (!solo) out.push(ft); // alone the tiles above say all of it

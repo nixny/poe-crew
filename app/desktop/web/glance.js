@@ -4,7 +4,7 @@
 'use strict';
 
 const G = { data: {}, at: {}, busy: {}, pics: {}, wait: [], loads: 0, v: 0, n: {}, want: '', got: '', spot: {} }; // v goes up with everything new: only then the menu is drawn again
-const GLANCE = { level: 'level', gear: 'schwerter', skills: 'edelstein', tree: 'verteilen', item: 'suche' }; // the rows, with their sign
+const GLANCE = { char: 'crew', level: 'level', gear: 'schwerter', skills: 'edelstein', tree: 'verteilen', item: 'suche' }; // the rows, with their sign
 const GLANCE_FOR = { head: 3e4, build: 3e4, item: 2000 }; // how long an answer stands while the menu is open, in ms
 const glanceFrom = (row) => (row === 'item' ? 'item' : 'build'); // three rows show the build
 
@@ -281,14 +281,25 @@ function glancePage(fold, open, m, build) {
   return page + shift;
 }
 
+// charRow is the row that says whom the card is about, and goes through the profile's characters with ← →: the game's log
+// does not tell which one was chosen (player.go). Only with several of them.
+function charRow(m, i) {
+  if (!(m.chars > 1)) return [];
+  const row = el('div', 'omr fold ad' + (i === m.row ? ' on' : ''));
+  row.append(icon(GLANCE.char), el('span', '', t('glance.row_char')), el('i', 'qgo l'), el('b', 'wer', m.who || '–'), el('i', 'qgo r'));
+  return [row];
+}
+
 // drawNone: there is no build to show. What is missing and which ones work stands first, then the way to add one; the
 // item checked last needs no build (nixny, 29.12.).
-const GLANCE_NONE = ['add', 'item']; // the rows then (windows.go glanceNone)
+const GLANCE_NONE = ['char', 'add', 'item']; // the rows then (windows.go glanceNone)
 function drawNone(box, m) {
   const build = glanceOf('build') || {}, item = (glanceOf('head') || {}).item, bad = build.broken > 0;
   const say = el('div', 'qnone'), open = m.fold === 'item', fold = open && glanceBox('item', 0);
-  say.append(el('b', '', t(bad ? 'builds.bad_title' : 'glance.none_title')), el('p', '', t(bad ? 'builds.bad_text' : 'glance.none_text', { n: build.broken })));
+  const none = !build.other ? 'none' : m.who ? 'none_for' : 'none_new'; // there are builds, only none for this character, or for one not in the profile (player.go)
+  say.append(el('b', '', t(bad ? 'builds.bad_title' : none === 'none' ? 'glance.none_title' : 'glance.' + none, { name: m.who })), el('p', '', t(bad ? 'builds.bad_text' : 'glance.' + none + '_text', { n: build.broken })));
   const rows = GLANCE_NONE.map((r, i) => {
+    if (r === 'char') return charRow(m, i);
     const row = el('div', 'omr fold ad' + (i === m.row ? ' on' : '') + (r === 'item' && open ? ' open' : ''));
     row.append(icon(r === 'add' ? 'plan' : 'suche'), el('span', '', t('overlay.menu.' + r)), r === 'add' ? el('b', '', t('overlay.menu.opens')) : el('b', '', item && item.ex > 0 ? itemWorth(item, item.stack || 1, langNow) : ''));
     if (r === 'item') row.append(icon('runter', 'chev'));
@@ -297,7 +308,7 @@ function drawNone(box, m) {
   const title = el('div', 'omh qtop');
   title.append(el('span', '', t('glance.title')));
   G.box = null;
-  box.replaceChildren(title, say, ...rows.flat(), el('div', 'omf', t('overlay.menu.' + (m.row === 0 ? 'keys_none' : open ? 'keys_shut' : 'keys_open'))));
+  box.replaceChildren(title, ...rows.shift(), say, ...rows.flat(), el('div', 'omf', t('overlay.menu.' + (m.row === 0 ? 'keys_char' : m.row === 1 ? 'keys_none' : open ? 'keys_shut' : 'keys_open'))));
 }
 
 // drawGlance draws the card into the menu's box (overlay.js drawMenu). What is folded out stays the same element while
@@ -311,19 +322,20 @@ function drawGlance(box, m) {
   if (open && G.box && G.box.is === is) { fold = G.box; fold.classList.remove('new'); }
   else if (open) { fold = glanceBox(open, m.set); fold.is = is; fold.row = open; if (!G.box || G.box.row !== open) fold.classList.add('new'); }
   G.box = fold;
-  const own = build.own || head.level || 0, level = m.level || own, sets = !!build.gear && glanceSets(build);
+  const own = build.name && (build.who || '') === (m.who || '') ? build.own || 0 : head.level || 0, level = m.level || own, sets = !!build.gear && glanceSets(build);
   // What stands at the right of a row: which level, weapon set and act are looked at.
   const val = { level: !level ? '–' : own && level !== own ? t('glance.not_own', { n: level, own }) : level, item: worth, gear: sets ? t('builds.set', { n: m.set ? 2 : 1 }) : '',
     tree: build.acts ? t(build.act_own ? 'glance.act_own' : 'glance.act', { n: build.act }) : '' };
   const rows = GLANCE_ROWS.map((r, i) => {
+    if (r === 'char') return charRow(m, i);
     const row = el('div', 'omr fold ad' + (i === m.row ? ' on' : '') + (r === open ? ' open' : ''));
     row.append(icon(GLANCE[r]), el('span', '', t(r === 'item' ? 'overlay.menu.item' : r === 'level' ? 'glance.row_level' : 'builds.tab_' + r)), ...(r === 'level' ? [el('i', 'qgo l'), el('b', '', val[r]), el('i', 'qgo r')] : [el('b', '', val[r] || ''), icon('runter', 'chev')]));
     return r === open ? [row, fold] : row;
   });
   const title = el('div', 'omh qtop'), on = GLANCE_ROWS[m.row];
   const next = { gear: sets && 'set', skills: build.skill_steps && 'level', tree: build.acts > 1 && 'act' }[on]; // what Enter goes on to in the open row
-  const help = on === 'level' ? (build.steps ? 'keys_row' : 'keys_row1') : open !== on ? 'keys_open' : next ? (fold.many ? 'keys_' : 'keys1_') + next : fold.many ? 'keys_pages' : 'keys_shut';
-  title.append(el('span', '', t('glance.title')), el('small', 'qwer', head.char || ''));
+  const help = on === 'char' ? 'keys_char' : on === 'level' ? (build.steps ? 'keys_row' : 'keys_row1') : open !== on ? 'keys_open' : next ? (fold.many ? 'keys_' : 'keys1_') + next : fold.many ? 'keys_pages' : 'keys_shut';
+  title.append(el('span', '', t('glance.title')), el('small', 'qwer', m.chars > 1 ? '' : head.char || '')); // several: they have a row
   box.replaceChildren(title, el('p', 'qname', build.name ? partName(build.name) : '\u00a0'), ...rows.flat(), m.guide ? menuGuide(['pick', 'turn', 'next', 'close']) : el('div', 'omf', t('overlay.menu.' + help)));
   if (!fold) return;
   if (fold.turn) fold.turn(glancePage(fold, open, m, build));

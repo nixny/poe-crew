@@ -30,6 +30,8 @@
 .qstage>.qpic{position:absolute;left:50%;top:50%}
 .qgo{position:absolute;top:50%;width:9px;height:9px;margin-top:-5px;border:solid #C3A6FF;border-width:2px 2px 0 0}.qgo.l{left:16px;transform:rotate(-135deg)}.qgo.r{right:16px;transform:rotate(45deg)}
 .omr>.qgo{position:static;flex:none;margin:0 2px}.omr.fold.ad>.qgo+b{flex:none;min-width:2.2em;text-align:center;color:#fff;font-variant-numeric:tabular-nums}
+.qtop+.omr{margin-top:8px}.qnone{overflow-wrap:anywhere}
+.omr.fold.ad>.qgo+b.wer{flex:0 1 auto;min-width:0;font-weight:600}
 /* Pfeile leuchten nur dort, wo ← → gerade wirkt: in der gewählten Zeile oder in dem, was sie aufklappt. */
 .omr:not(.on)>.qgo,.omr:not(.on)+.qfold .qgo{opacity:.3}
 .qcards{display:grid;align-items:start}.qcard{grid-area:1/1;min-width:0;visibility:hidden}.qcard.on{visibility:visible}

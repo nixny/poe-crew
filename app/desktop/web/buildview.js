@@ -234,6 +234,14 @@ function treeView(b) {
 
 // ── The whole ──
 
+// whose says which of the profile's characters the build is for, if there are several: the overlay shows each its own.
+function whose(file) {
+  const chars = B.list.chars || [], of = buildOwners(file);
+  if (chars.length < 2) return '';
+  return h('div', { class: 'b-wer' }, h('b', { id: 'bwer' }, t('builds.for')), h('div', { class: 'seg', role: 'group', 'aria-labelledby': 'bwer' }, chars.map((c) => { const has = of.includes(c); return h('button', { type: 'button', 'data-k': 'wer ' + c, class: has ? 'on' : null, 'aria-pressed': String(has), onclick: () => giveBuild(c, has ? '' : file) }, ic('check', 's'), c); })),
+    h('small', {}, t(of.length ? 'builds.for_has' : 'builds.for_none')));
+}
+
 function buildView(b) {
   if (V.file !== b.file) { // another build: from its beginning
     Object.assign(V, { file: b.file, slot: '', set: hasSet(b, 1) || !hasSet(b, 2) ? 1 : 2, over: -1, pick: '' });
@@ -252,6 +260,7 @@ function buildView(b) {
   return h('section', { class: 'card b-view' },
     h('div', { class: 'b-head' }, h('div', { class: 'b-title' }, h('h3', {}, partName(b.name)), h('p', { class: 'hlp' }, [b.ascendancy, b.author && t('builds.by', { name: b.author }), t('builds.n_passives', { n: b.points.length })].filter(Boolean).join(' · '))),
       b.link ? h('a', { class: 'lnk', href: b.link, target: '_blank', rel: 'noopener noreferrer' }, t('builds.link')) : '', h('button', { class: 'btn ter', onclick: copyCode }, ic('kopie', 's'), t('builds.copy'))),
+    whose(b.file),
     h('div', { class: 'seg', role: 'group', 'aria-label': b.name }, tabs.map(([id, name]) => h('button', { type: 'button', class: tab[0] === id ? 'on' : null, 'aria-pressed': String(tab[0] === id), onclick: () => { V.tab = id; drawBuilds(); } }, t(name)))),
     steps ? h('div', { class: 'b-level' }, says, range, mine) : '',
     body, tab[0] === 'gear' || tab[0] === 'skills' ? h('p', { class: 'hlp' }, t('builds.pics')) : '');

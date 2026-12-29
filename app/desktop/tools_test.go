@@ -673,16 +673,16 @@ func TestNoBuild(t *testing.T) {
 		b, _ := json.Marshal(a.handleGlance(nil, httptest.NewRequest("GET", "/api/glance?what=build", nil)))
 		return string(b)
 	}
-	if a.hotkey(hotkeyGlanceID); !a.menu.Open || !a.menu.None || a.menu.Guide || a.menu.Row != 0 || a.menu.Fold != "" {
+	if a.hotkey(hotkeyGlanceID); !a.menu.Open || !a.menu.None || a.menu.Guide || a.menu.Row != 1 || a.menu.Fold != "" {
 		t.Errorf("no build: %+v", a.menu)
 	}
 	a.menuKey("right") // nothing folds out there
 	a.menuKey("up")
-	if a.menuKey("enter"); a.menu.Row != 1 || a.menu.Fold != "item" || a.set.MenuFold != "tree" {
+	if a.menuKey("enter"); a.menu.Row != 2 || a.menu.Fold != "item" || a.set.MenuFold != "tree" {
 		t.Errorf("the item: %+v, kept %q", a.menu, a.set.MenuFold)
 	}
 	os.WriteFile(filepath.Join(a.set.BuildDir, "bad.build"), []byte("{"), 0o600)
-	if got := get(); got != `{"broken":1,"name":""}` || !a.menu.None {
+	if got := get(); got != `{"broken":1,"name":"","other":false,"who":""}` || !a.menu.None {
 		t.Error(got)
 	}
 	var pob bytes.Buffer
@@ -1033,11 +1033,11 @@ func TestGlance(t *testing.T) {
 		}
 	}
 	reopen := func() { a.hotkey(hotkeyGlanceID); a.hotkey(hotkeyGlanceID) }
-	if reopen(); !a.menu.Open || a.menu.Fold != "" || a.menu.Row != 1 {
+	if reopen(); !a.menu.Open || a.menu.Fold != "" || a.menu.Row != 2 {
 		t.Errorf("all folded in: %+v", a.menu)
 	}
 	keys("enter")
-	if reopen(); a.menu.Fold != "gear" || a.menu.Page != [5]int{0, 2, -2} {
+	if reopen(); a.menu.Fold != "gear" || a.menu.Page != [6]int{0, 0, 2, -2} {
 		t.Errorf("opened again: %+v", a.menu)
 	}
 	a.tryUntil = time.Now().Add(time.Minute) // the assistant's page: the menu's key counts, also with the glance open
@@ -1073,7 +1073,7 @@ func TestGlance(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"crew":{"id":"c"},"characters":[{"name":"Sonnenklinge"}]}`), &a.me); err != nil {
 		t.Fatal(err)
 	}
-	if got := get("head"); !strings.Contains(got, `"char":""`) { // somebody nearby levelled up
+	if got := get("head"); !strings.Contains(got, `"char":"Sonnenklinge"`) { // somebody nearby levelled up
 		t.Error(got)
 	}
 	a.me = nil
@@ -1086,7 +1086,7 @@ func TestGlance(t *testing.T) {
 	if a.set.BuildOpen = "y.build"; one("&peek=1").(map[string]any)["file"] != "x.build" || a.set.BuildOpen != "y.build" {
 		t.Error("a look at another part of a build opened it")
 	}
-	a.menu.Page = [5]int{0, 9}
+	a.menu.Page = [6]int{0, 9}
 	if one("&peek=1"); a.menu.Page[1] != 9 {
 		t.Error("a look at another part turned the overview back")
 	}
@@ -1171,7 +1171,7 @@ func TestGlanceSteps(t *testing.T) {
 		t.Errorf("opened again, not at the character's: %+v", a.menu)
 	}
 	keys("up")
-	if a.menu.Level = 100; a.menu.Row == 0 {
+	if a.menu.Level = 100; a.menu.Row == 1 {
 		keys("right")
 	}
 	if a.menu.Level != 100 {
@@ -1185,7 +1185,7 @@ func TestGlanceSteps(t *testing.T) {
 	if b, _ := json.Marshal(ask()); strings.Contains(string(b), `"new":true`) {
 		t.Errorf("new on the player's own level: %s", b)
 	}
-	a.menu.Fold, a.menu.Row = "tree", 3
+	a.menu.Fold, a.menu.Row = "tree", 4
 	a.menu.Act = 3
 	ask()
 	a.menuKey("enter") // back to the own act

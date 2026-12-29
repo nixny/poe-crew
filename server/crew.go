@@ -66,7 +66,7 @@ func (s *Server) handleCrewGet(w http.ResponseWriter, r *http.Request, c *reqCtx
 		v := memberView{ID: a.ID, Name: a.Name, Role: m.Role, Joined: m.Joined, LastSeen: a.LastSeen,
 			Avatar: s.avatarURL(a), Unclaimed: a.unclaimed(),
 			Status: "off", Area: a.LastArea, Rank: a.ActBest, Title: titles.Shown(a.TitleChosen, a.Titles)}
-		v.Characters, v.Level = crewstate.CharacterViews(a.Characters)
+		v.Characters, v.Level = crewstate.CharacterViews(a.Characters, a.LastChar, a.CharSure)
 		if a.PlayingAt > 0 && s.now().Unix()-a.PlayingAt < 6*60 { // heartbeats come every few minutes
 			v.Status = "live"
 			if a.AFK {
