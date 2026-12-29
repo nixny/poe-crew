@@ -1782,5 +1782,17 @@
   "builds.fit": "Alles zeigen",
   "builds.tree_label": "Passivbaum: {n} Punkte vergeben. Die wichtigen stehen darunter als Liste.",
   "builds.no_supports": "Ohne Unterstützung",
-  "builds.pics": "Bilder: Grinding Gear Games, geholt vom Projekt repoe-fork auf GitHub."
+  "builds.pics": "Bilder: Grinding Gear Games, geholt vom Projekt repoe-fork auf GitHub.",
+  "overlay.menu.prices": "Kurse",
+  "overlay.menu.item": "Letzter Gegenstand",
+  "overlay.menu.build": "Build",
+  "glance.load": "Wird geladen …",
+  "glance.no_prices": "Gerade keine Kurse.",
+  "glance.no_item": "Noch nichts geprüft. Kopiere im Spiel einen Gegenstand mit Strg+C und drücke dann {key}.",
+  "glance.no_worth": "Kein Preis bekannt",
+  "glance.no_build": "Noch kein Build. Füge einen im Fenster „Builds“ hinzu.",
+  "glance.level": "Dein Level: {n}",
+  "glance.next": "Als Nächstes",
+  "glance.now": "Jetzt",
+  "glance.from": "Level {n}"
 }

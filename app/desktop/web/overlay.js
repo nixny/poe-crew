@@ -905,25 +905,31 @@ function applyLook(d) {
 }
 
 // drawMenu shows the overlay menu (Shift+F10) over the stack: ↑↓ choose a row, ←→ change it, Enter, Esc closes.
-const MENU_ROWS = ['volume', 'size', 'opacity', 'sounds', 'corner', 'defaults', 'dashboard', 'app'];
+const MENU_ROWS = ['prices', 'item', 'build', 'volume', 'size', 'opacity', 'sounds', 'corner', 'defaults', 'dashboard', 'app'];
 function drawMenu(m) {
   let box = document.getElementById('omenu');
   const s = stack();
   if (!m.open) {
     if (box) box.remove();
+    drawMenu.was = '';
     s.classList.remove('menuopen');
     return;
   }
   if (!box) { box = el('div', 'omenu'); box.id = 'omenu'; document.body.appendChild(box); }
-  const v = m.look || look; // tried out in the assistant: what the keys change is only shown
+  if (!drawMenu.soon) drawMenu.soon = setTimeout(() => { drawMenu.soon = 0; poll(); }, 150); // open: its keys show at once
+  const v = m.look || look, now = JSON.stringify([m, v.corner, v.size, v.opacity, v.volume, v.muted, look.corner, langNow, glanceOf(m.fold)]);
+  if (now === drawMenu.was) return;
+  drawMenu.was = now;
+  // tried out in the assistant (m.look): what the keys change is only shown
   box.className = 'omenu ' + look.corner;
   s.classList.add('menuopen');
   const val = { volume: v.volume + ' %', size: v.size + ' %', opacity: v.opacity + ' %',
     sounds: t(v.muted ? 'overlay.menu.off' : 'overlay.menu.on'), corner: { tr: '↗', tl: '↖', br: '↘', bl: '↙', tc: '↑', bc: '↓' }[v.corner] || '↗' };
   const rows = MENU_ROWS.map((r, i) => {
     const row = el('div', 'omr' + (i === m.row ? ' on' : ''));
-    row.append(el('span', '', t('overlay.menu.' + r)), el('b', '', val[r] !== undefined ? val[r] : 'Enter'));
-    return row;
+    if (i < 3) row.classList.add('fold', ...(r === m.fold ? ['open'] : []));
+    row.append(el('span', '', t('overlay.menu.' + r)), el('b', '', i < 3 ? (r === m.fold ? '▾' : '▸') : val[r] !== undefined ? val[r] : 'Enter'));
+    return r === m.fold ? [row, glanceBox(r)] : row;
   });
   let foot = el('div', 'omf', t('overlay.menu.keys', { menu: ovKey('menu') }));
   if (m.look) { // the first time it is opened, in the assistant: how it is used, large
@@ -934,12 +940,14 @@ function drawMenu(m) {
       foot.append(ks, el('span', '', t('overlay.menu.g_' + text)));
     }
   }
-  box.replaceChildren(el('div', 'omh', t('overlay.menu.title')), ...rows, foot);
+  box.replaceChildren(el('div', 'omh', t('overlay.menu.title')), ...rows.flat(), foot);
 }
 
 // ── Polling the app ─────────────────────────────────────────────────────────────────────────────────────────────
 
 async function poll() {
+  if (poll.busy) return; // the open menu asks more often: never two at once, or a card came twice
+  poll.busy = true;
   try {
     const r = await fetch('/api/overlay/events?after=' + lastID, { headers: { 'X-PoeCrew-UI': SECRET } });
     const d = await r.json();
@@ -952,7 +960,7 @@ async function poll() {
       else if (e.kind === 'info' || e.kind === 'error' || e.kind === 'price') ovShow(e); // the app's notices and what a key asked for do not wait
       else enqueue(e);
     }
-  } catch (e) { /* the app is restarting: try again */ }
+  } catch (e) { /* the app is restarting: try again */ } finally { poll.busy = false; }
 }
 
 if (!document.documentElement.hasAttribute('data-demo')) {

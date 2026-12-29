@@ -330,39 +330,49 @@ func (a *app) handleBuild(w http.ResponseWriter, r *http.Request) any {
 	if err != nil {
 		return map[string]string{"error": "build.invalid"}
 	}
+	a.mu.Lock()
+	if last := filepath.Base(path); a.set.BuildOpen != last { // the overlay's menu shows this one (glance.go)
+		a.set.BuildOpen = last
+		a.save()
+	}
+	a.mu.Unlock()
 	out := a.buildView(f)
 	out["file"], out["code"] = filepath.Base(path), code
 	return out
 }
 
+// builtPart is a skill, a support or (in builtPiece) an item, ready to be drawn.
+type builtPart struct {
+	Name     string      `json:"name"`
+	Levels   string      `json:"levels,omitempty"`
+	Span     [2]int      `json:"span"` // the first and the last level it holds for
+	Text     string      `json:"text,omitempty"`
+	Pic      string      `json:"pic,omitempty"` // for /api/art
+	Color    string      `json:"color,omitempty"`
+	Supports []builtPart `json:"supports,omitempty"`
+}
+
+type builtPiece struct {
+	builtPart
+	Slot   string `json:"slot"`
+	X      int    `json:"x"`
+	W      int    `json:"w,omitempty"`
+	H      int    `json:"h,omitempty"`
+	Unique bool   `json:"unique,omitempty"`
+}
+
+type takenPoint struct {
+	ID   string `json:"id"`
+	Span [2]int `json:"span"`
+	Set  int    `json:"set,omitempty"`
+	Text string `json:"text,omitempty"`
+}
+
 // buildView is a build for the window, with the names in the player's language and without the game's formatting.
 func (a *app) buildView(f *buildFile) map[string]any {
 	lang, art := a.toolLang(), buildArt()
-	type part struct {
-		Name     string `json:"name"`
-		Levels   string `json:"levels,omitempty"`
-		Span     [2]int `json:"span"` // the first and the last level it holds for
-		Text     string `json:"text,omitempty"`
-		Pic      string `json:"pic,omitempty"` // for /api/art
-		Color    string `json:"color,omitempty"`
-		Supports []part `json:"supports,omitempty"`
-	}
-	type piece struct {
-		part
-		Slot   string `json:"slot"`
-		X      int    `json:"x"`
-		W      int    `json:"w,omitempty"`
-		H      int    `json:"h,omitempty"`
-		Unique bool   `json:"unique,omitempty"`
-	}
-	type taken struct {
-		ID   string `json:"id"`
-		Span [2]int `json:"span"`
-		Set  int    `json:"set,omitempty"`
-		Text string `json:"text,omitempty"`
-	}
-	gem := func(s buildPart) part {
-		p := part{Name: s.ID[strings.LastIndex(s.ID, "/")+1:], Levels: s.Levels.String(), Span: s.Levels.span(), Text: plainText(s.Text)}
+	gem := func(s buildPart) builtPart {
+		p := builtPart{Name: s.ID[strings.LastIndex(s.ID, "/")+1:], Levels: s.Levels.String(), Span: s.Levels.span(), Text: plainText(s.Text)}
 		if n := gameNames().id[s.ID]; n != nil {
 			p.Name = n.in(lang)
 		}
@@ -370,7 +380,7 @@ func (a *app) buildView(f *buildFile) map[string]any {
 		p.Pic, p.Color = g.Pic, g.Color
 		return p
 	}
-	skills, gear, points := []part{}, []piece{}, []taken{}
+	skills, gear, points := []builtPart{}, []builtPiece{}, []takenPoint{}
 	for _, s := range f.Skills {
 		p := gem(s)
 		for _, u := range s.Supports {
@@ -379,7 +389,7 @@ func (a *app) buildView(f *buildFile) map[string]any {
 		skills = append(skills, p)
 	}
 	for _, s := range f.Slots {
-		p := piece{part: part{Levels: s.Levels.String(), Span: s.Levels.span(), Text: plainText(s.Text)}, Slot: s.Slot, X: s.X, Unique: s.Unique != ""}
+		p := builtPiece{builtPart: builtPart{Levels: s.Levels.String(), Span: s.Levels.span(), Text: plainText(s.Text)}, Slot: s.Slot, X: s.X, Unique: s.Unique != ""}
 		first, rest, _ := strings.Cut(p.Text, "\n")
 		look := first
 		if p.Unique {
@@ -405,7 +415,7 @@ func (a *app) buildView(f *buildFile) map[string]any {
 		gear = append(gear, p)
 	}
 	for _, s := range f.Passives {
-		points = append(points, taken{s.ID, s.Levels.span(), s.Set, plainText(s.Text)})
+		points = append(points, takenPoint{s.ID, s.Levels.span(), s.Set, plainText(s.Text)})
 	}
 	link := ""
 	if strings.HasPrefix(f.Link, "https://") {

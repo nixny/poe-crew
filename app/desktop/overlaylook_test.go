@@ -51,6 +51,9 @@ func TestOverlayMenu(t *testing.T) {
 	if !a.menu.Open || a.menu.Row != 0 {
 		t.Fatalf("open: %+v", a.menu)
 	}
+	for range slices.Index(menuRows, "volume") { // past the rows that fold out
+		a.menuKey("down")
+	}
 	a.menuKey("left") // volume 80 → 70
 	a.menuKey("down")
 	a.menuKey("right") // size 100 → 110

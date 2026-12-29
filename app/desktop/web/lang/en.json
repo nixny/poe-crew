@@ -1782,5 +1782,17 @@
   "builds.fit": "Show all",
   "builds.tree_label": "Passive tree: {n} points taken. The notable ones are listed below.",
   "builds.no_supports": "No supports",
-  "builds.pics": "Pictures: Grinding Gear Games, fetched from the project repoe-fork on GitHub."
+  "builds.pics": "Pictures: Grinding Gear Games, fetched from the project repoe-fork on GitHub.",
+  "overlay.menu.prices": "Prices",
+  "overlay.menu.item": "Last item",
+  "overlay.menu.build": "Build",
+  "glance.load": "Loading …",
+  "glance.no_prices": "No prices at the moment.",
+  "glance.no_item": "Nothing checked yet. Copy an item in the game with Ctrl+C, then press {key}.",
+  "glance.no_worth": "No price known",
+  "glance.no_build": "No build yet. Add one in the window “Builds”.",
+  "glance.level": "Your level: {n}",
+  "glance.next": "Next",
+  "glance.now": "Now",
+  "glance.from": "Level {n}"
 }

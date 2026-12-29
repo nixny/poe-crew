@@ -311,11 +311,12 @@ const hotkeyShowID, hotkeySoundID, hotkeyMenuID, hotkeyItemID = 1, 2, 3, 4
 
 // The overlay menu (design: Shift+F10): a card over the stack with rows the arrow keys change. While it is open the
 // app holds ↑ ↓ ← → Enter Esc (so they do not reach the game); the game keeps the focus.
-var menuRows = []string{"volume", "size", "opacity", "sounds", "corner", "defaults", "dashboard", "app"}
+var menuRows = []string{"prices", "item", "build", "volume", "size", "opacity", "sounds", "corner", "defaults", "dashboard", "app"}
 
 type overlayMenu struct {
 	Open bool           `json:"open"`
 	Row  int            `json:"row"`
+	Fold string         `json:"fold,omitempty"` // the row that is folded out (glance.go)
 	Look map[string]any `json:"look,omitempty"` // opened to try it out: the values to show in it
 	try  bool
 }
@@ -376,6 +377,12 @@ func (a *app) menuKey(key string) bool {
 		m.Open = false
 	case "enter":
 		switch menuRows[m.Row] {
+		case "prices", "item", "build":
+			if m.Fold == menuRows[m.Row] {
+				m.Fold = ""
+			} else {
+				m.Fold = menuRows[m.Row]
+			}
 		case "sounds":
 			set.OverlayMuted = !set.OverlayMuted
 		case "defaults":
@@ -401,6 +408,12 @@ func (a *app) menuKey(key string) bool {
 	}
 	if step != 0 {
 		switch menuRows[m.Row] {
+		case "prices", "item", "build":
+			if step > 0 {
+				m.Fold = menuRows[m.Row]
+			} else if m.Fold == menuRows[m.Row] {
+				m.Fold = ""
+			}
 		case "volume":
 			set.OverlayVolume = min(max(volume+10*step, 1), 100)
 		case "size":

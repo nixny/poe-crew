@@ -1,0 +1,9 @@
+/* What a row of the overlay menu folds out to (glance.js): only where things stand. */
+.omx{padding:4px 10px 10px;display:grid;gap:6px}
+.omx-r{display:flex;align-items:center;gap:8px;min-height:24px}
+.omx-r img{width:28px;height:28px;object-fit:contain;flex:none}
+.omx-r span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.omx-r b{white-space:nowrap}
+.omx-r small{min-width:58px;text-align:right;color:var(--mut)}
+.omx-n,.omx h4{margin:0;color:var(--mut);font-size:var(--t-xs)}
+.omx h4{color:var(--fg)}
