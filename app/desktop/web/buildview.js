@@ -28,34 +28,19 @@ function art(pic, cls) {
 
 // ── The gear ──
 
-// modLine sets off what a line of an item is about, as the game does: its numbers, and the kind of damage, resistance
-// or resource in a colour of its own (build.css). The authors write English, some German.
-const MODS = [['fire', /\b(fire|feuer)/i], ['cold', /\b(cold|kälte)/i], ['light', /\b(lightning|blitz)/i], ['chaos', /\bchaos/i], ['phys', /\b(physical|physisch|bleed|blut)/i],
-  ['es', /\b(energy shield|energieschild)/i], ['mana', /\bmana/i], ['life', /\b(life|leben)/i]];
-const MOD_WORDS = /([+\-−]?\d[\d.,]*\d%?|[+\-−]?\d%?)|\b(energy shield|energieschild\S*|(?:fire|cold|lightning|chaos|physical|life|mana|feuer|kälte|blitz|leben|physisch)[a-zäöüß]*(?: (?:damage|resistances?|regeneration|recovery|schaden[a-zäöüß]*))?)/gi;
-function modLine(line) {
-  const kinds = MODS.filter(([, re]) => re.test(line)).map(([k]) => k), out = [];
-  let at = 0;
-  for (const m of line.matchAll(MOD_WORDS)) {
-    const kind = m[1] ? (kinds.length === 1 ? kinds[0] : '') : (MODS.find(([, re]) => re.test(m[0])) || [''])[0]; // two kinds in a line: a number alone does not say which
-    if (m.index > at) out.push(line.slice(at, m.index));
-    out.push(h(m[1] ? 'b' : 'span', { class: [m[1] && 'm-num', kind && 'm-' + kind].filter(Boolean).join(' ') }, m[0]));
-    at = m.index + m[0].length;
-  }
-  if (at < line.length) out.push(line.slice(at));
-  return out;
-}
-
 // inSlot is what a build plans for a slot, in the order of the levels.
 const inSlot = (b, id) => b.gear.filter((g) => {
   const [slot, x] = id.split(':');
   return g.slot === (slot === 'Weapon' || slot === 'Offhand' ? slot + V.set : slot) && (x === undefined || g.x === +x);
 }).sort((x, y) => x.span[0] - y.span[0]);
+const hasSet = (b, n) => b.gear.some((g) => g.slot === 'Weapon' + n || g.slot === 'Offhand' + n);
 // The one that holds now, else the next to come, else the last.
 const nowOf = (list) => list.filter(holds).pop() || list.find((g) => g.span[0] > V.level) || list[list.length - 1];
 
 function gearView(b) {
   if (!b.gear.length) return h('p', {}, t('builds.no_gear'));
+  const sets = hasSet(b, 2);
+  if (!sets) V.set = 1; // the file may have been read again without it
   const known = new Set(DOLL.flatMap((id) => (id === 'Weapon' || id === 'Offhand' ? [id + 1, id + 2] : [id])));
   const others = [...new Set(b.gear.map((g) => (known.has(g.slot) || known.has(g.slot + ':' + g.x) ? '' : g.slot + ':' + g.x)).filter(Boolean))];
   if (!V.slot || !inSlot(b, V.slot).length) V.slot = [...DOLL, ...others].find((id) => inSlot(b, id).length) || '';
@@ -64,27 +49,48 @@ function gearView(b) {
     const list = inSlot(b, id), g = nowOf(list), what = slotName(id === 'Weapon' || id === 'Offhand' ? id + V.set : id);
     return h('button', { type: 'button', 'data-k': 'slot ' + id, class: ['b-slot', 'b-' + id.toLowerCase().replace(':', '-'), !g && 'none', g && !holds(g) && 'later', g && g.unique && 'uq', id === V.slot && 'on'].filter(Boolean).join(' '),
       disabled: !g, 'aria-pressed': String(id === V.slot), 'aria-label': what + ': ' + (g ? [g.name, spanText(g)].filter(Boolean).join(', ') : t('builds.free')),
-      onclick: () => { V.slot = id; drawBuilds(); } }, g && g.pic ? art(g.pic, 'b-pic') : h('span', {}, what), g && !holds(g) && g.span[0] > V.level ? h('em', {}, g.span[0]) : '');
+      onclick: () => { V.slot = id; drawBuilds(); } }, h('span', {}, what), g && g.pic ? art(g.pic, 'b-pic') : '', g && !holds(g) && g.span[0] > V.level ? h('em', {}, t('builds.from_n', { n: g.span[0] })) : '');
   };
-  const sets = b.gear.some((g) => /^(Weapon|Offhand)2$/.test(g.slot));
-  // As in the game: I and II beside the weapon, in the free place above the left ring.
-  const swap = sets ? h('div', { class: 'b-set', role: 'group', 'aria-label': t('builds.sets') }, [1, 2].map((n) => h('button', { type: 'button', 'data-k': 'set ' + n, title: t('builds.set', { n }), 'aria-label': t('builds.set', { n }), 'aria-pressed': String(V.set === n), onclick: () => { V.set = n; drawBuilds(); } }, n === 1 ? 'I' : 'II'))) : '';
+  // Both weapon sets stand above the weapons, each with the pictures of its own: what the other one holds is seen without choosing it.
+  const swap = sets ? h('div', { class: 'b-sets', role: 'group', 'aria-label': t('builds.sets') }, [1, 2].map((n) => h('button', { type: 'button', 'data-k': 'set ' + n, 'aria-pressed': String(V.set === n), onclick: () => { V.set = n; drawBuilds(); } },
+    h('b', {}, t('builds.set', { n })), h('span', {}, ['Weapon', 'Offhand'].map((k) => nowOf(b.gear.filter((g) => g.slot === k + n).sort((x, y) => x.span[0] - y.span[0]))).filter((g) => g && g.pic).map((g) => art(g.pic)))))) : '';
+  // Several for the same level are a choice: all of them are shown whole. The others are for other levels.
+  const list = inSlot(b, V.slot), now = nowOf(list), same = list.filter((g) => g.span[0] === now.span[0] && holds(g) === holds(now)), rest = list.filter((g) => !same.includes(g));
   return [h('div', { class: 'b-gear' },
-      h('div', {}, h('div', { class: 'b-doll' }, DOLL.map(place), swap), others.length ? [h('h3', { class: 'tsub' }, t('builds.other_gear')), h('div', { class: 'b-more' }, others.map(place))] : ''),
-      h('div', { class: 'b-info' }, inSlot(b, V.slot).map((g) => h('div', { class: holds(g) ? null : 'later' },
-        h('p', { class: 'hlp' }, [chosen, spanText(g)].filter(Boolean).join(' · ')),
-        h('h3', { class: g.unique ? 'uq' : null }, g.name || chosen),
-        g.text ? h('ul', {}, g.text.split('\n').filter((l) => l.trim()).map((l) => h('li', {}, modLine(l.replace(/^\s*(\d+[.)]|[-•*])\s+/, ''))))) : ''))))];
+    h('div', { class: 'b-inv' }, swap, h('div', { class: 'b-doll' }, DOLL.map(place)), others.length ? [h('h3', { class: 'tsub' }, t('builds.other_gear')), h('div', { class: 'b-more' }, others.map(place))] : ''),
+    h('div', { class: 'b-info' }, same.map((g) => itemCard(g, chosen)), rest.length ? [h('h3', { class: 'tsub' }, t('builds.steps')), h('div', { class: 'b-steps' }, rest.map((g) => stepRow(g, 'step ' + V.slot + g.span, chosen)))] : ''))];
+}
+
+// itemCard is one piece as the game shows it: a head with its name, below what it should have.
+function itemCard(g, what) {
+  const lines = (g.text || '').split('\n').filter((l) => l.trim()).map((l) => l.replace(/^\s*(\d+[.)]|[-•*])\s+/, ''));
+  return h('section', { class: ['b-item', g.unique && 'uq', !holds(g) && 'later'].filter(Boolean).join(' ') },
+    h('div', { class: 'b-ihead' }, h('h3', {}, g.name || what), h('p', {}, [g.name && what, spanText(g)].filter(Boolean).join(' · '))),
+    lines.length ? h('ul', {}, lines.map((l) => h('li', {}, modLine(l)))) : h('p', { class: 'hlp' }, t('builds.no_props')));
+}
+
+// stepRow is what another level brings, small. A click goes to that level.
+function stepRow(x, key, what) {
+  const to = Math.max(1, x.span[0]); // its first level: later another one may already have taken its place
+  return h('button', { type: 'button', class: 'b-step', 'data-k': key, title: t('builds.see_level', { n: to }), onclick: (e) => {
+    const keys = document.activeElement === e.currentTarget;
+    V.level = to; drawBuilds();
+    if (keys && document.activeElement === document.body) document.querySelector('[data-k=level]').focus({ preventScroll: true }); // the row has become the large one
+  } }, art(x.pic, 'b-gem small'), h('b', {}, x.name || what), h('small', {}, spanText(x) || t('builds.from', { n: to })));
 }
 
 // ── The skills ──
 
+// What can be used now is large, with the gems that strengthen it. What comes later is only named, in the order of its level.
 function skillView(b) {
   if (!b.skills.length) return h('p', {}, t('builds.no_skills'));
-  const words = (g) => [h('b', {}, g.name), spanText(g) ? h('small', {}, spanText(g)) : '', g.text ? h('small', {}, g.text) : ''];
-  return h('ul', { class: 'b-skills' }, b.skills.map((s) => h('li', { class: holds(s) ? null : 'later' },
-    h('div', { class: 'b-skill' }, art(s.pic, 'b-gem'), h('span', {}, words(s))),
-    s.supports ? h('ul', {}, s.supports.map((g) => h('li', { class: holds(g) ? null : 'later' }, art(g.pic, 'b-gem small'), h('span', {}, words(g))))) : h('p', { class: 'hlp' }, t('builds.no_supports')))));
+  const gem = (g) => h('li', { class: holds(g) ? null : 'later' }, art(g.pic, 'b-gem small'), h('span', {}, h('b', {}, g.name), spanText(g) ? h('small', {}, spanText(g)) : '', g.text ? h('small', {}, g.text) : ''));
+  const large = (s) => h('li', {}, h('div', { class: 'b-skill' }, art(s.pic, 'b-gem'), h('span', {}, h('b', {}, s.name), spanText(s) ? h('small', {}, spanText(s)) : '', s.text ? h('small', {}, s.text) : '')),
+    s.supports ? h('ul', {}, [...s.supports].sort((x, y) => holds(y) - holds(x)).map(gem)) : h('p', { class: 'hlp' }, t('builds.no_supports')));
+  const steps = b.skills.some((s) => spanText(s)), now = b.skills.filter(holds);
+  const rest = (name, list) => (list.length ? [h('h3', { class: 'tsub' }, t(name)), h('div', { class: 'b-steps' }, list.map((s) => stepRow(s, name + s.name + s.span, s.name)))] : '');
+  return [h('div', { class: 'b-how' }, steps ? h('h3', { class: 'tsub' }, t('builds.now')) : '', h('p', { class: 'hlp' }, t('builds.skills_how'))), now.length ? h('ul', { class: 'b-skills' }, now.map(large)) : h('p', {}, t('builds.none_here')),
+    rest('builds.later', b.skills.filter((s) => s.span[0] > V.level).sort((x, y) => x.span[0] - y.span[0])), rest('builds.past', b.skills.filter((s) => s.span[1] < V.level))];
 }
 
 // ── The passive tree ──
@@ -190,7 +196,7 @@ function treeView(b) {
 
 function buildView(b) {
   if (V.file !== b.file) { // another build: from its beginning
-    Object.assign(V, { file: b.file, slot: '', set: 1, over: -1 });
+    Object.assign(V, { file: b.file, slot: '', set: hasSet(b, 1) || !hasSet(b, 2) ? 1 : 2, over: -1 });
     if (!V.level) V.level = b.level > 1 ? b.level : 100;
   }
   const notes = [...new Set(b.points.map((p) => p.text).filter(Boolean))];
@@ -205,7 +211,7 @@ function buildView(b) {
   const body = h('div', { class: 'b-body' }, tab[2](b));
   return h('section', { class: 'card b-view' },
     h('div', { class: 'b-head' }, h('div', { class: 'b-title' }, h('h3', {}, partName(b.name)), h('p', { class: 'hlp' }, [b.ascendancy, b.author && t('builds.by', { name: b.author }), t('builds.n_passives', { n: b.points.length })].filter(Boolean).join(' · '))),
-      b.link ? h('a', { class: 'lnk', href: b.link, target: '_blank', rel: 'noopener noreferrer' }, t('builds.link')) : '', h('button', { class: 'btn ' + (B.add ? 'ter' : 'pri'), onclick: copyCode }, ic('kopie', 's'), t('builds.copy'))),
+      b.link ? h('a', { class: 'lnk', href: b.link, target: '_blank', rel: 'noopener noreferrer' }, t('builds.link')) : '', h('button', { class: 'btn ter', onclick: copyCode }, ic('kopie', 's'), t('builds.copy'))),
     h('div', { class: 'seg', role: 'group', 'aria-label': b.name }, tabs.map(([id, name]) => h('button', { type: 'button', class: tab[0] === id ? 'on' : null, 'aria-pressed': String(tab[0] === id), onclick: () => { V.tab = id; drawBuilds(); } }, t(name)))),
     steps ? h('div', { class: 'b-level' }, says, range, mine) : '',
     body, tab[0] === 'gear' || tab[0] === 'skills' ? h('p', { class: 'hlp' }, t('builds.pics')) : '');

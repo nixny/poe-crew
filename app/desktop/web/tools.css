@@ -43,7 +43,7 @@ html.app main.tools{max-width:1200px;padding:20px 20px 24px}
 .tools .up{color:var(--ok)}.tools .down{color:#FF8A94}
 
 /* Gegenstand prüfen: Der große Platz oben gehört erst der Anleitung, dann dem Preis. Er ist immer gleich hoch, nichts springt. */
-.tools .buehne{display:flex;flex-direction:column;min-height:clamp(248px,calc(100vh - 380px),340px);padding:24px}
+.tools .buehne{display:flex;flex-direction:column;min-height:248px;padding:24px}
 .tools .buehne>.hlp{margin-bottom:0}.tools .buehne>.grund{margin:auto 0;font-size:1.05rem}.tools .buehne>.wert{margin-block:auto}
 .tools ol.wege{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:auto 0;padding:0;list-style:none}
 .tools .wege li{display:grid;grid-row:span 3;grid-template:subgrid/minmax(0,1fr);justify-items:start;align-content:start;gap:4px;padding:0 24px}.tools .wege li:first-child{padding-left:0}.tools .wege li+li{margin:0;border-left:1px solid var(--line2)}
@@ -52,6 +52,14 @@ html.app main.tools{max-width:1200px;padding:20px 20px 24px}
 .tools .wege b{font-size:1.05rem}.tools .wege small{color:var(--mut);font-size:var(--t-s);line-height:1.45}
 .tools .ap>.thead>.tasten{flex:none;display:flex;align-items:center;gap:8px;color:var(--mut)}.tools .tasten kbd{color:var(--fg)}
 .tools .einf .tbar{align-items:stretch}.tools .einf textarea.inp{flex:1;min-height:64px;resize:none}.tools .einf .btn{min-width:160px}
+/* Das Fenster ist so groß wie sein Inhalt. Wird es größer gezogen, wächst die Fläche oben mit. */
+@media (min-height:440px){
+ html.app main.tools.w-item{display:flex;flex-direction:column;min-height:100vh;box-sizing:border-box;padding-bottom:16px}
+ .tools.w-item>.ap{flex:1;display:flex;flex-direction:column}.tools.w-item>.ap>*{flex:none}.tools.w-item>.ap>.buehne{flex:1 0 auto}
+}
+@media (max-height:640px){.tools.w-item .buehne{padding:20px 24px}.tools.w-item .einf{padding-block:14px}.tools.w-item .einf textarea.inp{min-height:52px}html.app main.tools.w-item{padding-block:16px 12px}.tools.w-item>.ap>*+*{margin-top:12px}}
+.tools .buehne>.wege+.hlp{margin-top:16px}
+.tools .einf>.ch{display:flex;align-items:center}.tools .einf>.ch>.lnk{margin-left:auto;font-size:var(--t-s);letter-spacing:0;text-transform:none}
 .tools .itop{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}.tools .itop>div{flex:1;min-width:0}
 .tools .itop h3{margin:0;font-size:1.25rem;line-height:1.25;overflow-wrap:anywhere}.tools .itop .btn{flex:none;min-height:40px;padding:0 16px}
 .tools .card>p:first-child{margin-top:0}

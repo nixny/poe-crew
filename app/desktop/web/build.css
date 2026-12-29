@@ -11,40 +11,56 @@
 .b-level{display:flex;gap:12px;align-items:center;margin:0 0 4px;min-height:40px;font-size:var(--t-s)}
 .b-level input{flex:1;min-width:0;margin:0}.b-level b{flex:none;min-width:96px;font-variant-numeric:tabular-nums}.b-level .lnk[hidden]{display:none}
 .b-text{white-space:pre-line}
-/* Was noch nicht gilt: Schrift bleibt lesbar, Bilder treten stärker zurück. Daneben steht immer „ab Level n“. */
-.later{opacity:.68}.later .b-gem{opacity:.5}.later .later{opacity:1}
-.b-gear{display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr);gap:24px;align-items:start}
-.b-doll{display:grid;gap:8px;grid-template-columns:repeat(10,minmax(0,1fr));grid-auto-rows:30px;grid-template-areas:
+/* Was auf diesem Level noch nicht gilt, tritt zurück: Das Bild stark, die Schrift nur so weit, dass man sie lesen kann. */
+.later{color:var(--mut)}.later .b-gem{opacity:.4}
+/* Ausrüstung: links das Inventar, so groß, wie das Fenster hoch ist, rechts der gewählte Gegenstand. --b-r ist eine halbe Feldhöhe. */
+.b-gear{--b-r:clamp(30px,calc((100vh - 456px)/9),46px);display:grid;grid-template-columns:minmax(260px,calc(var(--b-r)*10 + 72px)) minmax(260px,1fr);gap:24px;align-items:start}
+.b-doll{display:grid;gap:8px;grid-template-columns:repeat(10,minmax(0,1fr));grid-auto-rows:var(--b-r);grid-template-areas:
 "w w . . h h a a o o" "w w . . h h a a o o" "w w r r b b s s o o" "w w r r b b s s o o" "g g . . b b . . f f" "g g . . b b . . f f" "g g e e e e e e f f" "x1 x1 x2 x2 c1 c1 c2 c2 c3 c3" "x1 x1 x2 x2 c1 c1 c2 c2 c3 c3"}
 .b-weapon{grid-area:w}.b-offhand{grid-area:o}.b-helm1{grid-area:h}.b-amulet1{grid-area:a}.b-ring1{grid-area:r}.b-ring2{grid-area:s}.b-bodyarmour1{grid-area:b}
 .b-gloves1{grid-area:g}.b-boots1{grid-area:f}.b-belt1{grid-area:e}.b-flask1-0{grid-area:x1}.b-flask1-1{grid-area:x2}.b-charm1-0{grid-area:c1}.b-charm1-1{grid-area:c2}.b-charm1-2{grid-area:c3}
-/* Waffensatz wie im Spiel: I und II neben der Waffe, im freien Feld über dem linken Ring. */
-.b-set{grid-area:1/3/3/5;display:flex;align-self:start;gap:4px}
-.b-set button{flex:1;min-width:0;height:30px;padding:0;border:1px solid var(--line2);border-radius:6px;background:none;color:var(--mut);font:600 var(--t-s)/1 var(--disp);cursor:pointer}
-.b-set button:hover{border-color:var(--d4);color:var(--fg)}.b-set button[aria-pressed=true]{border-color:var(--b-on);background:var(--fill);color:#fff}
+/* Die zwei Waffensätze stehen über den Waffen, jeder mit den Bildern seiner Waffen. Der gewählte liegt darunter im Inventar. */
+.b-sets{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.b-sets button{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;height:52px;padding:4px 8px 4px 12px;border:1px solid var(--line2);border-radius:var(--r-btn);background:none;color:var(--mut);font-size:var(--t-s);cursor:pointer}
+.b-sets b{font-weight:600;white-space:nowrap}.b-sets span{display:flex;justify-content:flex-end;gap:4px;min-width:0}.b-sets img{flex:0 1 40px;min-width:0;width:40px;height:42px;object-fit:contain;opacity:.55}
+.b-sets button:hover{border-color:var(--d4);color:var(--fg)}.b-sets button[aria-pressed=true]{border-color:var(--b-on);background:var(--fill);color:#fff}.b-sets button[aria-pressed=true] img{opacity:1}
 .b-more{display:grid;grid-template-columns:repeat(auto-fill,64px);grid-auto-rows:64px;gap:8px}
 .b-slot{position:relative;display:grid;place-items:center;min-width:0;min-height:0;padding:4px;background:var(--card2);border:1px solid var(--line2);border-radius:var(--r-btn);color:var(--mut);font-size:var(--t-xs);line-height:1.2;overflow:hidden;cursor:pointer}
 .b-slot span{max-width:100%;overflow-wrap:anywhere;hyphens:auto;text-align:center}
 .b-slot:not(.none,.on):hover{border-color:var(--d4)}
 .b-slot.none{background:none;border-style:dashed;border-color:var(--line);cursor:default}
 .b-slot.on{border-color:var(--b-on);box-shadow:0 0 0 1px var(--b-on)}
-.b-slot.later{opacity:1}.b-slot.later .b-pic{opacity:.4}
+.b-slot.later .b-pic{opacity:.3}
 .b-slot em{position:absolute;right:3px;bottom:3px;padding:1px 6px;border-radius:5px;background:var(--bg);font-style:normal;font-weight:600;color:var(--fg)}
 .b-pic{position:absolute;inset:4px;width:calc(100% - 8px);height:calc(100% - 8px);object-fit:contain}
-.b-info>div+div{margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
-.b-info h3{margin:2px 0 6px;font-size:1.15rem;line-height:1.25}.b-info p{margin:0}
-.b-info ul{margin:0;padding:0;list-style:none}
-.b-info li{padding:3px 0;line-height:1.4;font-size:var(--t-s);overflow-wrap:anywhere}
-.b-skills,.b-skills ul{margin:0;padding:0;list-style:none}
-.b-skills>li{display:grid;grid-template-columns:minmax(216px,1fr) minmax(0,2fr);gap:16px;padding:12px 0;border-top:1px solid var(--line);align-items:start}
-.b-skills>li:first-child{border-top:0}
-.b-skill,.b-skills ul li{display:flex;gap:12px;align-items:center;min-width:0}
-.b-skills ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px 16px}
-.b-skills span{min-width:0;overflow-wrap:anywhere}
+/* Ein Gegenstand wie im Spiel: Kopfband mit dem Namen, darunter die Eigenschaften, jede in der Farbe ihrer Art. */
+.b-item{border:1px solid var(--line2);border-radius:var(--r-btn);background:rgba(8,4,18,.6);overflow:hidden;text-align:center}
+.b-ihead{padding:12px 16px;background:linear-gradient(90deg,transparent,var(--sel) 30%,var(--sel) 70%,transparent);border-bottom:1px solid var(--line2)}
+.b-ihead h3{margin:0;font-size:1.25rem;line-height:1.25;overflow-wrap:anywhere}.b-ihead p{margin:4px 0 0;color:var(--mut);font-size:var(--t-s)}
+.b-item.uq h3{color:#F2A36B}.b-item.uq .b-ihead{border-bottom-color:#8A5230}
+.b-item ul{margin:0;padding:12px 16px;list-style:none}.b-item li{padding:5px 0;line-height:1.4;color:#CFC6EA;overflow-wrap:anywhere}.b-item>.hlp{margin:0;padding:16px}
+.b-item+.b-item{margin-top:12px}.b-item.later .b-ihead h3{color:var(--mut)}
+/* Farben der Eigenschaften: die des Spiels, für den dunklen Grund aufgehellt. Das Wort steht immer dabei, die Farbe hilft nur beim Finden. */
+.m-num,.b-item li b{font-weight:600}.m-num{color:var(--fg)}
+.m-fire{color:#FF9166}.m-cold{color:#7CC8FF}.m-light{color:#FFE36E}.m-chaos{color:#EE86DC}.m-phys{color:#EBD6B4}.m-life{color:#FF8FA0}.m-mana{color:#94A9FF}.m-es{color:#9BE3E6}
+/* Andere Level: kleine Zeilen, ein Klick stellt den Regler dorthin. */
+.b-steps{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:4px 16px}.b-body .tsub{margin-bottom:8px}
+.b-step{display:flex;align-items:center;gap:12px;width:100%;min-height:40px;padding:4px 12px 4px 8px;border:1px solid transparent;border-radius:var(--r-btn);background:none;color:var(--mut);text-align:left;font-size:var(--t-s);cursor:pointer}
+.b-step b{flex:1;min-width:0;font-weight:400;overflow-wrap:anywhere}.b-step small{flex:none;font-size:var(--t-xs);font-variant-numeric:tabular-nums}
+.b-step .b-gem{border-radius:6px;object-fit:contain;opacity:.4}.b-step:hover{border-color:var(--d4);color:var(--fg)}.b-step:hover .b-gem{opacity:1}
+/* Fertigkeiten: eine Zeile je Fertigkeit, rechts ihre Edelsteine. */
+.b-how{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;margin-bottom:8px}.b-body .b-how>*{margin:0}
+.b-skills,.b-skills ul{margin:0;padding:0;list-style:none}.b-skills{display:grid;gap:6px}
+.b-skills>li{display:grid;grid-template-columns:minmax(200px,1fr) minmax(0,2.4fr);gap:16px;padding:8px 12px;background:var(--card2);border-radius:var(--r-btn);align-items:center}
+.b-skill,.b-skills ul li{display:flex;gap:12px;align-items:center;min-width:0}.b-skills ul li{gap:8px}
+.b-skills>li>ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:8px 16px;padding-left:16px;border-left:1px solid var(--line2)}.b-skills>li>.hlp{margin:0;padding-left:16px;border-left:1px solid var(--line2)}
+.b-skills span{min-width:0;line-height:1.35;overflow-wrap:anywhere}
 .b-skills ul b{font-weight:400;font-size:var(--t-s)}
 .b-skills small{display:block;color:var(--mut);font-size:var(--t-xs);white-space:pre-line}
 .b-gem{flex:none;width:48px;height:48px;border-radius:50%;background:var(--card2)}
 .b-gem.small{width:32px;height:32px}
+/* Ohne Bild (kein Netz) bleibt der Platz leer oder zeigt den Namen des Feldes, nie einen kaputten Rahmen. */
+.b-view img:not([src]){visibility:hidden}.b-slot:has(.b-pic[src])>span{display:none}
 .b-treebox{position:relative;isolation:isolate;border:1px solid var(--line);border-radius:var(--r-btn);overflow:hidden}
 /* So hoch, dass der Baum ohne Rollen ins Fenster passt. */
 .b-tree{display:block;width:100%;height:clamp(280px,calc(100vh - 292px),900px);cursor:grab;touch-action:none}
@@ -54,8 +70,8 @@
 .b-tip small{display:block;color:var(--mut);white-space:pre-line}
 /* Was dieser Teil neu bringt; dieselbe Farbe wie im Baum. */
 .b-neu{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:var(--t-s)}.b-neu i{flex:none;width:12px;height:12px;border-radius:50%;background:var(--b-new)}
-.b-node.neu{border-color:var(--b-new)}.b-node .b-seit{color:var(--b-new)}
-.b-info .m-num{font-weight:600}.m-fire{color:#FF8A65}.m-cold{color:#7CC4FF}.m-light{color:#FFE066}.m-chaos{color:#E58BD8}.m-phys{color:#E0C9A6}.m-life{color:#FF8F9E}.m-mana{color:#8FA8FF}.m-es{color:#A9E3F0}
+.b-node.neu{border-color:var(--b-new)}
+.b-neu+.b-treebox .b-tree{height:clamp(280px,calc(100vh - 322px),900px)}.b-node .b-seit{color:var(--b-new)}
 .b-zoom{position:absolute;right:8px;top:8px;display:flex;gap:8px}
 .b-zoom .btn{min-height:36px;min-width:36px;padding:0 12px;font-size:var(--t-s);background:var(--bg)}.b-zoom .btn:hover{background:var(--sel)}
 .b-big{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
@@ -63,4 +79,6 @@
 .b-node canvas{flex:none;width:40px;height:40px;border-radius:50%;background:var(--fill)}
 .b-node>span:last-child{min-width:0;overflow-wrap:anywhere}.b-node small{display:block;color:var(--mut);font-size:var(--t-xs);white-space:pre-line}
 .b-view .gems{margin:0;padding:0;list-style:none}.b-view .gems li{padding:8px 0;border-top:1px solid var(--line);font-size:var(--t-s);white-space:pre-line;overflow-wrap:anywhere}.b-view .gems li:first-child{border-top:0}
-@container build (max-width:560px){.b-head .lnk{order:1;flex-basis:100%;line-height:1.4}.b-head .lnk+.btn{order:0}.b-gear{grid-template-columns:minmax(0,1fr)}.b-doll{max-width:360px}.b-skills>li{grid-template-columns:minmax(0,1fr)}.b-skills ul{padding-left:60px}}
+@container build (max-width:560px){.b-head .lnk{order:1;flex-basis:100%;line-height:1.4}.b-head .lnk+.btn{order:0}.b-gear{--b-r:34px;grid-template-columns:minmax(0,1fr)}.b-inv{max-width:412px}.b-skills>li{grid-template-columns:minmax(0,1fr)}.b-skills>li>:is(ul,.hlp){padding-left:64px;border-left:0}}
+/* Knapp zweispaltig: Der Name steht über den Bildern, sonst blieben von ihnen nur Striche. */
+@container build (min-width:561px) and (max-width:640px){.b-sets button{flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;height:76px}}

@@ -258,6 +258,24 @@ function drawItem() {
 
 // ── Builds ──
 
+// modLine sets off what a line of an item is about, as the game does: its numbers, and the kind of damage, resistance
+// or resource in a colour of its own (build.css). The authors write English, some German.
+const MODS = [['fire', /\b(fire|feuer)/i], ['cold', /\b(cold|kälte)/i], ['light', /\b(lightning|blitz)/i], ['chaos', /\bchaos/i], ['phys', /\b(physical|physisch|bleed|blut)/i],
+  ['es', /\b(energy shield|energieschild)/i], ['mana', /\bmana/i], ['life', /\b(life|leben)/i]];
+const MOD_WORDS = /([+\-−]?\d[\d.,]*\d%?|[+\-−]?\d%?)|\b(energy shield|energieschild\S*|(?:fire|cold|lightning|chaos|physical|life|mana|feuer|kälte|blitz|leben|physisch)[a-zäöüß]*(?: (?:damage|resistances?|regeneration|recovery|schaden[a-zäöüß]*))?)/gi;
+function modLine(line) {
+  const kinds = MODS.filter(([, re]) => re.test(line)).map(([k]) => k), out = [];
+  let at = 0;
+  for (const m of line.matchAll(MOD_WORDS)) {
+    const kind = m[1] ? (kinds.length === 1 ? kinds[0] : '') : (MODS.find(([, re]) => re.test(m[0])) || [''])[0]; // two kinds in a line: a number alone does not say which
+    if (m.index > at) out.push(line.slice(at, m.index));
+    out.push(h(m[1] ? 'b' : 'span', { class: [m[1] && 'm-num', kind && 'm-' + kind].filter(Boolean).join(' ') }, m[0]));
+    at = m.index + m[0].length;
+  }
+  if (at < line.length) out.push(line.slice(at));
+  return out;
+}
+
 const SITES = [['mobalytics', 'Mobalytics'], ['maxroll', 'Maxroll'], ['ninja', 'poe.ninja']];
 const B = { list: null, one: null, code: '', dir: null, shown: '', add: false }; // add: the card to add one is open
 
@@ -316,7 +334,7 @@ async function buildFrom(f) {
 }
 
 async function copyCode() {
-  try { await navigator.clipboard.writeText(B.one.code); msg(t('p2p.copied')); } catch (e) { msg(t('err.unknown'), true); }
+  try { await navigator.clipboard.writeText(B.one.code); msg(t('builds.copied')); } catch (e) { msg(t('err.unknown'), true); }
 }
 
 async function setBuildDir(dir) {

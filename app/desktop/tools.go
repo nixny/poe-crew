@@ -20,7 +20,7 @@ func winSize(kind string) (w, h int) {
 	case "dash":
 		return 1360, 960
 	case toolKind + "item":
-		return 760, 560
+		return 760, 600
 	case toolKind + "builds":
 		return 1180, 820
 	}
