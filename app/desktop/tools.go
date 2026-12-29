@@ -1,0 +1,121 @@
+package main
+
+// The tools (nixny, 29.12.): prices of the currency exchange, what a copied item is worth, builds, and the status in
+// Discord. Each of the first three has a window of its own, independent of the dashboard and of the app window
+// (web/tools.html). They work without a crew. Nothing of them runs in the background: prices are fetched when a window
+// asks or a key is pressed, the clipboard is read once per key press, and the status only sends while the game runs.
+
+import (
+	"log"
+	"net/http"
+	"os/exec"
+	"runtime"
+	"sync"
+	"time"
+)
+
+// toolW and toolH are the page area a tool's window opens in.
+const toolW, toolH = 900, 760
+
+// toolNames are the tools with a window, with their names in the title bar.
+var toolNames = map[string][2]string{
+	"prices": {"Exchange prices", "Börsenpreise"},
+	"item":   {"Check an item", "Gegenstand prüfen"},
+	"builds": {"Builds", "Builds"},
+}
+
+// toolKind is a tool's window kind ("-webwin tool-prices").
+const toolKind = "tool-"
+
+// toolTitle is what the title bar of a window of this kind says, "" if it is no tool's.
+func toolTitle(kind, lang string) string {
+	if len(kind) <= len(toolKind) || kind[:len(toolKind)] != toolKind {
+		return ""
+	}
+	n := toolNames[kind[len(toolKind):]]
+	if lang == "de" {
+		return n[1]
+	}
+	return n[0]
+}
+
+type toolState struct {
+	winMu  sync.Mutex // one opening of a tool's window at a time
+	wins   map[string]*exec.Cmd
+	prices priceCache  // prices.go
+	uniq   uniqueCache // itemcheck.go
+	item   itemState   // itemcheck.go
+	status statusState // status.go
+}
+
+func (a *app) toolRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/tools", a.api(func(w http.ResponseWriter, r *http.Request) any {
+		return map[string]string{"lang": a.toolLang(), "platform": runtime.GOOS}
+	}))
+	mux.HandleFunc("POST /api/tools/open", a.api(a.handleToolOpen))
+	mux.HandleFunc("GET /api/prices", a.api(a.handlePrices))
+	mux.HandleFunc("GET /api/item", a.api(a.handleItem))
+	mux.HandleFunc("POST /api/item", a.api(a.handleItemCheck))
+	mux.HandleFunc("POST /api/item/trade", a.api(a.handleItemTrade))
+	mux.HandleFunc("GET /api/builds", a.api(a.handleBuilds))
+	mux.HandleFunc("GET /api/builds/one", a.api(a.handleBuild))
+	mux.HandleFunc("POST /api/builds/import", a.api(a.handleBuildImport))
+	mux.HandleFunc("POST /api/builds/dir", a.api(a.handleBuildDir))
+	mux.HandleFunc("POST /api/builds/folder", a.api(a.handleBuildFolder))
+	mux.HandleFunc("GET /api/status", a.api(a.handleStatus))
+}
+
+func (a *app) handleToolOpen(w http.ResponseWriter, r *http.Request) any {
+	var in struct {
+		Tool string `json:"tool"`
+	}
+	if !readBody(r, &in) || toolNames[in.Tool][0] == "" {
+		return map[string]string{"error": "input.invalid"}
+	}
+	a.openTool(in.Tool)
+	return map[string]bool{"ok": true}
+}
+
+// toolURL is a tool's page with the page secret.
+func (a *app) toolURL(tool string) string {
+	return "http://" + a.host + "/tools.html?w=" + tool + "#" + a.secret
+}
+
+// openTool shows a tool's window, or brings it to the front; without a web view the browser shows it, like the
+// dashboard (showDashWindow).
+func (a *app) openTool(tool string) {
+	url, kind := a.toolURL(tool), toolKind+tool
+	if webView2Version() == "" {
+		openBrowser(url)
+		return
+	}
+	t := &a.tools
+	t.winMu.Lock()
+	defer t.winMu.Unlock()
+	if t.wins[tool] != nil {
+		focusWindow(kind)
+		return
+	}
+	cmd, err := a.startChild(kind, url)
+	if err != nil {
+		log.Printf("%s window: %v – using the browser", tool, err)
+		openBrowser(url)
+		return
+	}
+	if t.wins == nil {
+		t.wins = map[string]*exec.Cmd{}
+	}
+	t.wins[tool] = cmd
+	go func() {
+		t0 := time.Now()
+		err := cmd.Wait()
+		perfNote(cmd.Process.Pid, "")
+		t.winMu.Lock()
+		delete(t.wins, tool)
+		t.winMu.Unlock()
+		if err != nil && time.Since(t0) < 15*time.Second { // the window could not start: fall back
+			log.Printf("%s window failed (%v) – using the browser", tool, err)
+			openBrowser(url)
+		}
+	}()
+}

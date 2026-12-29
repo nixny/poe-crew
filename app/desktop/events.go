@@ -59,6 +59,7 @@ func (a *app) readLine(parser *core.LogParser, line string) []*core.LogEvent {
 			return nil
 		}
 	}
+	a.statusSeen(e) // the status in Discord (status.go)
 	found := a.track(e)
 	if !sentKinds[e.Kind] {
 		return found

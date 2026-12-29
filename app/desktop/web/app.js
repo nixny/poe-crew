@@ -1199,7 +1199,7 @@ function keyLabel(v) {
 }
 // keyCaps is that key as single caps, one per key to hold.
 const keyCaps = (which) => { const v = (((S.state || {}).overlay_look || {}).keys || {})[which] || ''; return v.split('+').filter(Boolean).map(keyLabel); };
-function keyName(which) { return keyLabel((((S.state || {}).overlay_look || {}).keys || {})[which]); }
+function keyName(which) { return keyLabel((((S.state || {}).overlay_look || {}).keys || {})[which]) || '–'; }
 
 // Choosing an overlay key ends by itself when the player turns to something else: a click anywhere but on a key
 // field, another window. Otherwise the next key typed on any page would be taken as the overlay key.
@@ -1265,7 +1265,7 @@ function confirmTailnet(own) {
 // before; nobody finds the profile there (nixny, 23.12.), so each is a page of its own (design §44). A crew's
 // connection without a server is the last part of the crew page: rarely needed, and looked for there first.
 const AP = [['ueb', 'haus', 'ap.overview'], ['prof', 'spieler', 'crew.tab_profile'], ['crew', 'crew', 'ap.crew'], ['med', 'bild', 'crew.tab_media'],
-  ['ovt', 'ton', 'ap.overlay'], ['teil', 'stream', 'ap.stream'], ['ein', 'zahnrad', 'ap.settings'], ['perf', 'tacho', 'ap.perf']];
+  ['ovt', 'ton', 'ap.overlay'], ['teil', 'stream', 'ap.stream'], ['werk', 'hammer', 'ap.tools'], ['ein', 'zahnrad', 'ap.settings'], ['perf', 'tacho', 'ap.perf']];
 // apPages: the pages this player has. Profile, media and stream need a way to play (a crew, or alone).
 function apPages(st) {
   const p2p = st.p2p || {}, solo = st.solo || {};
@@ -1373,7 +1373,7 @@ function render() {
       st.support ? h('button', { type: 'button', class: 'btn ter', title: t('ap.discord_join'), onclick: () => opened(api('POST', '/api/open-support', {})) }, ic('chat', 's'), t('ap.discord_short')) : ''),
     h('nav', { class: 'anav' }, ...pages.map(([id, icon, key]) => h('button', { class: S.ap === id ? 'on' : null, onclick: () => { S.ap = id; S.jump = ''; S.ownWant = true; refresh(); } }, ic(icon), t(key)))),
     h('div', { class: 'aver' }, t('ap.version', { v: st.version }), up.ready || up.available ? [' · ', h('button', { class: 'lnk', onclick: () => { S.ap = 'ein'; refresh(); } }, t('ap.update_waiting'))] : ''));
-  const page = { ueb: apOverview, prof: apProfile, crew: apCrew, med: apMedia, ovt: apOverlay, teil: apStream, ein: apSettings, perf: apPerf }[S.ap](st);
+  const page = { ueb: apOverview, prof: apProfile, crew: apCrew, med: apMedia, ovt: apOverlay, teil: apStream, werk: apTools, ein: apSettings, perf: apPerf }[S.ap](st);
   return [h('div', { class: 'appwin' }, aside, h('section', { class: 'amain' }, h('div', { class: 'ap' }, ...page)))];
 }
 
@@ -3691,7 +3691,7 @@ function apOverlay(st) {
       h('div', { class: 'fld' }, h('label', {}, t('overlay.style')), h('div', { class: 'seg' }, ...[1, 2, 3].map((n) =>
         h('button', { 'aria-pressed': String((st.overlay_style || 3) === n), onclick: () => setSetting({ overlay_style: n }) }, ic('check', 's'), t('overlay.style_n', { n })))))) : '');
   // The keys: a click, then the new key (wish from the Mac test, 21.12., as in version 1).
-  const keys = card('schluessel', 'ovt.g_keys', h('div', { class: 'keys' }, ...[['show', 'ap.key_overlay'], ['sound', 'ap.key_sound'], ['menu', 'ap.key_menu']].map(([k, label]) =>
+  const keys = card('schluessel', 'ovt.g_keys', h('div', { class: 'keys' }, ...[['show', 'ap.key_overlay'], ['sound', 'ap.key_sound'], ['menu', 'ap.key_menu'], ['item', 'ap.key_item']].map(([k, label]) =>
     h('div', { class: 'fld' }, h('label', { for: 'key-' + k }, t(label)),
       h('button', { type: 'button', id: 'key-' + k, class: 'keyf' + (S.recKey === k ? ' rec' : ''), 'aria-pressed': String(S.recKey === k), onclick: () => { S.recKey = S.recKey === k ? '' : k; refresh(); } },
         S.recKey === k ? t('overlay.key_press') : keyName(k))))),
@@ -3706,6 +3706,35 @@ function apOverlay(st) {
   h('div', { class: 'arow' }, h('a', { class: 'lnk', href: 'overlay-demo.html?lang=' + encodeURIComponent(S.lang || 'en'), target: '_blank', rel: 'noopener' }, t('overlay.examples'))));
   // What is heard needs the whole width for its four choices; it follows the sound it belongs to.
   return out.concat(sound, hear, h('div', { class: 'cards2' }, look, h('div', { class: 'cstack' }, keys, tryit)));
+}
+
+// apTools is the page "Tools" (nixny, 29.12.): exchange prices, what a copied item is worth and builds, each in a window
+// of its own (tools.js), and the status in Discord.
+function apTools(st) {
+  loadDcStatus();
+  const tool = (id, icon, vars) => h('section', { class: 'card' }, h('p', { class: 'ch' }, ic(icon, 's'), t('tools.' + id)), h('p', {}, t('tools.' + id + '_text', vars)),
+    h('div', { class: 'arow' }, h('button', { class: 'btn ter', 'aria-label': t('tools.open') + ': ' + t('tools.' + id), onclick: () => opened(api('POST', '/api/tools/open', { tool: id })) }, ic('pfeil', 's'), t('tools.open'))));
+  const d = (S.dcStatus || {}).d || {}, lines = (d.lines || []).filter(Boolean);
+  return [h('h2', {}, t('ap.tools')), h('p', { class: 'lead' }, t('tools.lead')),
+    h('div', { class: 'cards2' }, tool('prices', 'muenzen'), tool('item', 'suche', { key: keyName('item') }), tool('builds', 'plan'),
+      h('section', { class: 'card' }, h('p', { class: 'ch' }, ic('chat', 's'), t('tools.status')),
+        tgl([h('b', {}, t('tools.status_on')), h('small', {}, t('tools.status_hint'))], st.discord_status, async (on) => { await setSetting({ discord_status: on }); loadDcStatus(); }),
+        st.discord_status && st.watcher ? h('p', { class: 'hlp' }, t('tools.status_watch')) : st.discord_status ? h('p', { class: 'hlp' }, t(d.conn === 'on' ? 'tools.status_shown' : d.conn === 'none' ? 'tools.status_nodc' : d.game ? 'tools.status_conn' : 'tools.status_wait'), lines.length ? [' ', t('tools.status_lines', { lines: lines.join(' · ') })] : '',
+          d.game && !(d.lines || [])[0] ? [' ', t('tools.status_char')] : '') : '')),
+    h('p', { class: 'hlp' }, t('tools.ggg'))];
+}
+// loadDcStatus asks what Discord shows: at once, or a little later if the last answer is still fresh (each answer
+// draws the page again, which asks again).
+async function loadDcStatus() {
+  if (S.dcBusy) return;
+  S.dcBusy = true;
+  await pause(Math.max(0, 1500 - (Date.now() - (S.dcStatus || { at: 0 }).at)));
+  const d = S.ap === 'werk' ? await api('GET', '/api/status') : null;
+  S.dcBusy = false;
+  if (!d || d.error) return;
+  const news = JSON.stringify(d) !== JSON.stringify((S.dcStatus || {}).d);
+  S.dcStatus = { at: Date.now(), d };
+  if (news && S.ap === 'werk') refresh(true);
 }
 
 // apPerf is the page "Performance" (design §73): what the app needs now, as a whole (four tiles), per part, and the

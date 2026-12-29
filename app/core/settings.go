@@ -65,6 +65,11 @@ type Settings struct {
 	Hotkeys map[string]string `json:"hotkeys,omitempty"`
 	// OverlayAnyTime shows the crew's cards also while the game does not run (1.x: "also without PoE").
 	OverlayAnyTime bool `json:"overlay_any_time,omitempty"`
+	// The tools (app/desktop/tools.go): the league whose prices are shown ("" = the busiest one), the folder of the
+	// builds where the player chose one, and whether Discord shows what is played.
+	PriceLeague   string `json:"price_league,omitempty"`
+	BuildDir      string `json:"build_dir,omitempty"`
+	DiscordStatus bool   `json:"discord_status,omitempty"`
 	// LastChar is the character of the last level-up in the game log, for the profile banner of the app window.
 	LastChar *CharSeen `json:"last_char,omitempty"`
 	TrayHint bool      `json:"tray_hint,omitempty"`

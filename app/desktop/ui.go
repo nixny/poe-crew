@@ -101,6 +101,7 @@ type app struct {
 	soloWait time.Duration // before a solo server that ended by itself is started again (soloWatch)
 	soloRun  int           // counts the times solo mode ended: a start still on its way then is not wanted any more
 
+	tools          toolState     // the windows and data of the tools (tools.go)
 	cards          *overlayQueue // cards for the overlay page
 	stdOff         media.StdOff  // what the crew switched off of what the app brings along (cardEvents); told with the feed
 	netw           netWatch      // since when the crew's way over Tailscale is missing (overlaynet.go)
@@ -245,6 +246,7 @@ func (a *app) startUI() (string, error) {
 	mux.HandleFunc("POST /api/uninstall/asked", a.api(a.handleUninstallAsked))
 	mux.HandleFunc("POST /api/update/look", a.api(a.handleUpdateLook))
 	mux.HandleFunc("POST /api/obs-links", a.api(a.handleObsKeep))
+	a.toolRoutes(mux) // tools.go
 	srv := &http.Server{Handler: a.hostCheck(mux), ReadHeaderTimeout: 5 * time.Second}
 	go srv.Serve(ln)
 	return "http://" + a.host + "/#" + a.secret, nil
@@ -532,6 +534,7 @@ func (a *app) handleState(w http.ResponseWriter, r *http.Request) any {
 		"overlay_style":   a.set.OverlayStyle,
 		"overlay_look":    a.overlayLookView(),
 		"any_time":        a.set.OverlayAnyTime,
+		"discord_status":  a.set.DiscordStatus, // status.go
 		"welcome_seen":    a.set.WelcomeSeen,
 		"support":         supportURL != "", // the developer's Discord invitation (report.go)
 		"last_char":       a.set.LastChar,
@@ -825,6 +828,7 @@ func (a *app) handleSettings(w http.ResponseWriter, r *http.Request) any {
 		UIHaptic     *bool             `json:"ui_haptic"`
 		Autostart    *bool             `json:"autostart"`
 		WelcomeSeen  *bool             `json:"welcome_seen"`
+		Status       *bool             `json:"discord_status"`
 	}
 	if !readBody(r, &in) {
 		return map[string]string{"error": "input.invalid"}
@@ -860,6 +864,9 @@ func (a *app) handleSettings(w http.ResponseWriter, r *http.Request) any {
 	}
 	if in.WelcomeSeen != nil {
 		a.set.WelcomeSeen = *in.WelcomeSeen
+	}
+	if in.Status != nil {
+		a.set.DiscordStatus = *in.Status
 	}
 	if in.Hotkeys != nil {
 		if err := a.setHotkeys(in.Hotkeys); err != nil {
@@ -939,6 +946,7 @@ func (a *app) handleSettings(w http.ResponseWriter, r *http.Request) any {
 		go a.nudge()
 	}
 	a.save()
+	a.bump() // the tools' windows show the language and the keys too
 	return map[string]bool{"ok": true}
 }
 

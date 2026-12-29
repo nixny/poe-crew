@@ -165,7 +165,8 @@ func appProcs() ([]procInfo, error) {
 	defer perfKindsMu.Unlock()
 	for _, k := range kids[:min(n, len(kids))] {
 		pid := int(k)
-		group := map[string]string{"app": "window", "overlay": "overlay", "dash": "dash"}[perfKinds[pid]]
+		group := map[string]string{"app": "window", "overlay": "overlay", "dash": "dash",
+			"tool-prices": "window", "tool-item": "window", "tool-builds": "window"}[perfKinds[pid]]
 		if group == "" {
 			group = "main"
 		}

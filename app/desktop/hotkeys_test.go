@@ -41,4 +41,18 @@ func TestHotkeysParseAndChoose(t *testing.T) {
 	if err := a.setHotkeys(map[string]string{"jump": "F5"}); err == nil {
 		t.Fatal("unknown function taken")
 	}
+	// A key chosen before another function came with it as its default: the choice stays, and other keys can be changed.
+	a.set.Hotkeys = map[string]string{"sound": def["item"]}
+	if now := a.hotkeysNow(); now["sound"] != def["item"] || now["item"] != "" {
+		t.Fatalf("taken default: %v", now)
+	}
+	if err := a.setHotkeys(map[string]string{"menu": "Ctrl+Shift+M"}); err != nil {
+		t.Fatalf("another key: %v", err)
+	}
+	if err := a.setHotkeys(map[string]string{"item": ""}); err == nil {
+		t.Fatal("two functions on one key")
+	}
+	if err := a.setHotkeys(map[string]string{"item": "Ctrl+Shift+I"}); err != nil || a.hotkeysNow()["item"] != "Ctrl+Shift+I" {
+		t.Fatalf("a key of its own: %v", err)
+	}
 }

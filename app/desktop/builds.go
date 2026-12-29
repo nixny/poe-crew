@@ -1,0 +1,490 @@
+package main
+
+// Builds for the game's own Build Planner: files "*.build" in a folder the game watches
+// (https://www.pathofexile.com/developer/docs/game#buildplanner, version 1, experimental). The app lists them, shows what
+// is in one, puts new ones there and turns one into a code that can be sent in any chat. It changes and deletes no
+// file that is there; the game reads the folder by itself.
+
+import (
+	"bytes"
+	"compress/flate"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"io"
+	"log"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+)
+
+const (
+	buildExt      = ".build"
+	buildCode     = "CREWBUILD1:" // then the file, deflated and in base64
+	buildMax      = 1 << 20       // a build file has a few KB
+	buildFilesMax = 300
+)
+
+// ── The format ──
+
+type buildFile struct {
+	Name        string      `json:"name"`
+	Author      string      `json:"author"`
+	Link        string      `json:"link"`
+	Description string      `json:"description"`
+	Ascendancy  string      `json:"ascendancy"`
+	Passives    []buildPart `json:"passives"`
+	Skills      []buildPart `json:"skills"`
+	Slots       []buildSlot `json:"inventory_slots"`
+}
+
+// buildPart is a passive, a skill or a support gem: only its id, or an object.
+type buildPart struct {
+	ID       string
+	Levels   buildLevels
+	Text     string
+	Supports []buildPart
+}
+
+func (p *buildPart) UnmarshalJSON(b []byte) error {
+	if len(b) > 0 && b[0] == '"' {
+		return json.Unmarshal(b, &p.ID)
+	}
+	var o struct {
+		ID       string      `json:"id"`
+		Levels   buildLevels `json:"level_interval"`
+		Text     string      `json:"additional_text"`
+		Supports []buildPart `json:"support_skills"`
+	}
+	if err := json.Unmarshal(b, &o); err != nil {
+		return err
+	}
+	*p = buildPart(o)
+	return nil
+}
+
+type buildSlot struct {
+	Slot   string      `json:"inventory_id"`
+	Levels buildLevels `json:"level_interval"`
+	Unique string      `json:"unique_name"`
+	Text   string      `json:"additional_text"`
+}
+
+// buildLevels is a level or a range of levels.
+type buildLevels []int
+
+func (l *buildLevels) UnmarshalJSON(b []byte) error {
+	if len(b) > 0 && b[0] == '[' {
+		return json.Unmarshal(b, (*[]int)(l))
+	}
+	var n *int
+	if err := json.Unmarshal(b, &n); err != nil || n == nil {
+		return err
+	}
+	*l = buildLevels{*n}
+	return nil
+}
+
+func (l buildLevels) String() string {
+	switch {
+	case len(l) == 0, len(l) > 1 && l[0] <= 1 && l[1] >= 100:
+		return ""
+	case len(l) == 1 || l[0] == l[1]:
+		return strconv.Itoa(l[0])
+	}
+	return strconv.Itoa(l[0]) + "–" + strconv.Itoa(l[1])
+}
+
+// buildDepth is how deep a build's JSON goes at most (a support gem's levels are the seventh level). A few hundred
+// characters of a code can hold thousands of levels, which blow up when they are read and written again.
+const buildDepth = 16
+
+func tooDeep(b []byte) bool {
+	depth, text := 0, false
+	for i := 0; i < len(b); i++ {
+		switch c := b[i]; {
+		case text && c == '\\':
+			i++
+		case c == '"':
+			text = !text
+		case text:
+		case c == '{' || c == '[':
+			if depth++; depth > buildDepth {
+				return true
+			}
+		case c == '}' || c == ']':
+			depth--
+		}
+	}
+	return false
+}
+
+var errBuild = errors.New("build.invalid")
+
+func parseBuild(b []byte) (*buildFile, error) {
+	f := &buildFile{}
+	b = bytes.TrimPrefix(b, []byte("\xef\xbb\xbf"))
+	if len(b) > buildMax || !utf8.Valid(b) || tooDeep(b) || json.Unmarshal(b, f) != nil || strings.TrimSpace(f.Name) == "" {
+		return nil, errBuild
+	}
+	return f, nil
+}
+
+// buildMarkup is the game's formatting: <red>{text}, <rgb(1, 2, 3)>{text}, one in the other.
+var buildMarkup = regexp.MustCompile(`<(?:[a-z]+|rgb\([0-9 ,]+\))>\{([^{}]*)\}`)
+
+func plainText(s string) string {
+	for range 8 {
+		n := buildMarkup.ReplaceAllString(s, "$1")
+		if n == s {
+			break
+		}
+		s = n
+	}
+	return strings.TrimSpace(s)
+}
+
+// ── The code ──
+
+func encodeBuild(b []byte) (string, error) {
+	var small, out bytes.Buffer
+	if err := json.Compact(&small, bytes.TrimPrefix(b, []byte("\xef\xbb\xbf"))); err != nil {
+		return "", err
+	}
+	w, _ := flate.NewWriter(&out, flate.BestCompression)
+	w.Write(small.Bytes())
+	if err := w.Close(); err != nil {
+		return "", err
+	}
+	return buildCode + base64.RawURLEncoding.EncodeToString(out.Bytes()), nil
+}
+
+// readBuild takes a code or a build file's text and returns the file.
+func readBuild(text string) ([]byte, *buildFile, error) {
+	text = strings.TrimSpace(text)
+	b := []byte(text)
+	if code, ok := strings.CutPrefix(text, buildCode); ok {
+		// A chat may break a long code into lines.
+		packed, err := base64.RawURLEncoding.DecodeString(strings.Join(strings.Fields(code), ""))
+		if err != nil {
+			return nil, nil, errBuild
+		}
+		plain, err := io.ReadAll(io.LimitReader(flate.NewReader(bytes.NewReader(packed)), buildMax+1))
+		if err != nil || len(plain) > buildMax {
+			return nil, nil, errBuild
+		}
+		var out bytes.Buffer
+		if tooDeep(plain) || json.Indent(&out, plain, "", "\t") != nil {
+			return nil, nil, errBuild
+		}
+		b = out.Bytes()
+	}
+	f, err := parseBuild(b)
+	return b, f, err
+}
+
+// ── The folder ──
+
+// gameDocs is the game's folder in the player's documents (a variable for the tests).
+var gameDocs = func() string {
+	docs := documentsDir()
+	if docs == "" {
+		return ""
+	}
+	return filepath.Join(docs, "My Games", "Path of Exile 2")
+}
+
+// buildDir is where the builds are, and whether the game reads them there: the folder the player chose, the game's own,
+// or, on a computer without the game, one beside the app's settings.
+func (a *app) buildDir() (dir string, game bool) {
+	a.mu.Lock()
+	dir = a.set.BuildDir
+	a.mu.Unlock()
+	if dir != "" {
+		return dir, filepath.Base(dir) == "BuildPlanner"
+	}
+	if g := gameDocs(); g != "" {
+		if st, err := os.Stat(g); err == nil && st.IsDir() {
+			return filepath.Join(g, "BuildPlanner"), true
+		}
+	}
+	return filepath.Join(filepath.Dir(a.settingsPath), "builds"), false
+}
+
+type buildRow struct {
+	File       string `json:"file"`
+	Name       string `json:"name"`
+	Author     string `json:"author,omitempty"`
+	Ascendancy string `json:"ascendancy,omitempty"`
+	Passives   int    `json:"passives"`
+	Skills     int    `json:"skills"`
+	Slots      int    `json:"slots"`
+	Broken     bool   `json:"broken,omitempty"`
+}
+
+func rowOf(file string, f *buildFile, lang string) buildRow {
+	r := buildRow{File: file, Name: f.Name, Author: f.Author, Passives: len(f.Passives), Skills: len(f.Skills), Slots: len(f.Slots), Ascendancy: f.Ascendancy}
+	if n := gameNames().id[f.Ascendancy]; n != nil {
+		r.Ascendancy = n.in(lang)
+	}
+	return r
+}
+
+func readBuildFile(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if st, err := f.Stat(); err != nil || !st.Mode().IsRegular() {
+		return nil, errBuild
+	}
+	return io.ReadAll(io.LimitReader(f, buildMax+1))
+}
+
+func (a *app) handleBuilds(w http.ResponseWriter, r *http.Request) any {
+	dir, game := a.buildDir()
+	lang := a.toolLang()
+	rows := []buildRow{}
+	entries, _ := os.ReadDir(dir) // no folder yet: no builds
+	more := false
+	for _, e := range entries {
+		if e.IsDir() || !strings.EqualFold(filepath.Ext(e.Name()), buildExt) {
+			continue
+		}
+		if len(rows) == buildFilesMax {
+			more = true
+			break
+		}
+		row := buildRow{File: e.Name(), Name: strings.TrimSuffix(e.Name(), filepath.Ext(e.Name())), Broken: true}
+		if b, err := readBuildFile(filepath.Join(dir, e.Name())); err == nil {
+			if f, err := parseBuild(b); err == nil {
+				row = rowOf(e.Name(), f, lang)
+			}
+		}
+		rows = append(rows, row)
+	}
+	slices.SortStableFunc(rows, func(x, y buildRow) int { return strings.Compare(strings.ToLower(x.Name), strings.ToLower(y.Name)) })
+	a.mu.Lock()
+	own := a.set.BuildDir != ""
+	a.mu.Unlock()
+	return map[string]any{"dir": dir, "game": game, "own_dir": own, "builds": rows, "more": more}
+}
+
+// buildPath is a file of the list, by its name alone.
+func (a *app) buildPath(file string) (string, bool) {
+	if file == "" || file != filepath.Base(file) || strings.ContainsAny(file, `/\:`) || !strings.EqualFold(filepath.Ext(file), buildExt) {
+		return "", false
+	}
+	dir, _ := a.buildDir()
+	return filepath.Join(dir, file), true
+}
+
+func (a *app) handleBuild(w http.ResponseWriter, r *http.Request) any {
+	path, ok := a.buildPath(r.URL.Query().Get("file"))
+	if !ok {
+		return map[string]string{"error": "input.invalid"}
+	}
+	b, err := readBuildFile(path)
+	if err != nil {
+		return map[string]string{"error": "build.gone"}
+	}
+	f, err := parseBuild(b)
+	if err != nil {
+		return map[string]string{"error": "build.invalid"}
+	}
+	code, err := encodeBuild(b)
+	if err != nil {
+		return map[string]string{"error": "build.invalid"}
+	}
+	out := a.buildView(f)
+	out["file"], out["code"] = filepath.Base(path), code
+	return out
+}
+
+// buildView is a build for the window, with the names in the player's language and without the game's formatting.
+func (a *app) buildView(f *buildFile) map[string]any {
+	lang := a.toolLang()
+	type part struct {
+		Name     string `json:"name"`
+		Levels   string `json:"levels,omitempty"`
+		Text     string `json:"text,omitempty"`
+		Supports []part `json:"supports,omitempty"`
+	}
+	name := func(id string) string {
+		if n := gameNames().id[id]; n != nil {
+			return n.in(lang)
+		}
+		return id[strings.LastIndex(id, "/")+1:]
+	}
+	skills, slots, notes := []part{}, []part{}, []part{}
+	for _, s := range f.Skills {
+		p := part{Name: name(s.ID), Levels: s.Levels.String(), Text: plainText(s.Text)}
+		for _, u := range s.Supports {
+			p.Supports = append(p.Supports, part{Name: name(u.ID), Levels: u.Levels.String(), Text: plainText(u.Text)})
+		}
+		skills = append(skills, p)
+	}
+	for _, s := range f.Slots {
+		p := part{Name: s.Slot, Levels: s.Levels.String(), Text: plainText(s.Text)}
+		if s.Unique != "" {
+			u := s.Unique
+			if n := gameNames().unique[strings.ToLower(u)]; len(n) > 0 {
+				u = n[0].in(lang)
+			}
+			p.Supports = []part{{Name: u}}
+		}
+		slots = append(slots, p)
+	}
+	for _, s := range f.Passives { // a passive's id says nothing to a player, a note on it does
+		if t := plainText(s.Text); t != "" && !slices.ContainsFunc(notes, func(n part) bool { return n.Text == t }) {
+			notes = append(notes, part{Name: s.ID, Text: t})
+		}
+	}
+	link := ""
+	if strings.HasPrefix(f.Link, "https://") {
+		link = f.Link
+	}
+	row := rowOf("", f, lang)
+	return map[string]any{"name": f.Name, "author": f.Author, "link": link, "description": plainText(f.Description), "ascendancy": row.Ascendancy,
+		"passives": len(f.Passives), "skills": skills, "slots": slots, "notes": notes}
+}
+
+// buildFileName makes a file name every system takes out of a build's name.
+func buildFileName(name string) string {
+	name = strings.Map(func(r rune) rune {
+		if r < 32 || r == 127 || strings.ContainsRune(`<>:"/\|?*`, r) {
+			return -1
+		}
+		return r
+	}, name)
+	if r := []rune(name); len(r) > 60 {
+		name = string(r[:60])
+	}
+	name = strings.Trim(name, " .")
+	stem, _, _ := strings.Cut(strings.ToUpper(name), ".")
+	if name == "" || slices.Contains([]string{"CON", "PRN", "AUX", "NUL"}, stem) ||
+		len(stem) == 4 && (strings.HasPrefix(stem, "COM") || strings.HasPrefix(stem, "LPT")) { // names Windows keeps for itself
+		name = "Build " + name
+	}
+	return strings.TrimSpace(name)
+}
+
+// sameBuild is the file in the folder that holds this build already, whatever it is called.
+func sameBuild(dir, code string) string {
+	entries, _ := os.ReadDir(dir)
+	n := 0
+	for _, e := range entries {
+		if e.IsDir() || !strings.EqualFold(filepath.Ext(e.Name()), buildExt) {
+			continue
+		}
+		if n++; n > buildFilesMax {
+			break
+		}
+		if b, err := readBuildFile(filepath.Join(dir, e.Name())); err == nil && len(b) <= buildMax && !tooDeep(b) {
+			if c, err := encodeBuild(b); err == nil && c == code {
+				return e.Name()
+			}
+		}
+	}
+	return ""
+}
+
+// handleBuildImport puts a build into the folder: a code, or the text of a build file. One that is there already with the
+// same content is not put there twice; another of the same name gets a number.
+func (a *app) handleBuildImport(w http.ResponseWriter, r *http.Request) any {
+	var in struct {
+		Text string `json:"text"`
+	}
+	if json.NewDecoder(io.LimitReader(r.Body, 8*buildMax)).Decode(&in) != nil {
+		return map[string]string{"error": "build.invalid"}
+	}
+	b, f, err := readBuild(in.Text)
+	if err != nil {
+		return map[string]string{"error": "build.invalid"}
+	}
+	dir, _ := a.buildDir()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		log.Printf("build folder: %v", err)
+		return map[string]string{"error": "build.write"}
+	}
+	code, _ := encodeBuild(b)
+	if file := sameBuild(dir, code); file != "" {
+		return map[string]any{"file": file, "had": true}
+	}
+	stem := buildFileName(f.Name)
+	for n := 1; n < 100; n++ {
+		file := stem + buildExt
+		if n > 1 {
+			file = stem + " (" + strconv.Itoa(n) + ")" + buildExt
+		}
+		path := filepath.Join(dir, file)
+		out, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644) // never over a file that is there
+		if errors.Is(err, os.ErrExist) {
+			continue
+		}
+		if err == nil {
+			_, err = out.Write(b)
+			if e := out.Close(); err == nil {
+				err = e
+			}
+			if err != nil {
+				os.Remove(path) // half a file, just made here
+			}
+		}
+		if err != nil {
+			log.Printf("build: %v", err)
+			return map[string]string{"error": "build.write"}
+		}
+		return map[string]any{"file": file}
+	}
+	return map[string]string{"error": "build.write"}
+}
+
+// handleBuildDir takes the folder the player chose; "" goes back to the app's own choice.
+func (a *app) handleBuildDir(w http.ResponseWriter, r *http.Request) any {
+	var in struct {
+		Dir string `json:"dir"`
+	}
+	if !readBody(r, &in) {
+		return map[string]string{"error": "input.invalid"}
+	}
+	dir := strings.Trim(strings.TrimSpace(in.Dir), `"`)
+	if dir != "" {
+		if st, err := os.Stat(dir); err != nil || !st.IsDir() || !filepath.IsAbs(dir) {
+			return map[string]string{"error": "build.no_dir"}
+		}
+		dir = filepath.Clean(dir)
+	}
+	a.mu.Lock()
+	a.set.BuildDir = dir
+	a.save()
+	a.mu.Unlock()
+	return map[string]bool{"ok": true}
+}
+
+// handleBuildFolder shows the folder in the system's file manager.
+func (a *app) handleBuildFolder(w http.ResponseWriter, r *http.Request) any {
+	dir, _ := a.buildDir()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return map[string]string{"error": "build.write"}
+	}
+	prog := map[string]string{"windows": "explorer.exe", "darwin": "/usr/bin/open"}[runtime.GOOS]
+	if prog == "" {
+		prog = "xdg-open"
+	}
+	cmd := exec.Command(prog, dir)
+	if err := cmd.Start(); err != nil {
+		log.Printf("build folder: %v", err)
+		return map[string]string{"error": "unknown"}
+	}
+	go cmd.Wait()
+	return map[string]bool{"ok": true}
+}

@@ -1,7 +1,7 @@
 package main
 
 // The overlay's keys can be chosen by the player (wish from the Mac test, 21.12., as in version 1): "show"
-// (overlay on/off), "sound" (sound on/off), "menu" (the overlay menu). A key is written "Ctrl+Alt+Shift+Cmd+K":
+// (overlay on/off), "sound" (sound on/off), "menu" (the overlay menu), "item" (what the copied item is worth). A key is written "Ctrl+Alt+Shift+Cmd+K":
 // modifiers in that order, then a letter, a digit or F1 to F24. Cmd exists on the Mac only. Not set means the
 // system's default.
 
@@ -13,7 +13,7 @@ import (
 )
 
 // hotkeyNames are the overlay's keys, in the order of their ids (hotkeyShowID …).
-var hotkeyNames = []string{"show", "sound", "menu"}
+var hotkeyNames = []string{"show", "sound", "menu", "item"}
 
 // hotkey is one key with its modifiers.
 type hotkey struct {
@@ -86,21 +86,28 @@ func parseHotkey(s string) (hotkey, error) {
 	return k, nil
 }
 
-// defaultHotkeys are the keys without a choice of the player: Shift+F8/F9/F10; on a Mac ⌘⌥O/M/P, because the
+// defaultHotkeys are the keys without a choice of the player: Shift+F8/F9/F10 and F7; on a Mac ⌘⌥O/M/P/K, because the
 // F-keys of a MacBook need fn there (the Mac version also takes Shift+F8 … while the keys are the default).
 func defaultHotkeys() map[string]string {
 	if runtime.GOOS == "darwin" {
-		return map[string]string{"show": "Alt+Cmd+O", "sound": "Alt+Cmd+M", "menu": "Alt+Cmd+P"}
+		return map[string]string{"show": "Alt+Cmd+O", "sound": "Alt+Cmd+M", "menu": "Alt+Cmd+P", "item": "Alt+Cmd+K"}
 	}
-	return map[string]string{"show": "Shift+F8", "sound": "Shift+F9", "menu": "Shift+F10"}
+	return map[string]string{"show": "Shift+F8", "sound": "Shift+F9", "menu": "Shift+F10", "item": "Shift+F7"}
 }
 
-// hotkeysNow are the keys in use: the player's choice, else the default. Call with a.mu held.
+// hotkeysNow are the keys in use: the player's choice, else the default. A default the player gave to something else
+// already (a function that came with a newer version) is none: "". Call with a.mu held.
 func (a *app) hotkeysNow() map[string]string {
-	out := defaultHotkeys()
+	out, taken := defaultHotkeys(), map[string]string{}
 	for name, v := range a.set.Hotkeys {
 		if k, err := parseHotkey(v); err == nil {
 			out[name] = k.String()
+			taken[k.String()] = name
+		}
+	}
+	for name, v := range out {
+		if by := taken[v]; by != "" && by != name && a.set.Hotkeys[name] == "" {
+			out[name] = ""
 		}
 	}
 	return out
@@ -135,16 +142,16 @@ func (a *app) setHotkeys(in map[string]string) error {
 		}
 		next[name] = k.String()
 	}
-	seen := map[string]bool{}
 	now := defaultHotkeys()
 	for name, v := range next {
 		now[name] = v
 	}
-	for _, v := range now {
-		if seen[v] {
-			return errors.New("hotkey.same")
+	for name := range in { // only what is changed now: a default taken long ago stops no other key
+		for other, v := range now {
+			if other != name && v == now[name] {
+				return errors.New("hotkey.same")
+			}
 		}
-		seen[v] = true
 	}
 	if len(next) == 0 {
 		next = nil

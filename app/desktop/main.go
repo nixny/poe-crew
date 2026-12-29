@@ -128,7 +128,8 @@ func main() {
 	go a.heartbeatLoop()
 	go a.updateLoop()
 	go a.eventLoop()
-	a.mainLoop() // runs until the user quits: the window closes without the tray icon, or "Quit" in its menu
+	go a.statusLoop() // the status in Discord, off unless the player switches it on (status.go)
+	a.mainLoop()      // runs until the user quits: the window closes without the tray icon, or "Quit" in its menu
 }
 
 // heartbeatLoop looks every 15 seconds whether the game runs (the one look everything else goes by, live.go) and

@@ -607,6 +607,31 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       for (const s of [page, dash]) eq(n(s, /^ *dlgKeys\(/gm), n(s, /h\((?:'div'|'aside'), \{ class: (?:danger \? )?'(?:dlg|panel)[ ']/g), 'every one has its keys');
     },
 
+    // ── the tools (29.12.) ──
+    'tools: each opens its window, and the status says what Discord shows': async () => {
+      const opened = [];
+      let conn = '';
+      await at({ onboarded: true, discord_status: false, overlay_look: { keys: { item: 'Shift+F7' } } }, 'werk', {
+        'POST /api/tools/open': (b) => { opened.push(b.tool); return { ok: true }; },
+        'POST /api/settings': (b) => { app.state = { ...app.state, ...b }; return { ok: true }; },
+        'GET /api/status': () => ({ game: true, conn, lines: ['Titan, Level 87', 'Clearfell'] }),
+      });
+      ok(run("keyName('item')") && look().includes(run("keyName('item')")), 'the key to press');
+      for (const b of [...doc.querySelectorAll('button')].filter((b) => b.textContent === T('tools.open'))) b.click();
+      await until(() => opened.length === 3, 'three windows');
+      eq(opened, ['prices', 'item', 'builds'], 'which');
+      ok(!look().includes(T('tools.status_shown')), 'switched off it says nothing');
+      app.state = { ...app.state, discord_status: true };
+      await run('refresh()');
+      await until(() => look().includes(T('tools.status_conn')), 'not connected yet');
+      conn = 'on';
+      await run('refresh()'); // the news comes right after the first question: it is asked again, not forgotten
+      await until(() => look().includes('Titan, Level 87 · Clearfell') && look().includes(T('tools.status_shown')), 'what Discord shows');
+      app.state = { ...app.state, watcher: true };
+      await run('refresh()');
+      ok(look().includes(T('tools.status_watch')), 'who only watches has no status');
+    },
+
     // ── the voice ──
     'voice: only one of this computer reads a line': async () => {
       const said = [], voices = [];

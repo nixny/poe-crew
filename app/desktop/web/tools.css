@@ -1,0 +1,24 @@
+/* The tools' windows (tools.html): only where their parts stand; everything else is crew.css. */
+html.app main.tools{padding-top:24px;padding-bottom:32px}
+.tools .thead{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.tools .thead h2{margin:0;font-size:var(--t-h2);flex:1}
+.tools .tbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.tools .tbar .inp{flex:1 1 220px;width:auto;min-height:40px}
+.tools .tbar select.inp{flex:0 1 260px}
+.tools .seg{flex-wrap:wrap;max-width:100%}
+.tools table.pf{width:100%}
+.tools table.pf col.n{width:120px}
+.tools table.pf thead th{position:sticky;top:0;background:#0B1238;padding-top:8px;z-index:1}
+.tools .up{color:var(--ok)}
+.tools .down{color:var(--pop-t)}
+.tools .worth{font:600 var(--t-h1)/1.1 var(--disp);margin:8px 0}
+.tools .two{display:grid;grid-template-columns:minmax(220px,1fr) minmax(0,2fr);gap:16px;align-items:start}
+.tools .blist{display:grid;gap:8px}
+.tools .blist button{text-align:left;background:none;border:1px solid var(--line);border-radius:var(--r-btn);padding:8px 12px;overflow-wrap:anywhere}
+.tools .blist button:hover,.tools .blist button.on{background:var(--sel)}
+.tools .blist small,.tools .gems small{display:block;color:var(--mut);font-size:var(--t-xs)}
+.tools .gems{margin:0 0 16px;padding:0;list-style:none}
+.tools .gems li{padding:8px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.tools .path{overflow-wrap:anywhere}
+.tools kbd{font:600 var(--t-xs) var(--ui);border:1px solid var(--line2);border-radius:6px;padding:2px 8px}
+@media (max-width:700px){.tools .two{grid-template-columns:minmax(0,1fr)}.tools table.pf col.n{width:88px}}

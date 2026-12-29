@@ -35,9 +35,10 @@ func (a *app) startChild(kind, url string) (*exec.Cmd, error) {
 	a.mu.Lock()
 	style := a.set.OverlayStyle
 	corner, size, _, _ := a.set.OverlayLook()
+	lang := a.set.Lang
 	a.mu.Unlock()
 	cmd.Env = append(os.Environ(), "POECREW_OVERLAY_STYLE="+strconv.Itoa(style), "POECREW_OVERLAY_CORNER="+corner,
-		"POECREW_OVERLAY_SIZE="+strconv.Itoa(size))
+		"POECREW_OVERLAY_SIZE="+strconv.Itoa(size), "POECREW_LANG="+lang)
 	perfChild(cmd) // a Mac's window tells this program its helper processes (the page "Performance")
 	err = cmd.Start()
 	if err == nil {
@@ -251,6 +252,10 @@ func (a *app) overlayLoop(pageURL string) {
 // says so on a short card.
 func (a *app) hotkey(id int) {
 	a.gate.seen(&a.gate.show) // outside the game the overlay window comes for the key (live.go)
+	if id == hotkeyItemID {
+		a.itemKey() // itemcheck.go
+		return
+	}
 	a.mu.Lock()
 	if try := a.trying(); try && (id == hotkeyShowID || id == hotkeySoundID) {
 		e := overlayEvent{Kind: "info", Key: "try_show", Arg: a.hotkeysNow()["show"]}
@@ -302,7 +307,7 @@ func (a *app) menuOver() {
 	}
 }
 
-const hotkeyShowID, hotkeySoundID, hotkeyMenuID = 1, 2, 3
+const hotkeyShowID, hotkeySoundID, hotkeyMenuID, hotkeyItemID = 1, 2, 3, 4
 
 // The overlay menu (design: Shift+F10): a card over the stack with rows the arrow keys change. While it is open the
 // app holds ↑ ↓ ← → Enter Esc (so they do not reach the game); the game keeps the focus.
@@ -476,6 +481,8 @@ type overlayEvent struct {
 	Title   string `json:"title,omitempty"`
 	Rarity  string `json:"rarity,omitempty"`
 	Icon    string `json:"icon,omitempty"`
+	// Price card: what the copied item is worth (itemcheck.go); Key says what there is to tell.
+	Price *itemAnswer `json:"price,omitempty"`
 }
 
 // cardEvents turns the decided cards of one feed entry into overlay cards, with the crew's own file where one was

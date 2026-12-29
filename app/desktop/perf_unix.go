@@ -93,6 +93,8 @@ func groupProcs(self int, all []psLine) []procInfo {
 			group[p.pid] = "overlay"
 		case strings.Contains(p.cmd, " -webwin dash "):
 			group[p.pid] = "dash"
+		case strings.Contains(p.cmd, " -webwin tool-"): // the tools' windows count to the app's own
+			group[p.pid] = "window"
 		default:
 			group[p.pid] = "main"
 		}

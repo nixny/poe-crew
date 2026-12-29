@@ -234,6 +234,10 @@ func runWebWindow(kind, url, dataDir string) error {
 		title, _ = windows.UTF16PtrFromString("Crew – Dashboard")
 		w, h = px(1280), px(880)
 	}
+	if name := toolTitle(kind, os.Getenv("POECREW_LANG")); name != "" {
+		title, _ = windows.UTF16PtrFromString("Crew – " + name)
+		w, h = px(toolW), px(toolH)
+	}
 	if kind == "overlay" {
 		exStyle, style = overlayStyles()
 		// A column along the chosen side, as high as the screen above the taskbar: the cards stack at its top or

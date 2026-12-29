@@ -226,10 +226,11 @@ typedef struct { int stdW, stdH, minW, minH, maxW, maxH; } crewSizes;
 
 // crewRunWindow shows url in a window of the given kind and returns when the window process ends.
 // overlay: size in percent (50–200) and side (1 = left edge, 2 = centre, else right edge). app: its sizes.
-static void crewRunWindow(const char *kind, const char *url, int size, int side, crewSizes app, int devtools) {
+// tool: the title of a tool's window ("" for the others); toolW, toolH: the page area it opens in (tools.go).
+static void crewRunWindow(const char *kind, const char *url, int size, int side, crewSizes app, const char *tool, int toolW, int toolH, int devtools) {
 	@autoreleasepool {
 		NSString *k = nsstr(kind);
-		BOOL ov = [k isEqual:@"overlay"], dash = [k isEqual:@"dash"];
+		BOOL ov = [k isEqual:@"overlay"], dash = [k isEqual:@"dash"], tl = strlen(tool) > 0;
 		[NSApplication sharedApplication];
 		[NSApp setActivationPolicy:(ov ? NSApplicationActivationPolicyAccessory : NSApplicationActivationPolicyRegular)];
 		if (dash) crewDashIcon();
@@ -265,15 +266,15 @@ static void crewRunWindow(const char *kind, const char *url, int size, int side,
 			NSWindowStyleMask mask = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
 				NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable;
 			NSRect bar = [NSWindow frameRectForContentRect:NSMakeRect(0, 0, 100, 100) styleMask:mask];
-			CGFloat w = dash ? 1280 : app.stdW, h = dash ? 880 : app.stdH;
+			CGFloat w = dash ? 1280 : tl ? toolW : app.stdW, h = dash ? 880 : tl ? toolH : app.stdH;
 			w = MIN(w, va.size.width - (bar.size.width - 100));
 			h = MIN(h, va.size.height - (bar.size.height - 100)); // room for the title bar
 			NSRect fr = [NSWindow frameRectForContentRect:NSMakeRect(0, 0, w, h) styleMask:mask];
 			fr.origin = NSMakePoint(round(NSMidX(va) - fr.size.width / 2), round(NSMidY(va) - fr.size.height / 2));
 			crewWin = [[NSWindow alloc] initWithContentRect:[NSWindow contentRectForFrameRect:fr styleMask:mask]
 				styleMask:mask backing:NSBackingStoreBuffered defer:NO];
-			crewWin.title = dash ? @"Crew – Dashboard" : @"Crew";
-			if (dash) {
+			crewWin.title = dash ? @"Crew – Dashboard" : tl ? [@"Crew – " stringByAppendingString:nsstr(tool)] : @"Crew";
+			if (dash || tl) {
 				crewWin.minSize = NSMakeSize(560, 480); // narrower, the page's header does not fit
 			} else {
 				crewWin.contentMinSize = NSMakeSize(MIN(app.minW, w), MIN(app.minH, h)); // never more than the screen gives
@@ -434,15 +435,17 @@ import "C"
 
 import (
 	"errors"
+	"os"
 	"unsafe"
 )
 
 func macRunWindow(kind, url string, size, side int, devtools bool) {
-	ck, cu := C.CString(kind), C.CString(url)
+	ck, cu, ct := C.CString(kind), C.CString(url), C.CString(toolTitle(kind, os.Getenv("POECREW_LANG")))
 	defer C.free(unsafe.Pointer(ck))
 	defer C.free(unsafe.Pointer(cu))
+	defer C.free(unsafe.Pointer(ct))
 	app := C.crewSizes{stdW: appStdW, stdH: appStdH, minW: appMinW, minH: appMinH, maxW: appMaxW, maxH: appMaxH}
-	C.crewRunWindow(ck, cu, C.int(size), C.int(side), app, cBool(devtools))
+	C.crewRunWindow(ck, cu, C.int(size), C.int(side), app, ct, toolW, toolH, cBool(devtools))
 }
 
 func macFront() { C.crewFront() }

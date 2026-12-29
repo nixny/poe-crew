@@ -1,0 +1,352 @@
+package main
+
+// What is the copied item worth? The player copies an item in the game (Ctrl+C over it, the game's own function) and
+// presses Crew's key; the app reads the clipboard once for that press and answers with a card in the overlay and in
+// the window "Check an item". Nothing watches the clipboard, and the app never presses a key in the game.
+//
+//   - What the currency exchange trades is priced from there (prices.go).
+//   - Unique items: the average poe2scout.com works out from the offers on the trade site. The app fetches its whole
+//     list for a league and looks the item up itself, so nobody is told what was copied.
+//   - Anything else depends on its modifiers: for that there is the official trade site, opened in the browser.
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+	"unicode/utf8"
+)
+
+const itemTextMax = 16 << 10 // an item's text has about 1 KB
+
+// gameItem is what the text of a copied item says.
+type gameItem struct {
+	Class  string
+	Rarity string // normal, magic, rare, unique, gem, currency; "" = not known
+	Name   string // the line with the name
+	Base   string // the line under it: rare and unique items
+	Stack  int
+}
+
+var rarities = map[string]string{
+	"normal": "normal", "magic": "magic", "rare": "rare", "unique": "unique", "gem": "gem", "currency": "currency",
+	"magisch": "magic", "selten": "rare", "einzigartig": "unique", "gemme": "gem", "währung": "currency",
+}
+
+var stackWords = []string{"Stack Size: ", "Stapelgröße: "}
+
+const itemRule = "--------"
+
+// parseItem reads the text the game puts into the clipboard, from an English or a German client.
+func parseItem(text string) (*gameItem, bool) {
+	var lines []string
+	for l := range strings.Lines(strings.TrimPrefix(text, "\ufeff")) {
+		if l = strings.TrimSpace(l); l != "" {
+			lines = append(lines, l)
+		}
+	}
+	it := &gameItem{}
+	i := 0
+	for ; i < len(lines) && it.Rarity == ""; i++ { // the name comes right after it and may hold a ": " of its own
+		k, v, _ := strings.Cut(lines[i], ": ")
+		switch k {
+		case "Item Class", "Gegenstandsklasse":
+			it.Class = v
+		case "Rarity", "Seltenheit":
+			it.Rarity = rarities[strings.ToLower(v)]
+			if it.Rarity == "" {
+				it.Rarity = "other"
+			}
+		default:
+			return nil, false
+		}
+	}
+	if it.Rarity == "" {
+		return nil, false
+	}
+	// "You cannot use this item. Its stats will be ignored" stands in a part of its own before the name.
+	var name []string
+	for ; i < len(lines) && lines[i] != itemRule; i++ {
+		name = append(name, lines[i])
+	}
+	if len(name) > 0 && strings.HasSuffix(name[0], ".") || len(name) == 1 && strings.Contains(name[0], ". ") {
+		name = nil
+	}
+	if len(name) == 0 {
+		for i++; i < len(lines) && lines[i] != itemRule; i++ {
+			name = append(name, lines[i])
+		}
+	}
+	if len(name) == 0 || utf8.RuneCountInString(name[0]) > 120 {
+		return nil, false
+	}
+	it.Name = name[0]
+	if len(name) > 1 {
+		it.Base = name[1]
+	}
+	it.Stack = 1
+	for _, l := range lines[i:] {
+		for _, w := range stackWords {
+			if v, ok := strings.CutPrefix(l, w); ok {
+				v, _, _ = strings.Cut(v, "/")
+				if n, err := strconv.Atoi(digitsOf(v)); err == nil && n > 0 {
+					it.Stack = n
+				}
+			}
+		}
+	}
+	return it, true
+}
+
+// digitsOf drops what groups the thousands ("1,234", "1.234").
+func digitsOf(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, s)
+}
+
+// itemAnswer is what the app found out, for the card and the window.
+type itemAnswer struct {
+	// How: exchange, unique; none (nobody traded it, or no price is known), rare (its modifiers decide), hidden (not
+	// identified), empty (no item in the clipboard), offline (the source did not answer).
+	How    string  `json:"how"`
+	Name   string  `json:"name,omitempty"`
+	Base   string  `json:"base,omitempty"`
+	Stack  int     `json:"stack,omitempty"`
+	Ex     float64 `json:"ex,omitempty"` // one piece, in exalted orbs
+	Div    float64 `json:"div,omitempty"`
+	Chaos  float64 `json:"chaos,omitempty"` // what one divine and one chaos orb are worth in exalted orbs
+	Thin   bool    `json:"thin,omitempty"`
+	League string  `json:"league,omitempty"`
+	Hour   int64   `json:"hour,omitempty"` // the exchange: which hour; else when the price was fetched
+	At     int64   `json:"at,omitempty"`   // when it was checked
+}
+
+type itemState struct {
+	busy atomic.Bool
+	mu   sync.Mutex
+	last *itemAnswer
+}
+
+// ── Unique items ──
+
+// scoutURL is poe2scout's address (a variable for the tests).
+var scoutURL = "https://api.poe2scout.com/"
+
+type uniqueCache struct {
+	mu     sync.Mutex
+	league string
+	at     time.Time
+	price  map[string]uniquePrice // by the English name in lower case
+	tried  time.Time              // the last question that failed, and for which league
+	failed string
+}
+
+type uniquePrice struct {
+	Ex   float64
+	Base string // the item's base type, in English
+}
+
+var errScout = errors.New("poe2scout does not answer")
+
+// uniques returns the unique items' prices of a league, fetched at most once an hour.
+func (a *app) uniques(league string, now time.Time) (map[string]uniquePrice, time.Time, error) {
+	u := &a.tools.uniq
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.league == league && u.price != nil && now.Sub(u.at) < time.Hour {
+		return u.price, u.at, nil
+	}
+	var price map[string]uniquePrice
+	err := errScout
+	if u.failed != league || now.Sub(u.tried) >= time.Minute {
+		if price, err = fetchUniques(league); err != nil {
+			log.Printf("unique prices: %v", err)
+			u.failed, u.tried = league, now
+		}
+	}
+	if err != nil {
+		if u.league == league && u.price != nil { // an older list says more than none
+			return u.price, u.at, nil
+		}
+		return nil, time.Time{}, errScout
+	}
+	u.league, u.at, u.price, u.failed = league, now, price, ""
+	return price, now, nil
+}
+
+func fetchUniques(league string) (map[string]uniquePrice, error) {
+	c := countedClient("other", 30*time.Second)
+	defer c.CloseIdleConnections()
+	r, err := c.Get(scoutURL + "poe2/Leagues/" + url.PathEscape(league) + "/Items")
+	if err != nil {
+		return nil, err
+	}
+	defer r.Body.Close()
+	if r.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("poe2scout: %s", r.Status)
+	}
+	var in []struct {
+		Name  *string
+		Type  string
+		Base  any     `json:"BaseItemTypeId"`
+		Price float64 `json:"CurrentPrice"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 16<<20)).Decode(&in); err != nil {
+		return nil, err
+	}
+	out := map[string]uniquePrice{}
+	for _, x := range in {
+		if x.Name != nil && x.Base == nil && x.Price > 0 {
+			out[strings.ToLower(*x.Name)] = uniquePrice{x.Price, x.Type}
+		}
+	}
+	return out, nil
+}
+
+// ── The check ──
+
+// priceItem works out what an item is worth.
+func (a *app) priceItem(it *gameItem, now time.Time) *itemAnswer {
+	out := &itemAnswer{Name: it.Name, Base: it.Base, Stack: it.Stack, At: now.Unix()}
+	d, _, _ := a.pricesNow(now)
+	if d == nil {
+		out.How = "offline"
+		return out
+	}
+	l := a.priceLeague(d)
+	out.League, out.Div, out.Chaos, out.Hour = l.Name, l.Div, l.Chaos, d.Hour
+	if it.Rarity == "unique" {
+		if it.Base == "" { // only its base type stands there until it is identified
+			out.How = "hidden"
+			return out
+		}
+		prices, at, err := a.uniques(l.Name, now)
+		if err != nil {
+			out.How = "offline"
+			return out
+		}
+		out.How, out.Hour = "none", at.Unix()
+		name := strings.ToLower(it.Name)
+		names := gameNames().unique[name]
+		if len(names) == 0 { // newer than this app's list: only its English name says something
+			names = []*gameName{{En: it.Name}}
+		}
+		for _, n := range names {
+			p, ok := prices[strings.ToLower(n.En)]
+			// Some share a name, on another base or only in German: then the base has to be the right one, and no
+			// price is better than that of another item.
+			if ok && (len(names) == 1 || gameNames().sameBase(it.Base, p.Base)) {
+				out.How, out.Ex = "unique", p.Ex
+				break
+			}
+		}
+		return out
+	}
+	// The exchange trades by the item's type, whatever the text calls its rarity.
+	known := gameNames().name[strings.ToLower(it.Name)]
+	for _, n := range known {
+		if p, ok := l.Items[n.ID]; ok {
+			out.How, out.Ex, out.Thin = "exchange", p.Ex, p.Units < thinUnits
+			return out
+		}
+	}
+	out.How = "none"
+	if len(known) == 0 && (it.Rarity == "normal" || it.Rarity == "magic" || it.Rarity == "rare") {
+		out.How = "rare"
+	}
+	return out
+}
+
+// checkText answers for a text and keeps the answer for the window.
+func (a *app) checkText(text string) *itemAnswer {
+	now := time.Now()
+	out := &itemAnswer{How: "empty", At: now.Unix()}
+	if len(text) <= itemTextMax {
+		if it, ok := parseItem(text); ok {
+			out = a.priceItem(it, now)
+		}
+	}
+	a.tools.item.mu.Lock()
+	a.tools.item.last = out
+	a.tools.item.mu.Unlock()
+	a.bump()
+	return out
+}
+
+// clipboard is the clipboard's text, read once; a file stands in for it in a test copy.
+func clipboard() string {
+	if f := os.Getenv("POECREW_DEV_CLIP"); f != "" {
+		b, _ := os.ReadFile(f)
+		return string(b)
+	}
+	return clipboardText(itemTextMax)
+}
+
+// itemKey is the key "check the copied item": the answer comes as a card. Pressed again while it still looks, nothing
+// more happens.
+func (a *app) itemKey() {
+	if !a.tools.item.busy.CompareAndSwap(false, true) {
+		return
+	}
+	text := clipboard() // right now: a moment later something else may have been copied
+	go func() {
+		defer a.tools.item.busy.Store(false)
+		out := a.checkText(text)
+		a.awaitOverlay()
+		a.cards.push(overlayEvent{Kind: "price", Price: out, Silent: true})
+	}()
+}
+
+// handleItem is the last answer, for the window.
+func (a *app) handleItem(w http.ResponseWriter, r *http.Request) any {
+	a.mu.Lock()
+	key, overlay := a.hotkeysNow()["item"], a.set.Overlay && !a.set.OverlayHidden
+	a.mu.Unlock()
+	a.tools.item.mu.Lock()
+	defer a.tools.item.mu.Unlock()
+	return map[string]any{"last": a.tools.item.last, "key": key, "overlay": overlay}
+}
+
+// handleItemCheck checks the text the player pasted into the window.
+func (a *app) handleItemCheck(w http.ResponseWriter, r *http.Request) any {
+	var in struct {
+		Text string `json:"text"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4*itemTextMax)).Decode(&in); err != nil {
+		return map[string]string{"error": "input.invalid"}
+	}
+	return map[string]any{"last": a.checkText(in.Text)}
+}
+
+// handleItemTrade opens the official trade site, for the league of the answer on the page. It fetches nothing for that.
+func (a *app) handleItemTrade(w http.ResponseWriter, r *http.Request) any {
+	league := ""
+	a.tools.item.mu.Lock()
+	if x := a.tools.item.last; x != nil {
+		league = x.League
+	}
+	a.tools.item.mu.Unlock()
+	openBrowser(tradeURL(league))
+	return map[string]bool{"ok": true}
+}
+
+func tradeURL(league string) string {
+	u := "https://www.pathofexile.com/trade2/search/poe2"
+	if league != "" {
+		u += "/" + url.PathEscape(league)
+	}
+	return u
+}

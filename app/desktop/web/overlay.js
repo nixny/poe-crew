@@ -395,6 +395,7 @@ const KINDS = {
   title: { cls: 'tit', icon: 'titel', ms: 7000 }, crash: { cls: 'crash', icon: 'absturz', ms: 7000 },
   crew: { cls: 'crew', icon: 'crew', ms: 7000 },
   ascend: { cls: 'ascend', icon: 'fluegel', ms: 7000 }, test: { cls: 'test', icon: 'zahnrad', ms: 12000 }, overtake: { cls: 'overtake', icon: 'rakete', ms: 7000 },
+  price: { cls: 'info', icon: 'muenzen', ms: 9000 },
   info: { cls: 'info', icon: 'ton', ms: 4000 }, error: { cls: 'err', icon: 'warn', ms: 10000 },
 };
 const GIF_MS = 18000, MAX_CARDS = 5, RARITIES = ['G', 'S', 'E', 'L', 'M'];
@@ -543,6 +544,14 @@ function confetti(g, e) {
   g.appendChild(icon(e.kind === 'record' ? 'krone' : (KINDS[e.kind] || KINDS.info).icon, 'gico'));
 }
 
+// priceText is what the card of a copied item says (itemcheck.go): "Chaos Orb ×12 · 1.35 Div".
+function priceText(e) {
+  const x = e.price || { how: 'empty' }, n = x.stack || 1;
+  if (x.how !== 'exchange' && x.how !== 'unique') { e.head = x.name || t('tools.item'); e.text = t('overlay.price.' + x.how); return; }
+  e.head = x.name + (n > 1 ? ' ×' + n.toLocaleString(langNow === 'de' ? 'de-DE' : 'en-US') : '');
+  e.text = worthOf(x.ex * n, x, langNow) + (n > 1 ? ' (' + t('overlay.price.each', { worth: worthOf(x.ex, x, langNow) }) + ')' : '') + (x.thin ? ' · ' + t('prices.thin') : '');
+}
+
 function buildCard(e, noGif) {
   const k = KINDS[e.kind] || KINDS.info;
   const card = el('div', 'oc2 ' + k.cls);
@@ -553,7 +562,8 @@ function buildCard(e, noGif) {
     e.head = t('overlay.info.' + e.key + '_head', { key: keyText(e.arg || '') });
     e.text = t('overlay.info.' + e.key + '_text', { key: keyText(e.arg || '') });
   }
-  if (e.kind === 'info' || e.kind === 'error') {
+  if (e.kind === 'price') priceText(e);
+  if (e.kind === 'info' || e.kind === 'error' || e.kind === 'price') {
     const mk = el('span', 'mk');
     mk.appendChild(icon(k.icon));
     const ob = el('div', 'ob');
@@ -933,7 +943,7 @@ async function poll() {
     for (const e of order(d.events || [])) {
       lastID = Math.max(lastID, e.id);
       if (e.kind === 'example') showExample(e.example);
-      else if (e.kind === 'info' || e.kind === 'error') ovShow(e); // the app's notices do not wait
+      else if (e.kind === 'info' || e.kind === 'error' || e.kind === 'price') ovShow(e); // the app's notices and what a key asked for do not wait
       else enqueue(e);
     }
   } catch (e) { /* the app is restarting: try again */ }

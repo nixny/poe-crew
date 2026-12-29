@@ -280,13 +280,13 @@ func goMacMenu(cmd C.int) {
 // ── Global keys ──
 //
 // The overlay's keys are the player's choice or the default (hotkeys.go): ⌘⌥O shows or hides the overlay, ⌘⌥M
-// switches its sound, ⌘⌥P opens its menu. While the keys are the default, Shift+F8/F9/F10 work as well, as on
+// switches its sound, ⌘⌥P opens its menu, ⌘⌥K prices the copied item. While the keys are the default, Shift+F8/F9/F10/F7 work as well, as on
 // Windows (on a MacBook with fn). While the overlay menu is open the app holds ↑ ↓ ← → Return Esc.
 
 const (
 	macCmd, macShift, macOption, macControl = 0x0100, 0x0200, 0x0800, 0x1000 // Carbon modifier bits
 	menuKeySlot                             = 10
-	extraKeySlot                            = 3 // Shift+F8/F9/F10 next to the default keys
+	extraKeySlot                            = 20 // Shift+F8/F9/F10/F7 next to the default keys (0–3 are hotkeyNames, 10–15 the menu's)
 )
 
 var macMenuKeyCodes = []int{0x7E, 0x7D, 0x7B, 0x7C, 0x24, 0x35} // in the order of menuKeyNames
@@ -329,6 +329,9 @@ func registerMacKeys(a *app) {
 	a.mu.Unlock()
 	for i, name := range hotkeyNames {
 		macUnhotkey(i)
+		if keys[name] == "" {
+			continue
+		}
 		k, err := parseHotkey(keys[name])
 		code, mods, ok := macKey(k)
 		if err != nil || !ok || !macHotkey(i, i+1, code, mods) {
@@ -336,7 +339,7 @@ func registerMacKeys(a *app) {
 			a.cards.push(overlayEvent{Kind: "error", Key: "hotkey", Arg: k.String()})
 		}
 	}
-	for i, code := range []int{0x64, 0x65, 0x6D} { // Shift+F8/F9/F10, only next to the default keys
+	for i, code := range []int{0x64, 0x65, 0x6D, 0x62} { // Shift+F8/F9/F10/F7, only next to the default keys
 		macUnhotkey(extraKeySlot + i)
 		if !chosen {
 			macHotkey(extraKeySlot+i, i+1, code, macShift) // silent: these are extra

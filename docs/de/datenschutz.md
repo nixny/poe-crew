@@ -2,7 +2,7 @@
 
 Welche Daten Crew verarbeitet, wohin sie gehen und wie du sie löschst. Derselbe Text steht in der App.
 
-Stand: 28. Dezember 2026
+Stand: 29. Dezember 2026
 
 ## Kurz gesagt
 
@@ -21,6 +21,10 @@ Beispiel Level, Tode, Gebiete, Maps, Spielzeit und Abstürze.
 
 Dabei können auch Charakternamen von Mitspielern stehen. Chat wertet die App nicht aus und schickt ihn nicht an die
 Crew.
+
+Die Zwischenablage liest die App nur, wenn du die Taste für den kopierten Gegenstand drückst. Der Text bleibt auf
+deinem Computer. Schaltest du den Status in Discord ein, zeigt Discord dort Klasse, Level, Gebiet und wie lange du
+schon spielst, solange das Spiel läuft.
 
 ## Crew mit Server
 
@@ -59,6 +63,9 @@ mit deinem GitHub-Konto.
 
 Einiges holt deine App direkt aus dem Internet, und der Anbieter sieht dann deine IP-Adresse: Discord (Anmeldung,
 Profilbilder, Abgleich, Problem melden), Giphy (GIFs) und GitHub (Updates).
+
+Benutzt du die Werkzeuge, kommen Grinding Gear Games (Börsenpreise) und poe2scout.com (Preise einzigartiger
+Gegenstände) dazu. Sie erfahren nicht, welchen Gegenstand du prüfst.
 
 YouTube kommt nur dazu, wenn du den Trailer abspielst. Diese Anbieter können Daten auch außerhalb der EU verarbeiten.
 
