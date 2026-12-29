@@ -112,7 +112,7 @@ function glanceItem(d) {
   const x = d.item, worth = x && x.ex > 0;
   if (!x || x.how === 'empty') return [el('p', 'qlater', look.keys && look.keys.item ? t('glance.no_item', { key: ovKey('item') }) : t('glance.no_key'))];
   const head = el('div', 'qitem'), say = el('div', ''), n = x.stack || 1;
-  say.append(el('span', 'qiname', x.name + (n > 1 ? ' ×' + n : '')), worth ? el('b', 'qworth', worthOf(x.ex * n, x, langNow)) : el('span', 'qwhy', t('overlay.price.' + (/^(none|rare|hidden|offline)$/.test(x.how) ? x.how : 'none'))));
+  say.append(el('span', 'qiname', x.name + (n > 1 ? ' ×' + n : '')), worth ? el('b', 'qworth', itemWorth(x, n, langNow)) : el('span', 'qwhy', t('overlay.price.' + (/^(none|rare|hidden|offline)$/.test(x.how) ? x.how : 'none'))));
   head.append(say);
   if (worth && x.trend) {
     const way = el('div', ('kurs ' + trendCls(x.trend.change)).trim());

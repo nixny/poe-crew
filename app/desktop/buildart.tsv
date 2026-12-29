@@ -1887,22 +1887,6 @@ e	AscendancyDruid2Start	AscendancyDruid2Small3	-19148	-3559
 e	AscendancyDruid2Start	AscendancyDruid2Small4_	-19152	-3419
 e	AscendancyDruid2Start	AscendancyDruid2Small7	-19439	-3821
 e	AscendancyDruid2Start	AscendancyDruid2Small8	-19158	-3694
-e	AscendancyDruid3Notable2	AscendancyDruid3Small3	-16902	-2886
-e	AscendancyDruid3Notable4	AscendancyDruid3Small5_
-e	AscendancyDruid3Notable6	AscendancyDruid3Small7	-16902	-2886
-e	AscendancyDruid3Small1	AscendancyDruid3Notable1	-16902	-2886
-e	AscendancyDruid3Small2	AscendancyDruid3Notable2	-16902	-2886
-e	AscendancyDruid3Small3	AscendancyDruid3Notable3	-16902	-2886
-e	AscendancyDruid3Small4	AscendancyDruid3Notable4
-e	AscendancyDruid3Small5_	AscendancyDruid3Notable5
-e	AscendancyDruid3Small6	AscendancyDruid3Notable6	-16902	-2886
-e	AscendancyDruid3Small7	AscendancyDruid3Notable7	-16902	-2886
-e	AscendancyDruid3Small8	AscendancyDruid3Notable8	-16902	-2886
-e	AscendancyDruid3Start	AscendancyDruid3Small1	-16902	-2886
-e	AscendancyDruid3Start	AscendancyDruid3Small2
-e	AscendancyDruid3Start	AscendancyDruid3Small4
-e	AscendancyDruid3Start	AscendancyDruid3Small6
-e	AscendancyDruid3Start	AscendancyDruid3Small8	-16902	-2886
 e	AscendancyDuelist1Start	AscendancyDuelist1Style1Choice1Small1	1392	15553
 e	AscendancyDuelist1Start	AscendancyDuelist1Style1Choice1Small2
 e	AscendancyDuelist1Start	AscendancyDuelist1Style1Choice1Small3	1396	15319
@@ -1955,16 +1939,6 @@ e	AscendancyDuelist2Start	AscendancyDuelist2Small3	642	18476
 e	AscendancyDuelist2Start	AscendancyDuelist2Small5	-30	17930
 e	AscendancyDuelist2Start	AscendancyDuelist2Small6	276	17982
 e	AscendancyDuelist2Start	AscendancyDuelist2Small7_	644	18156
-e	AscendancyDuelist3Notable1	AscendancyDuelist3Small2	2314	18279
-e	AscendancyDuelist3Notable7	AscendancyDuelist3Small8	2314	18279
-e	AscendancyDuelist3Small1	AscendancyDuelist3Notable1	2314	18279
-e	AscendancyDuelist3Small2	AscendancyDuelist3Notable2__	2314	18279
-e	AscendancyDuelist3Small3	AscendancyDuelist3Notable3
-e	AscendancyDuelist3Small4	AscendancyDuelist3Notable4
-e	AscendancyDuelist3Small5__	AscendancyDuelist3Notable5
-e	AscendancyDuelist3Small6	AscendancyDuelist3Notable6
-e	AscendancyDuelist3Small7_	AscendancyDuelist3Notable7	2314	18279
-e	AscendancyDuelist3Small8	AscendancyDuelist3Notable8	2314	18279
 e	AscendancyDuelist3Start	AscendancyDuelist3Small1	2314	18279
 e	AscendancyDuelist3Start	AscendancyDuelist3Small3
 e	AscendancyDuelist3Start	AscendancyDuelist3Small4
@@ -2026,49 +2000,16 @@ e	AscendancyHuntress3Start	AscendancyHuntress3Small4	20406	8269
 e	AscendancyHuntress3Start	AscendancyHuntress3Small5	20640	8772
 e	AscendancyHuntress3Start	AscendancyHuntress3Small6	20793	7390
 e	AscendancyHuntress3Start	AscendancyHuntress3Small8	20384	7791
-e	AscendancyMarauder1Notable1_	AscendancyMarauder1Small2	-15692	7554
-e	AscendancyMarauder1Notable3	AscendancyMarauder1Small4	-15692	7554
-e	AscendancyMarauder1Notable7	AscendancyMarauder1Small8	-15692	7554
-e	AscendancyMarauder1Small1	AscendancyMarauder1Notable1_	-15692	7554
-e	AscendancyMarauder1Small2	AscendancyMarauder1Notable2	-15692	7554
-e	AscendancyMarauder1Small3	AscendancyMarauder1Notable3	-15692	7554
-e	AscendancyMarauder1Small4	AscendancyMarauder1Notable4_
-e	AscendancyMarauder1Small5	AscendancyMarauder1Notable5_
-e	AscendancyMarauder1Small6	AscendancyMarauder1Notable6	-15692	7554
-e	AscendancyMarauder1Small7	AscendancyMarauder1Notable7	-15692	7554
-e	AscendancyMarauder1Small8	AscendancyMarauder1Notable8___	-15692	7554
 e	AscendancyMarauder1Start	AscendancyMarauder1Small1	-15692	7554
 e	AscendancyMarauder1Start	AscendancyMarauder1Small3
 e	AscendancyMarauder1Start	AscendancyMarauder1Small5
 e	AscendancyMarauder1Start	AscendancyMarauder1Small6
 e	AscendancyMarauder1Start	AscendancyMarauder1Small7	-15692	7554
-e	AscendancyMarauder2Notable1	AscendancyMarauder2Small2_	-16868	9580
-e	AscendancyMarauder2Notable6	AscendancyMarauder2Small7
-e	AscendancyMarauder2Notable6	AscendancyMarauder2Small8	-16868	9580
-e	AscendancyMarauder2Small1	AscendancyMarauder2Notable1	-16868	9580
-e	AscendancyMarauder2Small2_	AscendancyMarauder2Notable2	-16868	9580
-e	AscendancyMarauder2Small3	AscendancyMarauder2Notable3	-16868	9580
-e	AscendancyMarauder2Small4	AscendancyMarauder2Notable4	-16868	9580
-e	AscendancyMarauder2Small5	AscendancyMarauder2Notable5	-16868	9580
-e	AscendancyMarauder2Small6	AscendancyMarauder2Notable6	-16868	9580
-e	AscendancyMarauder2Small7	AscendancyMarauder2Notable7	-16868	9580
-e	AscendancyMarauder2Small8	AscendancyMarauder2Notable8	-16868	9580
 e	AscendancyMarauder2Start	AscendancyMarauder2Small1	-16868	9580
 e	AscendancyMarauder2Start	AscendancyMarauder2Small3
 e	AscendancyMarauder2Start	AscendancyMarauder2Small4
 e	AscendancyMarauder2Start	AscendancyMarauder2Small5
 e	AscendancyMarauder2Start	AscendancyMarauder2Small6	-16868	9580
-e	AscendancyMarauder3Notable1	AscendancyMarauder3Small2	-14545	9493
-e	AscendancyMarauder3Notable5	AscendancyMarauder3Small3	-14545	9493
-e	AscendancyMarauder3Notable7	AscendancyMarauder3Small8	-14545	9493
-e	AscendancyMarauder3Small1	AscendancyMarauder3Notable1	-14545	9493
-e	AscendancyMarauder3Small2	AscendancyMarauder3Notable2	-14545	9493
-e	AscendancyMarauder3Small3	AscendancyMarauder3Notable3	-14545	9493
-e	AscendancyMarauder3Small4	AscendancyMarauder3Notable4	-14545	9493
-e	AscendancyMarauder3Small5	AscendancyMarauder3Notable5	-14545	9493
-e	AscendancyMarauder3Small6	AscendancyMarauder3Notable6	-14545	9493
-e	AscendancyMarauder3Small7	AscendancyMarauder3Notable7	-14545	9493
-e	AscendancyMarauder3Small8	AscendancyMarauder3Notable8	-14545	9493
 e	AscendancyMarauder3Start_	AscendancyMarauder3Small1	-14545	9493
 e	AscendancyMarauder3Start_	AscendancyMarauder3Small4
 e	AscendancyMarauder3Start_	AscendancyMarauder3Small5
@@ -2271,17 +2212,6 @@ e	AscendancyShadow2Start	AscendancyShadow2Small3	11431	-8325
 e	AscendancyShadow2Start	AscendancyShadow2Small5_
 e	AscendancyShadow2Start	AscendancyShadow2Small6	11473	-8259
 e	AscendancyShadow2Start	AscendancyShadow2Small8
-e	AscendancyShadow3Notable1	AscendancyShadow3Small2	14370	-8539
-e	AscendancyShadow3Notable5	AscendancyShadow3Small6__	14370	-8539
-e	AscendancyShadow3Notable7	AscendancyShadow3Small8	14370	-8539
-e	AscendancyShadow3Small1	AscendancyShadow3Notable1	14370	-8539
-e	AscendancyShadow3Small2	AscendancyShadow3Notable2	14370	-8539
-e	AscendancyShadow3Small3	AscendancyShadow3Notable3	14370	-8539
-e	AscendancyShadow3Small4	AscendancyShadow3Notable4
-e	AscendancyShadow3Small5_	AscendancyShadow3Notable5	14370	-8539
-e	AscendancyShadow3Small6__	AscendancyShadow3Notable6_	14370	-8539
-e	AscendancyShadow3Small7	AscendancyShadow3Notable7	14370	-8539
-e	AscendancyShadow3Small8	AscendancyShadow3Notable8	14370	-8539
 e	AscendancyShadow3Start	AscendancyShadow3Small1	14370	-8539
 e	AscendancyShadow3Start	AscendancyShadow3Small3
 e	AscendancyShadow3Start	AscendancyShadow3Small4
@@ -2345,48 +2275,16 @@ e	AscendancySorceress3Start	AscendancySorceress3Small1	-2288	-14481
 e	AscendancySorceress3Start	AscendancySorceress3Small4	-1620	-15823
 e	AscendancySorceress3Start	AscendancySorceress3Small5	-3681	-15823
 e	AscendancySorceress3Start	AscendancySorceress3Small6_	-3012	-14481
-e	AscendancyTemplar1Notable1	AscendancyTemplar1Small2	-22257	-6513
-e	AscendancyTemplar1Notable3	AscendancyTemplar1Small4_	-22257	-6513
-e	AscendancyTemplar1Notable7	AscendancyTemplar1Small8	-22257	-6513
-e	AscendancyTemplar1Small1	AscendancyTemplar1Notable1	-22257	-6513
-e	AscendancyTemplar1Small2	AscendancyTemplar1Notable2	-22257	-6513
-e	AscendancyTemplar1Small3_	AscendancyTemplar1Notable5
-e	AscendancyTemplar1Small4_	AscendancyTemplar1Notable4	-22257	-6513
-e	AscendancyTemplar1Small5	AscendancyTemplar1Notable3	-22257	-6513
-e	AscendancyTemplar1Small6	AscendancyTemplar1Notable6	-22257	-6513
-e	AscendancyTemplar1Small7	AscendancyTemplar1Notable7	-22257	-6513
-e	AscendancyTemplar1Small8	AscendancyTemplar1Notable8_	-22257	-6513
 e	AscendancyTemplar1Start	AscendancyTemplar1Small1	-22257	-6513
 e	AscendancyTemplar1Start	AscendancyTemplar1Small3_
 e	AscendancyTemplar1Start	AscendancyTemplar1Small5
 e	AscendancyTemplar1Start	AscendancyTemplar1Small6
 e	AscendancyTemplar1Start	AscendancyTemplar1Small7	-22257	-6513
-e	AscendancyTemplar2Notable1	AscendancyTemplar2Small2	-19756	-6783
-e	AscendancyTemplar2Notable3	AscendancyTemplar2Small4	-19756	-6783
-e	AscendancyTemplar2Notable3	AscendancyTemplar2Small5
-e	AscendancyTemplar2Small1	AscendancyTemplar2Notable1	-19756	-6783
-e	AscendancyTemplar2Small2	AscendancyTemplar2Notable2	-19756	-6783
-e	AscendancyTemplar2Small3	AscendancyTemplar2Notable3	-19756	-6783
-e	AscendancyTemplar2Small4	AscendancyTemplar2Notable4	-19756	-6783
-e	AscendancyTemplar2Small5	AscendancyTemplar2Notable5	-19756	-6783
-e	AscendancyTemplar2Small6	AscendancyTemplar2Notable6
-e	AscendancyTemplar2Small7	AscendancyTemplar2Notable7
-e	AscendancyTemplar2Small8	AscendancyTemplar2Notable8
 e	AscendancyTemplar2Start	AscendancyTemplar2Small1	-19756	-6783
 e	AscendancyTemplar2Start	AscendancyTemplar2Small3	-19756	-6783
 e	AscendancyTemplar2Start	AscendancyTemplar2Small6
 e	AscendancyTemplar2Start	AscendancyTemplar2Small7
 e	AscendancyTemplar2Start	AscendancyTemplar2Small8
-e	AscendancyTemplar3Notable3	AscendancyTemplar3Small4__	-17313	-6714
-e	AscendancyTemplar3Notable5	AscendancyTemplar3Small6	-17313	-6714
-e	AscendancyTemplar3Small1__	AscendancyTemplar3Notable1	-17313	-6714
-e	AscendancyTemplar3Small2	AscendancyTemplar3Notable2	-17313	-6714
-e	AscendancyTemplar3Small3	AscendancyTemplar3Notable3
-e	AscendancyTemplar3Small4__	AscendancyTemplar3Notable4	-17313	-6714
-e	AscendancyTemplar3Small5	AscendancyTemplar3Notable5
-e	AscendancyTemplar3Small6	AscendancyTemplar3Notable6_	-17313	-6714
-e	AscendancyTemplar3Small7	AscendancyTemplar3Notable7
-e	AscendancyTemplar3Small8	AscendancyTemplar3Notable8
 e	AscendancyTemplar3Start	AscendancyTemplar3Small1__	-17313	-6714
 e	AscendancyTemplar3Start	AscendancyTemplar3Small2	-17313	-6714
 e	AscendancyTemplar3Start	AscendancyTemplar3Small3
@@ -2479,7 +2377,6 @@ e	AscendancyWitch2Notable6	AscendancyWitch2Small2	2531	-18237
 e	AscendancyWitch2Notable7	AscendancyWitch2Small8	2123	-18371
 e	AscendancyWitch2Notable9	AscendancyWitch2Small10	1575	-18770
 e	AscendancyWitch2Small1	AscendancyWitch2Notable2_	2688	-17191
-e	AscendancyWitch2Small10	AscendancyWitch2Notable10	3195	-18107
 e	AscendancyWitch2Small2	AscendancyWitch2Notable1	2708	-18416
 e	AscendancyWitch2Small4_	AscendancyWitch2Notable4	2443	-17616
 e	AscendancyWitch2Small5	AscendancyWitch2Notable5	2197	-17191
@@ -9230,14 +9127,6 @@ n	AscendancyDruid2Small6	-18772	-2891		Druid2	Maximum Rage	Maximaler Rausch	102,
 n	AscendancyDruid2Small7	-20056	-2934		Druid2	Flask Recovery	Fläschchen-Wiederherstellung	102,136,34	20% increased Life and Mana Recovery from Flasks	20% erhöhte Lebens- und Manawiederherstellung von Fläschchen
 n	AscendancyDruid2Small8	-19752	-2501		Druid2	Defences	Defensiven	102,136,34	10% increased Armour, Evasion and Energy Shield	10% erhöhte Rüstung, Ausweichwert und Energieschild
 n	AscendancyDruid2Start	-20480	-3530	a	Druid2	Shaman	Schamane	588,1154,49		
-n	AscendancyDruid3Notable1	-17634	-2463	n	Druid3	[DNT-UNUSED] Druid3Notable1		490,1252,49		
-n	AscendancyDruid3Notable2	-17219	-2508	n	Druid3	[DNT-UNUSED] Druid3Notable2		490,1252,49		
-n	AscendancyDruid3Notable3	-16585	-2508	n	Druid3	[DNT-UNUSED] Druid3Notable3		490,1252,49		
-n	AscendancyDruid3Notable4	-17119	-3011	n	Druid3	[DNT-UNUSED] Druid3Notable4		490,1252,49		
-n	AscendancyDruid3Notable5	-16684	-2760	n	Druid3	[DNT-UNUSED] Druid3Notable5		490,1252,49		
-n	AscendancyDruid3Notable6	-16816	-3371	n	Druid3	[DNT-UNUSED] Druid3Notable6		490,1252,49		
-n	AscendancyDruid3Notable7	-16409	-2886	n	Druid3	[DNT-UNUSED] Druid3Notable7		490,1252,49		
-n	AscendancyDruid3Notable8	-16902	-3732	n	Druid3	[DNT-UNUSED] Druid3Notable8		490,1252,49		
 n	AscendancyDruid3Small1	-17748	-2886		Druid3			490,1252,49		
 n	AscendancyDruid3Small2	-17393	-2929		Druid3			490,1252,49		
 n	AscendancyDruid3Small3	-16859	-2394		Druid3			490,1252,49		
@@ -9246,7 +9135,6 @@ n	AscendancyDruid3Small5_	-16902	-2886		Druid3			490,1252,49
 n	AscendancyDruid3Small6	-17148	-3313		Druid3			490,1252,49		
 n	AscendancyDruid3Small7	-16524	-3202		Druid3			490,1252,49		
 n	AscendancyDruid3Small8	-17325	-3618		Druid3			490,1252,49		
-n	AscendancyDruid3Start	-17634	-3309	a	Druid3	[DNT] Unused	Wildherz	588,1154,49		
 n	AscendancyDuelist1BlankNotable1	818	15336	n	Duelist1	Warband: Introduction	Kriegstruppe: Einführung	980,762,49	Select a Warband to reveal new Passive Skills	Wählt eine Kriegshorde aus, um neue passive Fertigkeiten zu enthüllen
 n	AscendancyDuelist1BlankNotable2_	485	15336	n	Duelist1	Warband: Training	Kriegstruppe: Ausbildung	980,762,49	Select a Warband to reveal new Passive Skills	Wählt eine Kriegshorde aus, um neue passive Fertigkeiten zu enthüllen
 n	AscendancyDuelist1BlankNotable3	649	15336	n	Duelist1	Warband: Fighting	Kriegstruppe: Gefecht	980,762,49	Select a Warband to reveal new Passive Skills	Wählt eine Kriegshorde aus, um neue passive Fertigkeiten zu enthüllen
@@ -9300,14 +9188,6 @@ n	AscendancyDuelist2Small6	-941	18524		Duelist2	Banner Duration	Banner-Dauer	816
 n	AscendancyDuelist2Small7_	-681	18288		Duelist2	Armour and Evasion	Rüstung und Ausweichen	816,68,34	15% increased Armour and Evasion Rating	15% erhöhter Rüstungs- und Ausweichwert
 n	AscendancyDuelist2Small8	-269	16956		Duelist2	Armour and Evasion	Rüstung und Ausweichen	816,68,34	15% increased Armour and Evasion Rating	15% erhöhter Rüstungs- und Ausweichwert
 n	AscendancyDuelist2Start	-101	19260	a	Duelist2	Knight	Ritter	588,1154,49		
-n	AscendancyDuelist3Notable1	1581	18702	n	Duelist3	[DNT-UNUSED] Duelist3Notable1		441,1252,49		
-n	AscendancyDuelist3Notable2__	1581	17856	n	Duelist3	[DNT-UNUSED] Duelist3Notable2		441,1252,49		
-n	AscendancyDuelist3Notable3	1887	18526	n	Duelist3	[DNT-UNUSED] Duelist3Notable3		441,1252,49		
-n	AscendancyDuelist3Notable4	2146	18569	n	Duelist3	[DNT-UNUSED] Duelist3Notable4		441,1252,49		
-n	AscendancyDuelist3Notable5	2481	18569	n	Duelist3	[DNT-UNUSED] Duelist3Notable5		441,1252,49		
-n	AscendancyDuelist3Notable6	2741	18526	n	Duelist3	[DNT-UNUSED] Duelist3Notable6		441,1252,49		
-n	AscendancyDuelist3Notable7	3046	18702	n	Duelist3	[DNT-UNUSED] Duelist3Notable7		441,1252,49		
-n	AscendancyDuelist3Notable8	3080	17922	n	Duelist3	[DNT-UNUSED] Duelist3Notable8		441,1252,49		
 n	AscendancyDuelist3Small1	1891	19012		Duelist3			441,1252,49		
 n	AscendancyDuelist3Small2	1471	18353		Duelist3			441,1252,49		
 n	AscendancyDuelist3Small3	1888	18786		Duelist3			441,1252,49		
@@ -9373,14 +9253,6 @@ n	AscendancyHuntress3Small6	21814	7039		Huntress3	Physical Damage	Physischer Sch
 n	AscendancyHuntress3Small7	21304	6898		Huntress3	Movement Speed	Bewegungsgeschwindigkeit	918,102,34	3% increased Movement Speed	3% erhöhte Bewegungsgeschwindigkeit
 n	AscendancyHuntress3Small8	21669	7438		Huntress3	Movement Speed	Bewegungsgeschwindigkeit	918,102,34	3% increased Movement Speed	3% erhöhte Bewegungsgeschwindigkeit
 n	AscendancyHuntress3Start	21704	7971	a	Huntress3	Ritualist	Ritualistin	588,1154,49		
-n	AscendancyMarauder1Notable1_	-16424	7131	n	Marauder1	[DNT-UNUSED] Marauder1Notable1		392,1252,49		
-n	AscendancyMarauder1Notable2	-15692	6708	n	Marauder1	[DNT-UNUSED] Marauder1Notable2		392,1252,49		
-n	AscendancyMarauder1Notable3	-16119	7307	n	Marauder1	[DNT-UNUSED] Marauder1Notable3		392,1252,49		
-n	AscendancyMarauder1Notable4_	-15692	7219	n	Marauder1	[DNT-UNUSED] Marauder1Notable4		392,1252,49		
-n	AscendancyMarauder1Notable5_	-15692	7554	n	Marauder1	[DNT-UNUSED] Marauder1Notable5		392,1252,49		
-n	AscendancyMarauder1Notable6	-15265	7800	n	Marauder1	[DNT-UNUSED] Marauder1Notable6		392,1252,49		
-n	AscendancyMarauder1Notable7	-15692	8400	n	Marauder1	[DNT-UNUSED] Marauder1Notable7		392,1252,49		
-n	AscendancyMarauder1Notable8___	-14959	7977	n	Marauder1	[DNT-UNUSED] Marauder1Notable8		392,1252,49		
 n	AscendancyMarauder1Small1	-16538	7554		Marauder1			392,1252,49		
 n	AscendancyMarauder1Small2	-16115	6821		Marauder1			392,1252,49		
 n	AscendancyMarauder1Small3	-16183	7597		Marauder1			392,1252,49		
@@ -9390,14 +9262,6 @@ n	AscendancyMarauder1Small6	-15938	7981		Marauder1			392,1252,49
 n	AscendancyMarauder1Small7	-16115	8287		Marauder1			392,1252,49		
 n	AscendancyMarauder1Small8	-15269	8287		Marauder1			392,1252,49		
 n	AscendancyMarauder1Start	-16424	7977	a	Marauder1	Warlord	Kriegsfürst	588,1154,49		
-n	AscendancyMarauder2Notable1	-17601	9157	n	Marauder2	[DNT-UNUSED] Marauder2Notable1		392,1252,49		
-n	AscendancyMarauder2Notable2	-16868	8734	n	Marauder2	[DNT-UNUSED] Marauder2Notable2		392,1252,49		
-n	AscendancyMarauder2Notable3	-17036	9290	n	Marauder2	[DNT-UNUSED] Marauder2Notable3		392,1252,49		
-n	AscendancyMarauder2Notable4	-16691	9402	n	Marauder2	[DNT-UNUSED] Marauder2Notable4		392,1252,49		
-n	AscendancyMarauder2Notable5	-16578	9747	n	Marauder2	[DNT-UNUSED] Marauder2Notable5		392,1252,49		
-n	AscendancyMarauder2Notable6	-16868	10426	n	Marauder2	[DNT-UNUSED] Marauder2Notable6		392,1252,49		
-n	AscendancyMarauder2Notable7	-16206	9580	n	Marauder2	[DNT-UNUSED] Marauder2Notable7		392,1252,49		
-n	AscendancyMarauder2Notable8	-16051	9361	n	Marauder2	[DNT-UNUSED] Marauder2Notable8		392,1252,49		
 n	AscendancyMarauder2Small1	-17714	9580		Marauder2			392,1252,49		
 n	AscendancyMarauder2Small2_	-17291	8847		Marauder2			392,1252,49		
 n	AscendancyMarauder2Small3	-17203	9580		Marauder2			392,1252,49		
@@ -9407,14 +9271,6 @@ n	AscendancyMarauder2Small6	-17291	10313		Marauder2			392,1252,49
 n	AscendancyMarauder2Small7	-16537	10153		Marauder2			392,1252,49		
 n	AscendancyMarauder2Small8	-16270	10178		Marauder2			392,1252,49		
 n	AscendancyMarauder2Start	-17601	10003	a	Marauder2	Berserker		588,1154,49		
-n	AscendancyMarauder3Notable1	-15277	9070	n	Marauder3	[DNT-UNUSED] Marauder3Notable1		392,1252,49		
-n	AscendancyMarauder3Notable2	-14545	8647	n	Marauder3	[DNT-UNUSED] Marauder3Notable2		392,1252,49		
-n	AscendancyMarauder3Notable3	-14376	9030	n	Marauder3	[DNT-UNUSED] Marauder3Notable3		392,1252,49		
-n	AscendancyMarauder3Notable4	-15167	9267	n	Marauder3	[DNT-UNUSED] Marauder3Notable4		392,1252,49		
-n	AscendancyMarauder3Notable5	-14992	9285	n	Marauder3	[DNT-UNUSED] Marauder3Notable5		392,1252,49		
-n	AscendancyMarauder3Notable6	-14545	9986	n	Marauder3	[DNT-UNUSED] Marauder3Notable6		392,1252,49		
-n	AscendancyMarauder3Notable7	-14545	10339	n	Marauder3	[DNT-UNUSED] Marauder3Notable7		392,1252,49		
-n	AscendancyMarauder3Notable8	-13812	9916	n	Marauder3	[DNT-UNUSED] Marauder3Notable8		392,1252,49		
 n	AscendancyMarauder3Small1	-15388	9567		Marauder3			392,1252,49		
 n	AscendancyMarauder3Small2	-14968	8761		Marauder3			392,1252,49		
 n	AscendancyMarauder3Small3	-14791	9066		Marauder3			392,1252,49		
@@ -9556,10 +9412,10 @@ n	AscendancyRanger1Small8	15287	5031		Ranger1	Projectile Damage	Projektilschaden
 n	AscendancyRanger1Start	15624	5478	a	Ranger1	Deadeye	Scharfschützin	588,1154,49		
 n	AscendancyRanger2Notable1	13045	7749	n	Ranger2			245,1252,49	Intelligence can satisfy Dexterity Requirements of Items and Gems\n+10 to maximum Mana per 50 Item Evasion on Equipped Armour Items	Intelligenz kann Geschick-Anforderungen von Gegenständen und Gemmen erfüllen\n+10 zu maximalem Mana pro 50 Gegenstand-Ausweichwert auf ausgerüsteten Rüstungsgegenständen
 n	AscendancyRanger2Notable2	12501	7101	n	Ranger2			245,1252,49	All Damage is taken from Mana before Life while on Low Life\nMana that would be lost by taking Damage is instead Reserved\nuntil you take no Damage to Mana for 8 seconds	Sämtlicher Schaden wird bei niedrigem Leben zuerst vom Mana statt vom Leben abgezogen\nMana, das durch erlitten Schaden verloren gehen würde, wird stattdessen reserviert,\nbis Ihr 8 Sekunden keinen Schaden auf das Mana erleidet
-n	AscendancyRanger2Notable3_	13051	7358	n	Ranger2			245,1252,49	Increases and Reductions to Spell damage also apply to Attacks\nIncreases and Reductions to Cast Speed also apply to Attack Speed\nGrants Skill: [DNT] Manaforged Invocation	Erhöhungen und Verringerungen von Zauberschaden gelten auch für Angriffe\nErhöhungen und Verringerungen der Zaubergeschwindigkeit gelten auch für die Angriffsgeschwindigkeit\nGewährt Fertigkeit: [DNT] Manaforged Invocation
-n	AscendancyRanger2Notable4	13334	6954	n	Ranger2			245,1252,49	DNT-UNUSED Become Imbued for 4 seconds when you use or Trigger an Elemental Skill, Gaining 10% of damage as Extra Damage of the Skill's Element\nGrants Skill: [DNT] Imbued Attacks	DNT-UNUSED Become Imbued for 4 seconds when you use or Trigger an Elemental Skill, Gaining 10% of damage as Extra Damage of the Skill's Element\nGewährt Fertigkeit: [DNT] Imbued Attacks
-n	AscendancyRanger2Notable5	13334	6703	n	Ranger2			245,1252,49	Grants Skill: [DNT] Spiritrealm Infusions	Gewährt Fertigkeit: [DNT] Spiritrealm Infusions
-n	AscendancyRanger2Notable6	13820	6869	n	Ranger2			245,1252,49	DNT-UNUSED Evasion Rating also applies a chance to Avoid Upfront Mana Costs\nDNT-UNUSED Deflection Rating also applies a chance to partially Avoid Upfront Mana Costs\nModifiers to the amount of damage Deflected from Hits also apply to the amount of Upfront Mana Costs partially Avoided	
+n	AscendancyRanger2Notable3_	13051	7358	n	Ranger2			245,1252,49		
+n	AscendancyRanger2Notable4	13334	6954	n	Ranger2			245,1252,49		
+n	AscendancyRanger2Notable5	13334	6703	n	Ranger2			245,1252,49		
+n	AscendancyRanger2Notable6	13820	6869	n	Ranger2			245,1252,49		
 n	AscendancyRanger2Notable7	14167	6808	n	Ranger2			245,1252,49		
 n	AscendancyRanger2Notable8	13553	6137	n	Ranger2			245,1252,49		
 n	AscendancyRanger2Small1	13553	7772		Ranger2			245,1252,49		
@@ -9627,14 +9483,6 @@ n	AscendancyShadow2Small7	10942	-9548		Shadow2	Shade Life	Schattenleben	680,68,3
 n	AscendancyShadow2Small8	11684	-9387		Shadow2	Detonator Area	Detonationsbreich	680,68,34	Detonator skills have 10% increased Area of Effect	Detonations-Fertigkeiten haben 10% vergrößerten Wirkungsbereich
 n	AscendancyShadow2Small9	11757	-7030		Shadow2	Runic Ward	Runenschutz	680,68,34	5% increased maximum Runic Ward	5% erhöhter maximaler Runenschutz
 n	AscendancyShadow2Start	12568	-9019	a	Shadow2	Infiltrator	Spion	588,1154,49		
-n	AscendancyShadow3Notable1	14151	-9357	n	Shadow3	[DNT-UNUSED] Shadow3Notable1		343,1252,49		
-n	AscendancyShadow3Notable2	13524	-8539	n	Shadow3	[DNT-UNUSED] Shadow3Notable2		343,1252,49		
-n	AscendancyShadow3Notable3	14124	-8966	n	Shadow3	[DNT-UNUSED] Shadow3Notable3		343,1252,49		
-n	AscendancyShadow3Notable4	14412	-8696	n	Shadow3	[DNT-UNUSED] Shadow3Notable4		343,1252,49		
-n	AscendancyShadow3Notable5	14847	-8412	n	Shadow3	[DNT-UNUSED] Shadow3Notable5		343,1252,49		
-n	AscendancyShadow3Notable6_	14124	-8112	n	Shadow3	[DNT-UNUSED] Shadow3Notable6		343,1252,49		
-n	AscendancyShadow3Notable7	15204	-8392	n	Shadow3	[DNT-UNUSED] Shadow3Notable7		343,1252,49		
-n	AscendancyShadow3Notable8	14444	-7697	n	Shadow3	[DNT-UNUSED] Shadow3Notable8		343,1252,49		
 n	AscendancyShadow3Small1	14660	-9334		Shadow3			343,1252,49		
 n	AscendancyShadow3Small2	13772	-9138		Shadow3			343,1252,49		
 n	AscendancyShadow3Small3	14456	-9025		Shadow3			343,1252,49		
@@ -9704,14 +9552,6 @@ n	AscendancySorceress3Small4	-2404	-15080		Sorceress3	Cast Speed	Zaubergeschwind
 n	AscendancySorceress3Small5	-2897	-15080		Sorceress3	Mana		918,34,34	3% increased maximum Mana	3% erhöhtes maximales Mana
 n	AscendancySorceress3Small6_	-2213	-15208		Sorceress3	Area of Effect	Wirkungsbereich	918,34,34	8% increased Area of Effect	8% vergrößerter Wirkungsbereich
 n	AscendancySorceress3Start	-2650	-15499	a	Sorceress3	Disciple of Varashta	Jüngerin von Varashta	588,1154,49		
-n	AscendancyTemplar1Notable1	-22990	-6090	n	Templar1	[DNT-UNUSED] Templar1Notable1		490,1252,49		
-n	AscendancyTemplar1Notable2	-22257	-5667	n	Templar1	[DNT-UNUSED] Templar1Notable2		490,1252,49		
-n	AscendancyTemplar1Notable3	-22742	-6428	n	Templar1	[DNT-UNUSED] Templar1Notable3		490,1252,49		
-n	AscendancyTemplar1Notable4	-22171	-6028	n	Templar1	[DNT-UNUSED] Templar1Notable4		490,1252,49		
-n	AscendancyTemplar1Notable5	-22382	-6731	n	Templar1	[DNT-UNUSED] Templar1Notable5		490,1252,49		
-n	AscendancyTemplar1Notable6	-22879	-6287	n	Templar1	[DNT-UNUSED] Templar1Notable6		490,1252,49		
-n	AscendancyTemplar1Notable7	-22476	-7331	n	Templar1	[DNT-UNUSED] Templar1Notable7		490,1252,49		
-n	AscendancyTemplar1Notable8_	-21834	-7246	n	Templar1	[DNT-UNUSED] Templar1Notable8		490,1252,49		
 n	AscendancyTemplar1Small1	-23103	-6513		Templar1			490,1252,49		
 n	AscendancyTemplar1Small2	-22680	-5781		Templar1			490,1252,49		
 n	AscendancyTemplar1Small3_	-22465	-6960		Templar1			490,1252,49		
@@ -9721,14 +9561,6 @@ n	AscendancyTemplar1Small6	-22896	-6685		Templar1			490,1252,49
 n	AscendancyTemplar1Small7	-22801	-7162		Templar1			490,1252,49		
 n	AscendancyTemplar1Small8	-22183	-7356		Templar1			490,1252,49		
 n	AscendancyTemplar1Start	-22990	-6936	a	Templar1	Inquisitor		588,1154,49		
-n	AscendancyTemplar2Notable1	-20523	-6426	n	Templar2	[DNT-UNUSED] Templar2Notable1		490,1252,49		
-n	AscendancyTemplar2Notable2	-19756	-5937	n	Templar2	[DNT-UNUSED] Templar2Notable2		490,1252,49		
-n	AscendancyTemplar2Notable3	-19975	-7600	n	Templar2	[DNT-UNUSED] Templar2Notable3		490,1252,49		
-n	AscendancyTemplar2Notable4	-19271	-7476	n	Templar2	[DNT-UNUSED] Templar2Notable4		490,1252,49		
-n	AscendancyTemplar2Notable5	-19510	-7210	n	Templar2	[DNT-UNUSED] Templar2Notable5		490,1252,49		
-n	AscendancyTemplar2Notable6	-20183	-6537	n	Templar2	[DNT-UNUSED] Templar2Notable6		490,1252,49		
-n	AscendancyTemplar2Notable7	-19973	-6658	n	Templar2	[DNT-UNUSED] Templar2Notable7		490,1252,49		
-n	AscendancyTemplar2Notable8	-19821	-7026	n	Templar2	[DNT-UNUSED] Templar2Notable8		490,1252,49		
 n	AscendancyTemplar2Small1	-20599	-6857		Templar2			490,1252,49		
 n	AscendancyTemplar2Small2	-20179	-6051		Templar2			490,1252,49		
 n	AscendancyTemplar2Small3	-20300	-7431		Templar2			490,1252,49		
@@ -9738,14 +9570,6 @@ n	AscendancyTemplar2Small6	-20418	-6783		Templar2			490,1252,49
 n	AscendancyTemplar2Small7	-20242	-6869		Templar2			490,1252,49		
 n	AscendancyTemplar2Small8	-20105	-7132		Templar2			490,1252,49		
 n	AscendancyTemplar2Start	-20489	-7206	a	Templar2	Heretic	Ketzer	588,1154,49		
-n	AscendancyTemplar3Notable1	-18108	-6425	n	Templar3	[DNT-UNUSED] Templar3Notable1		490,1252,49		
-n	AscendancyTemplar3Notable2	-17387	-7557	n	Templar3	[DNT-UNUSED] Templar3Notable2		490,1252,49		
-n	AscendancyTemplar3Notable3	-17740	-6468	n	Templar3	[DNT-UNUSED] Templar3Notable3		490,1252,49		
-n	AscendancyTemplar3Notable4	-17313	-6221	n	Templar3	[DNT-UNUSED] Templar3Notable4		490,1252,49		
-n	AscendancyTemplar3Notable5	-17270	-7205	n	Templar3	[DNT-UNUSED] Templar3Notable5		490,1252,49		
-n	AscendancyTemplar3Notable6_	-16828	-6800	n	Templar3	[DNT-UNUSED] Templar3Notable6		490,1252,49		
-n	AscendancyTemplar3Notable7	-17453	-6633	n	Templar3	[DNT-UNUSED] Templar3Notable7		490,1252,49		
-n	AscendancyTemplar3Notable8	-17271	-6871	n	Templar3	[DNT-UNUSED] Templar3Notable8		490,1252,49		
 n	AscendancyTemplar3Small1__	-18146	-6861		Templar3			490,1252,49		
 n	AscendancyTemplar3Small2	-17798	-7407		Templar3			490,1252,49		
 n	AscendancyTemplar3Small3	-17975	-6714		Templar3			490,1252,49		
@@ -9837,7 +9661,6 @@ n	AscendancyWitch1Small8	33	-18909		Witch1	Cooldown Recovery Rate	Abklingzeit-Ra
 n	AscendancyWitch1Small9	-32	-18665		Witch1	Mana		646,68,34	3% increased maximum Mana	3% erhöhtes maximales Mana
 n	AscendancyWitch1Start__	-311	-18954	a	Witch1	Infernalist	Infernalistin	588,1154,49		
 n	AscendancyWitch2Notable1	2199	-17186	n	Witch2	Sanguine Tides	Blutrote Gezeiten	0,419,49	Life Leech effects are not removed when Unreserved Life is Filled\nGrants Skill: Blood Reservoir	Lebensraub-Effekte dauern an, wenn das unreservierte Leben gefüllt ist\nGewährt Fertigkeit: Blutreserve
-n	AscendancyWitch2Notable10	2761	-17607	n	Witch2	[DNT] Risen Flesh				
 n	AscendancyWitch2Notable2_	1899	-18264	n	Witch2	Sunder the Flesh	Zerreißen des Fleisches	980,370,49	Base Critical Hit Chance for Spells is 15%	Kritische Basis-Trefferchance für Zauber beträgt 15%
 n	AscendancyWitch2Notable3	2443	-18462	n	Witch2	Sanguimancy	Blutige Magie	1029,370,49	Skills gain a Base Life Cost equal to Base Mana Cost\nGrants Skill: Life Remnants	Fertigkeiten erhalten Basislebenskosten in Höhe der Basismanakosten\nGewährt Fertigkeit: Lebens-Überreste
 n	AscendancyWitch2Notable4	2112	-18190	n	Witch2	Blood Barbs	Blutstacheln	882,370,49	Grants Skill: Exsanguinate	Gewährt Fertigkeit: Ausbluten
@@ -12281,66 +12104,66 @@ n	jagged_ground3	-6923	7048			Jagged Ground Effect	Wirkung zerklüfteten Bodens	
 n	jagged_ground4	-6465	6926			Jagged Ground Effect	Wirkung zerklüfteten Bodens	196,272,49	15% increased Magnitude of Jagged Ground you create	15% erhöhte Magnitude von zerklüftetem Boden, den Ihr erzeugt
 n	jagged_ground5	-6599	6716			Jagged Ground Effect	Wirkung zerklüfteten Bodens	196,272,49	15% increased Magnitude of Jagged Ground you create	15% erhöhte Magnitude von zerklüftetem Boden, den Ihr erzeugt
 n	jagged_ground6	-6912	6800			Jagged Ground Duration	Dauer zerklüfteten Bodens	196,272,49	10% increased Jagged Ground Duration	10% verlängerte Dauer von zerklüftetem Boden
-n	jewel_slot1956	-10483	4699	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1957	11901	4875	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1958	6506	2312	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1959	6318	7224	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1960	4163	4013	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1961	9398	-7066	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1963	5582	1660	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1964	12118	2531	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1966	9134	2801	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1967	5653	3729	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1968	7447	9161	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1969	-10375	-5696	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1970	9764	6540	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1971	-10742	5794	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1972	1578	-11817	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1974	-3582	12378	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1975	2304	11632	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1976	0	-12114	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1977	-11114	-4131	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1978	-1497	-12392	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1979	4694	-11335	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1980	-1001	9425	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1981	1	12603	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1982	1825	9411	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1983	1959	7330	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1984	-3776	9199	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1985	1573	6185	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1986	-2013	5829	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1987	4561	10937	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1988	-9114	6798	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1989	-7310	9074	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1990	-7378	5455	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1991	-9015	2832	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1992	-6446	2111	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1993_	-4096	4703	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1994	-5514	1130	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1995	-5460	7335	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1996	6695	-6524	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1997	11273	-5467	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1998	10517	-2876	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot1999	6727	-8706	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot2000	-8665	-7160	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot2001	6633	-1173	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot2002_	10021	-1058	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot2003	4140	-3384	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot2004	4575	-4974	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot2005	7917	-3718	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot2006	1658	-6656	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot2007	3969	-8497	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot2008	1463	-9280	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot2009	-1760	-9511	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot2010_	-1026	-6816	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot2011	-2693	-7261	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot2012	-5726	-6753	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot2013	-4741	-4651	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot2014	-7765	-5891	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot2015	-9267	-2720	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot2016	-6542	-2195	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot2017	-8776	-546	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
-n	jewel_slot2018	-11140	-1602	j		[Jewel] Socket	[Jewel|Juwelen]fassung	980,762,49		
+n	jewel_slot1956	-10483	4699	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1957	11901	4875	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1958	6506	2312	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1959	6318	7224	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1960	4163	4013	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1961	9398	-7066	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1963	5582	1660	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1964	12118	2531	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1966	9134	2801	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1967	5653	3729	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1968	7447	9161	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1969	-10375	-5696	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1970	9764	6540	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1971	-10742	5794	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1972	1578	-11817	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1974	-3582	12378	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1975	2304	11632	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1976	0	-12114	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1977	-11114	-4131	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1978	-1497	-12392	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1979	4694	-11335	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1980	-1001	9425	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1981	1	12603	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1982	1825	9411	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1983	1959	7330	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1984	-3776	9199	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1985	1573	6185	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1986	-2013	5829	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1987	4561	10937	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1988	-9114	6798	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1989	-7310	9074	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1990	-7378	5455	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1991	-9015	2832	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1992	-6446	2111	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1993_	-4096	4703	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1994	-5514	1130	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1995	-5460	7335	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1996	6695	-6524	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1997	11273	-5467	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1998	10517	-2876	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot1999	6727	-8706	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot2000	-8665	-7160	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot2001	6633	-1173	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot2002_	10021	-1058	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot2003	4140	-3384	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot2004	4575	-4974	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot2005	7917	-3718	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot2006	1658	-6656	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot2007	3969	-8497	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot2008	1463	-9280	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot2009	-1760	-9511	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot2010_	-1026	-6816	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot2011	-2693	-7261	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot2012	-5726	-6753	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot2013	-4741	-4651	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot2014	-7765	-5891	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot2015	-9267	-2720	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot2016	-6542	-2195	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot2017	-8776	-546	j		Jewel Socket	Juwelenfassung	980,762,49		
+n	jewel_slot2018	-11140	-1602	j		Jewel Socket	Juwelenfassung	980,762,49		
 n	knockback1	6827	-2900			Knockback and Stun Buildup	Zurückstoßen und Betäubungsaufbau	782,34,34	10% increased Stun Buildup\n10% increased Knockback Distance	10% erhöhter Betäubungsaufbau\n10% erhöhte Rückstoßdistanz
 n	knockback18	6983	-2696	n		Forcewave	Kraftwelle	588,468,49	20% increased Physical Damage\n20% increased Stun Buildup\n20% increased Knockback Distance	20% erhöhter physischer Schaden\n20% erhöhter Betäubungsaufbau\n20% erhöhte Rückstoßdistanz
 n	knockback3	7124	-2939			Knockback and Stun Buildup	Zurückstoßen und Betäubungsaufbau	782,34,34	10% increased Stun Buildup\n10% increased Knockback Distance	10% erhöhter Betäubungsaufbau\n10% erhöhte Rückstoßdistanz
@@ -14303,11 +14126,11 @@ n	vampire6	-5471	9791			Physical Damage	Physischer Schaden	196,566,49	12% increa
 n	vampire7_	5039	10329			Skill Effect Duration	Fertigkeitseffektdauer	196,566,49	8% increased Skill Effect Duration	8% verlängerte Fertigkeitseffektdauer
 n	vampire8	5299	10576			Skill Effect Duration	Fertigkeitseffektdauer	196,566,49	8% increased Skill Effect Duration	8% verlängerte Fertigkeitseffektdauer
 n	vampire9_	5582	10260	n		Sanguine Rite	Blutritus	196,566,49	Gain 1 Satiated each second while standing on Blood Ground	Erhaltet jede Sekunde 1 Sättigung, während Ihr auf blutigem Boden steht
-n	voices_jewel_slot1	-1936	296	j		[SinisterJewelSockets|Sinister] [Jewel] Socket	[SinisterJewelSockets|Linksseitige] [Jewel|Juwelen]fassung	980,762,49		
-n	voices_jewel_slot2	-1939	141	j		[SinisterJewelSockets|Sinister] [Jewel] Socket	[SinisterJewelSockets|Linksseitige] [Jewel|Juwelen]fassung	980,762,49		
-n	voices_jewel_slot3__	-1939	-17	j		[SinisterJewelSockets|Sinister] [Jewel] Socket	[SinisterJewelSockets|Linksseitige] [Jewel|Juwelen]fassung	980,762,49		
-n	voices_jewel_slot4	-1940	-177	j		[SinisterJewelSockets|Sinister] [Jewel] Socket	[SinisterJewelSockets|Linksseitige] [Jewel|Juwelen]fassung	980,762,49		
-n	voices_jewel_slot5	-1941	-330	j		[SinisterJewelSockets|Sinister] [Jewel] Socket	[SinisterJewelSockets|Linksseitige] [Jewel|Juwelen]fassung	980,762,49		
+n	voices_jewel_slot1	-1936	296	j		Sinister Jewel Socket	Linksseitige Juwelenfassung	980,762,49		
+n	voices_jewel_slot2	-1939	141	j		Sinister Jewel Socket	Linksseitige Juwelenfassung	980,762,49		
+n	voices_jewel_slot3__	-1939	-17	j		Sinister Jewel Socket	Linksseitige Juwelenfassung	980,762,49		
+n	voices_jewel_slot4	-1940	-177	j		Sinister Jewel Socket	Linksseitige Juwelenfassung	980,762,49		
+n	voices_jewel_slot5	-1941	-330	j		Sinister Jewel Socket	Linksseitige Juwelenfassung	980,762,49		
 n	warcries1	-8272	-1655			Warcry Speed	Kriegsschrei-Geschwindigkeit	588,1056,49	16% increased Warcry Speed	16% erhöhte Kriegsschrei-Geschwindigkeit
 n	warcries10	-8485	4651			Warcry Damage	Schaden mit Kriegsschreien	588,1056,49	16% increased Damage with Warcries	16% erhöhter Schaden mit Kriegsschreien
 n	warcries11	-8439	4204	n		Cacophony	Kakophonie	588,1056,49	40% increased Damage with Warcries\nWarcry Skills have 25% increased Area of Effect	40% erhöhter Schaden mit Kriegsschreien\nKriegsschrei-Fertigkeiten haben 25% vergrößerten Wirkungsbereich

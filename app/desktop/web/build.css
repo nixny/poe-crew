@@ -32,7 +32,7 @@
 .b-info ul{margin:0;padding:0;list-style:none}
 .b-info li{padding:3px 0;line-height:1.4;font-size:var(--t-s);overflow-wrap:anywhere}
 .b-skills,.b-skills ul{margin:0;padding:0;list-style:none}
-.b-skills>li{display:grid;grid-template-columns:minmax(180px,1fr) minmax(0,2fr);gap:16px;padding:12px 0;border-top:1px solid var(--line);align-items:start}
+.b-skills>li{display:grid;grid-template-columns:minmax(216px,1fr) minmax(0,2fr);gap:16px;padding:12px 0;border-top:1px solid var(--line);align-items:start}
 .b-skills>li:first-child{border-top:0}
 .b-skill,.b-skills ul li{display:flex;gap:12px;align-items:center;min-width:0}
 .b-skills ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px 16px}

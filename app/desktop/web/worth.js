@@ -14,6 +14,11 @@ function worthOf(ex, rates, lang) {
   if (chaos > 0 && ex >= chaos) return worthNum(ex / chaos, lang) + ' Chaos';
   return worthNum(ex, lang) + ' Ex';
 }
+// itemWorth is worthOf for one item: an orb others are counted in is not worth "1" of itself.
+function itemWorth(x, n, lang) {
+  const { div = 0, chaos = 0 } = x, self = x.ex === div || x.ex === chaos;
+  return worthOf(x.ex * n, { div: x.ex === div ? 0 : div, chaos: self ? 0 : chaos }, lang);
+}
 // signedPct writes a change: +12.5 %; short: from 10 % on without the decimal.
 function signedPct(c, lang, short) {
   if (Math.abs(c) < 0.0005) c = 0;

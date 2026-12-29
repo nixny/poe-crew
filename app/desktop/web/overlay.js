@@ -552,8 +552,8 @@ function priceCard(e, card) {
   mk.appendChild(icon(KINDS.price.icon));
   if (x.name) ob.append(el('b', 'pn', x.name + (n > 1 ? ' ×' + n.toLocaleString(langNow === 'de' ? 'de-DE' : 'en-US') : '')));
   if (priced) {
-    ob.append(el('b', 'pw', worthOf(x.ex * n, x, langNow)));
-    const more = [n > 1 && t('overlay.price.each', { worth: worthOf(x.ex, x, langNow) }), x.thin && t('prices.thin')].filter(Boolean).join(' · ');
+    ob.append(el('b', 'pw', itemWorth(x, n, langNow)));
+    const more = [n > 1 && t('overlay.price.each', { worth: itemWorth(x, 1, langNow) }), x.thin && t('prices.thin')].filter(Boolean).join(' · ');
     if (more) ob.append(el('span', 'ps', more));
   } else ob.append(el('p', '', t('overlay.price.' + x.how)));
   card.append(mk, ob);
@@ -936,7 +936,7 @@ function drawMenu(m) {
   const val = { volume: v.volume + ' %', size: v.size + ' %', opacity: v.opacity + ' %',
     sounds: t(v.muted ? 'overlay.menu.off' : 'overlay.menu.on'), corner: { tr: '↗', tl: '↖', br: '↘', bl: '↙', tc: '↑', bc: '↓' }[v.corner] || '↗',
     build: head.level ? t('glance.level', { n: head.level }) : '', prices: head.div ? '1 Div = ' + worthNum(head.div, langNow) + ' Ex' : '',
-    item: head.item && head.item.ex > 0 ? worthOf(head.item.ex * (head.item.stack || 1), head.item, langNow) : '', settings: '' };
+    item: head.item && head.item.ex > 0 ? itemWorth(head.item, head.item.stack || 1, langNow) : '', settings: '' };
   const rows = MENU_ROWS.map((r, i) => {
     if (MENU_SET.includes(r) && m.fold !== 'settings') return [];
     const sign = GLANCE[r], open = !!sign && m.fold === r;

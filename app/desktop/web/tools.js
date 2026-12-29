@@ -192,8 +192,8 @@ function itemResult(x) {
   const known = tr ? tr.points.filter((p) => p !== null) : [];
   const worth = (p) => trendWorth(p, x, S.lang); // each day in the money of today, so the numbers fit the price
   return h('section', { class: 'card' }, top,
-    h('div', { class: 'wert' }, h('div', {}, h('p', { class: 'worth' }, worthOf(x.ex * x.stack, x, S.lang)),
-      x.stack > 1 ? h('p', { class: 'sub' }, t('item.each', { n: x.stack.toLocaleString(local()), worth: worthOf(x.ex, x, S.lang) })) : '',
+    h('div', { class: 'wert' }, h('div', {}, h('p', { class: 'worth' }, itemWorth(x, x.stack, S.lang)),
+      x.stack > 1 ? h('p', { class: 'sub' }, t('item.each', { n: x.stack.toLocaleString(local()), worth: itemWorth(x, 1, S.lang) })) : '',
       tr ? [h('p', { class: ('kurs ' + trendCls(tr.change)).trim() }, t(tr.in === 'ex' ? 'trend.in_ex' : 'trend.days', { change: signedPct(tr.change, S.lang, true), n: tr.points.length })),
         h('p', { class: 'sub' }, t('trend.range', { low: worth(Math.min(...known)), high: worth(Math.max(...known)) }))] : ''),
     tr ? trendView(x) : ''),

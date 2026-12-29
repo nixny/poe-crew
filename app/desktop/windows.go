@@ -424,6 +424,7 @@ func (a *app) menuKey(key string) bool {
 		case "defaults":
 			set.OverlayCorner, set.OverlaySize, set.OverlayOpacity, set.OverlayVolume = "", 0, 0, 0
 			set.OverlayMuted = false
+			sideLook(set)
 			stop()
 		case "dashboard": // without a crew or a server there is none yet: then the app window, where one is set up
 			m.Open = false

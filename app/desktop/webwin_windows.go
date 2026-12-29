@@ -277,6 +277,14 @@ func runWebWindow(kind, url, dataDir string) error {
 			waW, waH := uintptr(wa.right-wa.left), uintptr(wa.bottom-wa.top)
 			w, h = min(w, waW), min(h, waH)
 			x, y = uintptr(wa.left)+(waW-w)/2, uintptr(wa.top)+(waH-h)/2
+			// The tools' windows lie beside each other a little, so each can be seen: one step per tool, where there is room.
+			if i := strings.Index("prices item builds", strings.TrimPrefix(kind, toolKind)); strings.HasPrefix(kind, toolKind) && i > 0 {
+				d := px(32)
+				if i > 7 {
+					d *= 2
+				}
+				x, y = x+min(d, (waW-w)/2), y+min(d, (waH-h)/2)
+			}
 		}
 	}
 	hwnd, _, err := pCreateWindowExW.Call(exStyle, uintptr(unsafe.Pointer(cls)), uintptr(unsafe.Pointer(title)),

@@ -258,7 +258,7 @@ func main() {
 	for name, g := range en.Groups {
 		for _, p := range g.Passives {
 			n, ok := en.Passives[strconv.Itoa(p.Hash)]
-			if !ok || n.ID == "" || n.IconOnly || n.Name == "" && n.Ascendancy == "" {
+			if !ok || n.ID == "" || n.IconOnly || strings.Contains(n.Name, "DNT") || n.Name == "" && n.Ascendancy == "" {
 				continue
 			}
 			a := 2 * math.Pi * p.Pos / en.Per[p.Radius]
@@ -275,7 +275,8 @@ func main() {
 			case n.Notable:
 				kind = "n"
 			}
-			dn := de.Passives[strconv.Itoa(p.Hash)].Name
+			dn := tag.ReplaceAllString(de.Passives[strconv.Itoa(p.Hash)].Name, "$1")
+			n.Name = tag.ReplaceAllString(n.Name, "$1")
 			if dn == n.Name {
 				dn = ""
 			}
@@ -293,6 +294,9 @@ func main() {
 			}
 			if g := grants["en"][n.Grants].Name; g != "" {
 				more("Grants Skill: "+g, "Gewährt Fertigkeit: "+grants["de"][n.Grants].Name)
+			}
+			if strings.Contains(does, "DNT") { // not in the game
+				does, tut = "", ""
 			}
 			if tut == does {
 				tut = ""

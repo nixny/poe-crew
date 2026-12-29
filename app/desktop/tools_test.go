@@ -263,6 +263,11 @@ func TestSideBuild(t *testing.T) {
 	if err != nil || !set.OverlayMuted || !set.Onboarded || set.Server != "" || set.Solo || set.OverlayCorner != "tl" || defaultHotkeys()["show"] == "Shift+F8" || assetName() != "" || sidePort(47821) == 47821 {
 		t.Errorf("%+v %v", set, err)
 	}
+	a := testApp(t) // the menu's "all to default" keeps it silent and in its corner
+	a.menu = overlayMenu{Open: true, Fold: "settings", Row: slices.Index(menuRows, "defaults")}
+	if a.menuKey("enter"); !a.set.OverlayMuted || a.set.OverlayCorner != "tl" {
+		t.Errorf("%v %q", a.set.OverlayMuted, a.set.OverlayCorner)
+	}
 	set.Lang = "en"
 	if err := set.Save(p); err != nil {
 		t.Fatal(err)
@@ -411,8 +416,9 @@ func TestTrendWords(t *testing.T) {
 	out, err := exec.Command(node, "-e", string(js)+`
 const div = { trend: { in: 'div' }, div: 400, chaos: 20 }, quiet = { trend: { in: 'div' } }, ex = { trend: { in: 'ex' }, div: 400 };
 console.log([trendWorth(2, div, 'en'), trendWorth(0.5, div, 'en'), trendWorth(0.5, quiet, 'de'), trendWorth(380, ex, 'en'),
-  signedPct(0.5108, 'de', true), signedPct(-0.0839, 'de', true), signedPct(0.1234, 'en'), signedPct(0.0001, 'en')].join('|'));`).CombinedOutput()
-	if want := "2 Div|10 Chaos|0,5 Div|380 Ex|+51 %|−8,4 %|+12.3 %|±0 %"; err != nil || strings.TrimSpace(string(out)) != want {
+  signedPct(0.5108, 'de', true), signedPct(-0.0839, 'de', true), signedPct(0.1234, 'en'), signedPct(0.0001, 'en'),
+  itemWorth({ ex: 20, div: 400, chaos: 20 }, 2, 'en'), itemWorth({ ex: 400, div: 400, chaos: 20 }, 1, 'en'), itemWorth({ ex: 40, div: 400, chaos: 20 }, 1, 'en')].join('|'));`).CombinedOutput()
+	if want := "2 Div|10 Chaos|0,5 Div|380 Ex|+51 %|−8,4 %|+12.3 %|±0 %|40 Ex|400 Ex|2 Chaos"; err != nil || strings.TrimSpace(string(out)) != want {
 		t.Errorf("%s %v\nwant %s", out, err, want)
 	}
 }
@@ -808,6 +814,9 @@ func TestBuildArt(t *testing.T) {
 	for _, n := range nodes {
 		if p := n[6].([]int); len(p) != 0 && (len(p) != 3 || p[0]+p[2] > 1127 || p[1]+p[2] > 1606) {
 			t.Errorf("%v lies outside the sheet", n)
+		}
+		if name := n[4].(string); strings.ContainsAny(name, "[|") {
+			t.Errorf("raw name in %v", n)
 		}
 		if does := n[7].(string); strings.Contains(does, "@") || strings.Contains(does, "{") || strings.Contains(does, "[") {
 			t.Errorf("raw text in %v", n)
