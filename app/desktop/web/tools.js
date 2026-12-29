@@ -237,7 +237,7 @@ function itemResult(x) {
 function itemWay() {
   const step = (sign, name, text) => h('li', {}, h('span', { class: 'wt' }, sign), h('b', {}, name), h('small', {}, text));
   return h('section', { class: 'card buehne' }, h('ol', { class: 'wege' },
-    step(h('kbd', {}, t('item.copy_key')), t('item.way1'), t('item.way1_text')), step(h('kbd', {}, keyLabel(I.key) || '–'), t('item.way2'), t('item.way2_text')),
+    step(h('kbd', {}, t('item.copy_key')), t('item.way1'), t('item.way1_text')), step(h('kbd', {}, keyLabel(I.key).replace(/ /g, '\u00a0').replace(/\+/g, '+\u200b') || '–'), t('item.way2'), t('item.way2_text')),
     step(ic('muenzen'), t('item.way3'), t(I.overlay ? 'item.step3' : 'item.step3_off'))), S.mac ? h('p', { class: 'hlp' }, t('item.mac')) : '');
 }
 
