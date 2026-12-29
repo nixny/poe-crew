@@ -342,7 +342,7 @@ func (a *app) handleBuild(w http.ResponseWriter, r *http.Request) any {
 		return map[string]string{"error": "build.invalid"}
 	}
 	a.mu.Lock()
-	if last := filepath.Base(path); a.set.BuildOpen != last { // the overlay's menu shows this one (glance.go)
+	if last := filepath.Base(path); a.set.BuildOpen != last && r.URL.Query().Get("peek") == "" { // the overlay's menu shows this one (glance.go)
 		a.set.BuildOpen = last
 		a.save()
 	}

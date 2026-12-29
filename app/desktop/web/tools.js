@@ -196,6 +196,12 @@ async function loadItem() {
   drawItem();
 }
 
+// The example is a text as the game copies it, for everyone who wants to see an answer before playing.
+function sampleItem() {
+  document.getElementById('itemtext').value = t('item.sample');
+  checkItem();
+}
+
 async function checkItem() {
   const field = document.getElementById('itemtext');
   I.text = field.value;
@@ -244,7 +250,7 @@ function itemWay() {
 function drawItem() {
   draw(head(t('item.lead'), false, I.last ? h('div', { class: 'tasten' }, h('kbd', {}, t('item.copy_key')), ic('pfeil', 's'), h('kbd', {}, keyLabel(I.key) || '–')) : ''),
     I.last ? itemResult(I.last) : itemWay(),
-    h('section', { class: 'card einf' }, h('p', { class: 'ch' }, ic('kopie', 's'), t('item.paste')), h('div', { class: 'tbar' },
+    h('section', { class: 'card einf' }, h('p', { class: 'ch' }, ic('kopie', 's'), t('item.paste'), h('button', { id: 'sample', type: 'button', class: 'lnk', onclick: sampleItem }, t('item.try'))), h('div', { class: 'tbar' },
       h('textarea', { id: 'itemtext', class: 'inp', rows: 2, spellcheck: 'false', 'aria-label': t('item.paste'), placeholder: t('item.paste_hint'), value: I.text, oninput: (e) => { I.text = e.target.value; } }),
       h('button', { id: 'check', class: 'btn pri', 'aria-disabled': I.busy ? 'true' : null, onclick: checkItem }, t(I.busy ? 'prices.loading' : 'item.check')))),
     foot(t('item.once')));
@@ -256,6 +262,7 @@ const SITES = [['mobalytics', 'Mobalytics'], ['maxroll', 'Maxroll'], ['ninja', '
 const B = { list: null, one: null, code: '', dir: null, shown: '', add: false }; // add: the card to add one is open
 
 async function loadBuilds(open) {
+  V.parts = {}; // the files may be others now
   const d = await api('GET', '/api/builds');
   if (d.error) return msg(t('err.' + d.error), true);
   B.list = d;
@@ -335,6 +342,15 @@ function buildGroups(list) {
   }
   for (const g of out) g.list.sort((x, y) => x.part.localeCompare(y.part, S.lang, { numeric: true }));
   return out;
+}
+
+// partBefore is the part of the same build that comes before this one: act 3 before act 4.
+function partBefore(b) {
+  for (const g of buildGroups(B.list.builds)) {
+    const i = g.name ? g.list.findIndex((x) => x.b.file === b.file) : -1;
+    if (i > 0) return { file: g.list[i - 1].b.file, name: g.list[i - 1].part };
+  }
+  return null;
 }
 
 function drawBuilds() {

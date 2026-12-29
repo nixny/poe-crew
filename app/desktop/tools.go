@@ -14,8 +14,18 @@ import (
 	"time"
 )
 
-// toolW and toolH are the page area a tool's window opens in.
-const toolW, toolH = 900, 760
+// winSize is the page area a window opens in, as large as what it shows (nixny, 29.12.). The app's own is in winsize.go.
+func winSize(kind string) (w, h int) {
+	switch kind {
+	case "dash":
+		return 1360, 960
+	case toolKind + "item":
+		return 760, 560
+	case toolKind + "builds":
+		return 1180, 820
+	}
+	return 900, 760
+}
 
 // toolNames are the tools with a window, with their names in the title bar.
 var toolNames = map[string][2]string{

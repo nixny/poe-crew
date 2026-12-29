@@ -230,13 +230,14 @@ func runWebWindow(kind, url, dataDir string) error {
 	// The app window opens at the size its pages need without scrolling (wish from the test, 21.12.): wider than
 	// 900 px, where the design switches to its narrow, stacked layout, and as high as the assistant's steps.
 	x, y, w, h := uintptr(cwUseDefault), uintptr(cwUseDefault), px(appStdW), px(appStdH)
+	opens := func() (uintptr, uintptr) { w, h := winSize(kind); return px(uintptr(w)), px(uintptr(h)) }
 	if kind == "dash" { // the dashboard's pages are wide
 		title, _ = windows.UTF16PtrFromString("Crew – Dashboard")
-		w, h = px(1280), px(880)
+		w, h = opens()
 	}
 	if name := toolTitle(kind, os.Getenv("POECREW_LANG")); name != "" {
 		title, _ = windows.UTF16PtrFromString("Crew – " + name)
-		w, h = px(toolW), px(toolH)
+		w, h = opens()
 	}
 	if kind == "overlay" {
 		exStyle, style = overlayStyles()

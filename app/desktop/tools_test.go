@@ -740,6 +740,21 @@ func TestDiscordStatusLoop(t *testing.T) {
 }
 
 func TestToolWindows(t *testing.T) {
+	for _, kind := range []string{"dash", "tool-item", "tool-builds", "tool-prices"} {
+		if w, h := winSize(kind); w < 760 || h < 520 || w > 1440 || h > 960 {
+			t.Errorf("window %s opens at %d × %d", kind, w, h)
+		}
+	}
+	for _, lang := range []string{"de", "en"} { // the example is one the check understands
+		b, err := webFS.ReadFile("web/lang/" + lang + ".json")
+		var words map[string]string
+		if err != nil || json.Unmarshal(b, &words) != nil {
+			t.Fatal(lang, err)
+		}
+		if it, ok := parseItem(words["item.sample"]); !ok || it.Stack != 3 || it.Name == "" {
+			t.Errorf("example in %s: %+v", lang, it)
+		}
+	}
 	if toolTitle("tool-prices", "de") != "Börsenpreise" || toolTitle("tool-item", "") != "Check an item" || toolTitle("dash", "de") != "" || toolTitle("tool-", "de") != "" {
 		t.Error("titles")
 	}
@@ -970,6 +985,15 @@ func TestGlance(t *testing.T) {
 	a.set.LastChar = &core.CharSeen{Level: 25}
 	if got := get("build"); !strings.Contains(got, `"level":25`) || !strings.Contains(got, "Greathelm") || !strings.Contains(got, "Late") {
 		t.Error(got)
+	}
+	one := func(q string) any {
+		return a.handleBuild(nil, httptest.NewRequest("GET", "/api/builds/one?file=x.build"+q, nil))
+	}
+	if a.set.BuildOpen = "y.build"; one("&peek=1").(map[string]any)["file"] != "x.build" || a.set.BuildOpen != "y.build" {
+		t.Error("a look at another part of a build opened it")
+	}
+	if one(""); a.set.BuildOpen != "x.build" {
+		t.Error("the opened build is not kept")
 	}
 	if a.set.BuildOpen = "gone.build"; !strings.Contains(get("build"), "Greathelm") { // none looked at yet: the first of the folder
 		t.Error(get("build"))

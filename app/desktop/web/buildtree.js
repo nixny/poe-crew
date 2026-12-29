@@ -39,34 +39,36 @@ function fitTree(tree, taken, w, height, room = 400) {
 
 // paintTree draws the part the eye {x, y, z} sees. The colours are the canvas' own variables --b-…; over is the point
 // under the mouse. The points that count are at least that many pixels wide on each side (least), so their picture can
-// be seen however far away the eye is.
-function paintTree(cv, tree, taken, eye, over = -1, least = 9) {
+// be seen however far away the eye is. The points in fresh are new and have a colour of their own.
+function paintTree(cv, tree, taken, eye, over = -1, least = 9, fresh = null) {
   const w = cv.clientWidth, height = cv.clientHeight, dpr = window.devicePixelRatio || 1;
   if (!w) return;
   if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(height * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(height * dpr); }
   const g = cv.getContext('2d'), css = getComputedStyle(cv), col = {};
-  for (const c of ['on', 'line', 'dot', 'ring', 'dim', 'ground']) col[c] = css.getPropertyValue('--b-' + c).trim();
+  for (const c of ['on', 'line', 'dot', 'ring', 'dim', 'ground', 'new']) col[c] = css.getPropertyValue('--b-' + c).trim();
   const { x, y, z } = eye;
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.clearRect(0, 0, cv.width, cv.height);
   g.setTransform(dpr * z, 0, 0, dpr * z, dpr * (w / 2 - x * z), dpr * (height / 2 - y * z));
   const seen = (n) => Math.abs(n[1] - x) * z < w / 2 + 150 && Math.abs(n[2] - y) * z < height / 2 + 150;
-  const lines = (on) => {
+  const isNew = (i) => !!fresh && fresh.has(i);
+  const lines = (on, news) => {
     g.beginPath();
     for (const [i, j, cx, cy] of tree.edges) {
       const a = tree.nodes[i], b = tree.nodes[j];
-      if ((taken.has(i) && taken.has(j)) !== on || !seen(a) && !seen(b)) continue;
+      if ((taken.has(i) && taken.has(j)) !== on || (on && (isNew(i) || isNew(j))) !== news || !seen(a) && !seen(b)) continue;
       g.moveTo(a[1], a[2]);
       if (cx === undefined) { g.lineTo(b[1], b[2]); continue; }
       const from = Math.atan2(a[2] - cy, a[1] - cx), to = Math.atan2(b[2] - cy, b[1] - cx), turn = (to - from + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
       g.arc(cx, cy, Math.hypot(a[1] - cx, a[2] - cy), from, to, turn < 0); // the short way round
     }
     g.lineWidth = on ? Math.max(20, 2 / z) : Math.max(8, 0.6 / z);
-    g.strokeStyle = on ? col.on : col.line;
+    g.strokeStyle = news ? col.new : on ? col.on : col.line;
     g.stroke();
   };
-  lines(false);
-  lines(true);
+  lines(false, false);
+  lines(true, false);
+  if (fresh && fresh.size) lines(true, true);
 
   // From here in the window's own measure: pictures and names stay sharp and readable at every distance.
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -81,7 +83,7 @@ function paintTree(cv, tree, taken, eye, over = -1, least = 9) {
   for (const [n, i, on, big, px, py, r] of shown) {
     g.beginPath();
     g.arc(px, py, r, 0, 2 * Math.PI);
-    g.fillStyle = on ? col.on : col.dot;
+    g.fillStyle = isNew(i) ? col.new : on ? col.on : col.dot;
     g.fill();
     if (r >= 7 && n[6] && sheet) {
       g.save();
@@ -90,7 +92,7 @@ function paintTree(cv, tree, taken, eye, over = -1, least = 9) {
       g.drawImage(sheet, n[6][0], n[6][1], n[6][2], n[6][2], px - r, py - r, 2 * r, 2 * r);
       g.restore();
     }
-    if (i === over || on && (big || r >= 7)) { g.lineWidth = i === over ? 2.5 : big ? 2 : 1.5; g.strokeStyle = i === over || big ? col.ring : col.on; g.stroke(); }
+    if (i === over || on && (big || r >= 7)) { g.lineWidth = i === over ? 2.5 : big ? 2 : 1.5; g.strokeStyle = i === over ? col.ring : isNew(i) ? col.new : big ? col.ring : col.on; g.stroke(); }
     if (big && z >= (on ? 0.07 : 0.15)) names.push([n[4], px, py + r + 5, on]);
   }
   g.textAlign = 'center';

@@ -2,7 +2,7 @@
 // their supports. A level chosen above dims what does not hold yet or any more.
 'use strict';
 
-const V = { tab: 'gear', level: 0, set: 1, slot: '', file: '', trees: {}, pics: {}, eye: null, over: -1 };
+const V = { tab: 'gear', level: 0, set: 1, slot: '', file: '', trees: {}, parts: {}, pics: {}, eye: null, over: -1 };
 // Where each slot stands in the grid (build.css); several of one kind are told apart by their number.
 const DOLL = ['Weapon', 'Offhand', 'Helm1', 'Amulet1', 'Ring1', 'Ring2', 'BodyArmour1', 'Gloves1', 'Boots1', 'Belt1', 'Flask1:0', 'Flask1:1', 'Charm1:0', 'Charm1:1', 'Charm1:2'];
 
@@ -27,6 +27,24 @@ function art(pic, cls) {
 }
 
 // ── The gear ──
+
+// modLine sets off what a line of an item is about, as the game does: its numbers, and the kind of damage, resistance
+// or resource in a colour of its own (build.css). The authors write English, some German.
+const MODS = [['fire', /\b(fire|feuer)/i], ['cold', /\b(cold|kälte)/i], ['light', /\b(lightning|blitz)/i], ['chaos', /\bchaos/i], ['phys', /\b(physical|physisch|bleed|blut)/i],
+  ['es', /\b(energy shield|energieschild)/i], ['mana', /\bmana/i], ['life', /\b(life|leben)/i]];
+const MOD_WORDS = /([+\-−]?\d[\d.,]*\d%?|[+\-−]?\d%?)|\b(energy shield|energieschild\S*|(?:fire|cold|lightning|chaos|physical|life|mana|feuer|kälte|blitz|leben|physisch)[a-zäöüß]*(?: (?:damage|resistance|regeneration|recovery|schaden))?)/gi;
+function modLine(line) {
+  const kinds = MODS.filter(([, re]) => re.test(line)).map(([k]) => k), out = [];
+  let at = 0;
+  for (const m of line.matchAll(MOD_WORDS)) {
+    const kind = m[1] ? (kinds.length === 1 ? kinds[0] : '') : (MODS.find(([, re]) => re.test(m[0])) || [''])[0]; // two kinds in a line: a number alone does not say which
+    if (m.index > at) out.push(line.slice(at, m.index));
+    out.push(h(m[1] ? 'b' : 'span', { class: [m[1] && 'm-num', kind && 'm-' + kind].filter(Boolean).join(' ') }, m[0]));
+    at = m.index + m[0].length;
+  }
+  if (at < line.length) out.push(line.slice(at));
+  return out;
+}
 
 // inSlot is what a build plans for a slot, in the order of the levels.
 const inSlot = (b, id) => b.gear.filter((g) => {
@@ -56,7 +74,7 @@ function gearView(b) {
       h('div', { class: 'b-info' }, inSlot(b, V.slot).map((g) => h('div', { class: holds(g) ? null : 'later' },
         h('p', { class: 'hlp' }, [chosen, spanText(g)].filter(Boolean).join(' · ')),
         h('h3', { class: g.unique ? 'uq' : null }, g.name || chosen),
-        g.text ? h('ul', {}, g.text.split('\n').filter((l) => l.trim()).map((l) => h('li', {}, l.replace(/^\s*(\d+[.)]|[-•*])\s+/, '')))) : ''))))];
+        g.text ? h('ul', {}, g.text.split('\n').filter((l) => l.trim()).map((l) => h('li', {}, modLine(l.replace(/^\s*(\d+[.)]|[-•*])\s+/, ''))))) : ''))))];
 }
 
 // ── The skills ──
@@ -84,11 +102,25 @@ async function loadTree(b) {
   if (B.one === b) drawBuilds();
 }
 
+// loadPart reads the points of another part of the build, without opening it.
+async function loadPart(b, file) {
+  V.parts[file] = null; // on its way
+  const d = await api('GET', '/api/builds/one?peek=1&file=' + encodeURIComponent(file));
+  if (d.error) return;
+  V.parts[file] = new Set(d.points.map((p) => p.id));
+  if (B.one === b) drawBuilds();
+}
+
 function treeView(b) {
   if (!b.points.length) return h('p', {}, t('builds.no_points'));
   const tree = treeOf(b);
   if (!tree) { loadTree(b); return h('p', {}, '…'); }
   const now = b.points.filter(holds), taken = new Set(now.map((p) => tree.at.get(p.id)).filter((i) => i !== undefined)), notes = new Map(b.points.map((p) => [p.id, p]));
+  // What this part adds to the one before it: the points to take next, and those to take back.
+  const last = partBefore(b), old = last && V.parts[last.file];
+  if (last && old === undefined) loadPart(b, last.file);
+  const ids = new Set(now.map((p) => p.id)), added = old ? [...ids].filter((id) => !old.has(id)) : [], fresh = new Set(added.map((id) => tree.at.get(id)).filter((i) => i !== undefined));
+  const gone = old ? [...old].filter((id) => !ids.has(id) && tree.at.has(id)) : [];
   const cv = h('canvas', { class: 'b-tree', role: 'img', 'aria-label': t('builds.tree_label', { n: now.length }) }), tip = h('div', { class: 'b-tip', hidden: true });
   const paint = () => {
     if (!cv.clientWidth) return;
@@ -96,7 +128,7 @@ function treeView(b) {
       const e = fitTree(tree, taken, cv.clientWidth, cv.clientHeight - 56);
       V.eye = { ...e, y: e.y - 28 / e.z, file: V.file };
     }
-    paintTree(cv, tree, taken, V.eye, V.over);
+    paintTree(cv, tree, taken, V.eye, V.over, 9, fresh);
   };
   treeSheet(tree, () => { if (cv.isConnected) paint(); });
   const zoom = (f, px, py) => { // the point under the mouse stays where it is
@@ -111,15 +143,22 @@ function treeView(b) {
     tree.nodes.forEach((n, i) => { const d = Math.hypot(n[1] - x, n[2] - y); if (d < near) { near = d; best = i; } });
     if (best !== V.over) { V.over = best; paint(); }
     tip.hidden = best < 0;
+    cv.classList.toggle('hit', best >= 0);
     if (best < 0) return;
     const n = tree.nodes[best], p = notes.get(n[0]);
-    tip.replaceChildren(h('b', {}, n[4]), ...[n[7], p && p.set ? t('builds.set', { n: p.set }) : '', p ? spanText(p) : '', p && p.text].filter(Boolean).map((s) => h('small', {}, s)));
+    tip.replaceChildren(h('b', {}, n[4]), ...[fresh.has(best) ? t('builds.new_point', { part: last.name }) : '', n[7], p && p.set ? t('builds.set', { n: p.set }) : '', p ? spanText(p) : '', p && p.text].filter(Boolean).map((s) => h('small', {}, s)));
     tip.style.left = Math.min(px + 14, cv.clientWidth - tip.offsetWidth - 8) + 'px';
     tip.style.top = Math.min(py + 14, cv.clientHeight - tip.offsetHeight - 8) + 'px';
   };
-  let drag = null;
-  cv.onpointerdown = (e) => { drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); };
-  cv.onpointerup = cv.onpointercancel = () => { drag = null; };
+  const show = (n) => { V.eye = { ...V.eye, x: n[1], y: n[2], z: Math.max(V.eye.z, 0.16) }; V.over = tree.at.get(n[0]); paint(); };
+  let drag = null, from = null;
+  cv.onpointerdown = (e) => { drag = from = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); };
+  cv.onpointercancel = () => { drag = from = null; };
+  cv.onpointerup = (e) => { // a click on a point brings it closer, a drag moves the tree
+    const still = from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) < 4;
+    drag = from = null;
+    if (still && V.over >= 0) { tip.hidden = true; show(tree.nodes[V.over]); }
+  };
   cv.onpointermove = (e) => {
     if (!drag) return look(...spot(e));
     V.eye.x -= (e.clientX - drag[0]) / V.eye.z; V.eye.y -= (e.clientY - drag[1]) / V.eye.z;
@@ -133,10 +172,12 @@ function treeView(b) {
   V.watch.observe(cv);
   const big = treeBig(tree, taken);
   const btn = (label, sign, go) => h('button', { type: 'button', class: 'btn ter', 'aria-label': label, title: label, onclick: go }, sign);
-  return [b.lost ? h('p', { class: 'hlp warnt' }, ic('warn', 's'), t('builds.lost', { n: b.lost })) : '', h('div', { class: 'b-treebox' }, cv, tip, h('div', { class: 'b-zoom' }, btn(t('builds.zoom_in'), '+', () => zoom(1.4)), btn(t('builds.zoom_out'), '−', () => zoom(1 / 1.4)),
+  return [b.lost ? h('p', { class: 'hlp warnt' }, ic('warn', 's'), t('builds.lost', { n: b.lost })) : '',
+    fresh.size || gone.length ? h('p', { class: 'b-neu' }, h('i', { 'aria-hidden': 'true' }), t(gone.length ? 'builds.new_gone' : 'builds.new_points', { n: fresh.size, gone: gone.length, part: last.name })) : '',
+    h('div', { class: 'b-treebox' }, cv, tip, h('div', { class: 'b-zoom' }, btn(t('builds.zoom_in'), '+', () => zoom(1.4)), btn(t('builds.zoom_out'), '−', () => zoom(1 / 1.4)),
     btn(t('builds.fit'), t('builds.fit'), () => { V.eye = null; paint(); }))),
-  big.length ? [h('h3', { class: 'tsub' }, t('builds.big_points')), h('div', { class: 'b-big' }, big.map((n) => h('button', { type: 'button', class: 'b-node', 'data-k': 'node ' + n[0],
-    onclick: () => { V.eye = { ...V.eye, x: n[1], y: n[2], z: Math.max(V.eye.z, 0.16) }; V.over = tree.at.get(n[0]); paint(); cv.scrollIntoView({ block: 'nearest' }); } },
+  big.length ? [h('h3', { class: 'tsub' }, t('builds.big_points')), h('div', { class: 'b-big' }, big.map((n) => h('button', { type: 'button', class: 'b-node' + (fresh.has(tree.at.get(n[0])) ? ' neu' : ''), 'data-k': 'node ' + n[0],
+    onclick: () => { show(n); cv.scrollIntoView({ block: 'nearest' }); } },
     treePic(tree, n, 40), h('span', {}, h('b', {}, n[4]), n[7] ? h('small', {}, n[7]) : ''))))] : ''];
 }
 
@@ -147,10 +188,11 @@ function buildView(b) {
     Object.assign(V, { file: b.file, slot: '', set: 1, over: -1 });
     if (!V.level) V.level = b.level > 1 ? b.level : 100;
   }
-  const all = [...b.gear, ...b.skills, ...b.skills.flatMap((s) => s.supports || []), ...b.points], steps = all.some((x) => x.span[0] > 1 || x.span[1] < 100);
   const notes = [...new Set(b.points.map((p) => p.text).filter(Boolean))];
   const tabs = [['gear', 'builds.tab_gear', gearView], ['skills', 'builds.tab_skills', skillView], ['tree', 'builds.tab_tree', treeView], ...(notes.length || b.description ? [['notes', 'builds.notes', () => [b.description ? h('p', { class: 'b-text' }, b.description) : '', notes.length ? h('ul', { class: 'gems' }, notes.map((n) => h('li', {}, n))) : '']]] : [])];
   const tab = tabs.find((x) => x[0] === V.tab) || tabs[0], says = h('b', {}, t('builds.at_level', { n: V.level }));
+  // The level only where it says something: most builds give none for their points.
+  const steps = ({ gear: b.gear, skills: [...b.skills, ...b.skills.flatMap((s) => s.supports || [])], tree: b.points }[tab[0]] || []).some((x) => x.span[0] > 1 || x.span[1] < 100);
   const hasOwn = b.level > 1, mine = h('button', { type: 'button', class: 'lnk', hidden: !hasOwn || b.level === V.level, onclick: () => { V.level = b.level; drawBuilds(); } }, t('builds.my_level'));
   const range = h('input', { type: 'range', min: 1, max: 100, 'data-k': 'level', 'aria-label': t('builds.at_level', { n: V.level }), value: V.level });
   range.style.setProperty('--p', (V.level - 1) / 99 * 100 + '%');
@@ -160,6 +202,6 @@ function buildView(b) {
     h('div', { class: 'b-head' }, h('div', { class: 'b-title' }, h('h3', {}, partName(b.name)), h('p', { class: 'hlp' }, [b.ascendancy, b.author && t('builds.by', { name: b.author }), t('builds.n_passives', { n: b.points.length })].filter(Boolean).join(' · '))),
       b.link ? h('a', { class: 'lnk', href: b.link, target: '_blank', rel: 'noopener noreferrer' }, t('builds.link')) : '', h('button', { class: 'btn ' + (B.add ? 'ter' : 'pri'), onclick: copyCode }, ic('kopie', 's'), t('builds.copy'))),
     h('div', { class: 'seg', role: 'group', 'aria-label': b.name }, tabs.map(([id, name]) => h('button', { type: 'button', class: tab[0] === id ? 'on' : null, 'aria-pressed': String(tab[0] === id), onclick: () => { V.tab = id; drawBuilds(); } }, t(name)))),
-    steps && tab[0] !== 'notes' ? h('div', { class: 'b-level' }, says, range, mine) : '',
+    steps ? h('div', { class: 'b-level' }, says, range, mine) : '',
     body, tab[0] === 'gear' || tab[0] === 'skills' ? h('p', { class: 'hlp' }, t('builds.pics')) : '');
 }

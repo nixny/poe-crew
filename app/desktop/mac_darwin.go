@@ -226,8 +226,8 @@ typedef struct { int stdW, stdH, minW, minH, maxW, maxH; } crewSizes;
 
 // crewRunWindow shows url in a window of the given kind and returns when the window process ends.
 // overlay: size in percent (50–200) and side (1 = left edge, 2 = centre, else right edge). app: its sizes.
-// tool: the title of a tool's window ("" for the others); toolW, toolH: the page area it opens in (tools.go).
-static void crewRunWindow(const char *kind, const char *url, int size, int side, crewSizes app, const char *tool, int toolW, int toolH, int devtools) {
+// tool: the title of a tool's window ("" for the others); pageW, pageH: the page area the dashboard or a tool opens in (tools.go).
+static void crewRunWindow(const char *kind, const char *url, int size, int side, crewSizes app, const char *tool, int pageW, int pageH, int devtools) {
 	@autoreleasepool {
 		NSString *k = nsstr(kind);
 		BOOL ov = [k isEqual:@"overlay"], dash = [k isEqual:@"dash"], tl = strlen(tool) > 0;
@@ -266,7 +266,7 @@ static void crewRunWindow(const char *kind, const char *url, int size, int side,
 			NSWindowStyleMask mask = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
 				NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable;
 			NSRect bar = [NSWindow frameRectForContentRect:NSMakeRect(0, 0, 100, 100) styleMask:mask];
-			CGFloat w = dash ? 1280 : tl ? toolW : app.stdW, h = dash ? 880 : tl ? toolH : app.stdH;
+			CGFloat w = dash || tl ? pageW : app.stdW, h = dash || tl ? pageH : app.stdH;
 			w = MIN(w, va.size.width - (bar.size.width - 100));
 			h = MIN(h, va.size.height - (bar.size.height - 100)); // room for the title bar
 			NSRect fr = [NSWindow frameRectForContentRect:NSMakeRect(0, 0, w, h) styleMask:mask];
@@ -445,7 +445,8 @@ func macRunWindow(kind, url string, size, side int, devtools bool) {
 	defer C.free(unsafe.Pointer(cu))
 	defer C.free(unsafe.Pointer(ct))
 	app := C.crewSizes{stdW: appStdW, stdH: appStdH, minW: appMinW, minH: appMinH, maxW: appMaxW, maxH: appMaxH}
-	C.crewRunWindow(ck, cu, C.int(size), C.int(side), app, ct, toolW, toolH, cBool(devtools))
+	pageW, pageH := winSize(kind)
+	C.crewRunWindow(ck, cu, C.int(size), C.int(side), app, ct, C.int(pageW), C.int(pageH), cBool(devtools))
 }
 
 func macFront() { C.crewFront() }
