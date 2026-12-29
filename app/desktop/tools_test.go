@@ -17,6 +17,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -24,8 +25,10 @@ import (
 )
 
 const (
-	testAlch = "Metadata/Items/Currency/CurrencyUpgradeToRare"
-	testDay  = 1_766_966_400 // a full hour
+	testAlch     = "Metadata/Items/Currency/CurrencyUpgradeToRare"
+	testJeweller = "Metadata/Items/Currency/CurrencyAddSkillGemSocket5"
+	testAnnul    = "Metadata/Items/Currency/CurrencyRemoveMod"
+	testDay      = 1_766_966_400 // a full hour
 )
 
 func hourFile(rate float64) string {
@@ -1001,5 +1004,146 @@ func TestGlance(t *testing.T) {
 	a.tools.prices.tried = time.Now() // nothing is fetched here
 	if got := get("head"); got != `{"item":null,"level":25}` {
 		t.Error(got)
+	}
+}
+
+// A typed name: both languages at once, other endings, small mistakes; what has a price stands first.
+func TestFindItems(t *testing.T) {
+	l := &leaguePrices{Div: 400, Chaos: 25, Items: map[string]itemPrice{idDivine: {400, 9000}, idExalted: {1, 90000}, idChaos: {25, 5000}, testAlch: {1, 500}, testJeweller: {114, 300}, "Metadata/Items/Currency/Conquerors/EzomyteKey": {459, 40}}}
+	uniq := map[string]uniquePrice{"headhunter": {12000, "Heavy Belt", "accessory"}, "grand spectrum": {2000, "Ruby", "jewel"}}
+	for typed, want := range map[string]string{
+		"göttlicher orb": "Divine Orb", "Göttliche Sph": "Divine Orb", "goettliche sphaere": "Divine Orb", "div": "Divine Orb", "devine orb": "Divine Orb", "divnie": "Divine Orb",
+		"ex": "Exalted Orb", "erhabene": "Exalted Orb", "chaos": "Chaos Orb", "alchemie": "Orb of Alchemy",
+		"jeweler": "Perfect Jeweller's Orb", "perfect jeweler": "Perfect Jeweller's Orb", "götlich": "Divine Orb", "spiegel": "Mirror of Kalandra",
+		"kopfjäger": "Headhunter", "kopfjager": "Headhunter", "headhunt": "Headhunter", "großes spektrum": "Grand Spectrum",
+	} {
+		for _, lang := range []string{"de", "en"} {
+			got := findItems(typed, lang, l, uniq)
+			if len(got) == 0 || got[0].En != want || got[0].Ex == 0 && want != "Mirror of Kalandra" {
+				t.Errorf("%q in %s: %+v", typed, lang, got)
+				continue
+			}
+			if len(got) > findMax {
+				t.Errorf("%q: %d suggestions", typed, len(got))
+			}
+			if lang == "de" && (got[0].Name != got[0].n.De || got[0].Also != got[0].n.En) {
+				t.Errorf("%q: %+v", typed, got[0])
+			}
+		}
+	}
+	had := map[string]bool{}
+	for _, f := range findItems("grand spectrum", "en", l, uniq) { // three items of one name are one line
+		if had[f.Name] {
+			t.Errorf("twice: %s", f.Name)
+		}
+		had[f.Name] = true
+	}
+	for _, typed := range []string{"", "  ", "?!", "xqzwv", "divine headhunter", strings.Repeat("a", 500)} {
+		if got := findItems(typed, "de", l, uniq); len(got) != 0 {
+			t.Errorf("%q: %+v", typed, got)
+		}
+	}
+	for typed, not := range map[string]string{"annul": "Annulment Shard", "chaos": "Chaos Shard"} { // no price, and no better a match
+		l.Items[testAnnul] = itemPrice{174, 100}
+		for _, f := range findItems(typed, "en", l, uniq) {
+			if f.En == not {
+				t.Errorf("%q suggests %s", typed, not)
+			}
+		}
+	}
+	if got := findItems("essenz des kampfes", "de", l, map[string]uniquePrice{}); len(got) == 0 || got[0].score != 0 { // written out: first, with or without a price
+		t.Errorf("%+v", got)
+	}
+	if got := findItems("göttliche sphäre", "de", nil, nil); len(got) == 0 || got[0].En != "Divine Orb" {
+		t.Errorf("without prices: %+v", got)
+	}
+}
+
+// What the window sends: a name typed or taken from the suggestions is priced like the copied item; a copied text still is.
+func TestTypedNameIsPriced(t *testing.T) {
+	toolServer(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/ex/"):
+			io.WriteString(w, hourFile(1))
+		case strings.HasSuffix(r.URL.Path, "/ByCategory"):
+			w.WriteHeader(500)
+		default:
+			io.WriteString(w, `[{"Name":"Headhunter","Type":"Heavy Belt","CurrentPrice":12000},{"Name":"Grand Spectrum","Type":"Ruby","CurrentPrice":2000}]`)
+		}
+	})
+	a := testApp(t)
+	a.mu.Lock()
+	a.set.Lang = "de"
+	a.mu.Unlock()
+	for _, c := range []struct {
+		text, en, how, name string
+		ex                  float64
+	}{
+		{"Göttlicher Orb", "", "exchange", "Göttliche Sphäre", 400},
+		{"  göttliche sphäre\n", "Divine Orb", "exchange", "Göttliche Sphäre", 400},
+		{"kopfjäger", "", "unique", "Kopfjäger", 12000},
+		{"Großes Spektrum", "Grand Spectrum", "unique", "Großes Spektrum", 2000},
+		{"xqzwv", "", "unnamed", "", 0},
+		{"my shopping list\nmilk", "", "empty", "", 0},
+		{itemEN, "", "exchange", "Orb of Alchemy", 1},
+	} {
+		in, _ := json.Marshal(map[string]string{"text": c.text, "en": c.en})
+		x := a.handleItemCheck(nil, httptest.NewRequest("POST", "/api/item", strings.NewReader(string(in)))).(map[string]any)["last"].(*itemAnswer)
+		if x.How != c.how || x.Name != c.name || !near(x.Ex, c.ex) {
+			t.Errorf("%q: %+v", c.text, x)
+		}
+	}
+	got := a.handleItemNames(nil, httptest.NewRequest("GET", "/api/item/names?q=div", nil)).(map[string]any)
+	if n := got["names"].([]foundName); len(n) == 0 || n[0].En != "Divine Orb" || got["late"] != false || !near(got["div"].(float64), 400) {
+		t.Errorf("%+v", got)
+	}
+}
+
+// Slow unique prices: the suggestions come with the exchange's prices, and the check waits for all of them. However much
+// is typed meanwhile, each list is fetched once.
+func TestTypedNameWithASlowSource(t *testing.T) {
+	var lists atomic.Int32
+	open := make(chan struct{})
+	toolServer(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/ex/"):
+			io.WriteString(w, hourFile(1))
+		case strings.HasSuffix(r.URL.Path, "/ByCategory"):
+			w.WriteHeader(500)
+		default:
+			lists.Add(1)
+			<-open
+			io.WriteString(w, `[{"Name":"Grand Spectrum","Type":"Ruby","CurrentPrice":2000}]`)
+		}
+	})
+	wait := findWait
+	findWait = 20 * time.Millisecond
+	defer func() { findWait = wait }()
+	a := testApp(t)
+	ask := func(q string) map[string]any {
+		return a.handleItemNames(nil, httptest.NewRequest("GET", "/api/item/names?q="+q, nil)).(map[string]any)
+	}
+	for end := time.Now().Add(20 * time.Second); lists.Load() == 0 && time.Now().Before(end); { // the exchange's are here
+		ask("")
+	}
+	for range 5 {
+		got := ask("div")
+		if n := got["names"].([]foundName); got["late"] != true || len(n) == 0 || n[0].En != "Divine Orb" || n[0].Ex == 0 {
+			t.Fatalf("%+v", got)
+		}
+	}
+	done := make(chan *itemAnswer)
+	go func() { done <- a.checkTyped("Grand Spectrum", "", time.Now()) }()
+	select {
+	case x := <-done:
+		t.Fatalf("did not wait: %+v", x)
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(open)
+	if x := <-done; x.How != "unique" || x.Ex != 2000 {
+		t.Errorf("%+v", x)
+	}
+	if n := lists.Load(); n != 1 {
+		t.Errorf("fetched %d times", n)
 	}
 }

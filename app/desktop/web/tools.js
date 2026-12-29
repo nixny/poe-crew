@@ -187,7 +187,7 @@ function drawPrices() {
 
 // ── What a copied item is worth ──
 
-const I = { last: null, key: '', overlay: false, text: '', busy: false };
+const I = { last: null, key: '', overlay: false, text: '', busy: false, names: [], at: 0, asked: 0, warm: false }; // names: suggestions for what is typed
 
 async function loadItem() {
   const d = await api('GET', '/api/item');
@@ -202,16 +202,74 @@ function sampleItem() {
   checkItem();
 }
 
-async function checkItem() {
+// askNames: which items does the player mean while typing? The app knows the names itself (itemfind.go).
+async function askNames(again) {
+  const q = I.text.trim(), n = ++I.asked;
+  if (!q) return showNames([]);
+  if (q.includes('\n')) return checkItem(); // a whole item was pasted: nothing to choose
+  const d = await api('GET', '/api/item/names?q=' + encodeURIComponent(q));
+  if (d.error || n !== I.asked) return;
+  I.money = d;
+  I.nothing = !d.names.length && !d.late;
+  I.namesFor = q;
+  const at = again && I.at ? d.names.findIndex((x) => x.en === I.names[I.at].en) : 0; // the player's choice stays marked
+  showNames(d.names, Math.max(0, at));
+  if (d.late && !again) setTimeout(() => { if (n === I.asked) askNames(true); }, 1500); // the prices were not there yet
+}
+
+function showNames(names, at = 0) {
+  I.names = names;
+  I.at = at;
+  if (names.length || !I.text.trim()) I.nothing = false;
+  fillNames();
+}
+
+function closeNames() { I.asked++; I.nothing = false; showNames([]); }
+
+function fillNames() {
+  const list = document.getElementById('names'), field = document.getElementById('itemtext');
+  if (!list) return;
+  list.hidden = !I.names.length && !I.nothing;
+  if (I.nothing) return list.replaceChildren(h('li', { class: 'leer', role: 'option', 'aria-disabled': 'true' }, t('item.unnamed')));
+  list.replaceChildren(...I.names.map((x, i) => h('li', { id: 'name' + i, role: 'option', 'aria-selected': String(i === I.at), onpointerdown: (e) => e.preventDefault(), onclick: () => takeName(x) }, // the field keeps the focus
+    itemPic(x.pic, 'kl'), h('span', {}, h('b', {}, x.name), x.also ? h('small', {}, x.also) : ''), x.ex ? h('em', {}, itemWorth({ ...I.money, ex: x.ex }, 1, S.lang)) : '')));
+  if (I.names.length) field.setAttribute('aria-activedescendant', 'name' + I.at); else field.removeAttribute('aria-activedescendant');
+}
+
+function takeName(x) {
+  document.getElementById('itemtext').value = x.name;
+  checkItem(x.en);
+}
+
+function nameKeys(e) {
+  const n = I.names.length;
+  if (e.isComposing) return;
+  if (n && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { I.at = (I.at + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; fillNames(); }
+  else if (n && e.key === 'Escape') closeNames();
+  else if (e.key === 'Enter' && !e.shiftKey && !I.text.trim().includes('\n')) { if (n && I.namesFor === I.text.trim()) takeName(I.names[I.at]); else checkItem(); } // a list for fewer letters does not count
+  else return;
+  e.preventDefault();
+}
+
+async function checkItem(en) {
   const field = document.getElementById('itemtext');
+  closeNames();
   I.text = field.value;
-  if (!I.text.trim() || I.busy) return;
+  if (!I.text.trim()) return;
+  if (I.busy) { I.next = [I.text, en]; return; } // its turn comes when the answer is here
+  const sent = I.text;
   I.busy = true;
-  drawItem();
-  const d = await api('POST', '/api/item', { text: I.text });
-  I.busy = false;
+  const slow = setTimeout(() => { I.slow = true; drawItem(); }, 300); // most answers are there at once: no flicker
+  const d = await api('POST', '/api/item', { text: sent, en: en || '' });
+  clearTimeout(slow);
+  I.busy = I.slow = false;
   if (d.error) msg(t('err.' + d.error), true); else I.last = d.last;
+  if (I.text === sent && !d.error && !['empty', 'unnamed', 'offline'].includes(d.last.how)) I.text = ''; // the answer names it, the field is free for the next one
+  const next = I.next;
+  I.next = null;
+  if (next) I.text = next[0];
   drawItem();
+  if (next) checkItem(next[1]);
 }
 
 // trendView is the line of the last days across the free width, with its first and last day.
@@ -226,7 +284,7 @@ function itemResult(x) {
   const priced = x.how === 'exchange' || x.how === 'unique', tr = priced && x.trend;
   const top = h('div', { class: 'itop' }, x.pic ? itemPic(x.pic, 'big') : '', h('div', {}, x.name ? h('h3', {}, x.name) : '', h('p', { class: 'sub' }, [x.base, x.league].filter(Boolean).join(' · '))),
     ['unique', 'rare', 'none'].includes(x.how) ? h('button', { class: 'btn ter', onclick: () => api('POST', '/api/item/trade', {}) }, ic('pfeil', 's'), t('item.trade')) : '');
-  if (!priced) return h('section', { class: 'card buehne' }, x.name ? top : '', h('p', { class: x.how === 'offline' ? 'hlp warnt' : x.name ? 'grund' : null }, x.how === 'offline' ? ic('warn', 's') : '', t('item.' + x.how)));
+  if (!priced) return h('section', { class: 'card buehne' }, x.name ? top : '', h('p', { class: x.how === 'offline' ? 'hlp warnt' : 'grund' }, x.how === 'offline' ? ic('warn', 's') : '', t('item.' + x.how)));
   const known = tr ? tr.points.filter((p) => p !== null) : [];
   const worth = (p) => trendWorth(p, x, S.lang); // each day in the money of today, so the numbers fit the price
   return h('section', { class: 'card buehne' }, top,
@@ -249,11 +307,14 @@ function itemWay() {
 
 function drawItem() {
   draw(head(t('item.lead'), false, I.last ? h('div', { class: 'tasten' }, h('kbd', {}, t('item.copy_key')), ic('pfeil', 's'), h('kbd', {}, keyLabel(I.key) || '–')) : ''),
-    I.last ? itemResult(I.last) : itemWay(),
+    I.slow ? h('section', { class: 'card buehne' }, h('p', { class: 'grund', role: 'status' }, t('prices.loading'))) : I.last ? itemResult(I.last) : itemWay(),
     h('section', { class: 'card einf' }, h('p', { class: 'ch' }, ic('kopie', 's'), t('item.paste'), h('button', { id: 'sample', type: 'button', class: 'lnk', onclick: sampleItem }, t('item.try'))), h('div', { class: 'tbar' },
-      h('textarea', { id: 'itemtext', class: 'inp', rows: 2, spellcheck: 'false', 'aria-label': t('item.paste'), placeholder: t('item.paste_hint'), value: I.text, oninput: (e) => { I.text = e.target.value; } }),
-      h('button', { id: 'check', class: 'btn pri', 'aria-disabled': I.busy ? 'true' : null, onclick: checkItem }, t(I.busy ? 'prices.loading' : 'item.check')))),
+      h('div', { class: 'feld' }, h('ul', { id: 'names', role: 'listbox', 'aria-label': t('item.names'), hidden: true }),
+        h('textarea', { id: 'itemtext', class: 'inp', rows: 1, spellcheck: 'false', autocomplete: 'off', 'aria-autocomplete': 'list', 'aria-controls': 'names', 'aria-label': t('item.paste'), placeholder: t('item.paste_hint'), value: I.text,
+          onfocus: () => { if (!I.warm) { I.warm = true; api('GET', '/api/item/names?q='); } }, // the prices, for the first letter
+          oninput: (e) => { I.text = e.target.value; askNames(); }, onkeydown: nameKeys, onblur: closeNames })))),
     foot(t('item.once')));
+  fillNames();
 }
 
 // ── Builds ──

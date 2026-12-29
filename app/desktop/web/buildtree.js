@@ -37,10 +37,37 @@ function fitTree(tree, taken, w, height, room = 400) {
   return { x: (a + b) / 2, y: (c + d) / 2, z: Math.min(w / (b - a), height / (d - c)) };
 }
 
+// pickSize is how large the chosen point is drawn: half its width in the window.
+const pickSize = (n, z) => Math.max((TREE_SIZE[n[3]] || 38) * z * 1.25, 20);
+
+// spotlight dims what is drawn so far and puts a glow and a wide ring around the chosen point.
+function spotlight(g, px, py, r, w, height, col) {
+  g.save();
+  g.globalAlpha = 0.55;
+  g.fillStyle = col.ground;
+  g.fillRect(0, 0, w, height);
+  g.globalAlpha = 1;
+  const glow = g.createRadialGradient(px, py, r, px, py, r * 3.2);
+  glow.addColorStop(0, 'rgba(255,255,255,.5)');
+  glow.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = glow;
+  g.beginPath();
+  g.arc(px, py, r * 3.2, 0, 2 * Math.PI);
+  g.fill();
+  g.beginPath();
+  g.arc(px, py, r + 7, 0, 2 * Math.PI);
+  g.lineWidth = 3;
+  g.strokeStyle = col.ring;
+  g.stroke();
+  g.restore();
+}
+
 // paintTree draws the part the eye {x, y, z} sees. The colours are the canvas' own variables --b-…; over is the point
 // under the mouse. The points that count are at least that many pixels wide on each side (least), so their picture can
-// be seen however far away the eye is. The points in fresh are new and have a colour of their own.
-function paintTree(cv, tree, taken, eye, over = -1, least = 9, fresh = null) {
+// be seen however far away the eye is. The points in fresh are new and have a colour of their own. pick is the point the
+// player chose: it stands large on top of everything, and the rest steps back. Its name stands in the text beside it
+// (buildview.js), and under it while that text is about the point under the mouse.
+function paintTree(cv, tree, taken, eye, over = -1, least = 9, fresh = null, pick = -1) {
   const w = cv.clientWidth, height = cv.clientHeight, dpr = window.devicePixelRatio || 1;
   if (!w) return;
   if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(height * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(height * dpr); }
@@ -80,7 +107,10 @@ function paintTree(cv, tree, taken, eye, over = -1, least = 9, fresh = null) {
     shown.push([n, i, on, big, px, py, Math.max((TREE_SIZE[n[3]] || 38) * z, on ? (big ? least : 2.5) : 0.4)]);
   });
   shown.sort((a, b) => a[2] - b[2] || a[3] - b[3]); // what counts lies on top
+  const chosen = shown.findIndex(([, i, , , px, py]) => i === pick && px >= 0 && py >= 0 && px <= w && py <= height); // out of sight it dims nothing
+  if (chosen >= 0) { const s = shown.splice(chosen, 1)[0]; s[6] = pickSize(s[0], z); shown.push(s); }
   for (const [n, i, on, big, px, py, r] of shown) {
+    if (i === pick && chosen >= 0) spotlight(g, px, py, r, w, height, col);
     g.beginPath();
     g.arc(px, py, r, 0, 2 * Math.PI);
     g.fillStyle = isNew(i) ? col.new : on ? col.on : col.dot;
@@ -93,7 +123,7 @@ function paintTree(cv, tree, taken, eye, over = -1, least = 9, fresh = null) {
       g.restore();
     }
     if (i === over || on && (big || r >= 7)) { g.lineWidth = i === over ? 2.5 : big ? 2 : 1.5; g.strokeStyle = i === over ? col.ring : isNew(i) ? col.new : big ? col.ring : col.on; g.stroke(); }
-    if (big && z >= (on ? 0.07 : 0.15)) names.push([n[4], px, py + r + 5, on]);
+    if (i === pick && chosen >= 0 ? over >= 0 : big && z >= (on ? 0.07 : 0.15) && chosen < 0) names.push([n[4], px, py + r + (i === pick && chosen >= 0 ? 14 : 5), on]);
   }
   g.textAlign = 'center';
   g.textBaseline = 'top';

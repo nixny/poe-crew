@@ -121,7 +121,8 @@ func digitsOf(s string) string {
 // itemAnswer is what the app found out, for the card and the window.
 type itemAnswer struct {
 	// How: exchange, unique; none (nobody traded it, or no price is known), rare (its modifiers decide), hidden (not
-	// identified), empty (no item in the clipboard), offline (the source did not answer).
+	// identified), empty (no item in the clipboard), unnamed (no item has the
+	// typed name), offline (the source did not answer).
 	How    string  `json:"how"`
 	Name   string  `json:"name,omitempty"`
 	Base   string  `json:"base,omitempty"`
@@ -297,8 +298,18 @@ func (a *app) priceItem(it *gameItem, now time.Time) *itemAnswer {
 	return out
 }
 
-// checkText answers for a text and keeps the answer for the window.
+// checkText answers for a copied item's text and keeps the answer for the window.
 func (a *app) checkText(text string) *itemAnswer {
+	return a.check(func(now time.Time) *itemAnswer {
+		if it, ok := parseItem(text); ok && len(text) <= itemTextMax {
+			return a.priceItem(it, now)
+		}
+		return nil
+	})
+}
+
+// check keeps what price finds out; nil is no item.
+func (a *app) check(price func(now time.Time) *itemAnswer) *itemAnswer {
 	now, st := time.Now(), &a.tools.item
 	st.mu.Lock()
 	st.n++
@@ -306,11 +317,9 @@ func (a *app) checkText(text string) *itemAnswer {
 	st.mu.Unlock()
 	out := &itemAnswer{How: "empty", At: now.Unix()}
 	var late <-chan *priceTrend
-	if len(text) <= itemTextMax {
-		if it, ok := parseItem(text); ok {
-			out = a.priceItem(it, now)
-			late = a.withTrend(out, now)
-		}
+	if x := price(now); x != nil {
+		out = x
+		late = a.withTrend(out, now)
 	}
 	st.mu.Lock()
 	news := n > st.of // a slow check does not replace the answer to a later one
@@ -381,15 +390,22 @@ func (a *app) handleItem(w http.ResponseWriter, r *http.Request) any {
 	return map[string]any{"last": a.tools.item.last, "key": key, "overlay": overlay}
 }
 
-// handleItemCheck checks the text the player pasted into the window.
+// handleItemCheck checks what the player pasted or typed into the window: a copied item's text, or just a name
+// (itemfind.go).
 func (a *app) handleItemCheck(w http.ResponseWriter, r *http.Request) any {
 	var in struct {
 		Text string `json:"text"`
+		En   string `json:"en"` // the suggestion taken
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 4*itemTextMax)).Decode(&in); err != nil {
 		return map[string]string{"error": "input.invalid"}
 	}
-	return map[string]any{"last": a.checkText(in.Text)}
+	if _, ok := parseItem(in.Text); ok || strings.Contains(strings.TrimSpace(in.Text), "\n") {
+		return map[string]any{"last": a.checkText(in.Text)}
+	}
+	return map[string]any{"last": a.check(func(now time.Time) *itemAnswer {
+		return a.checkTyped(in.Text, in.En, now)
+	})}
 }
 
 // handleItemTrade opens the official trade site, for the league of the answer on the page. It fetches nothing for that.

@@ -23,13 +23,15 @@
 .b-sets{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
 .b-sets button{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;height:52px;padding:4px 8px 4px 12px;border:1px solid var(--line2);border-radius:var(--r-btn);background:none;color:var(--mut);font-size:var(--t-s);cursor:pointer}
 .b-sets b{font-weight:600;white-space:nowrap}.b-sets span{display:flex;justify-content:flex-end;gap:4px;min-width:0}.b-sets img{flex:0 1 40px;min-width:0;width:40px;height:42px;object-fit:contain;opacity:.55}
-.b-sets button:hover{border-color:var(--d4);color:var(--fg)}.b-sets button[aria-pressed=true]{border-color:var(--b-on);background:var(--fill);color:#fff}.b-sets button[aria-pressed=true] img{opacity:1}
+.b-sets b small{margin-left:8px;font-size:var(--t-xs)}.b-sets button.neu{border-color:var(--b-new)}.b-view .b-sets [aria-pressed=true] .b-seit{color:#fff}.b-sets button:hover{border-color:var(--d4);color:var(--fg)}.b-sets button[aria-pressed=true]{border-color:var(--b-on);background:var(--fill);color:#fff}.b-sets button[aria-pressed=true] img{opacity:1}
+.b-neu+.b-gear{--b-r:clamp(30px,calc((100vh - 486px)/9),46px)}
 .b-more{display:grid;grid-template-columns:repeat(auto-fill,64px);grid-auto-rows:64px;gap:8px}
 .b-slot{position:relative;display:grid;place-items:center;min-width:0;min-height:0;padding:4px;background:var(--card2);border:1px solid var(--line2);border-radius:var(--r-btn);color:var(--mut);font-size:var(--t-xs);line-height:1.2;overflow:hidden;cursor:pointer}
 .b-slot span{max-width:100%;overflow-wrap:anywhere;hyphens:auto;text-align:center}
 .b-slot:not(.none,.on):hover{border-color:var(--d4)}
 .b-slot.none{background:none;border-style:dashed;border-color:var(--line);cursor:default}
 .b-slot.on{border-color:var(--b-on);box-shadow:0 0 0 1px var(--b-on)}
+.b-slot.neu{border-color:var(--b-new)}.b-slot.neu.on{box-shadow:0 0 0 2px var(--b-on)}
 .b-slot.later .b-pic{opacity:.3}
 .b-slot em{position:absolute;right:3px;bottom:3px;padding:1px 6px;border-radius:5px;background:var(--bg);font-style:normal;font-weight:600;color:var(--fg)}
 .b-pic{position:absolute;inset:4px;width:calc(100% - 8px);height:calc(100% - 8px);object-fit:contain}
@@ -51,7 +53,7 @@
 /* Fertigkeiten: eine Zeile je Fertigkeit, rechts ihre Edelsteine. */
 .b-how{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;margin-bottom:8px}.b-body .b-how>*{margin:0}
 .b-skills,.b-skills ul{margin:0;padding:0;list-style:none}.b-skills{display:grid;gap:6px}
-.b-skills>li{display:grid;grid-template-columns:minmax(200px,1fr) minmax(0,2.4fr);gap:16px;padding:8px 12px;background:var(--card2);border-radius:var(--r-btn);align-items:center}
+.b-skills>li{display:grid;grid-template-columns:minmax(200px,1fr) minmax(0,2.4fr);gap:16px;padding:8px 12px;background:var(--card2);border:1px solid transparent;border-radius:var(--r-btn);align-items:center}
 .b-skill,.b-skills ul li{display:flex;gap:12px;align-items:center;min-width:0}.b-skills ul li{gap:8px}
 .b-skills>li>ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:8px 16px;padding-left:16px;border-left:1px solid var(--line2)}.b-skills>li>.hlp{margin:0;padding-left:16px;border-left:1px solid var(--line2)}
 .b-skills span{min-width:0;line-height:1.35;overflow-wrap:anywhere}
@@ -71,7 +73,9 @@
 /* Was dieser Teil neu bringt; dieselbe Farbe wie im Baum. */
 .b-neu{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:var(--t-s)}.b-neu i{flex:none;width:12px;height:12px;border-radius:50%;background:var(--b-new)}
 .b-node.neu{border-color:var(--b-new)}
-.b-neu+.b-treebox .b-tree{height:clamp(280px,calc(100vh - 322px),900px)}.b-node .b-seit{color:var(--b-new)}
+.b-neu+.b-treebox .b-tree{height:clamp(280px,calc(100vh - 322px),900px)}.b-view .b-seit{color:var(--b-new)}
+.b-node.on{border-color:var(--b-on);background:var(--sel);box-shadow:0 0 0 1px var(--b-on),0 0 16px rgba(145,96,242,.45)}
+.b-skills>li.neu{border-color:var(--b-new)}.b-skills li.neu>.b-gem,.b-skills>li.neu .b-skill .b-gem{box-shadow:0 0 0 2px var(--b-new)}
 .b-zoom{position:absolute;right:8px;top:8px;display:flex;gap:8px}
 .b-zoom .btn{min-height:36px;min-width:36px;padding:0 12px;font-size:var(--t-s);background:var(--bg)}.b-zoom .btn:hover{background:var(--sel)}
 .b-big{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
@@ -79,6 +83,6 @@
 .b-node canvas{flex:none;width:40px;height:40px;border-radius:50%;background:var(--fill)}
 .b-node>span:last-child{min-width:0;overflow-wrap:anywhere}.b-node small{display:block;color:var(--mut);font-size:var(--t-xs);white-space:pre-line}
 .b-view .gems{margin:0;padding:0;list-style:none}.b-view .gems li{padding:8px 0;border-top:1px solid var(--line);font-size:var(--t-s);white-space:pre-line;overflow-wrap:anywhere}.b-view .gems li:first-child{border-top:0}
-@container build (max-width:560px){.b-head .lnk{order:1;flex-basis:100%;line-height:1.4}.b-head .lnk+.btn{order:0}.b-gear{--b-r:34px;grid-template-columns:minmax(0,1fr)}.b-inv{max-width:412px}.b-skills>li{grid-template-columns:minmax(0,1fr)}.b-skills>li>:is(ul,.hlp){padding-left:64px;border-left:0}}
+@container build (max-width:560px){.b-head .lnk{order:1;flex-basis:100%;line-height:1.4}.b-head .lnk+.btn{order:0}.b-gear,.b-neu+.b-gear{--b-r:34px;grid-template-columns:minmax(0,1fr)}.b-inv{max-width:412px}.b-skills>li{grid-template-columns:minmax(0,1fr)}.b-skills>li>:is(ul,.hlp){padding-left:64px;border-left:0}}
 /* Knapp zweispaltig: Der Name steht über den Bildern, sonst blieben von ihnen nur Striche. */
 @container build (min-width:561px) and (max-width:640px){.b-sets button{flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;height:76px}}

@@ -57,6 +57,7 @@ type toolState struct {
 	trend  trendCache  // trend.go
 	art    artState    // buildart.go
 	item   itemState   // itemcheck.go
+	find   findState   // itemfind.go
 	status statusState // status.go
 }
 
@@ -68,6 +69,7 @@ func (a *app) toolRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/prices", a.api(a.handlePrices))
 	mux.HandleFunc("GET /api/item", a.api(a.handleItem))
 	mux.HandleFunc("POST /api/item", a.api(a.handleItemCheck))
+	mux.HandleFunc("GET /api/item/names", a.api(a.handleItemNames))
 	mux.HandleFunc("POST /api/item/trade", a.api(a.handleItemTrade))
 	mux.HandleFunc("GET /api/builds", a.api(a.handleBuilds))
 	mux.HandleFunc("GET /api/builds/one", a.api(a.handleBuild))

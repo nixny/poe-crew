@@ -51,13 +51,19 @@ html.app main.tools{max-width:1200px;padding:20px 20px 24px}
 .tools .wege kbd{max-width:100%;box-sizing:border-box;padding:12px 16px;border-radius:10px;font-size:1.25rem;line-height:28px;white-space:normal;overflow-wrap:break-word;color:var(--fg);box-shadow:inset 0 -3px 0 var(--line2)}
 .tools .wege b{font-size:1.05rem}.tools .wege small{color:var(--mut);font-size:var(--t-s);line-height:1.45}
 .tools .ap>.thead>.tasten{flex:none;display:flex;align-items:center;gap:8px;color:var(--mut)}.tools .tasten kbd{color:var(--fg)}
-.tools .einf .tbar{align-items:stretch}.tools .einf textarea.inp{flex:1;min-height:64px;resize:none}.tools .einf .btn{min-width:160px}
+.tools .einf .feld{position:relative;display:flex;flex:1;min-width:0}
+/* Vorschläge beim Tippen: über dem Feld, weil es unten im Fenster steht. */
+.tools #names{position:absolute;z-index:3;left:0;right:0;bottom:calc(100% + 8px);margin:0;padding:6px;list-style:none;background:#22134A;border:1px solid var(--line2);border-radius:var(--r-btn);box-shadow:0 12px 32px rgba(0,0,0,.55)}.tools #names[hidden]{display:none}
+.tools #names li{display:flex;align-items:center;gap:12px;min-height:44px;margin:0;padding:4px 12px 4px 8px;border-radius:8px;cursor:pointer}.tools #names li[aria-selected=true]{background:rgba(145,96,242,.28);box-shadow:inset 0 0 0 1px var(--fill2)}.tools #names li:hover{background:var(--card2)}.tools #names li[aria-selected=true]:hover{background:rgba(145,96,242,.36)}
+.tools #names .wpic{flex:none;margin:0}.tools #names span:not(.wpic){flex:1;min-width:0}.tools #names b{display:block;font-weight:600;line-height:1.25;overflow-wrap:anywhere}.tools #names small{color:var(--mut);font-size:var(--t-xs)}.tools #names em{flex:none;font-style:normal;font-weight:600;font-variant-numeric:tabular-nums}
+.tools .einf .tbar{align-items:stretch}.tools .einf textarea.inp{flex:1;width:100%;min-width:0;min-height:44px;height:44px;resize:none;overflow:hidden}
+.tools #names .leer,.tools #names .leer:hover{background:none;color:var(--mut);cursor:default}
 /* Das Fenster ist so groß wie sein Inhalt. Wird es größer gezogen, wächst die Fläche oben mit. */
 @media (min-height:440px){
  html.app main.tools.w-item{display:flex;flex-direction:column;min-height:100vh;box-sizing:border-box;padding-bottom:16px}
  .tools.w-item>.ap{flex:1;display:flex;flex-direction:column}.tools.w-item>.ap>*{flex:none}.tools.w-item>.ap>.buehne{flex:1 0 auto}
 }
-@media (max-height:640px){.tools.w-item .buehne{padding:20px 24px}.tools.w-item .einf{padding-block:14px}.tools.w-item .einf textarea.inp{min-height:52px}html.app main.tools.w-item{padding-block:16px 12px}.tools.w-item>.ap>*+*{margin-top:12px}}
+@media (max-height:640px){.tools.w-item .buehne{padding:20px 24px}.tools.w-item .einf{padding-block:14px}html.app main.tools.w-item{padding-block:16px 12px}.tools.w-item>.ap>*+*{margin-top:12px}}
 .tools .buehne>.wege+.hlp{margin-top:16px}
 .tools .einf>.ch{display:flex;align-items:center}.tools .einf>.ch>.lnk{margin-left:auto;font-size:var(--t-s);letter-spacing:0;text-transform:none}
 .tools .itop{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}.tools .itop>div{flex:1;min-width:0}
@@ -90,4 +96,4 @@ html.app main.tools{max-width:1200px;padding:20px 20px 24px}
 .tools .blist .kurz{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:36px;padding:4px 8px}.tools .blist .kurz small{margin:0;font-variant-numeric:tabular-nums}
 @media (max-width:820px){.tools .pf col.n{width:100px}.tools .pf col.n:nth-child(3){width:132px}}
 @media (max-width:860px){.tools .wege kbd{padding:10px 12px;font-size:1rem;line-height:24px}}
-@media (max-width:700px){.tools .two,.tools .wert,.tools ol.wege{grid-template-columns:minmax(0,1fr)}.tools .two>.wahl1{position:static;max-height:none}.tools .tbar{flex-wrap:wrap}.tools .wege li,.tools .wege li:first-child{padding:0}.tools .wege li+li{border:0;margin-top:20px}.tools .einf .btn{width:100%}.tools .ap>.seg{flex-wrap:wrap}.tools .pf col.n{width:88px}}
+@media (max-width:700px){.tools .two,.tools .wert,.tools ol.wege{grid-template-columns:minmax(0,1fr)}.tools .two>.wahl1{position:static;max-height:none}.tools .tbar{flex-wrap:wrap}.tools .wege li,.tools .wege li:first-child{padding:0}.tools .wege li+li{border:0;margin-top:20px}.tools .ap>.seg{flex-wrap:wrap}.tools .pf col.n{width:88px}}

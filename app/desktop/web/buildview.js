@@ -2,7 +2,7 @@
 // their supports. A level chosen above dims what does not hold yet or any more.
 'use strict';
 
-const V = { tab: 'gear', level: 0, set: 1, slot: '', file: '', trees: {}, parts: {}, pics: {}, eye: null, over: -1 };
+const V = { tab: 'gear', level: 0, set: 1, slot: '', file: '', trees: {}, parts: {}, pics: {}, eye: null, over: -1, pick: '' }; // pick: the point of the tree the player chose
 // Where each slot stands in the grid (build.css); several of one kind are told apart by their number.
 const DOLL = ['Weapon', 'Offhand', 'Helm1', 'Amulet1', 'Ring1', 'Ring2', 'BodyArmour1', 'Gloves1', 'Boots1', 'Belt1', 'Flask1:0', 'Flask1:1', 'Charm1:0', 'Charm1:1', 'Charm1:2'];
 
@@ -37,35 +37,47 @@ const hasSet = (b, n) => b.gear.some((g) => g.slot === 'Weapon' + n || g.slot ==
 // The one that holds now, else the next to come, else the last.
 const nowOf = (list) => list.filter(holds).pop() || list.find((g) => g.span[0] > V.level) || list[list.length - 1];
 
+// newest: what came last stays marked until something newer comes, so the player always sees what the last step brought.
+// It gives the test for one of them and the line that names them all.
+function newest(list, name) {
+  const have = list.filter(holds), last = Math.max(1, ...have.map((g) => g.span[0])), isNew = (g) => last > 1 && holds(g) && g.span[0] === last;
+  const names = [...new Set(have.filter(isNew).map(name))];
+  return [isNew, names.length ? h('p', { class: 'b-neu' }, h('i', { 'aria-hidden': 'true' }), h('span', {}, t('builds.new_names', { n: last, names: names.join(', ') }))) : ''];
+}
+
+const newText = (g) => (g.span[1] >= 100 ? t('builds.new_from', { n: g.span[0] }) : t('builds.new_span', { span: spanText(g) }));
+
 function gearView(b) {
   if (!b.gear.length) return h('p', {}, t('builds.no_gear'));
   const sets = hasSet(b, 2);
   if (!sets) V.set = 1; // the file may have been read again without it
+  const [isNew, news] = newest(b.gear, (g) => g.name || slotName(g.slot));
   const known = new Set(DOLL.flatMap((id) => (id === 'Weapon' || id === 'Offhand' ? [id + 1, id + 2] : [id])));
   const others = [...new Set(b.gear.map((g) => (known.has(g.slot) || known.has(g.slot + ':' + g.x) ? '' : g.slot + ':' + g.x)).filter(Boolean))];
   if (!V.slot || !inSlot(b, V.slot).length) V.slot = [...DOLL, ...others].find((id) => inSlot(b, id).length) || '';
   const chosen = slotName(V.slot === 'Weapon' || V.slot === 'Offhand' ? V.slot + V.set : V.slot);
   const place = (id) => {
     const list = inSlot(b, id), g = nowOf(list), what = slotName(id === 'Weapon' || id === 'Offhand' ? id + V.set : id);
-    return h('button', { type: 'button', 'data-k': 'slot ' + id, class: ['b-slot', 'b-' + id.toLowerCase().replace(':', '-'), !g && 'none', g && !holds(g) && 'later', g && g.unique && 'uq', id === V.slot && 'on'].filter(Boolean).join(' '),
-      disabled: !g, 'aria-pressed': String(id === V.slot), 'aria-label': what + ': ' + (g ? [g.name, spanText(g)].filter(Boolean).join(', ') : t('builds.free')),
-      onclick: () => { V.slot = id; drawBuilds(); } }, h('span', {}, what), g && g.pic ? art(g.pic, 'b-pic') : '', g && !holds(g) && g.span[0] > V.level ? h('em', {}, t('builds.from_n', { n: g.span[0] })) : '');
+    return h('button', { type: 'button', 'data-k': 'slot ' + id, class: ['b-slot', 'b-' + id.toLowerCase().replace(':', '-'), !g && 'none', g && !holds(g) && 'later', g && g.unique && 'uq', g && isNew(g) && 'neu', id === V.slot && 'on'].filter(Boolean).join(' '),
+      disabled: !g, 'aria-pressed': String(id === V.slot), 'aria-label': what + ': ' + (g ? [g.name, isNew(g) ? newText(g) : spanText(g)].filter(Boolean).join(', ') : t('builds.free')),
+      onclick: () => { V.slot = id; drawBuilds(); } }, h('span', {}, what), g && g.pic ? art(g.pic, 'b-pic') : '', g && !holds(g) && g.span[0] > V.level ? h('em', {}, t('builds.from_n', { n: g.span[0] })) : g && isNew(g) ? h('em', { class: 'b-seit' }, t('builds.new_short')) : '');
   };
+  const fromSet = (n) => ['Weapon', 'Offhand'].map((k) => nowOf(b.gear.filter((g) => g.slot === k + n).sort((x, y) => x.span[0] - y.span[0]))).filter(Boolean);
   // Both weapon sets stand above the weapons, each with the pictures of its own: what the other one holds is seen without choosing it.
-  const swap = sets ? h('div', { class: 'b-sets', role: 'group', 'aria-label': t('builds.sets') }, [1, 2].map((n) => h('button', { type: 'button', 'data-k': 'set ' + n, 'aria-pressed': String(V.set === n), onclick: () => { V.set = n; drawBuilds(); } },
-    h('b', {}, t('builds.set', { n })), h('span', {}, ['Weapon', 'Offhand'].map((k) => nowOf(b.gear.filter((g) => g.slot === k + n).sort((x, y) => x.span[0] - y.span[0]))).filter((g) => g && g.pic).map((g) => art(g.pic)))))) : '';
+  const swap = sets ? h('div', { class: 'b-sets', role: 'group', 'aria-label': t('builds.sets') }, [1, 2].map((n) => h('button', { type: 'button', 'data-k': 'set ' + n, class: fromSet(n).some(isNew) ? 'neu' : null, 'aria-pressed': String(V.set === n), onclick: () => { V.set = n; drawBuilds(); } },
+    h('b', {}, t('builds.set', { n }), fromSet(n).some(isNew) ? h('small', { class: 'b-seit' }, t('builds.new_short')) : ''), h('span', {}, fromSet(n).filter((g) => g.pic).map((g) => art(g.pic)))))) : '';
   // Several for the same level are a choice: all of them are shown whole. The others are for other levels.
   const list = inSlot(b, V.slot), now = nowOf(list), same = list.filter((g) => g.span[0] === now.span[0] && holds(g) === holds(now)), rest = list.filter((g) => !same.includes(g));
-  return [h('div', { class: 'b-gear' },
+  return [news, h('div', { class: 'b-gear' },
     h('div', { class: 'b-inv' }, swap, h('div', { class: 'b-doll' }, DOLL.map(place)), others.length ? [h('h3', { class: 'tsub' }, t('builds.other_gear')), h('div', { class: 'b-more' }, others.map(place))] : ''),
-    h('div', { class: 'b-info' }, same.map((g) => itemCard(g, chosen)), rest.length ? [h('h3', { class: 'tsub' }, t('builds.steps')), h('div', { class: 'b-steps' }, rest.map((g) => stepRow(g, 'step ' + V.slot + g.span, chosen)))] : ''))];
+    h('div', { class: 'b-info' }, same.map((g) => itemCard(g, chosen, isNew(g))), rest.length ? [h('h3', { class: 'tsub' }, t('builds.steps')), h('div', { class: 'b-steps' }, rest.map((g) => stepRow(g, 'step ' + V.slot + g.span, chosen)))] : ''))];
 }
 
 // itemCard is one piece as the game shows it: a head with its name, below what it should have.
-function itemCard(g, what) {
+function itemCard(g, what, isNew) {
   const lines = (g.text || '').split('\n').filter((l) => l.trim()).map((l) => l.replace(/^\s*(\d+[.)]|[-•*])\s+/, ''));
   return h('section', { class: ['b-item', g.unique && 'uq', !holds(g) && 'later'].filter(Boolean).join(' ') },
-    h('div', { class: 'b-ihead' }, h('h3', {}, g.name || what), h('p', {}, [g.name && what, spanText(g)].filter(Boolean).join(' · '))),
+    h('div', { class: 'b-ihead' }, h('h3', {}, g.name || what), h('p', {}, g.name && what, isNew ? [g.name ? ' · ' : '', h('span', { class: 'b-seit' }, newText(g))] : [g.name && what && spanText(g) && ' · ', spanText(g)])),
     lines.length ? h('ul', {}, lines.map((l) => h('li', {}, modLine(l)))) : h('p', { class: 'hlp' }, t('builds.no_props')));
 }
 
@@ -84,12 +96,15 @@ function stepRow(x, key, what) {
 // What can be used now is large, with the gems that strengthen it. What comes later is only named, in the order of its level.
 function skillView(b) {
   if (!b.skills.length) return h('p', {}, t('builds.no_skills'));
-  const gem = (g) => h('li', { class: holds(g) ? null : 'later' }, art(g.pic, 'b-gem small'), h('span', {}, h('b', {}, g.name), spanText(g) ? h('small', {}, spanText(g)) : '', g.text ? h('small', {}, g.text) : ''));
-  const large = (s) => h('li', {}, h('div', { class: 'b-skill' }, art(s.pic, 'b-gem'), h('span', {}, h('b', {}, s.name), spanText(s) ? h('small', {}, spanText(s)) : '', s.text ? h('small', {}, s.text) : '')),
+  const now = b.skills.filter(holds), [isNew, news] = newest(now.flatMap((s) => [s, ...(s.supports || [])]), (g) => g.name);
+  const when = (g) => (isNew(g) ? h('small', { class: 'b-seit' }, newText(g)) : spanText(g) ? h('small', {}, spanText(g)) : '');
+  const gem = (g) => h('li', { class: holds(g) ? isNew(g) ? 'neu' : null : 'later' }, art(g.pic, 'b-gem small'), h('span', {}, h('b', {}, g.name), when(g), g.text ? h('small', {}, g.text) : ''));
+  const large = (s) => h('li', { class: isNew(s) ? 'neu' : null }, h('div', { class: 'b-skill' }, art(s.pic, 'b-gem'), h('span', {}, h('b', {}, s.name), when(s), s.text ? h('small', {}, s.text) : '')),
     s.supports ? h('ul', {}, [...s.supports].sort((x, y) => holds(y) - holds(x)).map(gem)) : h('p', { class: 'hlp' }, t('builds.no_supports')));
-  const steps = b.skills.some((s) => spanText(s)), now = b.skills.filter(holds);
+  const steps = b.skills.some((s) => spanText(s));
   const rest = (name, list) => (list.length ? [h('h3', { class: 'tsub' }, t(name)), h('div', { class: 'b-steps' }, list.map((s) => stepRow(s, name + s.name + s.span, s.name)))] : '');
-  return [h('div', { class: 'b-how' }, steps ? h('h3', { class: 'tsub' }, t('builds.now')) : '', h('p', { class: 'hlp' }, t('builds.skills_how'))), now.length ? h('ul', { class: 'b-skills' }, now.map(large)) : h('p', {}, t('builds.none_here')),
+  return [h('div', { class: 'b-how' }, steps ? h('h3', { class: 'tsub' }, t('builds.now')) : '', h('p', { class: 'hlp' }, t('builds.skills_how'))),
+    news, now.length ? h('ul', { class: 'b-skills' }, now.map(large)) : h('p', {}, t('builds.none_here')),
     rest('builds.later', b.skills.filter((s) => s.span[0] > V.level).sort((x, y) => x.span[0] - y.span[0])), rest('builds.past', b.skills.filter((s) => s.span[1] < V.level))];
 }
 
@@ -139,7 +154,9 @@ function treeView(b) {
       const e = fitTree(tree, taken, cv.clientWidth, cv.clientHeight - 56);
       V.eye = { ...e, y: e.y - 28 / e.z, file: V.file };
     }
-    paintTree(cv, tree, taken, V.eye, V.over, 9, fresh);
+    const pick = V.pick ? tree.at.get(V.pick) ?? -1 : -1;
+    paintTree(cv, tree, taken, V.eye, V.over, 9, fresh, pick);
+    if (pick >= 0 && V.over < 0 && !drag) tipOf(pick); else if (V.over < 0) tip.hidden = true;
   };
   treeSheet(tree, () => { if (cv.isConnected) paint(); });
   const zoom = (f, px, py) => { // the point under the mouse stays where it is
@@ -149,26 +166,47 @@ function treeView(b) {
   };
   const spot = (ev) => { const r = cv.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; };
   const look = (px, py) => {
+    just = false;
     const e = V.eye, x = e.x + (px - cv.clientWidth / 2) / e.z, y = e.y + (py - cv.clientHeight / 2) / e.z;
     let best = -1, near = Math.max(60, 9 / e.z);
     tree.nodes.forEach((n, i) => { const d = Math.hypot(n[1] - x, n[2] - y); if (d < near) { near = d; best = i; } });
     if (best !== V.over) { V.over = best; paint(); }
-    tip.hidden = best < 0;
     cv.classList.toggle('hit', best >= 0);
     if (best < 0) return;
-    const n = tree.nodes[best], p = notes.get(n[0]);
-    tip.replaceChildren(h('b', {}, n[4]), ...[fresh.has(best) ? t('builds.new_point', { part: last.name }) : '', n[7], p && p.set ? t('builds.set', { n: p.set }) : '', p ? spanText(p) : '', p && p.text].filter(Boolean).map((s) => h('small', {}, s)));
-    tip.style.left = Math.min(px + 14, cv.clientWidth - tip.offsetWidth - 8) + 'px';
-    tip.style.top = Math.min(py + 14, cv.clientHeight - tip.offsetHeight - 8) + 'px';
+    say(best);
+    putTip(px + 14, py + 14);
   };
-  const show = (n) => { V.eye = { ...V.eye, x: n[1], y: n[2], z: Math.max(V.eye.z, 0.16) }; V.over = tree.at.get(n[0]); paint(); };
+  // say writes what a point does, putTip sets it down inside the picture.
+  const say = (best) => {
+    const n = tree.nodes[best], p = notes.get(n[0]);
+    tip.hidden = false;
+    tip.replaceChildren(h('b', {}, n[4]), ...[fresh.has(best) ? t('builds.new_point', { part: last.name }) : '', n[7], p && p.set ? t('builds.set', { n: p.set }) : '', p ? spanText(p) : '', p && p.text].filter(Boolean).map((s) => h('small', {}, s)));
+  };
+  const putTip = (left, top) => {
+    tip.style.left = Math.max(8, Math.min(left, cv.clientWidth - tip.offsetWidth - 8)) + 'px';
+    tip.style.top = Math.max(8, Math.min(top, cv.clientHeight - tip.offsetHeight - 8)) + 'px';
+  };
+  // The chosen point keeps its text while the mouse is elsewhere, as long as it is in sight.
+  const tipOf = (i) => {
+    const n = tree.nodes[i], px = (n[1] - V.eye.x) * V.eye.z + cv.clientWidth / 2, py = (n[2] - V.eye.y) * V.eye.z + cv.clientHeight / 2;
+    if (px < 0 || py < 0 || px > cv.clientWidth || py > cv.clientHeight) { tip.hidden = true; return; }
+    say(i);
+    const r = pickSize(n, V.eye.z), gap = r + 16, w = tip.offsetWidth, high = tip.offsetHeight, below = py + gap;
+    if (px + gap + w + 8 <= cv.clientWidth) putTip(px + gap, py - 24);
+    else if (px - gap - w >= 8) putTip(px - gap - w, py - 24);
+    else putTip(px - w / 2, below + high + 8 <= cv.clientHeight ? below : py - gap - high);
+  };
+  const mark = () => { for (const el of list.children) { const on = el.dataset.k === 'node ' + V.pick; el.classList.toggle('on', on); el.setAttribute('aria-pressed', String(on)); } };
+  let just = false; // chosen, and the mouse has not moved since: a double click does not take it back
+  const show = (n) => { just = true; V.pick = n[0]; V.over = -1; V.eye = { ...V.eye, x: n[1], y: n[2], z: Math.max(V.eye.z, 0.16) }; mark(); paint(); };
+  const unpick = () => { V.pick = ''; mark(); paint(); };
   let drag = null, from = null;
   cv.onpointerdown = (e) => { drag = from = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); };
   cv.onpointercancel = () => { drag = from = null; };
   cv.onpointerup = (e) => { // a click on a point brings it closer, a drag moves the tree
     const still = from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) < 4;
     drag = from = null;
-    if (still && V.over >= 0) { tip.hidden = true; show(tree.nodes[V.over]); }
+    if (still && V.over >= 0) show(tree.nodes[V.over]); else if (still && V.pick && !just) unpick(); else paint();
   };
   cv.onpointermove = (e) => {
     if (!drag) return look(...spot(e));
@@ -176,27 +214,29 @@ function treeView(b) {
     drag = [e.clientX, e.clientY]; tip.hidden = true;
     paint();
   };
-  cv.onpointerleave = () => { tip.hidden = true; if (V.over >= 0) { V.over = -1; paint(); } };
+  cv.onpointerleave = () => { V.over = -1; paint(); };
   cv.addEventListener('wheel', (e) => { e.preventDefault(); zoom(Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.004), ...spot(e)); }, { passive: false });
   if (V.watch) V.watch.disconnect();
   V.watch = new ResizeObserver(paint); // also the first time: only then is its size known
   V.watch.observe(cv);
-  const big = treeBig(tree, taken);
+  const big = treeBig(tree, taken), list = h('div', { class: 'b-big' });
+  list.append(...big.map((n) => h('button', { type: 'button', class: 'b-node' + (fresh.has(tree.at.get(n[0])) ? ' neu' : ''), 'data-k': 'node ' + n[0],
+    onclick: () => { show(n); cv.scrollIntoView({ block: 'nearest' }); } },
+    treePic(tree, n, 40), h('span', {}, h('b', {}, n[4]), fresh.has(tree.at.get(n[0])) ? h('small', { class: 'b-seit' }, t('builds.new_point', { part: last.name })) : '', n[7] ? h('small', {}, n[7]) : ''))));
+  mark();
   const btn = (label, sign, go) => h('button', { type: 'button', class: 'btn ter', 'aria-label': label, title: label, onclick: go }, sign);
   return [b.lost ? h('p', { class: 'hlp warnt' }, ic('warn', 's'), t('builds.lost', { n: b.lost })) : '',
     fresh.size || gone.length ? h('p', { class: 'b-neu' }, h('i', { 'aria-hidden': 'true' }), t(gone.length ? 'builds.new_gone' : 'builds.new_points', { n: fresh.size, gone: gone.length, part: last.name })) : '',
     h('div', { class: 'b-treebox' }, cv, tip, h('div', { class: 'b-zoom' }, btn(t('builds.zoom_in'), '+', () => zoom(1.4)), btn(t('builds.zoom_out'), '−', () => zoom(1 / 1.4)),
-    btn(t('builds.fit'), t('builds.fit'), () => { V.eye = null; paint(); }))),
-  big.length ? [h('h3', { class: 'tsub' }, t('builds.big_points')), h('div', { class: 'b-big' }, big.map((n) => h('button', { type: 'button', class: 'b-node' + (fresh.has(tree.at.get(n[0])) ? ' neu' : ''), 'data-k': 'node ' + n[0],
-    onclick: () => { show(n); cv.scrollIntoView({ block: 'nearest' }); } },
-    treePic(tree, n, 40), h('span', {}, h('b', {}, n[4]), fresh.has(tree.at.get(n[0])) ? h('small', { class: 'b-seit' }, t('builds.new_point', { part: last.name })) : '', n[7] ? h('small', {}, n[7]) : ''))))] : ''];
+    btn(t('builds.fit'), t('builds.fit'), () => { V.eye = null; unpick(); }))),
+  big.length ? [h('h3', { class: 'tsub' }, t('builds.big_points')), list] : ''];
 }
 
 // ── The whole ──
 
 function buildView(b) {
   if (V.file !== b.file) { // another build: from its beginning
-    Object.assign(V, { file: b.file, slot: '', set: hasSet(b, 1) || !hasSet(b, 2) ? 1 : 2, over: -1 });
+    Object.assign(V, { file: b.file, slot: '', set: hasSet(b, 1) || !hasSet(b, 2) ? 1 : 2, over: -1, pick: '' });
     if (!V.level) V.level = b.level > 1 ? b.level : 100;
   }
   const notes = [...new Set(b.points.map((p) => p.text).filter(Boolean))];

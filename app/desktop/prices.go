@@ -198,6 +198,7 @@ func (a *app) pricesNow(now time.Time) (d, before *digest, err error) {
 		return p.now, p.before, p.err
 	}
 	p.tried = now
+	began := time.Now()
 	c := countedClient("other", 30*time.Second)
 	defer c.CloseIdleConnections()
 	for hour := last; hour > last-6*3600; hour -= 3600 { // the newest file comes a little after the hour
@@ -212,6 +213,7 @@ func (a *app) pricesNow(now time.Time) (d, before *digest, err error) {
 	}
 	p.err = err
 	if err != nil {
+		p.tried = now.Add(time.Since(began)) // who waited for this one does not try again at once
 		log.Printf("exchange prices: %v", err)
 		return p.now, p.before, err
 	}
