@@ -242,7 +242,7 @@ func (a *app) picture(pic string) ([]byte, error) {
 	}
 	s.slot <- struct{}{}
 	defer func() { <-s.slot }()
-	if s.failed(pic) || s.failed("") {
+	if s.failed(pic) || pic != treeSheet && s.failed("") {
 		return nil, errors.New("not there a moment ago")
 	}
 	b, err := a.fetchArt(pic)
@@ -277,15 +277,15 @@ func (s *artState) note(what string) {
 
 func (a *app) fetchArt(pic string) (b []byte, err error) {
 	s := &a.tools.art
-	c := countedClient("other", 6*time.Second)
-	defer c.CloseIdleConnections()
-	from := artURL + pic + ".webp"
-	if pic == treeSheet {
-		from = sheetURL
+	from, wait, host := artURL+pic+".webp", 6*time.Second, ""
+	if pic == treeSheet { // another host, and half a megabyte: a slow line needs a while
+		from, wait, host = sheetURL, 40*time.Second, treeSheet
 	}
+	c := countedClient("other", wait)
+	defer c.CloseIdleConnections()
 	r, err := c.Get(from)
 	if err != nil {
-		s.note("") // no way there: the others need not try
+		s.note(host) // no way there: the others of this host need not try
 		return nil, err
 	}
 	defer func() {

@@ -121,6 +121,20 @@ var tag = regexp.MustCompile(`\[(?:[^\[\]|]*\|)?([^\[\]|]*)\]`)
 
 // say writes one wording for its values, "" if it says nothing about them.
 func say(vs []variant, vals []float64, comma string) string {
+	// The game's own table form ("Damage@20%") is no sentence; and one with a condition says it better than one without.
+	vs = slices.DeleteFunc(slices.Clone(vs), func(v variant) bool { return strings.Contains(v.String, "@") })
+	bound := func(v variant) int {
+		if slices.ContainsFunc(v.Condition, func(c struct {
+			Min, Max *float64
+			Negated  bool
+		}) bool {
+			return c.Min != nil || c.Max != nil
+		}) {
+			return 0
+		}
+		return 1
+	}
+	slices.SortStableFunc(vs, func(a, b variant) int { return bound(a) - bound(b) })
 next:
 	for _, v := range vs {
 		for i, c := range v.Condition {
@@ -157,7 +171,7 @@ func effect(ws []wording, stats map[string]int, german bool) string {
 	for _, w := range ws {
 		vals, has := make([]float64, len(w.IDs)), false
 		for i, id := range w.IDs {
-			if n, ok := stats[id]; ok && !done[id] {
+			if n := stats[id]; n != 0 && !done[id] {
 				vals[i], has = float64(n), true
 			}
 		}

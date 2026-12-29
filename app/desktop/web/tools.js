@@ -215,7 +215,7 @@ function drawItem() {
 // ── Builds ──
 
 const SITES = [['mobalytics', 'Mobalytics'], ['maxroll', 'Maxroll'], ['ninja', 'poe.ninja']];
-const B = { list: null, one: null, code: '', dir: null };
+const B = { list: null, one: null, code: '', dir: null, shown: '' };
 
 async function loadBuilds(open) {
   const d = await api('GET', '/api/builds');
@@ -289,6 +289,7 @@ function drawBuilds() {
     if (what.length) importBuilds(what);
   } });
   const take = () => { if (B.code.trim()) importBuilds([{ text: B.code }]); };
+  const list = document.querySelector('.wahl1'), top = list ? list.scrollTop : 0;
   draw(head(t(d.game ? 'builds.lead' : d.own_dir ? 'builds.lead_own' : 'builds.lead_nogame'), !d.game),
     // One line is enough: the code has none of its own, and in the text of a file they mean nothing.
     h('div', { class: 'tbar' }, h('input', { class: 'inp', autocomplete: 'off', spellcheck: 'false', 'aria-label': t('builds.code'), placeholder: t('builds.code'), value: B.code, oninput: (e) => { B.code = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter') take(); } }),
@@ -308,6 +309,14 @@ function drawBuilds() {
     B.dir !== null ? h('div', { class: 'tbar' }, h('input', { class: 'inp', autocomplete: 'off', spellcheck: 'false', 'aria-label': t('builds.dir'), value: B.dir, oninput: (e) => { B.dir = e.target.value; } }),
       h('button', { class: 'btn ter', onclick: () => setBuildDir(B.dir) }, t('builds.use_dir'))) : ''),
     foot());
+  // The list scrolls by itself: it stays where it was, and the open one is in sight.
+  const now = document.querySelector('.wahl1'), on = now && now.querySelector('.on');
+  if (!now) return;
+  now.scrollTop = top;
+  if (!on || B.shown === B.one.file) return;
+  B.shown = B.one.file;
+  const a = now.getBoundingClientRect(), b = on.getBoundingClientRect();
+  if (b.top < a.top) now.scrollTop -= a.top - b.top + 8; else if (b.bottom > a.bottom) now.scrollTop += b.bottom - a.bottom + 8;
 }
 
 // ── Start ──

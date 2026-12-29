@@ -9,7 +9,9 @@ import (
 	"archive/zip"
 	"bytes"
 	"compress/flate"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -253,6 +255,7 @@ type buildRow struct {
 	Skills     int    `json:"skills"`
 	Slots      int    `json:"slots"`
 	Broken     bool   `json:"broken,omitempty"`
+	Stamp      string `json:"stamp,omitempty"` // of what the file holds: the page sees that the open one was written anew
 }
 
 func rowOf(file string, f *buildFile, lang string) buildRow {
@@ -293,6 +296,8 @@ func (a *app) handleBuilds(w http.ResponseWriter, r *http.Request) any {
 		if b, err := readBuildFile(filepath.Join(dir, e.Name())); err == nil {
 			if f, err := parseBuild(b); err == nil {
 				row = rowOf(e.Name(), f, lang)
+				sum := sha256.Sum256(b)
+				row.Stamp = hex.EncodeToString(sum[:6])
 			}
 		}
 		rows = append(rows, row)

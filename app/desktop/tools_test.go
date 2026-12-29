@@ -470,6 +470,15 @@ func TestBuilds(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(dir, "Bow run one.build")); string(b) != testBuild {
 		t.Error("the file is not what was given")
 	}
+	stamp := func() string {
+		return a.handleBuilds(nil, httptest.NewRequest("GET", "/", nil)).(map[string]any)["builds"].([]buildRow)[0].Stamp
+	}
+	was, path := stamp(), filepath.Join(dir, "Bow run one.build")
+	os.WriteFile(path, []byte(strings.Replace(testBuild, "Headhunter", "Mageblood", 1)), 0o600)
+	if stamp() == was || was == "" { // same counts, other content
+		t.Error("a build written anew looks the same")
+	}
+	os.WriteFile(path, []byte(testBuild), 0o600)
 	one := a.handleBuild(nil, httptest.NewRequest("GET", "/?file=Bow+run+one.build", nil)).(map[string]any)
 	if lost, ok := one["lost"].(int); !ok || lost > len(one["points"].([]takenPoint)) {
 		t.Errorf("lost points: %v", one["lost"])
@@ -800,6 +809,12 @@ func TestBuildArt(t *testing.T) {
 		if p := n[6].([]int); len(p) != 0 && (len(p) != 3 || p[0]+p[2] > 1127 || p[1]+p[2] > 1606) {
 			t.Errorf("%v lies outside the sheet", n)
 		}
+		if does := n[7].(string); strings.Contains(does, "@") || strings.Contains(does, "{") || strings.Contains(does, "[") {
+			t.Errorf("raw text in %v", n)
+		}
+		if n[0] == "oracle_self_sacrificing5_" && !strings.Contains(n[7].(string), "20% verringerte") {
+			t.Errorf("%v", n)
+		}
 		if n[0] == "lightning14" && n[7] != "15% erhöhte Chance auf Schocken" {
 			t.Errorf("%v", n)
 		}
@@ -858,6 +873,17 @@ func TestBuildPictures(t *testing.T) {
 	a.picture(other)
 	if asked != 3 {
 		t.Errorf("a missing picture was asked for %d times", asked-2)
+	}
+	// The sheet has a host of its own: without a way there, the others go on.
+	sheet := sheetURL
+	sheetURL = "http://127.0.0.1:1/skills.webp"
+	defer func() { sheetURL = sheet }()
+	body = webp
+	if _, err := a.picture(treeSheet); err == nil {
+		t.Error("a sheet from nowhere")
+	}
+	if _, err := a.picture("2DItems/Rings/Basetypes/EmeraldRing"); err != nil {
+		t.Errorf("the sheet's host stops the others: %v", err)
 	}
 	srv.Close()
 	a.picture("2DItems/Rings/Basetypes/SapphireRing")
