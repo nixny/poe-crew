@@ -303,8 +303,9 @@ func registerHotkeys(a *app, hwnd uintptr) {
 	a.mu.Lock()
 	keys, menu := a.hotkeysHeld(), a.menu.Open
 	a.mu.Unlock()
-	if !menu { // closed by the app itself (menuOver)
-		menuKeys(hwnd, false)
+	menuKeys(hwnd, false) // closed by the app itself (menuOver)
+	if menu {             // opened by a button of the app (handleOverlayTest)
+		menuKeys(hwnd, true)
 	}
 	var mouse []mouseKey
 	for i, name := range hotkeyNames {

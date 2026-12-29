@@ -3714,16 +3714,25 @@ function apOverlay(st) {
   const keys = card('schluessel', 'ovt.g_keys', h('div', { class: 'keys' }, ...[['show', 'ap.key_overlay'], ['sound', 'ap.key_sound'], ['menu', 'ap.key_menu']].map(keyField)),
     h('div', { class: 'keys addon' }, ...[['glance', 'ap.key_glance'], ['item', 'ap.key_item']].map(keyField)),
     h('p', { class: 'hlp' }, t('overlay.keys_hint')));
-  // The three buttons one under the other, each as wide as the card (nixny, 23.12.: side by side they were "lost im
-  // raum"); the design's field grid stretches them.
-  const tryit = card('play', 'ovt.g_try', h('div', { class: 'btns' },
-    h('button', { class: 'btn ter', onclick: () => opened(api('POST', '/api/overlay/test', { kind: 'death' })) }, ic('play', 's'), t('overlay.test_death')),
-    h('button', { class: 'btn ter', onclick: () => opened(api('POST', '/api/overlay/test', { kind: 'level' })) }, ic('play', 's'), t('overlay.test_level')),
-    h('button', { class: 'btn pri', onclick: () => setSetting({ overlay_reset: true }) }, t('overlay.reset'))),
-  // Every kind of overlay card with its sound, in its own window (works without the game and on every system).
-  h('div', { class: 'arow' }, h('a', { class: 'lnk', href: 'overlay-demo.html?lang=' + encodeURIComponent(S.lang || 'en'), target: '_blank', rel: 'noopener' }, t('overlay.examples'))));
+  // Everything the overlay can show, over whatever is on the screen now: without the game nixny could try only a death and
+  // a level (29.12.: "brauche aber möglichkeiten das overlay zu testen"). The three with rows are opened as their keys do.
+  const show = (kind, label) => h('button', { class: 'btn ter', 'data-k': 'try ' + kind, onclick: () => opened(api('POST', '/api/overlay/test', { kind, text: kind === 'price' ? t('item.sample') : undefined })) }, ic('play', 's'),
+    h('span', {}, label.split(/ · | \(|\)$/)[0], label.split(/ · | \(|\)$/)[1] ? h('small', {}, label.split(/ · | \(|\)$/)[1]) : ''));
+  const demo = (k) => show(k, t('overlay.demo.k_' + k));
+  const group = (key, ...kids) => [h('h3', { class: 'tsub' }, t(key)), h('div', { class: 'proben' }, ...kids)];
+  const tryit = card('play', 'ovt.g_try', h('p', { class: 'hlp' }, t(o.hidden ? 'ovt.try_hidden' : o.muted ? 'ovt.try_muted' : 'ovt.try_hint')),
+    h('h3', { class: 'tsub' }, t('ovt.try_windows')), h('div', { class: 'proben' }, show('menu', t('ovt.try_menu')), h('div', { class: 'addon' }, show('glance', t('ovt.try_glance'))), h('div', { class: 'addon' }, show('price', t('ovt.try_price')))),
+    group('ovt.try_cards', ...['death', 'streak', 'level', 'level70', 'map1', 'mapstreak', 'record', 'crash', 'info', 'error'].map(demo)),
+    group('ovt.try_titles', ...['G', 'S', 'E', 'L', 'M'].map((r) => show('title-' + r, t('rarity.' + r)))),
+    group('ovt.try_songs', ...['m35', 's69', 's100', 'slevel', 'sact', 'screw'].map(demo)),
+    // Every kind of overlay card with its sound, in its own window (works without the game and on every system).
+    h('div', { class: 'arow' }, h('a', { class: 'lnk', href: 'overlay-demo.html?lang=' + encodeURIComponent(S.lang || 'en'), target: '_blank', rel: 'noopener' }, t('overlay.examples'))));
+  tryit.classList.add('wide');
+  // It resets the look, the sounds and the keys, so it stands by itself and says so.
+  const reset = h('section', { class: 'card wide' }, h('div', { class: 'setrow' }, h('div', {}, h('b', {}, t('ovt.reset')), h('small', {}, t('ovt.reset_hint'))),
+    h('button', { class: 'btn pri', onclick: () => setSetting({ overlay_reset: true }) }, t('overlay.reset'))));
   // What is heard needs the whole width for its four choices; it follows the sound it belongs to.
-  return out.concat(sound, hear, h('div', { class: 'cards2' }, look, h('div', { class: 'cstack' }, keys, tryit)));
+  return out.concat(sound, hear, h('div', { class: 'cards2' }, look, keys, tryit, reset));
 }
 
 // apTools is the page "Tools" (nixny, 29.12.): exchange prices, what a copied item is worth and builds, each in a window
@@ -3732,14 +3741,22 @@ function apTools(st) {
   loadDcStatus();
   const tool = (id, icon, vars) => h('section', { class: 'card einl' }, h('span', { class: 'mk' }, ic(icon)), h('div', {}, h('b', {}, t('tools.' + id)), h('span', {}, t('tools.' + id + '_text', vars))),
     h('button', { class: 'btn ter', 'aria-label': t('tools.open') + ': ' + t('tools.' + id), onclick: () => opened(api('POST', '/api/tools/open', { tool: id })) }, t('tools.open')));
-  const d = (S.dcStatus || {}).d || {}, lines = (d.lines || []).filter(Boolean);
   return [h('h2', {}, t('ap.tools')), h('p', { class: 'lead' }, t('tools.lead')),
     h('div', { class: 'cards2 addon' }, tool('prices', 'muenzen'), tool('item', 'suche', { key: keyName('item') }), tool('builds', 'plan'),
       h('section', { class: 'card' }, h('p', { class: 'ch' }, ic('chat', 's'), t('tools.status')),
         tgl([h('b', {}, t('tools.status_on')), h('small', {}, t('tools.status_hint'))], st.discord_status, async (on) => { await setSetting({ discord_status: on }); loadDcStatus(); }),
-        st.discord_status && st.watcher ? h('p', { class: 'hlp' }, t('tools.status_watch')) : st.discord_status ? h('p', { class: 'hlp' }, t(d.conn === 'on' ? 'tools.status_shown' : d.conn === 'none' ? 'tools.status_nodc' : d.game ? 'tools.status_conn' : 'tools.status_wait'), lines.length ? [' ', t('tools.status_lines', { lines: lines.join(' · ') })] : '',
-          d.game && !(d.lines || [])[0] ? [' ', t('tools.status_char')] : '') : '')),
+        // Always there, also while it is off: the card does not grow with the switch and nothing moves (nixny, 29.12.).
+        h('p', { class: 'hlp zustand' }, dcLine(st)))),
     h('p', { class: 'hlp' }, t('tools.ggg'))];
+}
+
+// dcLine says what Discord shows of it.
+function dcLine(st) {
+  if (!st.discord_status) return t('tools.status_off');
+  if (st.watcher) return t('tools.status_watch');
+  const d = (S.dcStatus || {}).d || {}, lines = (d.lines || []).filter(Boolean);
+  const more = d.game && !(d.lines || [])[0] ? t('tools.status_char') : lines.length ? t('tools.status_lines', { lines: lines.join(' · ') }) : '';
+  return t(d.conn === 'on' ? 'tools.status_shown' : d.conn === 'none' ? 'tools.status_nodc' : d.game ? 'tools.status_conn' : 'tools.status_wait') + (more ? ' ' + more : '');
 }
 // loadDcStatus asks what Discord shows: at once, or a little later if the last answer is still fresh (each answer
 // draws the page again, which asks again).

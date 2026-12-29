@@ -351,8 +351,9 @@ func registerMacKeys(a *app) {
 	a.mu.Lock()
 	open := a.menu.Open
 	a.mu.Unlock()
-	if !open { // the menu went with the overlay's window (menuOver): its keys go back too
-		macMenuKeys(false)
+	macMenuKeys(false) // the menu went with the overlay's window (menuOver): its keys go back too
+	if open {          // opened by a button of the app (handleOverlayTest)
+		macMenuKeys(true)
 	}
 }
 

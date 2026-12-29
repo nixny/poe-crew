@@ -5,6 +5,8 @@ html.app main.tools{max-width:1200px;padding:20px 20px 24px}
 .tools .thead{display:flex;align-items:center;gap:12px 16px;flex-wrap:wrap}.tools .ap>.thead{flex-wrap:nowrap;gap:12px}
 .tools .ap>.thead>.mk{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:var(--fill);color:#fff}
 .tools .ap>.thead>.mk .i{width:24px;height:24px}
+/* Das Logo, auf dem die Start-Animation landet; ein feiner Strich trennt es vom Namen des Fensters. */
+.tools .ap>.thead>.marke{flex:none;padding-right:16px;margin-right:4px;border-right:1px solid var(--line2)}.tools .marke img{display:block;height:28px;width:auto}
 .tools .ap>.thead>div{flex:1;min-width:0}.tools .ap>.thead>.btn{flex:none}
 .tools .ap>.thead h2{margin:0;font-size:var(--t-h2);line-height:1.15}
 .tools .sub{margin:2px 0 0;color:var(--mut);font-size:var(--t-s);line-height:1.4}.tools .sub.warnt{color:var(--warn)}

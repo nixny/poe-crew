@@ -18,10 +18,16 @@
 .addon th:is([aria-sort=ascending],[aria-sort=descending]){color:var(--d4)} /* danach ist sortiert: hier nicht rot, Rot heißt „fällt“ */
 .addon .fld select{background-color:rgba(40,20,80,.6)}.addon select option{background:#1B0F3B}
 /* Ein ganzes Fenster: oben links Amethyst, unten rechts leise das Königsblau der App. Beide stehen still (html.app).
-   Violett ist heller als Blau: Darum ist das Licht schwächer als in der App, sonst verliert die graue Schrift davor ihren Kontrast. */
-html.addon body::before{background:radial-gradient(closest-side,rgba(125,78,226,.66),rgba(96,54,190,.28) 55%,transparent)}
-html.addon body::after{background:radial-gradient(closest-side,rgba(61,107,255,.42),rgba(61,107,255,.12) 60%,transparent)}
+   So hell wie in der App (nixny, 29.12.: „auch so leuchtend wie die app“). Ein sattes Violett: Es ist dunkler als das Königsblau
+   der App. Die graue Schrift direkt auf dem Licht ist dafür etwas heller, sonst fiele ihr Kontrast auf 3,8 (so überall mindestens 4,82). */
+html.addon body::before{background:radial-gradient(closest-side,rgba(109,50,255,.95),rgba(84,40,205,.4) 55%,transparent)}
+html.addon body::after{background:radial-gradient(closest-side,rgba(61,107,255,.6),rgba(61,107,255,.16) 60%,transparent)}
+/* Die Start-Animation (welcome.css) auf dunklem Amethyst; Kreis und Hieb bleiben im Rot des Logos. */
+html.addon.cw-wait::before{background:var(--bg)}html.addon #cw-root{--pop:#FF2D3D}
+html.addon :is(.ch,.bname small,.thead .sub:not(.warnt)){color:#D6CEF2}
 html.addon .ban{background:linear-gradient(180deg,#2B1A58,#180C35)}
+/* Zustand im Kasten „Status in Discord“: immer Platz für zwei Zeilen, damit beim Umschalten und Verbinden nichts rutscht. */
+.addon .zustand{min-height:calc(3.3em + 13px)}
 /* In der App: Menüpunkt „Werkzeuge“ und die Karten der Seite. */
 .anav button.addon .i,.anav button.addon.on .i{color:var(--d4)}
 .addon .ch .i{color:var(--d4)}
@@ -31,3 +37,5 @@ html.addon .ban{background:linear-gradient(180deg,#2B1A58,#180C35)}
 /* „Overlay & Töne“: die zwei Tasten der Erweiterungen in einer eigenen Reihe. */
 .keys.addon{margin-top:12px}.keys.addon .keyf.rec,.keys.addon .keyf.rec:hover{box-shadow:0 0 18px rgba(145,96,242,.45)}
 @media (min-width:901px){.keys.addon{grid-template-columns:repeat(2,1fr)}}
+/* „Overlay & Töne“, Ausprobieren: gleich breite Knöpfe nebeneinander, die der Erweiterungen violett. */
+.proben{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(180px,100%),1fr));gap:8px;margin-top:8px}.proben .btn{width:100%;height:100%;min-width:0;margin:0;padding-inline:14px;justify-content:flex-start;text-align:left;white-space:normal;line-height:1.3}.proben .btn .i{flex:none}.proben .btn small{display:block;color:var(--mut);font-size:var(--t-xs);font-weight:500}

@@ -1147,3 +1147,33 @@ func TestTypedNameWithASlowSource(t *testing.T) {
 		t.Errorf("fetched %d times", n)
 	}
 }
+
+// The buttons "try it out" open what the keys open, in the same way: pressed again it closes, and the system's part is told,
+// so the arrow keys work in it.
+func TestOverlayTriedOutByButton(t *testing.T) {
+	toolServer(t, func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, hourFile(1)) })
+	a, was, told := testApp(t), hotkeysChanged, 0
+	hotkeysChanged = func(*app) { told++ }
+	t.Cleanup(func() { hotkeysChanged = was })
+	try := func(body string) {
+		a.handleOverlayTest(httptest.NewRecorder(), httptest.NewRequest("POST", "/api/overlay/test", strings.NewReader(body)))
+	}
+	a.set.Overlay = false // no window here to wait for
+	a.menu = overlayMenu{Open: true}
+	if try(`{"kind":"menu"}`); a.menu.Open || told != 1 {
+		t.Errorf("settings: %+v, told %d times", a.menu, told)
+	}
+	a.menu = overlayMenu{Open: true, Glance: true}
+	if try(`{"kind":"glance"}`); a.menu.Open || told != 2 {
+		t.Errorf("glance: %+v, told %d times", a.menu, told)
+	}
+	a.menu = overlayMenu{Open: true}
+	text, _ := json.Marshal("Item Class: Stackable Currency\nRarity: Currency\nDivine Orb\n--------\nStack Size: 3/10")
+	try(`{"kind":"price","text":` + string(text) + `}`)
+	if a.menu.Open || told != 3 {
+		t.Errorf("the menu lies over the card: %+v, told %d times", a.menu, told)
+	}
+	if e := a.cards.after(0); len(e) != 1 || e[0].Kind != "price" || e[0].Price.Name != "Divine Orb" || e[0].Price.Ex == 0 {
+		t.Errorf("price: %+v", e)
+	}
+}

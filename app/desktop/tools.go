@@ -20,7 +20,7 @@ func winSize(kind string) (w, h int) {
 	case "dash":
 		return 1360, 960
 	case toolKind + "item":
-		return 760, 600
+		return 820, 600
 	case toolKind + "builds":
 		return 1180, 820
 	}
@@ -63,7 +63,11 @@ type toolState struct {
 
 func (a *app) toolRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/tools", a.api(func(w http.ResponseWriter, r *http.Request) any {
-		return map[string]string{"lang": a.toolLang(), "platform": runtime.GOOS}
+		a.mu.Lock()
+		_, _, _, vol := a.set.OverlayLook()
+		sound := !a.set.OverlayMuted // for the welcome animation, as in the dashboard (dash.go)
+		a.mu.Unlock()
+		return map[string]any{"lang": a.toolLang(), "platform": runtime.GOOS, "sound": sound, "volume": vol}
 	}))
 	mux.HandleFunc("POST /api/tools/open", a.api(a.handleToolOpen))
 	mux.HandleFunc("GET /api/prices", a.api(a.handlePrices))

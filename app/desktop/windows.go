@@ -901,14 +901,26 @@ var overlayExamples = map[string]bool{"streak": true, "level70": true, "map1": t
 	"crash": true, "info": true, "error": true, "title-G": true, "title-S": true, "title-E": true, "title-L": true, "title-M": true,
 	"m35": true, "s69": true, "s100": true, "slevel": true, "sact": true, "screw": true}
 
-// handleOverlayTest shows a test card with sound, so the overlay can be checked without the game.
+// handleOverlayTest shows a test card with sound, the overlay's menu, the glance or an item's price, so the overlay can be
+// checked without the game.
 func (a *app) handleOverlayTest(w http.ResponseWriter, r *http.Request) any {
 	var in struct {
 		Kind string `json:"kind"`
+		Text string `json:"text"` // "price": an item as the game copies it
 	}
 	readBody(r, &in)
 	a.gate.seen(&a.gate.show) // outside the game no overlay window runs: it comes for the example (live.go)
 	a.awaitOverlay()
+	if id := map[string]int{"menu": hotkeyMenuID, "glance": hotkeyGlanceID}[in.Kind]; id != 0 { // as its key does; pressed again it closes
+		a.hotkey(id)
+		hotkeysChanged(a) // it holds the arrow keys while it is open
+		return map[string]bool{"ok": true}
+	}
+	a.menuOver() // an open menu would lie over the card
+	if in.Kind == "price" {
+		a.cards.push(overlayEvent{Kind: "price", Price: a.checkText(in.Text), Silent: true})
+		return map[string]bool{"ok": true}
+	}
 	if overlayExamples[in.Kind] {
 		a.cards.push(overlayEvent{Kind: "example", Example: in.Kind})
 		return map[string]bool{"ok": true}

@@ -199,6 +199,7 @@ function crewWelcome(o){
   // derselben Kante auf, die obere Hälfte nach rechts oben, die untere nach links unten. Dahinter liegt die Seite.
   function split(){
     root.classList.add('cut');
+    root.style.pointerEvents='none';   // die Seite ist zu sehen: Ein Klick gehört ab hier ihr, ein Tastendruck auch (skip)
     halves.forEach(([el,dir,hh])=>{ const to=(x,y)=>L.deg+' translate('+x+'px,'+y+'px)';
       parts.push(el.animate([{transform:to(0,0),easing:'cubic-bezier(.1,.8,.3,1)'},{transform:to(-dir*5,dir*5),offset:.13,easing:'cubic-bezier(.62,0,.22,1)'},{transform:to(-dir*W*.1,dir*hh)}],{duration:T_OPEN,fill:'forwards'}));
       parts.push(el.firstChild.animate([{opacity:1},{opacity:1,offset:.5},{opacity:0}],{duration:T_OPEN*.9,fill:'forwards'})); });
@@ -222,6 +223,7 @@ function crewWelcome(o){
     root.remove(); done();
   }
   function skip(e){
+    if(root.classList.contains('cut')) return end();   // nur noch das Logo fliegt: Der Tastendruck geht an die Seite
     if(e) { e.preventDefault(); e.stopPropagation(); }
     // Der Ton bricht nicht ab, er blendet kurz aus; vor dem Start des Bildes gibt es noch nichts auszublenden.
     if(AC) try{ const c=AC; if(master){ const g=master.gain, t=c.currentTime; g.setValueAtTime(g.value,t); g.linearRampToValueAtTime(0,t+.5); setTimeout(()=>{ if(c.state!=='closed') c.close().catch(()=>{}); },700); } else c.close(); }catch(_){}

@@ -61,7 +61,7 @@ const time = (unix) => new Date(unix * 1000).toLocaleTimeString(S.lang === 'de' 
 const card = (icon, title, ...kids) => h('section', { class: 'card' }, h('p', { class: 'ch' }, ic(icon, 's'), title), ...kids);
 // head: the tool's sign and name, one line about it, and on the right what holds for the whole window.
 const SIGN = { prices: 'muenzen', item: 'suche', builds: 'plan' };
-const head = (sub, warn, ...right) => h('div', { class: 'thead' }, h('span', { class: 'mk' }, ic(SIGN[TOOL])),
+const head = (sub, warn, ...right) => h('div', { class: 'thead' }, h('span', { class: 'marke' }, h('img', { src: 'logo.svg', alt: 'Crew', 'data-cw-target': true })), h('span', { class: 'mk' }, ic(SIGN[TOOL])),
   h('div', {}, h('h2', {}, t('tools.' + TOOL)), sub ? h('p', { class: 'sub' + (warn ? ' warnt' : '') }, sub) : ''), ...right);
 const foot = (text) => h('p', { class: 'fuss' }, text ? text + ' ' : '', t('tools.ggg'));
 const local = () => (S.lang === 'de' ? 'de-DE' : 'en-US');
@@ -488,6 +488,15 @@ function drawBuilds() {
 
 const TOOLS = { prices: [loadPrices, drawPrices], item: [loadItem, drawItem], builds: [() => loadBuilds(B.one && B.one.file), drawBuilds] };
 
+// welcome runs the welcome animation once for each window that opens, as in the dashboard (nixny, 29.12.); loaded anew, the
+// window shows itself at once. What it shows is fetched behind the animation; a click or a key ends it.
+function welcome(st) {
+  let been = false;
+  try { been = !!sessionStorage.getItem('opened'); sessionStorage.setItem('opened', '1'); } catch (e) { /* no storage */ }
+  if (been) document.documentElement.classList.remove('cw-wait');
+  else crewWelcome({ target: '.marke img', skipText: t('welcome.skip'), sound: st.sound, volume: st.volume / 100 });
+}
+
 // look follows the app: another language, a new answer for the item key.
 async function look() {
   if (document.hidden) return;
@@ -503,7 +512,7 @@ async function look() {
     await loadLang(lang);
     document.title = 'Crew – ' + t('tools.' + TOOL);
   }
-  if (first) TOOLS[TOOL][1]();
+  if (first) { TOOLS[TOOL][1](); welcome(st); }
   if (first || other) TOOLS[TOOL][0](); // names come from the app in its language
   else if (TOOL === 'item' && !I.busy) {
     const d = await api('GET', '/api/item');

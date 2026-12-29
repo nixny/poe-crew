@@ -860,6 +860,8 @@ function demoEvents(key) {
 // showExample puts the example cards of one key in the queue (a growing streak shows every step; the queue examples
 // keep version 1's rules and arrive after their _delay).
 function showExample(key) {
+  // What was asked for last comes next: examples still waiting go, else the full queue drops cards and a song comes minutes later.
+  if (!key.startsWith('q')) for (let i = Q.length - 1; i >= 0; i--) if (Q[i]._keep) Q.splice(i, 1);
   demoEvents(key).forEach((e) => {
     if (!key.startsWith('q')) e._keep = true;
     if (e._delay) setTimeout(() => enqueue(e), e._delay); else enqueue(e);
