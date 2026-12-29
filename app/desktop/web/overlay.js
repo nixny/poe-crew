@@ -914,9 +914,9 @@ function applyLook(d) {
 }
 
 // drawMenu shows the overlay menu (Shift+F10) over the stack: ↑↓ choose a row, ←→ change it, Enter, Esc closes. With
-// m.glance it is the other card instead (Shift+F6): three rows that fold out to a quick look, one at a time (glance.js).
+// m.glance it is the other card instead (Shift+F6): rows that fold out to a quick look, one at a time (glance.js).
 const MENU_ROWS = ['volume', 'size', 'opacity', 'sounds', 'corner', 'defaults', 'dashboard', 'app'];
-const GLANCE_ROWS = ['build', 'prices', 'item'];
+const GLANCE_ROWS = ['gear', 'skills', 'tree', 'item'];
 function drawMenu(m) {
   let box = document.getElementById('omenu');
   const s = stack();
@@ -929,7 +929,7 @@ function drawMenu(m) {
   if (!box) { box = el('div', 'omenu'); box.id = 'omenu'; document.body.appendChild(box); }
   if (!drawMenu.soon) drawMenu.soon = setTimeout(() => { drawMenu.soon = 0; poll(); }, 150); // open: its keys show at once
   const v = m.look || look; // tried out in the assistant (m.look): what the keys change is only shown
-  if (m.glance) { glanceOf('head'); glanceOf(m.fold); }
+  if (m.glance) { glanceOf('head'); glanceOf('build'); if (m.fold === 'item') glanceOf('item'); }
   const now = JSON.stringify([m, v.corner, v.size, v.opacity, v.volume, v.muted, look.corner, look.keys, langNow, G.v, innerHeight]);
   if (now === drawMenu.was) return;
   box.className = 'omenu ' + look.corner + (m.glance ? ' addon' : '');

@@ -324,17 +324,15 @@ const hotkeyShowID, hotkeySoundID, hotkeyMenuID, hotkeyItemID, hotkeyGlanceID = 
 // enough for a look. Only one of the two cards is open: the other's key changes over.
 var (
 	menuRows   = []string{"volume", "size", "opacity", "sounds", "corner", "defaults", "dashboard", "app"}
-	glanceFold = []string{"build", "prices", "item"}
+	glanceFold = []string{"gear", "skills", "tree", "item"}
 )
-
-const glancePages = 3 // the build: gear, skills, passive tree
 
 type overlayMenu struct {
 	Open   bool           `json:"open"`
 	Glance bool           `json:"glance,omitempty"` // the glance, not the settings
 	Row    int            `json:"row"`
 	Fold   string         `json:"fold,omitempty"` // the glance's row that is folded out
-	Page   int            `json:"page,omitempty"` // the build's page
+	Page   [4]int         `json:"page"`           // per row of the glance: how often → was pressed in it, less ←; the page knows how many things there are
 	Look   map[string]any `json:"look,omitempty"` // opened to try it out: the values to show in it
 	try    bool
 }
@@ -419,7 +417,7 @@ func (a *app) menuKey(key string) bool {
 		m.Open = false
 	case "enter":
 		switch rows[m.Row] {
-		case "build", "prices", "item":
+		case "gear", "skills", "tree", "item":
 			fold(m.Fold != rows[m.Row])
 		case "sounds":
 			set.OverlayMuted = !set.OverlayMuted
@@ -447,10 +445,10 @@ func (a *app) menuKey(key string) bool {
 	}
 	if step != 0 {
 		switch rows[m.Row] {
-		case "build", "prices", "item":
+		case "gear", "skills", "tree", "item":
 			switch open := m.Fold == rows[m.Row]; {
-			case open && m.Fold == "build":
-				m.Page = (m.Page + glancePages + step) % glancePages
+			case open && m.Fold != "item":
+				m.Page[m.Row] += step
 			case step > 0 || open:
 				fold(step > 0)
 			}

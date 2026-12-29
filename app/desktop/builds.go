@@ -343,7 +343,7 @@ func (a *app) handleBuild(w http.ResponseWriter, r *http.Request) any {
 	}
 	a.mu.Lock()
 	if last := filepath.Base(path); a.set.BuildOpen != last && r.URL.Query().Get("peek") == "" { // the overlay's menu shows this one (glance.go)
-		a.set.BuildOpen = last
+		a.set.BuildOpen, a.menu.Page = last, [4]int{} // another one: it starts at its first thing
 		a.save()
 	}
 	a.mu.Unlock()

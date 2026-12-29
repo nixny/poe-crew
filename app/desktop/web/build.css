@@ -42,9 +42,7 @@
 .b-item.uq h3{color:#F2A36B}.b-item.uq .b-ihead{border-bottom-color:#8A5230}
 .b-item ul{margin:0;padding:12px 16px;list-style:none}.b-item li{padding:5px 0;line-height:1.4;color:#CFC6EA;overflow-wrap:anywhere}.b-item>.hlp{margin:0;padding:16px}
 .b-item+.b-item{margin-top:12px}.b-item.later .b-ihead h3{color:var(--mut)}
-/* Farben der Eigenschaften: die des Spiels, für den dunklen Grund aufgehellt. Das Wort steht immer dabei, die Farbe hilft nur beim Finden. */
-.m-num,.b-item li b{font-weight:600}.m-num{color:var(--fg)}
-.m-fire{color:#FF9166}.m-cold{color:#7CC8FF}.m-light{color:#FFE36E}.m-chaos{color:#EE86DC}.m-phys{color:#EBD6B4}.m-life{color:#FF8FA0}.m-mana{color:#94A9FF}.m-es{color:#9BE3E6}
+.b-item li b{font-weight:600}
 /* Andere Level: kleine Zeilen, ein Klick stellt den Regler dorthin. */
 .b-steps{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:4px 16px}.b-body .tsub{margin-bottom:8px}
 .b-step{display:flex;align-items:center;gap:12px;width:100%;min-height:40px;padding:4px 12px 4px 8px;border:1px solid transparent;border-radius:var(--r-btn);background:none;color:var(--mut);text-align:left;font-size:var(--t-s);cursor:pointer}

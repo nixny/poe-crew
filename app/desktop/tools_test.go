@@ -932,14 +932,14 @@ func TestGlance(t *testing.T) {
 		return glanceFold[a.menu.Row] + " " + a.menu.Fold
 	}
 	for _, c := range [][2]string{
-		{"", "build build"}, // the first time: the build
-		{"up", "item build"},
+		{"", "gear gear"}, // the first time: the gear
+		{"up", "item gear"},
 		{"enter", "item item"},
-		{"down", "build item"},
-		{"enter right right", "build build"},
-		{"down left", "prices build"}, // another row's arrow folds nothing in
-		{"right", "prices prices"},
-		{"left", "prices "},
+		{"down", "gear item"},
+		{"enter right right", "gear gear"},
+		{"down left", "skills gear"}, // another row's arrow folds nothing in
+		{"right", "skills skills"},
+		{"left left down down right left", "item "}, // the item has nothing to turn: ← folds it in
 	} {
 		if got := keys(c[0]); got != c[1] {
 			t.Errorf("%s: %q, want %q", c[0], got, c[1])
@@ -950,11 +950,8 @@ func TestGlance(t *testing.T) {
 		t.Errorf("all folded in: %+v", a.menu)
 	}
 	keys("enter")
-	if reopen(); a.menu.Fold != "build" || a.menu.Page != 2 {
+	if reopen(); a.menu.Fold != "gear" || a.menu.Page != [4]int{2, -2} {
 		t.Errorf("opened again: %+v", a.menu)
-	}
-	if keys("right"); a.menu.Page != 0 {
-		t.Errorf("after the last page: %+v", a.menu)
 	}
 	a.tryUntil = time.Now().Add(time.Minute) // the assistant's page: the menu's key counts, also with the glance open
 	if a.hotkey(hotkeyMenuID); a.menuUsed.Menu != 1 || !a.menu.Open || a.menu.Glance || !a.menu.try {
@@ -966,7 +963,7 @@ func TestGlance(t *testing.T) {
 	if a.hotkey(hotkeyMenuID); !a.menu.Open || a.menu.Glance || a.menu.Fold != "" {
 		t.Errorf("over to the settings: %+v", a.menu)
 	}
-	if a.hotkey(hotkeyGlanceID); !a.menu.Open || !a.menu.Glance || a.menu.Fold != "build" {
+	if a.hotkey(hotkeyGlanceID); !a.menu.Open || !a.menu.Glance || a.menu.Fold != "gear" {
 		t.Errorf("back to the glance: %+v", a.menu)
 	}
 	if a.hotkey(hotkeyGlanceID); a.menu.Open {
@@ -995,13 +992,16 @@ func TestGlance(t *testing.T) {
 	if a.set.BuildOpen = "y.build"; one("&peek=1").(map[string]any)["file"] != "x.build" || a.set.BuildOpen != "y.build" {
 		t.Error("a look at another part of a build opened it")
 	}
-	if one(""); a.set.BuildOpen != "x.build" {
+	a.menu.Page = [4]int{9}
+	if one("&peek=1"); a.menu.Page[0] != 9 {
+		t.Error("a look at another part turned the overview back")
+	}
+	if one(""); a.set.BuildOpen != "x.build" || a.menu.Page[0] != 0 {
 		t.Error("the opened build is not kept")
 	}
 	if a.set.BuildOpen = "gone.build"; !strings.Contains(get("build"), "Greathelm") { // none looked at yet: the first of the folder
 		t.Error(get("build"))
 	}
-	a.tools.prices.tried = time.Now() // nothing is fetched here
 	if got := get("head"); got != `{"item":null,"level":25}` {
 		t.Error(got)
 	}

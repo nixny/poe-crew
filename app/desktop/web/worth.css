@@ -11,3 +11,6 @@
 .oc2.price .pw{display:block;font:600 1.5rem/1.15 var(--disp)}
 .oc2.price .ps{display:block;font-size:.8rem;color:#C9BEE6}
 .oc2.price .kurs{display:grid;justify-items:end;gap:4px;max-width:112px;font-size:.8rem;line-height:1.2;text-align:right}
+/* Farben der Eigenschaften: die des Spiels, für den dunklen Grund aufgehellt. Das Wort steht immer dabei, die Farbe hilft nur beim Finden. */
+.m-num{font-weight:600;color:var(--fg)}
+.m-fire{color:#FF9166}.m-cold{color:#7CC8FF}.m-light{color:#FFE36E}.m-chaos{color:#EE86DC}.m-phys{color:#EBD6B4}.m-life{color:#FF8FA0}.m-mana{color:#94A9FF}.m-es{color:#9BE3E6}

@@ -53,3 +53,22 @@ function trendLine(trend, w, height, label) {
 
 // partName: the campaign's parts in the player's language, also where the build says "Act 3".
 const partName = (name) => name.replace(/^Act (\d+)(?= - |$)/, (all, act) => t('builds.act', { n: act }));
+
+// modParts sets off what a line of an item is about, as the game does: its numbers, and the kind of damage, resistance
+// or resource in a colour of its own (worth.css). The authors write English, some German.
+// It returns the parts as [text, class, is a number]; a part without a class is plain.
+const MODS = [['fire', /\b(fire|feuer)/i], ['cold', /\b(cold|kälte)/i], ['light', /\b(lightning|blitz)/i], ['chaos', /\bchaos/i], ['phys', /\b(physical|physisch|bleed|blut)/i],
+  ['es', /\b(energy shield|energieschild)/i], ['mana', /\bmana/i], ['life', /\b(life|leben)/i]];
+const MOD_WORDS = /([+\-−]?\d[\d.,]*\d%?|[+\-−]?\d%?)|\b(energy shield|energieschild\S*|(?:fire|cold|lightning|chaos|physical|life|mana|feuer|kälte|blitz|leben|physisch)[a-zäöüß]*(?: (?:damage|resistances?|regeneration|recovery|schaden[a-zäöüß]*))?)/gi;
+function modParts(line) {
+  const kinds = MODS.filter(([, re]) => re.test(line)).map(([k]) => k), out = [];
+  let at = 0;
+  for (const m of line.matchAll(MOD_WORDS)) {
+    const kind = m[1] ? (kinds.length === 1 ? kinds[0] : '') : (MODS.find(([, re]) => re.test(m[0])) || [''])[0]; // two kinds in a line: a number alone does not say which
+    if (m.index > at) out.push([line.slice(at, m.index), '']);
+    out.push([m[0], [m[1] && 'm-num', kind && 'm-' + kind].filter(Boolean).join(' '), !!m[1]]);
+    at = m.index + m[0].length;
+  }
+  if (at < line.length) out.push([line.slice(at), '']);
+  return out;
+}
