@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -164,6 +165,10 @@ func TestItemWorth(t *testing.T) {
 			io.WriteString(w, hourFile(1))
 			return
 		}
+		if strings.HasSuffix(r.URL.Path, "/ByCategory") { // no trend known: the price stands alone
+			w.WriteHeader(500)
+			return
+		}
 		lists++
 		if r.URL.Path != "/scout/poe2/Leagues/Main/Items" {
 			t.Errorf("asked %s", r.URL.Path)
@@ -215,6 +220,150 @@ func TestItemWorth(t *testing.T) {
 	}
 	if u := tradeURL("A B/C"); u != "https://www.pathofexile.com/trade2/search/poe2/A%20B%2FC" {
 		t.Error(u)
+	}
+}
+
+// How a price moved: from the daily averages, measured in divine orbs.
+func TestPriceTrend(t *testing.T) {
+	now := time.Now()
+	logs := func(units float64, price ...float64) string { // today first; 0: none that day
+		out := []string{}
+		for i, p := range price {
+			if p == 0 {
+				out = append(out, "null")
+				continue
+			}
+			out = append(out, fmt.Sprintf(`{"Price":%g,"Time":%q,"Quantity":%g}`, p, now.UTC().AddDate(0, 0, -i).Format("2006-01-02")+"T00:00:00.0000000Z", units))
+		}
+		return "[" + strings.Join(out, ",") + "]"
+	}
+	asked := []string{}
+	slow := make(chan struct{})
+	close(slow)
+	toolServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/ex/") {
+			io.WriteString(w, hourFile(1))
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/Items") {
+			fmt.Fprintf(w, `[{"Name":"Headhunter","Type":"Heavy Belt","CategoryApiId":"accessory","BaseItemTypeId":null,"CurrentPrice":12000},
+				{"Name":null,"BaseItemTypeId":%q,"CategoryApiId":"shiny"},{"Name":null,"BaseItemTypeId":%q,"CategoryApiId":"currency"}]`, testAlch, idDivine)
+			return
+		}
+		<-slow
+		asked = append(asked, r.URL.Path[strings.LastIndex(r.URL.Path, "Main/")+5:]+" "+r.URL.Query().Get("category")+" "+r.URL.Query().Get("page"))
+		switch r.URL.Query().Get("category") + r.URL.Query().Get("page") {
+		case "currency1":
+			fmt.Fprintf(w, `{"Pages":1,"Items":[{"BaseItemTypeId":%q,"PriceLogs":%s}]}`, idDivine, logs(1e6, 400, 400, 200, 200, 200, 200, 200))
+		case "shiny1":
+			io.WriteString(w, `{"Pages":2,"Items":[]}`)
+		case "shiny2":
+			fmt.Fprintf(w, `{"Pages":2,"Items":[{"BaseItemTypeId":%q,"PriceLogs":%s}]}`, testAlch, logs(500, 3, 2, 0, 1, 1, 1, 1))
+		case "accessory1":
+			fmt.Fprintf(w, `{"Pages":1,"Items":[{"Name":"Headhunter","Type":"Heavy Belt","PriceLogs":%s}]}`, logs(3, 10000, 0, 0, 0, 10000, 10000, 0))
+		}
+	})
+	a := testApp(t)
+	x := a.checkText(itemEN)
+	if x.Trend == nil || len(x.Trend.Points) != 7 || x.Trend.Points[4] != nil || !near(*x.Trend.Points[0], 1.0/200) || !near(x.Trend.Change, 0.5) || x.Trend.In != "div" {
+		t.Fatalf("%+v", x.Trend) // in exalted orbs three times as much, but they are worth half
+	}
+	if day := time.Unix(x.Trend.From, 0).UTC().Format(time.DateOnly); day != now.UTC().AddDate(0, 0, -6).Format(time.DateOnly) {
+		t.Errorf("from %s", day)
+	}
+	if x := a.checkText(itemUQ); x.Trend == nil || len(x.Trend.Points) != 6 || !near(x.Trend.Change, -0.5) {
+		t.Errorf("unique: %+v", x.Trend)
+	}
+	if x := a.checkText("Rarity: Currency\nDivine Orb\n--------\n"); x.Trend == nil || x.Trend.In != "ex" || !near(x.Trend.Change, 1) {
+		t.Errorf("divine orb: %+v", x.Trend)
+	}
+	if want := []string{"Currencies/ByCategory shiny 1", "Currencies/ByCategory shiny 2", "Currencies/ByCategory currency 1", "Uniques/ByCategory accessory 1"}; !slices.Equal(asked, want) {
+		t.Errorf("asked %q", asked)
+	}
+	if b, err := json.Marshal(x); err != nil || !strings.Contains(string(b), `"points":[0.005,`) || !strings.Contains(string(b), "null") {
+		t.Errorf("%s %v", b, err)
+	}
+
+	// Slow: the answer does not wait, and the window gets the trend later.
+	wait := trendWait
+	trendWait = 50 * time.Millisecond
+	t.Cleanup(func() { trendWait = wait })
+	slow = make(chan struct{})
+	a.tools.trend.kind = nil
+	if x := a.checkText(itemEN); x.How != "exchange" || x.Trend != nil {
+		t.Errorf("%+v", x)
+	}
+	close(slow)
+	for end := time.Now().Add(20 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		a.tools.item.mu.Lock()
+		x := a.tools.item.last
+		a.tools.item.mu.Unlock()
+		if x.Trend != nil {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal("the trend never came")
+		}
+	}
+
+	// Something else checked while a slow check still waits: the later answer stays.
+	trendWait = 20 * time.Second
+	slow = make(chan struct{})
+	a.tools.trend.kind = nil
+	st, older := &a.tools.item, make(chan *itemAnswer)
+	begun := st.n
+	go func() { older <- a.checkText(itemEN) }()
+	for end := time.Now().Add(20 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		st.mu.Lock()
+		n := st.n
+		st.mu.Unlock()
+		if n > begun {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal("the check never began")
+		}
+	}
+	a.checkText("Rarity: Rare\nDoom Loop\nRuby Ring\n--------\n")
+	close(slow)
+	if x := <-older; x.How != "exchange" || x.Trend == nil {
+		t.Errorf("the older check: %+v", x)
+	}
+	if st.last.How != "rare" {
+		t.Errorf("the window shows the older answer: %+v", st.last)
+	}
+
+	day := func(ago int, ex, units float64) dayPrice {
+		return dayPrice{now.Unix()/daySeconds*daySeconds - int64(ago)*daySeconds, ex, units}
+	}
+	for name, days := range map[string][]dayPrice{
+		"two days":  {day(0, 1, 99), day(1, 1, 99)},
+		"thin days": {day(0, 1, 99), day(1, 1, 99), day(2, 1, 9)},
+		"long ago":  {day(2, 1, 99), day(3, 1, 99), day(4, 1, 99)},
+		"tomorrow":  {day(-1, 1, 99), day(0, 1, 99), day(1, 1, 99)},
+	} {
+		if x := makeTrend(days, nil, thinUnits, now); x != nil {
+			t.Errorf("%s: %+v", name, x)
+		}
+	}
+}
+
+// The window's words for a day's price, also in a league whose divine orb has no price this hour.
+func TestTrendWords(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+	js, err := os.ReadFile("web/worth.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command(node, "-e", string(js)+`
+const div = { trend: { in: 'div' }, div: 400, chaos: 20 }, quiet = { trend: { in: 'div' } }, ex = { trend: { in: 'ex' }, div: 400 };
+console.log([trendWorth(2, div, 'en'), trendWorth(0.5, div, 'en'), trendWorth(0.5, quiet, 'de'), trendWorth(380, ex, 'en'),
+  signedPct(0.5108, 'de', true), signedPct(-0.0839, 'de', true), signedPct(0.1234, 'en'), signedPct(0.0001, 'en')].join('|'));`).CombinedOutput()
+	if want := "2 Div|10 Chaos|0,5 Div|380 Ex|+51 %|−8,4 %|+12.3 %|±0 %"; err != nil || strings.TrimSpace(string(out)) != want {
+		t.Errorf("%s %v\nwant %s", out, err, want)
 	}
 }
 

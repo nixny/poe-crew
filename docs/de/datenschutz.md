@@ -65,7 +65,8 @@ Einiges holt deine App direkt aus dem Internet, und der Anbieter sieht dann dein
 Profilbilder, Abgleich, Problem melden), Giphy (GIFs) und GitHub (Updates).
 
 Benutzt du die Werkzeuge, kommen Grinding Gear Games (Börsenpreise) und poe2scout.com (Preise einzigartiger
-Gegenstände) dazu. Sie erfahren nicht, welchen Gegenstand du prüfst.
+Gegenstände, Preisverlauf) dazu. Welchen Gegenstand du prüfst, erfahren sie nicht, poe2scout.com nur seine Art, zum
+Beispiel Rüstung.
 
 YouTube kommt nur dazu, wenn du den Trailer abspielst. Diese Anbieter können Daten auch außerhalb der EU verarbeiten.
 

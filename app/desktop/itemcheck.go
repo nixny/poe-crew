@@ -7,6 +7,7 @@ package main
 //   - What the currency exchange trades is priced from there (prices.go).
 //   - Unique items: the average poe2scout.com works out from the offers on the trade site. The app fetches its whole
 //     list for a league and looks the item up itself, so nobody is told what was copied.
+//   - How a price moved in the last days: trend.go.
 //   - Anything else depends on its modifiers: for that there is the official trade site, opened in the browser.
 
 import (
@@ -132,12 +133,17 @@ type itemAnswer struct {
 	League string  `json:"league,omitempty"`
 	Hour   int64   `json:"hour,omitempty"` // the exchange: which hour; else when the price was fetched
 	At     int64   `json:"at,omitempty"`   // when it was checked
+
+	Trend *priceTrend `json:"trend,omitempty"` // the last days (trend.go)
+	of    trendOf
 }
 
 type itemState struct {
 	busy atomic.Bool
 	mu   sync.Mutex
 	last *itemAnswer
+	n    int // checks begun
+	of   int // the check last belongs to
 }
 
 // ── Unique items ──
@@ -150,6 +156,7 @@ type uniqueCache struct {
 	league string
 	at     time.Time
 	price  map[string]uniquePrice // by the English name in lower case
+	kind   map[string]string      // what the exchange trades: id → its kind at poe2scout (trend.go)
 	tried  time.Time              // the last question that failed, and for which league
 	failed string
 }
@@ -157,6 +164,7 @@ type uniqueCache struct {
 type uniquePrice struct {
 	Ex   float64
 	Base string // the item's base type, in English
+	Kind string // "armour", "weapon", …
 }
 
 var errScout = errors.New("poe2scout does not answer")
@@ -170,9 +178,10 @@ func (a *app) uniques(league string, now time.Time) (map[string]uniquePrice, tim
 		return u.price, u.at, nil
 	}
 	var price map[string]uniquePrice
+	var kind map[string]string
 	err := errScout
 	if u.failed != league || now.Sub(u.tried) >= time.Minute {
-		if price, err = fetchUniques(league); err != nil {
+		if price, kind, err = fetchUniques(league); err != nil {
 			log.Printf("unique prices: %v", err)
 			u.failed, u.tried = league, now
 		}
@@ -183,37 +192,41 @@ func (a *app) uniques(league string, now time.Time) (map[string]uniquePrice, tim
 		}
 		return nil, time.Time{}, errScout
 	}
-	u.league, u.at, u.price, u.failed = league, now, price, ""
+	u.league, u.at, u.price, u.kind, u.failed = league, now, price, kind, ""
 	return price, now, nil
 }
 
-func fetchUniques(league string) (map[string]uniquePrice, error) {
+func fetchUniques(league string) (map[string]uniquePrice, map[string]string, error) {
 	c := countedClient("other", 30*time.Second)
 	defer c.CloseIdleConnections()
 	r, err := c.Get(scoutURL + "poe2/Leagues/" + url.PathEscape(league) + "/Items")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer r.Body.Close()
 	if r.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("poe2scout: %s", r.Status)
+		return nil, nil, fmt.Errorf("poe2scout: %s", r.Status)
 	}
 	var in []struct {
 		Name  *string
 		Type  string
 		Base  any     `json:"BaseItemTypeId"`
 		Price float64 `json:"CurrentPrice"`
+		Kind  string  `json:"CategoryApiId"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 16<<20)).Decode(&in); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	out := map[string]uniquePrice{}
+	out, kind := map[string]uniquePrice{}, map[string]string{}
 	for _, x := range in {
+		if id, ok := x.Base.(string); ok && id != "" {
+			kind[id] = x.Kind
+		}
 		if x.Name != nil && x.Base == nil && x.Price > 0 {
-			out[strings.ToLower(*x.Name)] = uniquePrice{x.Price, x.Type}
+			out[strings.ToLower(*x.Name)] = uniquePrice{x.Price, x.Type, x.Kind}
 		}
 	}
-	return out, nil
+	return out, kind, nil
 }
 
 // ── The check ──
@@ -250,6 +263,7 @@ func (a *app) priceItem(it *gameItem, now time.Time) *itemAnswer {
 			// price is better than that of another item.
 			if ok && (len(names) == 1 || gameNames().sameBase(it.Base, p.Base)) {
 				out.How, out.Ex = "unique", p.Ex
+				out.of = trendOf{unique: true, kind: p.Kind, key: uniqueKey(n.En, p.Base)}
 				break
 			}
 		}
@@ -260,6 +274,7 @@ func (a *app) priceItem(it *gameItem, now time.Time) *itemAnswer {
 	for _, n := range known {
 		if p, ok := l.Items[n.ID]; ok {
 			out.How, out.Ex, out.Thin = "exchange", p.Ex, p.Units < thinUnits
+			out.of = trendOf{key: n.ID}
 			return out
 		}
 	}
@@ -272,18 +287,52 @@ func (a *app) priceItem(it *gameItem, now time.Time) *itemAnswer {
 
 // checkText answers for a text and keeps the answer for the window.
 func (a *app) checkText(text string) *itemAnswer {
-	now := time.Now()
+	now, st := time.Now(), &a.tools.item
+	st.mu.Lock()
+	st.n++
+	n := st.n
+	st.mu.Unlock()
 	out := &itemAnswer{How: "empty", At: now.Unix()}
+	var late <-chan *priceTrend
 	if len(text) <= itemTextMax {
 		if it, ok := parseItem(text); ok {
 			out = a.priceItem(it, now)
+			late = a.withTrend(out, now)
 		}
 	}
-	a.tools.item.mu.Lock()
-	a.tools.item.last = out
-	a.tools.item.mu.Unlock()
+	st.mu.Lock()
+	news := n > st.of // a slow check does not replace the answer to a later one
+	if news {
+		st.last, st.of = out, n
+	}
+	st.mu.Unlock()
+	if !news {
+		return out
+	}
 	a.bump()
+	if late != nil {
+		go a.lateTrend(out, late)
+	}
 	return out
+}
+
+// lateTrend puts a trend that took its time into the window's answer, unless something else was checked meanwhile.
+func (a *app) lateTrend(out *itemAnswer, late <-chan *priceTrend) {
+	t := <-late
+	if t == nil {
+		return
+	}
+	c := *out // the card has the old one
+	c.Trend = t
+	a.tools.item.mu.Lock()
+	news := a.tools.item.last == out
+	if news {
+		a.tools.item.last = &c
+	}
+	a.tools.item.mu.Unlock()
+	if news {
+		a.bump()
+	}
 }
 
 // clipboard is the clipboard's text, read once; a file stands in for it in a test copy.

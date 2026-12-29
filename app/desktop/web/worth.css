@@ -1,0 +1,8 @@
+/* How a price moved in the last days (worth.js): on the overlay's price card and in the window "Check an item". */
+.trend{flex:none;overflow:visible}
+.trendrow{display:flex;align-items:center;gap:12px;margin-top:4px}
+.trendrow b{font-size:var(--t-s)}
+.trendrow.up{color:#4CF29A}
+.trendrow.down{color:#FF8A94}
+.trend .day circle{opacity:0}
+.trend .day:hover circle{opacity:1}

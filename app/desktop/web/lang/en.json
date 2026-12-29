@@ -1619,7 +1619,7 @@
   "privacy.h6": "Report a problem",
   "privacy.p6": "A report is voluntary and goes to the developer's Discord server so that the problem can be fixed. It holds your text, the app version, your system and your kind of crew, but neither your name nor your account.\n\nThe app's log and the game log without chat go along if you leave their switches on. Before that, the app replaces the names it recognises with numbers and removes addresses and keys, on your computer. It does not recognise everything: please write nothing personal in your text.\n\nThe developer does not see who a report comes from and cannot answer you. If you want an answer or a report deleted, write to the developer on Discord when you sent it and what it was about. The button “Get in touch with us” opens the invitation.\n\n“Report on GitHub” prepares a public report instead, without the logs. You have to submit it there yourself, with your GitHub account.",
   "privacy.h7": "Who sees your IP address",
-  "privacy.p7": "Your app gets some things straight from the internet, and the provider then sees your IP address: Discord (sign-in, profile pictures, sync, reporting a problem), Giphy (GIFs) and GitHub (updates).\n\nIf you use the tools, Grinding Gear Games (exchange prices) and poe2scout.com (prices of unique items) are added. They are not told which item you check.\n\nYouTube is added only if you play the trailer. These providers may process data outside the EU too.",
+  "privacy.p7": "Your app gets some things straight from the internet, and the provider then sees your IP address: Discord (sign-in, profile pictures, sync, reporting a problem), Giphy (GIFs) and GitHub (updates).\n\nIf you use the tools, Grinding Gear Games (exchange prices) and poe2scout.com (prices of unique items, price history) are added. They are not told which item you check; poe2scout.com learns only its kind, armour for example.\n\nYouTube is added only if you play the trailer. These providers may process data outside the EU too.",
   "privacy.h8": "Tailscale",
   "privacy.p8": "If your crew connects over Tailscale, Tailscale sees your IP address, the app's device name with your player name in it, and technical logs of the connection. Tailscale cannot read what your crew exchanges. Tailscale may process data outside the EU too.\n\nMembers of your crew can technically see your IP address too, above all whoever manages the Tailscale network.",
   "privacy.h9": "Microsoft on Windows",
@@ -1756,5 +1756,10 @@
   "builds.many_bad": "{bad} could not be read.",
   "err.build.big": "This file is too big for a build (1 MB at most).",
   "err.build.zip_empty": "There is no build in this package.",
-  "err.build.zip_many": "There are more than 40 builds in this package."
+  "err.build.zip_many": "There are more than 40 builds in this package.",
+  "trend.days": "{change} in {n} days",
+  "trend.in_ex": "{change} in {n} days, in Ex",
+  "trend.range": "Between {low} and {high} in this time.",
+  "trend.from": "Daily averages from poe2scout.com, measured in divine orbs. The exalted orb itself loses worth, so it would distort the picture.",
+  "trend.from_ex": "Daily averages from poe2scout.com, measured in exalted orbs."
 }

@@ -44,6 +44,7 @@ type toolState struct {
 	wins   map[string]*exec.Cmd
 	prices priceCache  // prices.go
 	uniq   uniqueCache // itemcheck.go
+	trend  trendCache  // trend.go
 	item   itemState   // itemcheck.go
 	status statusState // status.go
 }

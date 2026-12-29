@@ -102,11 +102,9 @@ function priceRows() {
   return rows; // else as they came: the most valuable first
 }
 
-const signed = (c) => (c > 0 ? '+' : c < 0 ? '−' : '±') + Math.abs(c * 100).toLocaleString(S.lang === 'de' ? 'de-DE' : 'en-US', { maximumFractionDigits: 1 }) + ' %';
 function changeCell(x) {
   if (x.change === undefined) return h('td', { class: 'r' }, '–');
-  const c = Math.abs(x.change) < 0.0005 ? 0 : x.change;
-  return h('td', { class: 'r' }, h('span', { class: x.thin ? null : c >= 0.05 ? 'up' : c <= -0.05 ? 'down' : null }, signed(c)));
+  return h('td', { class: 'r' }, h('span', { class: x.thin ? null : trendCls(x.change) || null }, signedPct(x.change, S.lang)));
 }
 
 function fillPrices() {
@@ -169,13 +167,24 @@ async function checkItem() {
   drawItem();
 }
 
+// trendView is how the price moved in the last days: the change, the line, the lowest and the highest.
+function trendView(x) {
+  const tr = x.trend, known = tr.points.filter((p) => p !== null);
+  // Each day in the money of today, so the numbers fit the price above.
+  const worth = (p) => trendWorth(p, x, S.lang);
+  const day = (i) => new Date((tr.from + i * 86400) * 1000).toLocaleDateString(S.lang === 'de' ? 'de-DE' : 'en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+  return [h('div', { class: ('trendrow ' + trendCls(tr.change)).trim() }, trendLine(tr, 280, 64, (p, i) => day(i) + ': ' + worth(p)),
+    h('b', {}, t(tr.in === 'ex' ? 'trend.in_ex' : 'trend.days', { change: signedPct(tr.change, S.lang, true), n: tr.points.length }))),
+  h('p', { class: 'hlp' }, t('trend.range', { low: worth(Math.min(...known)), high: worth(Math.max(...known)) }) + ' ' + t(tr.in === 'ex' ? 'trend.from_ex' : 'trend.from'))];
+}
+
 function itemResult(x) {
   const trade = () => h('div', { class: 'arow' }, h('button', { class: 'btn ter', onclick: () => api('POST', '/api/item/trade', {}) }, ic('pfeil', 's'), t('item.trade')));
   const name = [h('b', {}, x.name), x.base ? h('small', { class: 'hlp' }, ' ' + x.base) : ''];
   if (x.how === 'exchange' || x.how === 'unique') {
     return card('muenzen', x.league, h('p', {}, name), h('p', { class: 'worth' }, worthOf(x.ex * x.stack, x, S.lang)),
       x.stack > 1 ? h('p', {}, t('item.each', { n: x.stack.toLocaleString(S.lang === 'de' ? 'de-DE' : 'en-US'), worth: worthOf(x.ex, x, S.lang) })) : '',
-      x.thin ? h('p', { class: 'hlp' }, t('item.thin')) : '',
+      x.trend ? trendView(x) : '', x.thin ? h('p', { class: 'hlp' }, t('item.thin')) : '',
       h('p', { class: 'hlp' }, t(x.how === 'unique' ? 'item.from_scout' : 'item.from_exchange', { time: time(x.hour) })), x.how === 'unique' ? trade() : '');
   }
   return card(x.how === 'offline' ? 'warn' : 'suche', x.league || t('tools.item'), x.name ? h('p', {}, name) : '', h('p', {}, t('item.' + x.how)),

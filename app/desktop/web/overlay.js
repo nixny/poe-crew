@@ -569,6 +569,12 @@ function buildCard(e, noGif) {
     const ob = el('div', 'ob');
     if (e.kind === 'error') { const oh = el('div', 'oh'); oh.append(el('b', '', e.head || '')); ob.append(oh, el('p', '', e.text || '')); }
     else { const p = el('p'); if (e.head) p.append(el('b', '', e.head), ' · '); p.append(e.text || ''); ob.append(p); }
+    const tr = e.kind === 'price' && (e.price || {}).trend;
+    if (tr) { // the last days: the line and how much in all
+      const row = el('div', ('trendrow ' + trendCls(tr.change)).trim());
+      row.append(trendLine(tr, 96, 28), el('b', '', t(tr.in === 'ex' ? 'trend.in_ex' : 'trend.days', { change: signedPct(tr.change, langNow, true), n: tr.points.length })));
+      ob.append(row);
+    }
     card.append(mk, ob);
     return card;
   }
