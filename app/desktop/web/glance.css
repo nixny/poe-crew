@@ -5,5 +5,8 @@
 .omx-r span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .omx-r b{white-space:nowrap}
 .omx-r small{min-width:58px;text-align:right;color:var(--mut)}
+.omx-r .up{color:#4CF29A}.omx-r .down{color:#FF8A94}
+.omx .trend{color:var(--d4)}
+.omr.fold b{color:#C3A6FF}
 .omx-n,.omx h4{margin:0;color:var(--mut);font-size:var(--t-xs)}
 .omx h4{color:var(--fg)}

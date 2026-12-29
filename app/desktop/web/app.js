@@ -1371,7 +1371,7 @@ function render() {
       hasDash ? dashBtn(t('crew.dashboard'), '', 'pri') : '',
       h('button', { type: 'button', class: 'btn ter', title: t('ap.bug'), onclick: bugDialog }, ic('kaefer', 's'), t('ap.bug')),
       st.support ? h('button', { type: 'button', class: 'btn ter', title: t('ap.discord_join'), onclick: () => opened(api('POST', '/api/open-support', {})) }, ic('chat', 's'), t('ap.discord_short')) : ''),
-    h('nav', { class: 'anav' }, ...pages.map(([id, icon, key]) => h('button', { class: S.ap === id ? 'on' : null, onclick: () => { S.ap = id; S.jump = ''; S.ownWant = true; refresh(); } }, ic(icon), t(key)))),
+    h('nav', { class: 'anav' }, ...pages.map(([id, icon, key]) => h('button', { class: [id === 'werk' && 'addon', S.ap === id && 'on'].filter(Boolean).join(' ') || null, onclick: () => { S.ap = id; S.jump = ''; S.ownWant = true; refresh(); } }, ic(icon), t(key)))),
     h('div', { class: 'aver' }, t('ap.version', { v: st.version }), up.ready || up.available ? [' · ', h('button', { class: 'lnk', onclick: () => { S.ap = 'ein'; refresh(); } }, t('ap.update_waiting'))] : ''));
   const page = { ueb: apOverview, prof: apProfile, crew: apCrew, med: apMedia, ovt: apOverlay, teil: apStream, werk: apTools, ein: apSettings, perf: apPerf }[S.ap](st);
   return [h('div', { class: 'appwin' }, aside, h('section', { class: 'amain' }, h('div', { class: 'ap' }, ...page)))];
@@ -3712,11 +3712,11 @@ function apOverlay(st) {
 // of its own (tools.js), and the status in Discord.
 function apTools(st) {
   loadDcStatus();
-  const tool = (id, icon, vars) => h('section', { class: 'card' }, h('p', { class: 'ch' }, ic(icon, 's'), t('tools.' + id)), h('p', {}, t('tools.' + id + '_text', vars)),
-    h('div', { class: 'arow' }, h('button', { class: 'btn ter', 'aria-label': t('tools.open') + ': ' + t('tools.' + id), onclick: () => opened(api('POST', '/api/tools/open', { tool: id })) }, ic('pfeil', 's'), t('tools.open'))));
+  const tool = (id, icon, vars) => h('section', { class: 'card einl' }, h('span', { class: 'mk' }, ic(icon)), h('div', {}, h('b', {}, t('tools.' + id)), h('span', {}, t('tools.' + id + '_text', vars))),
+    h('button', { class: 'btn ter', 'aria-label': t('tools.open') + ': ' + t('tools.' + id), onclick: () => opened(api('POST', '/api/tools/open', { tool: id })) }, t('tools.open')));
   const d = (S.dcStatus || {}).d || {}, lines = (d.lines || []).filter(Boolean);
   return [h('h2', {}, t('ap.tools')), h('p', { class: 'lead' }, t('tools.lead')),
-    h('div', { class: 'cards2' }, tool('prices', 'muenzen'), tool('item', 'suche', { key: keyName('item') }), tool('builds', 'plan'),
+    h('div', { class: 'cards2 addon' }, tool('prices', 'muenzen'), tool('item', 'suche', { key: keyName('item') }), tool('builds', 'plan'),
       h('section', { class: 'card' }, h('p', { class: 'ch' }, ic('chat', 's'), t('tools.status')),
         tgl([h('b', {}, t('tools.status_on')), h('small', {}, t('tools.status_hint'))], st.discord_status, async (on) => { await setSetting({ discord_status: on }); loadDcStatus(); }),
         st.discord_status && st.watcher ? h('p', { class: 'hlp' }, t('tools.status_watch')) : st.discord_status ? h('p', { class: 'hlp' }, t(d.conn === 'on' ? 'tools.status_shown' : d.conn === 'none' ? 'tools.status_nodc' : d.game ? 'tools.status_conn' : 'tools.status_wait'), lines.length ? [' ', t('tools.status_lines', { lines: lines.join(' · ') })] : '',

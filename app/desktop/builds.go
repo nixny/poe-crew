@@ -299,9 +299,9 @@ func (a *app) handleBuilds(w http.ResponseWriter, r *http.Request) any {
 	}
 	slices.SortStableFunc(rows, func(x, y buildRow) int { return strings.Compare(strings.ToLower(x.Name), strings.ToLower(y.Name)) })
 	a.mu.Lock()
-	own := a.set.BuildDir != ""
+	own, open := a.set.BuildDir != "", a.set.BuildOpen
 	a.mu.Unlock()
-	return map[string]any{"dir": dir, "game": game, "own_dir": own, "builds": rows, "more": more}
+	return map[string]any{"dir": dir, "game": game, "own_dir": own, "builds": rows, "more": more, "open": open}
 }
 
 // buildPath is a file of the list, by its name alone.

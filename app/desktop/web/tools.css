@@ -1,25 +1,69 @@
-/* The tools' windows (tools.html): only where their parts stand; everything else is crew.css. */
-html.app main.tools{padding-top:24px;padding-bottom:32px}
-.tools .thead{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.tools .thead h2{margin:0;font-size:var(--t-h2);flex:1}
-.tools .tbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-.tools .tbar .inp{flex:1 1 220px;width:auto;min-height:40px}
-.tools .tbar select.inp{flex:0 1 260px}
-.tools .seg{flex-wrap:wrap;max-width:100%}
-.tools table.pf{width:100%}
-.tools table.pf col.n{width:120px}
-.tools table.pf thead th{position:sticky;top:0;background:#0B1238;padding-top:8px;z-index:1}
-.tools .up{color:var(--ok)}
-.tools .down{color:var(--pop-t)}
-.tools .worth{font:600 var(--t-h1)/1.1 var(--disp);margin:8px 0}
-.tools .two{display:grid;grid-template-columns:minmax(220px,1fr) minmax(0,2fr);gap:16px;align-items:start}
-.tools .blist{display:grid;gap:8px}
-.tools .blist button{text-align:left;background:none;border:1px solid var(--line);border-radius:var(--r-btn);padding:8px 12px;overflow-wrap:anywhere}
-.tools .blist button:hover,.tools .blist button.on{background:var(--sel)}
-.tools .blist small,.tools .gems small{display:block;color:var(--mut);font-size:var(--t-xs)}
-.tools .gems small{white-space:pre-line}
-.tools .gems{margin:0 0 16px;padding:0;list-style:none}
-.tools .gems li{padding:8px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
-.tools .path{overflow-wrap:anywhere}
-.tools kbd{font:600 var(--t-xs) var(--ui);border:1px solid var(--line2);border-radius:6px;padding:2px 8px}
-@media (max-width:700px){.tools .two{grid-template-columns:minmax(0,1fr)}.tools table.pf col.n{width:88px}}
+/* Die Fenster der Werkzeuge (tools.html). Bausteine aus crew.css, Farben aus addon.css, hier nur der Aufbau.
+   Alle drei gleich: oben Zeichen, Name und eine Zeile dazu, darunter die Eingabe über die volle Breite, dann der Inhalt. */
+html.app main.tools{max-width:1200px;padding:20px 20px 24px}
+.tools .ap>*+*{margin-top:16px}
+.tools .thead{display:flex;align-items:center;gap:12px 16px;flex-wrap:wrap}.tools .ap>.thead{flex-wrap:nowrap;gap:12px}
+.tools .ap>.thead>.mk{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:var(--fill);color:#fff}
+.tools .ap>.thead>.mk .i{width:24px;height:24px}
+.tools .ap>.thead>div{flex:1;min-width:0}
+.tools .ap>.thead h2{margin:0;font-size:var(--t-h2);line-height:1.15}
+.tools .sub{margin:2px 0 0;color:var(--mut);font-size:var(--t-s);line-height:1.4}.tools .sub.warnt{color:var(--warn)}
+.tools .fuss{color:var(--mut);font-size:var(--t-xs);margin-bottom:0}
+.tools .fld,.tools .roh{margin:0}
+.tools .ap>.thead .fld{flex:0 1 240px}
+.tools .tbar{display:flex;align-items:center;gap:12px}
+.tools .tbar>.inp{flex:1 1 200px;width:auto;min-width:0;min-height:44px}
+.tools .tbar>.btn{flex:none}
+.tools .rates{flex:none;display:flex;gap:16px;padding:0 4px;font-size:var(--t-s);white-space:nowrap;font-variant-numeric:tabular-nums}
+
+/* Börsenpreise: Suche und Arten bleiben stehen, nur die Liste läuft. */
+@media (min-height:440px){
+ html.app main.tools.w-prices{height:100vh;padding-bottom:20px}
+ .tools.w-prices>.ap{height:100%;display:flex;flex-direction:column}
+ .tools.w-prices>.ap>*{flex:none}.tools.w-prices>.ap>.liste{flex:1 1 0;min-height:0}
+ .tools .liste>.rolle{height:100%;overflow-y:auto;overscroll-behavior:contain}
+}
+.tools .ap>.seg{display:flex;width:100%;gap:2px}
+.tools .ap>.seg button{flex:1 1 auto;justify-content:center;min-height:32px;padding:4px 6px;font-size:var(--t-xs);white-space:nowrap}
+.tools .liste{padding:0;overflow:hidden}
+.tools .rolle .fuss{padding:0 16px 16px}
+.tools .pf :is(td,th):first-child{padding-left:16px}.tools .pf :is(td,th):last-child{padding-right:16px}
+.tools table.pf{table-layout:fixed;width:100%}
+.tools .pf col.n{width:132px}
+.tools .pf thead th,.tools .pf thead th[aria-sort]:hover{position:sticky;top:0;z-index:1;padding-top:12px;padding-bottom:8px;background:#22134A;box-shadow:0 1px 0 var(--line2)}
+/* Rechtsbündige Spalten: Der Pfeil steht vor dem Wort, damit Wort und Zahlen an derselben Kante enden. */
+.tools .pf .sortb{display:inline-flex;align-items:center;gap:6px;vertical-align:middle}.tools .pf .sortb::after{margin:0}.tools .pf th.r .sortb{flex-direction:row-reverse}.tools .pf th.r .sortb::after{position:static;margin:0}
+.tools .pf thead th:not(.r){text-align:left}
+.tools .pf tbody tr:first-child>*{border-top:0}
+.tools .pf tbody :is(td,th){height:36px}
+.tools .up{color:var(--ok)}.tools .down{color:#FF8A94}
+
+/* Gegenstand prüfen */
+.tools .itop{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}.tools .itop>div{min-width:0}
+.tools .itop h3{margin:0;font-size:1.25rem;line-height:1.25;overflow-wrap:anywhere}.tools .itop .btn{flex:none;min-height:40px;padding:0 16px}
+.tools .grund{margin:12px 0 0}.tools .card>p:first-child{margin-top:0}
+.tools .wert{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:16px 40px;margin:16px 0}
+.tools .worth{margin:0;font:600 var(--t-h1)/1.1 var(--disp);white-space:nowrap}
+.tools .wert p.kurs{margin:6px 0 0;font-weight:700}
+.tools .verl{min-width:0}.tools .verl .trend{display:block;width:100%;height:auto}
+.tools .verl p{display:flex;justify-content:space-between;margin:4px 0 0;color:var(--mut);font-size:var(--t-xs)}
+.tools .zwei{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.tools .zwei>.card{display:flex;flex-direction:column}.tools .zwei .inp{flex:1;min-height:112px;resize:none}.tools .zwei .btn{align-self:stretch;margin-top:12px}
+.tools ol{margin:0;padding-left:20px;font-size:var(--t-s)}.tools ol li{padding-left:4px}.tools ol li+li{margin-top:8px}
+.tools kbd{font:600 var(--t-xs) var(--ui);border:1px solid var(--line2);border-radius:6px;padding:2px 8px;background:var(--card2);white-space:nowrap}
+
+/* Builds: links die Liste, rechts der offene Build. Die Liste bleibt beim Rollen stehen. */
+.tools .two{display:grid;grid-template-columns:minmax(200px,26%) minmax(0,1fr);gap:16px;align-items:start}
+.tools .two>.wahl1{position:sticky;top:16px;max-height:calc(100vh - 40px);overflow-y:auto;padding:16px 8px 8px}.tools .wahl1>.ch{margin:0 8px 8px}
+.tools .blist{display:grid;gap:4px}
+.tools .blist button{display:block;width:100%;text-align:left;background:none;border:0;border-radius:var(--r-btn);padding:8px}
+.tools .blist b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:var(--t-s);font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.tools .blist small{display:block;margin-top:2px;color:var(--mut);font-size:var(--t-xs)}
+.tools .blist button:not(:disabled):hover{background:var(--card2)}
+.tools .blist button.on{background:rgba(145,96,242,.28);box-shadow:inset 0 0 0 1px var(--fill2),0 0 12px rgba(145,96,242,.3)}
+.tools .blist button.on small{color:#DDD3F5}
+.tools .blist button:disabled{opacity:.5;cursor:default}
+.tools .ordn .setrow{padding:0}.tools .ordn .setrow>div{flex:1;min-width:0}.tools .ordn .setrow>.lnk,.tools .ordn .setrow>.btn{flex:none}
+.tools .ordn .tbar{margin-top:12px}
+@media (max-width:820px){.tools .pf col.n{width:100px}.tools .pf col.n:nth-child(3){width:132px}}
+@media (max-width:700px){.tools .two,.tools .zwei,.tools .wert{grid-template-columns:minmax(0,1fr)}.tools .two>.wahl1{position:static;max-height:none}.tools .tbar{flex-wrap:wrap}.tools .ap>.seg{flex-wrap:wrap}.tools .pf col.n{width:88px}}

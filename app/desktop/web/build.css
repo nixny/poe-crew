@@ -1,12 +1,18 @@
 /* A build drawn (buildview.js): only where things stand. The colours are variables, --b-… are those of the tree. */
 .b-view{--b-on:var(--fill2);--b-line:var(--line);--b-dot:var(--line2);--b-ring:var(--fg);container:build/inline-size}
 .b-head{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px 16px}
-.b-title{flex:1;min-width:200px}
+.b-title{flex:1;min-width:200px}.b-title h3{font-size:1.15rem;line-height:1.25}.b-title p{margin-top:2px}
+.b-head .lnk{font-size:var(--t-s);line-height:40px}.b-head .btn{min-height:40px;padding:0 16px}
 .b-title h3,.b-title p{margin:0;overflow-wrap:anywhere}
-.b-view .seg{margin:12px 0;width:max-content;max-width:100%}
-.b-level{display:grid;grid-template-columns:110px minmax(0,1fr) auto;gap:12px;align-items:center;margin-bottom:12px;font-size:var(--t-s)}
+.b-view .seg{margin:0 0 12px;width:max-content;max-width:100%}.b-view>.seg{margin:16px 0 12px}
+/* Reiter und Level teilen sich eine Zeile, solange der Regler lang genug bleibt. Sonst rutscht er von selbst darunter. */
+.b-view{display:flex;flex-wrap:wrap;align-items:center;column-gap:24px}.b-view>*{flex:1 0 100%;min-width:0}
+.b-view>.seg{flex:none}.b-view>.b-level{flex:1 1 340px}
+.b-level{display:grid;grid-template-columns:max-content minmax(0,1fr) auto;gap:12px;align-items:center;margin-bottom:12px;font-size:var(--t-s)}
+.b-level b{min-width:96px;font-variant-numeric:tabular-nums}.b-level .lnk[hidden]{display:none}
 .b-text{white-space:pre-line}
-.later{opacity:.45}
+/* Was noch nicht gilt: Schrift bleibt lesbar, Bilder treten stärker zurück. Daneben steht immer „ab Level n“. */
+.later{opacity:.68}.later .b-gem{opacity:.5}.later .later{opacity:1}
 .b-gear{display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr);gap:24px;align-items:start}
 .b-doll{display:grid;gap:8px;grid-template-columns:repeat(10,minmax(0,1fr));grid-auto-rows:30px;grid-template-areas:
 "w w . . h h a a o o" "w w . . h h a a o o" "w w r r b b s s o o" "w w r r b b s s o o" "g g . . b b . . f f" "g g . . b b . . f f" "g g e e e e e e f f" "x1 x1 x2 x2 c1 c1 c2 c2 c3 c3" "x1 x1 x2 x2 c1 c1 c2 c2 c3 c3"}
@@ -15,15 +21,16 @@
 .b-more{display:grid;grid-template-columns:repeat(auto-fill,64px);grid-auto-rows:64px;gap:8px}
 .b-slot{position:relative;display:grid;place-items:center;min-width:0;min-height:0;padding:4px;background:var(--card2);border:1px solid var(--line2);border-radius:var(--r-btn);color:var(--mut);font-size:var(--t-xs);line-height:1.2;overflow:hidden;cursor:pointer}
 .b-slot span{max-width:100%;overflow-wrap:anywhere;hyphens:auto;text-align:center}
+.b-slot:not(.none,.on):hover{border-color:var(--d4)}
 .b-slot.none{background:none;border-style:dashed;border-color:var(--line);cursor:default}
 .b-slot.on{border-color:var(--b-on);box-shadow:0 0 0 1px var(--b-on)}
 .b-slot.later{opacity:1}.b-slot.later .b-pic{opacity:.4}
-.b-slot em{position:absolute;right:4px;bottom:2px;font-style:normal;font-weight:600;color:var(--fg)}
+.b-slot em{position:absolute;right:3px;bottom:3px;padding:1px 6px;border-radius:5px;background:var(--bg);font-style:normal;font-weight:600;color:var(--fg)}
 .b-pic{position:absolute;inset:4px;width:calc(100% - 8px);height:calc(100% - 8px);object-fit:contain}
 .b-info>div+div{margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
-.b-info h3{margin:0 0 8px}.b-info p{margin:0}
+.b-info h3{margin:2px 0 6px;font-size:1.15rem;line-height:1.25}.b-info p{margin:0}
 .b-info ul{margin:0;padding:0;list-style:none}
-.b-info li{padding:4px 0;font-size:var(--t-s);overflow-wrap:anywhere}
+.b-info li{padding:3px 0;line-height:1.4;font-size:var(--t-s);overflow-wrap:anywhere}
 .b-skills,.b-skills ul{margin:0;padding:0;list-style:none}
 .b-skills>li{display:grid;grid-template-columns:minmax(180px,1fr) minmax(0,2fr);gap:16px;padding:12px 0;border-top:1px solid var(--line);align-items:start}
 .b-skills>li:first-child{border-top:0}
@@ -35,12 +42,14 @@
 .b-gem{flex:none;width:48px;height:48px;border-radius:50%;background:var(--card2)}
 .b-gem.small{width:32px;height:32px}
 .b-treebox{position:relative;isolation:isolate;border:1px solid var(--line);border-radius:var(--r-btn);overflow:hidden}
-.b-tree{display:block;width:100%;height:clamp(300px,58vh,900px);cursor:grab;touch-action:none}
+/* So hoch, dass der Baum ohne Rollen ins Fenster passt. */
+.b-tree{display:block;width:100%;height:clamp(280px,calc(100vh - 350px),900px);cursor:grab;touch-action:none}
 .b-tree:active{cursor:grabbing}
 .b-tip{position:absolute;max-width:260px;padding:8px 12px;background:var(--bg);border:1px solid var(--line2);border-radius:var(--r-btn);pointer-events:none;font-size:var(--t-s)}
 .b-tip[hidden]{display:none}
 .b-tip small{display:block;color:var(--mut);white-space:pre-line}
 .b-zoom{position:absolute;right:8px;top:8px;display:flex;gap:8px}
-.b-zoom .btn{background:var(--bg)}
-.b-big{display:flex;flex-wrap:wrap;gap:4px 16px}
+.b-zoom .btn{min-height:36px;min-width:36px;padding:0 12px;font-size:var(--t-s);background:var(--bg)}.b-zoom .btn:hover{background:var(--sel)}
+.b-big{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:var(--t-s)}.b-big .lnk{font-size:inherit}
+.b-view .gems{margin:0;padding:0;list-style:none}.b-view .gems li{padding:8px 0;border-top:1px solid var(--line);font-size:var(--t-s);white-space:pre-line;overflow-wrap:anywhere}.b-view .gems li:first-child{border-top:0}
 @container build (max-width:560px){.b-gear{grid-template-columns:minmax(0,1fr)}.b-doll{max-width:360px}.b-skills>li{grid-template-columns:minmax(0,1fr)}.b-skills ul{padding-left:60px}}

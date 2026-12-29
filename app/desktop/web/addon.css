@@ -1,0 +1,30 @@
+/* Crew · Farbwelt der Erweiterungen (nixny, 29.12.): Werkzeuge gehören zu Crew, sind aber Zusätze. Darum dieselben Bausteine,
+   Schriften und Abstände wie überall (crew.css), nur in Amethyst statt Königsblau und Rot. Gepflegt von der Design-Session.
+   Diese Datei setzt nur Farben. class="addon" am Fenster (tools.html), an der Karte oder am Menüpunkt schaltet sie ein;
+   crew.css kennt sie nicht, ohne diese Datei sieht alles aus wie der Rest der App.
+   Unverändert bleiben die Farben mit Bedeutung: Grün steigt, Rot fällt oder Fehler, Orange und Gold Hinweis. */
+.addon{
+ --bg:#0B0518;--card:rgba(40,20,80,.42);--card2:rgba(66,36,120,.5);--sel:#32205F;--fill:#6D3FD1;--fill2:#9160F2;--line:#33235F;--line2:#513A90;
+ --fg:#F5F2FF;--mut:#BBB1DC;--acc:#9160F2;--fokus:#C3A6FF;--d1:#3B1F86;--d2:#6D3FD1;--d3:#9160F2;--d4:#C3A6FF;
+ /* Hauptknopf und Markierung: Weiß darauf 5,5:1. --pop-t (Rot als Schrift) bleibt für Fehler und fallende Preise. */
+ --pop:#7C45E6;
+ --grad-card:linear-gradient(160deg,rgba(145,96,242,.2) 0%,rgba(40,20,80,.42) 55%,rgba(24,11,52,.48) 100%);
+}
+.addon .btn.pri:not(:disabled,[aria-disabled=true],.halten){background:var(--pop)}
+.addon .btn.pri:not(:disabled,[aria-disabled=true],.halten):hover{background:#6D35DE}
+.addon .btn.pri:not(:disabled,[aria-disabled=true],.halten):is(:active,.druck){background:#5527B5}
+.addon .btn.sec:hover{background:#E6DAFF}
+.addon .seg button[aria-pressed=true]{background:rgba(145,96,242,.32);box-shadow:inset 0 0 0 1px var(--fill2),0 0 12px rgba(145,96,242,.3)}
+.addon th:is([aria-sort=ascending],[aria-sort=descending]){color:var(--d4)} /* danach ist sortiert: hier nicht rot, Rot heißt „fällt“ */
+.addon .fld select{background-color:rgba(40,20,80,.6)}.addon select option{background:#1B0F3B}
+/* Ein ganzes Fenster: oben links Amethyst, unten rechts leise das Königsblau der App. Beide stehen still (html.app).
+   Violett ist heller als Blau: Darum ist das Licht schwächer als in der App, sonst verliert die graue Schrift davor ihren Kontrast. */
+html.addon body::before{background:radial-gradient(closest-side,rgba(125,78,226,.66),rgba(96,54,190,.28) 55%,transparent)}
+html.addon body::after{background:radial-gradient(closest-side,rgba(61,107,255,.42),rgba(61,107,255,.12) 60%,transparent)}
+html.addon .ban{background:linear-gradient(180deg,#2B1A58,#180C35)}
+/* In der App: Menüpunkt „Werkzeuge“ und die Karten der Seite. */
+.anav button.addon .i,.anav button.addon.on .i{color:var(--d4)}
+.addon .ch .i{color:var(--d4)}
+.addon .einl>.mk{background:var(--fill);color:#fff}
+.addon input[type=range]:not(:focus-visible)::-webkit-slider-thumb{box-shadow:0 0 0 3px rgba(145,96,242,.5),0 2px 6px rgba(0,0,0,.45)}
+.addon input[type=range]:not(:focus-visible):hover::-webkit-slider-thumb{box-shadow:0 0 0 5px rgba(145,96,242,.45),0 2px 6px rgba(0,0,0,.45)}
