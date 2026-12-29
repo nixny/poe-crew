@@ -213,12 +213,31 @@ async function openBuild(file) {
   drawBuilds();
 }
 
-async function importBuild(text) {
-  const d = await api('POST', '/api/builds/import', { text });
-  if (d.error) return msg(t('err.' + d.error), true);
+// importBuilds adds what was typed or chosen: each is { text } or { zip }, a package in base64.
+async function importBuilds(what) {
+  const n = { added: 0, had: 0, bad: 0 };
+  let file = '', error = '';
+  for (const one of what) {
+    const d = one.error ? one : await api('POST', '/api/builds/import', one);
+    if (d.error) { error = d.error; n.bad++; continue; }
+    file = file || d.file;
+    for (const k in n) n[k] += d[k];
+  }
+  if (!file) return msg(t('err.' + error), true);
   B.code = '';
-  await loadBuilds(d.file);
-  msg(t(d.had ? 'builds.had' : 'builds.added'));
+  await loadBuilds(file);
+  const all = n.added + n.had + n.bad;
+  msg(all === 1 ? t(n.had ? 'builds.had' : 'builds.added') : [n.added && t('builds.many', n), n.had && t('builds.many_had', n), n.bad && t('builds.many_bad', n)].filter(Boolean).join(' '), !!n.bad);
+}
+
+// buildFrom reads a chosen file: a build, or a package of them ("PK" at its start).
+async function buildFrom(f) {
+  if (f.size > 1048576) return { error: 'build.big' };
+  try {
+    if (await f.slice(0, 2).text() !== 'PK') return { text: await f.text() };
+    const url = await new Promise((done, fail) => { const r = new FileReader(); r.onload = () => done(r.result); r.onerror = fail; r.readAsDataURL(f); });
+    return { zip: url.slice(url.indexOf(',') + 1) };
+  } catch (e) { return { error: 'build.gone' }; }
 }
 
 async function copyCode() {
@@ -251,13 +270,10 @@ function buildView(b) {
 function drawBuilds() {
   const d = B.list;
   if (!d) return draw(head(t('tools.builds')));
-  const pick = h('input', { type: 'file', accept: '.build,application/json', hidden: true, onchange: async (e) => {
-    const f = e.target.files[0];
-    if (!f) return;
-    const text = f.size > 1048576 ? '' : await f.text();
+  const pick = h('input', { type: 'file', multiple: true, accept: '.build,.zip,application/json,application/zip', hidden: true, onchange: async (e) => {
+    const what = await Promise.all([...e.target.files].map(buildFrom));
     e.target.value = ''; // the same file can be chosen again
-    if (f.size > 1048576) return msg(t('err.build.invalid'), true);
-    importBuild(text);
+    if (what.length) importBuilds(what);
   } });
   const list = d.builds.length ? h('div', { class: 'blist' }, d.builds.map((b) => h('button', { type: 'button', 'data-k': b.file, class: B.one && B.one.file === b.file ? 'on' : null, disabled: b.broken, onclick: () => openBuild(b.file) },
     h('b', {}, b.name), h('small', {}, b.broken ? t('builds.broken') : [b.ascendancy, b.author].filter(Boolean).join(' · ')))), d.more ? h('p', { class: 'hlp' }, t('builds.more')) : '')
@@ -267,7 +283,7 @@ function drawBuilds() {
     h('div', { class: 'two' },
       h('div', { class: 'cards' }, card('plan', t('builds.yours'), list),
         card('download', t('builds.import'), h('div', { class: 'fld' }, h('textarea', { class: 'inp', rows: 3, spellcheck: 'false', 'aria-label': t('builds.code'), placeholder: t('builds.code'), value: B.code, oninput: (e) => { B.code = e.target.value; } })),
-          h('div', { class: 'btns' }, h('button', { class: 'btn ter', onclick: () => { if (B.code.trim()) importBuild(B.code); } }, t('builds.take')), h('button', { class: 'btn ter', onclick: () => pick.click() }, ic('upload', 's'), t('builds.file'))), pick)),
+          h('div', { class: 'btns' }, h('button', { class: 'btn ter', onclick: () => { if (B.code.trim()) importBuilds([{ text: B.code }]); } }, t('builds.take')), h('button', { class: 'btn ter', onclick: () => pick.click() }, ic('upload', 's'), t('builds.file'))), pick)),
       B.one ? buildView(B.one) : card('idee', t('builds.share'), h('p', {}, t('builds.share_text')))),
     card('zahnrad', t('builds.dir'), h('p', { class: 'hlp path' }, d.dir),
       h('div', { class: 'arow' }, h('button', { class: 'btn ter', onclick: async () => { const r = await api('POST', '/api/builds/folder', {}); if (r.error) msg(t('err.' + r.error), true); } }, t('builds.show_dir')),

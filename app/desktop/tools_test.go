@@ -1,6 +1,8 @@
 package main
 
 import (
+	"archive/zip"
+	"bytes"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -280,7 +282,7 @@ func TestBuilds(t *testing.T) {
 		}
 	}
 	code := one["code"].(string)
-	if r := add(code[:20] + "\n " + code[20:]); r["had"] != true {
+	if r := add(code[:20] + "\n " + code[20:]); r["had"] != 1.0 {
 		t.Errorf("the same build again: %v", r)
 	}
 	if r := add(strings.Replace(testBuild, "a1", "a9", 1)); r["file"] != "Bow run one (2).build" {
@@ -296,7 +298,7 @@ func TestBuilds(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "from the web.build"), []byte(`{"name":"Other"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if r := add(`{ "name": "Other" }`); r["file"] != "from the web.build" || r["had"] != true {
+	if r := add(`{ "name": "Other" }`); r["file"] != "from the web.build" || r["had"] != 1.0 {
 		t.Errorf("there under another file name: %v", r)
 	}
 	deep, _ := encodeBuild([]byte(`{"name":"x","y":` + strings.Repeat("[", 5000) + "1" + strings.Repeat(",1", 40000) + strings.Repeat("]", 5000) + `}`))
@@ -409,6 +411,62 @@ func TestDiscordStatus(t *testing.T) {
 	p.Close()
 	if _, open := <-got; open {
 		t.Error("still connected")
+	}
+}
+
+// A package of builds, as mobalytics.gg gives one per act.
+func TestBuildPackage(t *testing.T) {
+	a := testApp(t)
+	pack := func(files ...string) []byte {
+		var b bytes.Buffer
+		z := zip.NewWriter(&b)
+		for i := 0; i < len(files); i += 2 {
+			w, err := z.Create(files[i])
+			if err != nil {
+				t.Fatal(err)
+			}
+			io.WriteString(w, files[i+1])
+		}
+		z.Close()
+		return b.Bytes()
+	}
+	add := func(b []byte) map[string]any {
+		body, _ := json.Marshal(map[string]any{"zip": b})
+		out, _ := json.Marshal(a.handleBuildImport(nil, httptest.NewRequest("POST", "/", bytes.NewReader(body))))
+		m := map[string]any{}
+		json.Unmarshal(out, &m)
+		return m
+	}
+	a.set.BuildDir = filepath.Join(t.TempDir(), "in", "here")
+	acts := pack("Act 1.build", `{"name":"Act 1 - [1.0] X's"}`, "../../../Act 2.build", `{"name":"../../Act 2"}`, "read me.txt", "hello",
+		"__MACOSX/._Act 1.build", "x", "sub/", "", "broken.build", "{", "big.build", `{"name":"big","description":"`+strings.Repeat("a", buildMax)+`"}`)
+	if r := add(acts); r["file"] != "Act 1 - [1.0] X's.build" || r["added"] != 2.0 || r["had"] != 0.0 || r["bad"] != 2.0 {
+		t.Errorf("%v", r)
+	}
+	if r := add(acts); r["added"] != 0.0 || r["had"] != 2.0 {
+		t.Errorf("again: %v", r)
+	}
+	var names []string
+	filepath.WalkDir(filepath.Dir(filepath.Dir(a.set.BuildDir)), func(path string, d os.DirEntry, err error) error {
+		if !d.IsDir() {
+			names = append(names, path[len(a.set.BuildDir)+1:])
+		}
+		return nil
+	})
+	if !slices.Equal(names, []string{"Act 1 - [1.0] X's.build", "Act 2.build"}) {
+		t.Errorf("on the disk: %q", names)
+	}
+	many := []string{}
+	for i := range buildZipMax + 1 {
+		many = append(many, fmt.Sprint(i, ".build"), `{"name":"x"}`)
+	}
+	for want, b := range map[string][]byte{"build.zip_empty": pack("a.txt", "x"), "build.zip_many": pack(many...), "build.invalid": []byte("PK no package")} {
+		if r := add(b); r["error"] != want {
+			t.Errorf("%s: %v", want, r)
+		}
+	}
+	if s := (buildLevels{5, 100}).String(); s != "5+" {
+		t.Error(s)
 	}
 }
 

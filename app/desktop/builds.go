@@ -6,6 +6,7 @@ package main
 // file that is there; the game reads the folder by itself.
 
 import (
+	"archive/zip"
 	"bytes"
 	"compress/flate"
 	"encoding/base64"
@@ -30,6 +31,7 @@ const (
 	buildCode     = "CREWBUILD1:" // then the file, deflated and in base64
 	buildMax      = 1 << 20       // a build file has a few KB
 	buildFilesMax = 300
+	buildZipMax   = 40 // the builds taken out of one package
 )
 
 // ── The format ──
@@ -98,6 +100,8 @@ func (l buildLevels) String() string {
 		return ""
 	case len(l) == 1 || l[0] == l[1]:
 		return strconv.Itoa(l[0])
+	case l[1] >= 100:
+		return strconv.Itoa(l[0]) + "+"
 	}
 	return strconv.Itoa(l[0]) + "–" + strconv.Itoa(l[1])
 }
@@ -397,27 +401,95 @@ func sameBuild(dir, code string) string {
 	return ""
 }
 
-// handleBuildImport puts a build into the folder: a code, or the text of a build file. One that is there already with the
-// same content is not put there twice; another of the same name gets a number.
+// buildsInZip are the files of builds in a package, as websites give several variants of one build. Only their contents
+// are used: nothing is unpacked anywhere, and their names in the package say nothing about where they go. One that is
+// too big or cannot be read comes as nil.
+func buildsInZip(b []byte) ([][]byte, error) {
+	z, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
+	if err != nil {
+		return nil, errBuild
+	}
+	var out [][]byte
+	for _, f := range z.File {
+		name := f.Name[strings.LastIndexAny(f.Name, `/\`)+1:]
+		if !strings.EqualFold(filepath.Ext(name), buildExt) || strings.HasPrefix(name, ".") || !f.Mode().IsRegular() { // "._x.build" comes from Macs
+			continue
+		}
+		if len(out) == buildZipMax {
+			return nil, errors.New("build.zip_many")
+		}
+		var one []byte
+		if r, err := f.Open(); err == nil {
+			one, err = io.ReadAll(io.LimitReader(r, buildMax+1))
+			if r.Close(); err != nil || len(one) > buildMax {
+				one = nil
+			}
+		}
+		out = append(out, one)
+	}
+	if len(out) == 0 {
+		return nil, errors.New("build.zip_empty")
+	}
+	return out, nil
+}
+
+// handleBuildImport puts builds into the folder: a code, the text of a build file, or a package (zip) of such files.
+// It answers which file to show, how many are new, how many were there already and how many could not be read.
 func (a *app) handleBuildImport(w http.ResponseWriter, r *http.Request) any {
 	var in struct {
 		Text string `json:"text"`
+		Zip  []byte `json:"zip"`
 	}
-	if json.NewDecoder(io.LimitReader(r.Body, 8*buildMax)).Decode(&in) != nil {
+	if json.NewDecoder(io.LimitReader(r.Body, 8*buildMax)).Decode(&in) != nil || len(in.Zip) > buildMax {
 		return map[string]string{"error": "build.invalid"}
 	}
-	b, f, err := readBuild(in.Text)
-	if err != nil {
-		return map[string]string{"error": "build.invalid"}
+	texts := [][]byte{[]byte(in.Text)}
+	if len(in.Zip) > 0 {
+		var err error
+		if texts, err = buildsInZip(in.Zip); err != nil {
+			return map[string]string{"error": err.Error()}
+		}
 	}
 	dir, _ := a.buildDir()
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		log.Printf("build folder: %v", err)
-		return map[string]string{"error": "build.write"}
+	first, added, had, bad := "", 0, 0, 0
+	for _, text := range texts {
+		b, f, err := readBuild(string(text))
+		if err != nil {
+			bad++
+			continue
+		}
+		file, old, err := putBuild(dir, b, f)
+		if err != nil {
+			log.Printf("build: %v", err)
+			return map[string]string{"error": "build.write"}
+		}
+		if old {
+			had++
+		} else {
+			added++
+		}
+		if first == "" {
+			first = file
+		}
 	}
-	code, _ := encodeBuild(b)
+	if first == "" {
+		return map[string]string{"error": "build.invalid"}
+	}
+	return map[string]any{"file": first, "added": added, "had": had, "bad": bad}
+}
+
+// putBuild writes a build into the folder. One that is there already with the same content is not put there twice (had);
+// another of the same name gets a number.
+func putBuild(dir string, b []byte, f *buildFile) (file string, had bool, err error) {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", false, err
+	}
+	code, err := encodeBuild(b)
+	if err != nil {
+		return "", false, err
+	}
 	if file := sameBuild(dir, code); file != "" {
-		return map[string]any{"file": file, "had": true}
+		return file, true, nil
 	}
 	stem := buildFileName(f.Name)
 	for n := 1; n < 100; n++ {
@@ -439,13 +511,9 @@ func (a *app) handleBuildImport(w http.ResponseWriter, r *http.Request) any {
 				os.Remove(path) // half a file, just made here
 			}
 		}
-		if err != nil {
-			log.Printf("build: %v", err)
-			return map[string]string{"error": "build.write"}
-		}
-		return map[string]any{"file": file}
+		return file, false, err
 	}
-	return map[string]string{"error": "build.write"}
+	return "", false, errors.New("too many builds of this name")
 }
 
 // handleBuildDir takes the folder the player chose; "" goes back to the app's own choice.

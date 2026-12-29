@@ -13,7 +13,7 @@ import (
 // cheap check without a browser: strings and comments out, then each name(…) not after a dot must be defined.
 func TestPagesCallOnlyWhatExists(t *testing.T) {
 	globals := map[string]bool{}
-	for _, g := range strings.Fields(`setTimeout clearTimeout setInterval clearInterval fetch String Number Boolean Array Object JSON
+	for _, g := range strings.Fields(`setTimeout FileReader clearTimeout setInterval clearInterval fetch String Number Boolean Array Object JSON
 		Math Date Promise Set Map URL URLSearchParams Error parseInt parseFloat isNaN isFinite encodeURIComponent decodeURIComponent
 		requestAnimationFrame addEventListener removeEventListener scrollTo Audio Blob Image Event getComputedStyle SpeechSynthesisUtterance atob btoa
 		Intl RegExp Symbol IntersectionObserver MutationObserver ResizeObserver Uint8Array matchMedia crewWelcome crewTurn
