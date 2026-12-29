@@ -20,7 +20,7 @@ func TestLicenses(t *testing.T) {
 		t.Errorf("%s is out of date. Write it anew: go run ./tools/licenses", outFile)
 	}
 	// what a list of modules alone would miss
-	for _, s := range []string{"\n" + goItself + "\n", "\ntailscale.com\n", "/webviewloader/sdk\n", "Microsoft Corporation", "/zstd/internal/xxhash\n"} {
+	for _, s := range []string{"\n" + goItself + "\n", "\ntailscale.com\n", "/webviewloader/sdk\n", "Microsoft Corporation", "/zstd/internal/xxhash\n", "github.com/repoe-fork/poe2 "} {
 		if !strings.Contains(string(want), s) {
 			t.Errorf("missing: %q", s)
 		}

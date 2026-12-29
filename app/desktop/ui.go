@@ -87,6 +87,7 @@ type app struct {
 	afkMax     int64             // the longest pause so far, in seconds (counters.go)
 	afkSent    int64             // the longest pause reported
 	menu       overlayMenu       // the overlay menu (Shift+F10), see windows.go
+	menuPress  int               // counts the keys pressed in the overlay menu: a held one ends with the next (glance.go holdLevel)
 	glanceKeys glanceSteps       // what Enter goes through in the overview (glance.go)
 	menuUsed   menuUse           // the overlay's keys tried out in the assistant (windows.go)
 	tryUntil   time.Time         // until then they are only tried out

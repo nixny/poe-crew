@@ -27,6 +27,8 @@
 .qstage>.qpic{position:absolute;left:50%;top:50%}
 .qgo{position:absolute;top:50%;width:9px;height:9px;margin-top:-5px;border:solid #C3A6FF;border-width:2px 2px 0 0}.qgo.l{left:16px;transform:rotate(-135deg)}.qgo.r{right:16px;transform:rotate(45deg)}
 .omr>.qgo{position:static;flex:none;margin:0 2px}.omr.fold.ad>.qgo+b{flex:none;min-width:2.2em;text-align:center;color:#fff;font-variant-numeric:tabular-nums}
+/* Pfeile leuchten nur dort, wo ← → gerade wirkt: in der gewählten Zeile oder in dem, was sie aufklappt. */
+.omr:not(.on)>.qgo,.omr:not(.on)+.qfold .qgo{opacity:.3}
 .qcards{display:grid;align-items:start}.qcard{grid-area:1/1;min-width:0;visibility:hidden}.qcard.on{visibility:visible}
 .qhead{display:flex;align-items:center;gap:12px;padding-bottom:8px;margin-bottom:8px;border-bottom:1px solid #513A90}
 .qhead>div{flex:1;min-width:0}.qhead b{display:block;font:600 1rem/1.25 var(--disp);overflow-wrap:anywhere}.qcard.uq .qhead b{color:#F2A36B}
@@ -39,8 +41,14 @@
 .qtree{--b-on:#9160F2;--b-line:#33235F;--b-dot:#513A90;--b-ring:#F5F2FF;--b-dim:#BBB1DC;--b-ground:#0B0518;display:block;width:100%;height:200px;margin-bottom:12px;border-radius:6px;background:rgba(11,5,24,.7)}
 .qitem{display:flex;justify-content:space-between;align-items:center;gap:16px}.qitem>div:first-child{min-width:0}.qitem>.qpic+div{flex:1}.qiname{display:block;hyphens:auto;overflow-wrap:break-word}.qworth{font:600 1.5rem/1.15 var(--disp)}
 .qitem .kurs{display:grid;justify-items:end;gap:4px;font-size:var(--t-xs)}
+/* Kein Build hinterlegt: was fehlt und welche gehen. Der Haken grün wie überall, das X zurückhaltend: ein Hinweis, kein Fehler. */
+.qnone{margin:4px 0 10px;padding:14px 12px;border-radius:8px;background:linear-gradient(160deg,rgba(58,31,116,.75),rgba(18,8,40,.8) 70%)}
+.qnone>b{display:block;font:600 1.15rem/1.25 var(--disp)}.qnone p{margin:4px 0 0;font-size:.875rem;line-height:1.4;color:#DDD5F3}
+.omenu.addon .omg{border-color:#513A90}.omenu.addon .omk kbd{border-color:#7F57DB;background:#32205F}
 .omenu.addon{border-color:#513A90;background:linear-gradient(160deg,rgba(44,24,92,.97),rgba(12,6,28,.97) 70%)}
 /* Niedriger Bildschirm: Das Aufgeklappte gibt nach, die Zeilen und die Tasten bleiben. */
 @media (max-height:800px){.qtree{height:150px}.qstage{height:96px}.qstage>.qpic{zoom:.75}}
+/* Beim ersten Mal steht unten groß die Tasten-Hilfe: Auf niedrigen Bildschirmen wird sie eng und der Baum flacher. */
+@media (max-height:800px){.omenu.addon .omg{margin-top:6px;padding:6px 10px 0;gap:2px 10px;font-size:var(--t-xs);line-height:1.2}.omenu.addon .omk kbd{height:20px}.qfold:has(~.omg) .qtree{height:96px;margin-bottom:8px}.qfold:has(~.omg) .qstage{height:60px;margin-bottom:4px}.qfold:has(~.omg) .qstage>.qpic{zoom:.48}}
 @media (max-height:620px){.omr{padding-block:5px}.qtree{height:96px;margin-bottom:8px}.qstage{height:60px;margin-bottom:4px}.qstage>.qpic{zoom:.48}.qhead{padding-bottom:4px;margin-bottom:4px}}
 @media (max-width:380px){.omr.fold>b{flex:0 1 auto;min-width:0;white-space:normal;text-align:right}.qitem{flex-wrap:wrap;gap:8px}.qitem>div{flex:1 0 100%}.qitem .kurs{justify-items:start}}

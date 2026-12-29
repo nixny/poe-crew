@@ -45,6 +45,11 @@ This file is written by tools/licenses.
 // goItself is in every program but no module. Its licence is word for word the one of golang.org/x/sys.
 const goItself, likeGo = "Go (runtime and standard library)", "golang.org/x/sys"
 
+// data is what the programs carry from others without its being a module: its licence lies next to this file.
+var data = map[string]string{
+	"repoe-fork-poe2.txt": "github.com/repoe-fork/poe2 (names of items, passive tree and which picture belongs to what)",
+}
+
 func main() {
 	text, err := licenses(".")
 	if err == nil {
@@ -97,6 +102,13 @@ func licenses(root string) ([]byte, error) {
 			}
 		}
 	}
+	for file, name := range data {
+		b, err := os.ReadFile(filepath.Join(root, "tools", "licenses", file))
+		if err != nil {
+			return nil, err
+		}
+		add(by, string(b), name)
+	}
 	has := map[string]bool{}
 	for text, names := range by {
 		if slices.Contains(names, likeGo) {
@@ -143,14 +155,18 @@ func read(by map[string][]string, dir, name string) error {
 		if err != nil {
 			return err
 		}
-		lines := strings.Split(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n")
-		for i := range lines {
-			lines[i] = strings.TrimRight(lines[i], " \t")
-		}
-		text := strings.Trim(strings.Join(lines, "\n"), "\n")
-		by[text] = append(by[text], name)
+		add(by, string(b), name)
 	}
 	return nil
+}
+
+func add(by map[string][]string, text, name string) {
+	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	for i := range lines {
+		lines[i] = strings.TrimRight(lines[i], " \t")
+	}
+	text = strings.Trim(strings.Join(lines, "\n"), "\n")
+	by[text] = append(by[text], name)
 }
 
 // deps asks go which packages a program is made of. Nothing is built.

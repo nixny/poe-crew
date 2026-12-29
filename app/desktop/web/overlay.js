@@ -917,6 +917,16 @@ function applyLook(d) {
 // m.glance it is the other card instead (Shift+F6): rows that fold out to a quick look, one at a time (glance.js).
 const MENU_ROWS = ['volume', 'size', 'opacity', 'sounds', 'corner', 'defaults', 'dashboard', 'app'];
 const GLANCE_ROWS = ['level', 'gear', 'skills', 'tree', 'item'];
+// menuGuide says large how the menu's keys work: ↑ ↓, ← →, Enter and Esc, with these texts.
+function menuGuide(texts) {
+  const foot = el('div', 'omg');
+  ['↑ ↓', '← →', 'Enter', 'Esc'].forEach((caps, i) => {
+    const ks = el('span', 'omk');
+    for (const k of caps.split(' ')) ks.append(el('kbd', '', k));
+    foot.append(ks, el('span', '', t('overlay.menu.g_' + texts[i])));
+  });
+  return foot;
+}
 function drawMenu(m) {
   let box = document.getElementById('omenu');
   const s = stack();
@@ -927,7 +937,7 @@ function drawMenu(m) {
     return;
   }
   if (!box) { box = el('div', 'omenu'); box.id = 'omenu'; document.body.appendChild(box); }
-  if (!drawMenu.soon) drawMenu.soon = setTimeout(() => { drawMenu.soon = 0; poll(); }, 150); // open: its keys show at once
+  if (!drawMenu.soon) drawMenu.soon = setTimeout(() => { drawMenu.soon = 0; poll(); }, m.glance && !m.none && GLANCE_ROWS[m.row] === 'level' ? 40 : 150); // open: its keys show at once, and levels that run by (glance.go holdLevel)
   const v = m.look || look; // tried out in the assistant (m.look): what the keys change is only shown
   if (m.glance) { G.want = '&level=' + (m.level || 0) + '&act=' + (m.act || 0); glanceOf('head'); glanceOf('build'); if (m.fold === 'item') glanceOf('item'); }
   const now = JSON.stringify([m, v.corner, v.size, v.opacity, v.volume, v.muted, look.corner, look.keys, langNow, G.v, innerHeight]);
@@ -945,14 +955,7 @@ function drawMenu(m) {
     return row;
   });
   let foot = el('div', 'omf', t('overlay.menu.keys', { menu: ovKey('menu') }));
-  if (m.look) { // the first time it is opened, in the assistant: how it is used, large
-    foot = el('div', 'omg');
-    for (const [caps, text] of [['↑ ↓', 'pick'], ['← →', 'change'], ['Enter', 'enter'], ['Esc', 'close']]) {
-      const ks = el('span', 'omk');
-      for (const k of caps.split(' ')) ks.append(el('kbd', '', k));
-      foot.append(ks, el('span', '', t('overlay.menu.g_' + text)));
-    }
-  }
+  if (m.look || m.guide) foot = menuGuide(['pick', 'change', 'enter', 'close']); // the first time it is opened, also in the assistant
   box.replaceChildren(el('div', 'omh', t('overlay.menu.title')), ...rows, foot);
   drawMenu.was = now; // drawn: only then
 }

@@ -18,9 +18,11 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -358,6 +360,9 @@ func registerMacKeys(a *app) {
 }
 
 func init() {
+	menuKeyDown = func(key string) bool {
+		return int(macKeyDown.Load()) == menuKeyBase+slices.Index(menuKeyNames, key)
+	}
 	hotkeysChanged = func(a *app) { macOnMain(func() { registerMacKeys(a) }) } // the player chose new keys
 
 	uninstallApp = macUninstall // data folder and app bundle into the Trash
@@ -417,6 +422,12 @@ const menuKeyBase = 10
 
 var menuKeyNames = []string{"up", "down", "left", "right", "enter", "esc"}
 
+// macKeyDown is the id of the menu key that is held now, 0 for none (menuKeyDown).
+var macKeyDown atomic.Int32
+
+//export goMacHotkeyUp
+func goMacHotkeyUp(id C.int) { macKeyDown.CompareAndSwap(int32(id), 0) }
+
 //export goMacHotkey
 func goMacHotkey(id C.int) {
 	a := macApp
@@ -431,6 +442,7 @@ func goMacHotkey(id C.int) {
 		a.mu.Unlock()
 		macMenuKeys(open)
 	case n >= menuKeyBase && n < menuKeyBase+len(menuKeyNames):
+		macKeyDown.Store(int32(n))
 		if !a.menuKey(menuKeyNames[n-menuKeyBase]) {
 			macMenuKeys(false)
 		}

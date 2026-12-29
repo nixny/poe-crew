@@ -5,11 +5,13 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"net/http"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"poecrew/app/core"
 	"poecrew/gameplay"
@@ -232,13 +234,14 @@ func markNew(v map[string]any, f *buildFile, level int, before map[string]bool) 
 	is := func(k string) bool { return now[k] && !before[k] }
 	skills, gear := v["skills"].([]builtPart), v["gear"].([]builtPiece)
 	for i, s := range f.Skills {
-		skills[i].New = is("s " + s.ID)
+		begun := s.Levels.span()[0] <= level // the same thing can be listed again for later
+		skills[i].New = begun && is("s "+s.ID)
 		for k, u := range s.Supports {
-			skills[i].Supports[k].New = is("u " + s.ID + " " + u.ID)
+			skills[i].Supports[k].New = begun && u.Levels.span()[0] <= level && is("u "+s.ID+" "+u.ID)
 		}
 	}
 	for i, s := range f.Slots {
-		gear[i].New = is(s.mark())
+		gear[i].New = s.Levels.span()[0] <= level && is(s.mark())
 	}
 }
 
@@ -256,11 +259,19 @@ func (a *app) glanceBuild(level, act int) any {
 			f = a.readBuildOf(file)
 		}
 	}
+	a.mu.Lock()
+	if m := &a.menu; m.Open && m.Glance && m.None != (f == nil) { // added or taken away meanwhile
+		m.None = f == nil
+		m.unfold(a.set.MenuFold)
+		a.changes.Add(1)
+	}
 	if f == nil {
-		a.mu.Lock()
 		a.glanceKeys = glanceSteps{all: []int{1}}
-		a.mu.Unlock()
-		return map[string]any{"name": ""}
+	}
+	a.mu.Unlock()
+	if f == nil {
+		rows, _ := a.buildRows()
+		return map[string]any{"name": "", "broken": len(rows)}
 	}
 	own := a.charLevel()
 	parts, steps := a.buildActs(file, f), glanceSteps{}
@@ -315,6 +326,11 @@ func (a *app) glanceBuild(level, act int) any {
 	if steps.acts > 0 && shown > 0 {
 		one = wornUntil(one, parts[:steps.act], shown)
 	}
+	if steps.acts > 0 {
+		one = inOrder(one, parts[:steps.act])
+	} else {
+		one = inOrder(one, nil)
+	}
 	v := a.buildView(one)
 	if level > 1 && level != own && act == 0 {
 		markNew(v, one, shown, heldAt(at(shown-1), shown-1))
@@ -345,6 +361,134 @@ func (a *app) glanceBuild(level, act int) any {
 		}
 	}
 	return v
+}
+
+// inOrder puts the passive points in the order they are taken: act by act, and in an act as its file lists them. A point
+// that was given back meanwhile is taken again only in this act.
+func inOrder(f *buildFile, before []actPart) *buildFile {
+	at, had, out := map[string][]buildPart{}, map[string]bool{}, *f // at: as this act's file has it, also more than once (for other levels)
+	for _, p := range f.Passives {
+		at[p.ID] = append(at[p.ID], p)
+	}
+	kept, held := make([]map[string]bool, len(before)), func(id string) bool { return at[id] != nil }
+	for i := len(before) - 1; i >= 0; i-- {
+		now, later := map[string]bool{}, held
+		for _, p := range before[i].f.Passives {
+			if later(p.ID) {
+				now[p.ID] = true
+			}
+		}
+		kept[i], held = now, func(id string) bool { return now[id] }
+	}
+	out.Passives = nil
+	take := func(list []buildPart, ok func(id string) bool) {
+		for _, p := range list {
+			if ok(p.ID) && !had[p.ID] {
+				had[p.ID] = true
+				out.Passives = append(out.Passives, at[p.ID]...)
+			}
+		}
+	}
+	for i, p := range before {
+		take(walked(p.f.Passives), func(id string) bool { return kept[i][id] })
+	}
+	take(walked(f.Passives), func(string) bool { return true })
+	return &out
+}
+
+// classStarts are the nodes a class begins at. No file lists them.
+var classStarts = []string{"templar598", "six704", "marauder594", "duelist597", "ranger596", "witch595"}
+
+// walked is a list of points as somebody can take them, each next to one they have. The files of the planners are written
+// that way and stay as they are. One in no such order (sorted by name, say) is walked: from the middle of the tree, where every class
+// begins, one branch to its end and then the next.
+func walked(list []buildPart) []buildPart {
+	art := buildArt()
+	near := map[int][]int{}
+	for _, e := range art.edges {
+		near[e.A], near[e.B] = append(near[e.A], e.B), append(near[e.B], e.A)
+	}
+	place := map[int]int{} // node: where it is in the list
+	for i, p := range list {
+		if n, ok := art.index[p.ID]; ok {
+			if _, twice := place[n]; !twice {
+				place[n] = i
+			}
+		}
+	}
+	// The parts that hang together: usually the tree and the ascendancy.
+	part, parts := map[int]int{}, 0
+	for i, p := range list {
+		n, ok := art.index[p.ID]
+		if _, seen := part[n]; !ok || seen || place[n] != i {
+			continue
+		}
+		parts++
+		part[n] = parts
+		for todo := []int{n}; len(todo) > 0; {
+			n, todo = todo[0], todo[1:]
+			for _, m := range near[n] {
+				if _, in := place[m]; in && part[m] == 0 {
+					part[m] = parts
+					todo = append(todo, m)
+				}
+			}
+		}
+	}
+	start := func(m int) bool { return art.nodes[m].Kind == "a" || slices.Contains(classStarts, art.nodes[m].ID) }
+	loose, begins := 0, map[int]bool{} // begins: the parts that reach a start; any other has one loose point, its first
+	for n, i := range place {
+		if slices.ContainsFunc(near[n], start) {
+			begins[part[n]] = true
+		}
+		if !slices.ContainsFunc(near[n], func(m int) bool { // next to one they have, or to where they start
+			k, in := place[m]
+			return in && k < i || start(m)
+		}) {
+			loose++
+		}
+	}
+	if loose <= parts-len(begins) {
+		return list
+	}
+	first := make([]int, parts+1) // the node each part begins with: next to the ascendancy's start, else nearest to the middle
+	far := func(n int) float64 {
+		if slices.ContainsFunc(near[n], func(m int) bool { return art.nodes[m].Kind == "a" }) {
+			return -1
+		}
+		return math.Hypot(art.nodes[n].X, art.nodes[n].Y)
+	}
+	for i := range first {
+		first[i] = -1
+	}
+	for _, p := range list {
+		if n, ok := art.index[p.ID]; ok {
+			if was := first[part[n]]; was < 0 || far(n) < far(was) {
+				first[part[n]] = n
+			}
+		}
+	}
+	out, done := []buildPart{}, map[int]bool{}
+	var walk func(n int)
+	walk = func(n int) {
+		done[n] = true
+		out = append(out, list[place[n]])
+		next := slices.Clone(near[n])
+		slices.SortFunc(next, func(x, y int) int { return place[x] - place[y] })
+		for _, m := range next {
+			if _, in := place[m]; in && !done[m] {
+				walk(m)
+			}
+		}
+	}
+	for _, p := range list {
+		if n, ok := art.index[p.ID]; !ok {
+			out = append(out, p) // not in the tree of today
+		} else if !done[n] {
+			walk(first[part[n]])
+		}
+	}
+	return out
 }
 
 // wornUntil adds what is still worn from the acts before where this act has a piece only for a later level: act 4 with a
@@ -390,6 +534,34 @@ func (a *app) glanceLevel(to func(from int) int) {
 	}
 }
 
+// menuKeyDown tells whether a key of the open menu is still held (tray_windows.go, macapp_darwin.go). Both systems report
+// such a key only when it goes down.
+var menuKeyDown = func(key string) bool { return false }
+
+// Held, ← → run through the levels, faster after the first few. Not faster than the card can follow: else it stops
+// levels past the one that was meant.
+var holdWait, holdStep, holdFast = 400 * time.Millisecond, 120 * time.Millisecond, 50 * time.Millisecond
+
+func (a *app) holdLevel(key string, step, press int) {
+	time.Sleep(holdWait)
+	for every := holdStep; menuKeyDown(key); every = max(every*9/10, holdFast) {
+		a.mu.Lock()
+		if a.menuPress != press || !a.menu.Open || !a.menu.Glance || glanceFold[a.menu.Row] != "level" { // another key, or closed
+			a.mu.Unlock()
+			return
+		}
+		was := a.menu.Level
+		a.glanceLevel(func(from int) int { return from + step })
+		still := a.menu.Level == was
+		a.mu.Unlock()
+		if still { // the first or the last one
+			return
+		}
+		a.changes.Add(1)
+		time.Sleep(every)
+	}
+}
+
 // glanceStep goes to the next level on which something changes, and after the last one back to the player's own: so
 // Enter shows what comes next for them. a.mu is held.
 func (a *app) glanceStep(steps []int) {
@@ -413,6 +585,18 @@ func (a *app) glanceStep(steps []int) {
 		}
 		return next
 	})
+}
+
+// hasBuild tells whether there is a build the overview can show.
+func (a *app) hasBuild() bool {
+	a.mu.Lock()
+	file := a.set.BuildOpen
+	a.mu.Unlock()
+	if a.readBuildOf(file) != nil {
+		return true
+	}
+	rows, _ := a.buildRows()
+	return slices.ContainsFunc(rows, func(r buildRow) bool { return !r.Broken })
 }
 
 func (a *app) readBuildOf(file string) *buildFile {

@@ -154,7 +154,7 @@ let now = ''; // a test that waits for ever ends the program: that is no success
 process.on('exit', () => { if (now) { console.log('FAIL  ' + now + ': waits for ever'); process.exitCode = 1; } });
 (async () => {
   app.state = base();
-  if (fs.existsSync(path.join(web, 'keys.js'))) run(fs.readFileSync(path.join(web, 'keys.js'), 'utf8'));
+  for (const f of ['keys.js', 'buildfile.js']) if (fs.existsSync(path.join(web, f))) run(fs.readFileSync(path.join(web, f), 'utf8'));
   run(fs.readFileSync(file, 'utf8'));
   await until(() => tickers.some((x) => x[1] === 2000), 'the page');
   const only = process.argv[3];

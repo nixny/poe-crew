@@ -1,13 +1,13 @@
 {
-  "asOf": "2026-12-28",
+  "asOf": "2026-12-29",
   "total": {
-    "hours": 83,
-    "prompts": 1810,
-    "words": 35264,
-    "corrections": 610,
-    "wishes": 310,
-    "decisions": 605,
-    "images": 237
+    "hours": 87,
+    "prompts": 1889,
+    "words": 36559,
+    "corrections": 625,
+    "wishes": 335,
+    "decisions": 630,
+    "images": 258
   },
   "v1": {
     "hours": 33,
@@ -19,15 +19,15 @@
     "images": 75
   },
   "v2": {
-    "hours": 50,
-    "prompts": 1049,
-    "words": 18738,
-    "corrections": 330,
-    "wishes": 155,
-    "decisions": 415,
-    "images": 162
+    "hours": 54,
+    "prompts": 1128,
+    "words": 20033,
+    "corrections": 345,
+    "wishes": 180,
+    "decisions": 440,
+    "images": 183
   },
-  "days": 17,
+  "days": 18,
   "night": 521,
   "longestPrompt": 420,
   "longestDay": {

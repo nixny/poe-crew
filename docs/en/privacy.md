@@ -22,9 +22,9 @@ deaths, areas, maps, play time and crashes.
 Character names of people you play with can be among them. The app does not evaluate chat and does not send it to the
 crew.
 
-The app reads the clipboard only when you press the key for the copied item. The text stays on your computer. If you
-switch on the status in Discord, everyone who can see your Discord profile sees class, level, area and how long you
-have been playing while the game runs.
+The app reads the clipboard only when you press the key for the copied item or click “Paste”. The item's text stays on
+your computer. If you switch on the status in Discord, everyone who can see your Discord profile sees class, level, area
+and how long you have been playing while the game runs.
 
 ## Crew with a server
 
@@ -65,8 +65,9 @@ Your app gets some things straight from the internet, and the provider then sees
 profile pictures, sync, reporting a problem), Giphy (GIFs) and GitHub (updates).
 
 If you use the tools, Grinding Gear Games (exchange prices) and poe2scout.com (prices of unique items, price history)
-are added. They are not told which item you check; poe2scout.com learns only its kind, armour for example. The
-pictures in the window “Builds” come from GitHub, which sees which pictures are loaded.
+are added. They are not told which item you check; poe2scout.com learns only the league and its kind, armour for
+example. The pictures in the tools and in the overview come from GitHub, which sees which pictures are loaded, so also
+that of an item you check or look up.
 
 YouTube is added only if you play the trailer. These providers may process data outside the EU too.
 
@@ -98,8 +99,8 @@ Older copies can remain longer in the operator's backups.
 
 ## Deleting on your computer
 
-“Uninstall” in the app removes all its data from your computer, on a Mac into the Trash. If your account on a crew
-server is to go too, delete it in your profile first.
+“Uninstall” in the app removes all its data from your computer, on a Mac into the Trash. Builds you added stay in the
+game's folder or in the one you chose. If your account on a crew server is to go too, delete it in your profile first.
 
 In a crew without a server the others keep what they already have when you leave.
 

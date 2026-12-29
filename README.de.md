@@ -6,10 +6,10 @@
 
 <!-- Die zwei Download-Links und die Zeile darunter nennen die Version (auf dieser Seite danach suchen): bei jeder Veröffentlichung alle ändern. -->
 <p align="center">
-  <a href="https://github.com/nixny/poe-crew/releases/download/v2.0.1/poecrew-app-windows-amd64.exe"><img src="docs/img/dl-windows.de.png" alt="Download für Windows 10 und 11" width="350"></a>
-  <a href="https://github.com/nixny/poe-crew/releases/download/v2.0.1/poecrew-app-mac.dmg"><img src="docs/img/dl-mac.de.png" alt="Download für Mac: ab macOS 13, Apple-Chip" width="350"></a>
+  <a href="https://github.com/nixny/poe-crew/releases/download/v2.1.0/poecrew-app-windows-amd64.exe"><img src="docs/img/dl-windows.de.png" alt="Download für Windows 10 und 11" width="350"></a>
+  <a href="https://github.com/nixny/poe-crew/releases/download/v2.1.0/poecrew-app-mac.dmg"><img src="docs/img/dl-mac.de.png" alt="Download für Mac: ab macOS 13, Apple-Chip" width="350"></a>
 </p>
-<p align="center">Version 2.0.1 · <a href="#installieren">So installierst du Crew</a> · <a href="https://github.com/nixny/poe-crew/releases">Alle Dateien und ältere Versionen</a></p>
+<p align="center">Version 2.1.0 · <a href="#installieren">So installierst du Crew</a> · <a href="https://github.com/nixny/poe-crew/releases">Alle Dateien und ältere Versionen</a></p>
 
 <p align="center"><a href="https://youtu.be/ClTa8K4Riq4"><img src="docs/img/crew-trailer.jpg" alt="Trailer auf YouTube ansehen" width="640"></a></p>
 
@@ -35,7 +35,8 @@ Jeder von euch installiert nur die App. Einen Server braucht ihr nicht.
 4. **Spielen:** Stell Path of Exile 2 auf **Fenster-Vollbild**, sonst kann das Overlay nicht über dem Spiel liegen. Die
    App sitzt unten rechts im Infobereich und ruht, solange das Spiel nicht läuft.
 
-Tasten im Spiel: `Shift+F8` Overlay, `Shift+F9` Ton, `Shift+F10` Menü. Alle drei lassen sich in der App ändern.
+Tasten im Spiel: `Shift+F8` Overlay, `Shift+F9` Ton, `Shift+F10` Menü, `Shift+F6` dein Build, `Shift+F7` Preis des
+kopierten Gegenstands. Alle lassen sich in der App ändern.
 
 ### Mac
 
@@ -62,6 +63,8 @@ Version davor zurück, wenn die neue nicht startet.
   ein Starterpaket mit freien Tönen, Songs und GIFs mit; eure Crew nimmt daraus, was sie will, und fügt Eigenes hinzu.
 - **Dashboard**: Kampagne und Endgame je Spieler (Zeiten, Tode, Maps pro Stunde, der Verlauf der Maps), was nebenbei
   passiert ist, Kronen für die Besten, über hundert Titel zum Sammeln, ein Profil je Spieler.
+- **Werkzeuge** in eigenen Fenstern: dein Build über dem Spiel (Ausrüstung, Fertigkeiten, Passivbaum), Preise der
+  Währungsbörse, was ein kopierter Gegenstand wert ist, und auf Wunsch dein Status in Discord.
 - **Was vor der App war**: Sie liest den Log des Spiels ab dem Tag der Einrichtung mit und einmal von vorn für die
   Tode und Level eurer Charaktere („Log neu einlesen“ in den Einstellungen). Der Log kennt nur, was noch in der Datei
   steht: Nach einer Neuinstallation, an einem anderen PC oder wenn die Datei gelöscht wurde, fehlt der Rest. Dann
@@ -92,10 +95,16 @@ danach kommt: [`docs/de`](docs/de/README.md).
 
 ## Woher die Daten kommen
 
-Crew liest die Log-Datei des Spiels (`Client.txt`) und sonst nichts. Die App liest nicht den Speicher des Spiels,
-verändert das Spiel nicht und schickt nichts an jemand anderen als deine Crew. Liegen in den Pools deiner Crew GIFs
-von Giphy, lädt jede App diese Bilder direkt dort. Giphy sieht dabei, wie jede Webseite, die IP-Adresse. Solange das
-Spiel nicht läuft, ruht die App: keine Verbindung, kein Overlay-Fenster.
+Crew liest die Log-Datei des Spiels (`Client.txt`). Die App liest nicht den Speicher des Spiels, verändert das Spiel
+nicht und schickt deine Spieldaten nur an deine Crew.
+
+Die Werkzeuge tun etwas mehr, und nur, wenn du sie benutzt: Sie lesen einen kopierten Gegenstand aus der
+Zwischenablage, wenn du die Taste drückst, und deine Build-Dateien. Preise kommen von Grinding Gear Games und
+poe2scout.com, Bilder von GitHub. Der Discord-Status ist aus, bis du ihn einschaltest; dann zeigt er Klasse, Level,
+Gebiet und Spielzeit.
+
+Liegen in den Pools deiner Crew GIFs von Giphy, lädt jede App diese Bilder direkt dort. Giphy sieht dabei, wie jede
+Webseite, die IP-Adresse. Solange das Spiel nicht läuft, ruht die App: keine Verbindung, kein Overlay-Fenster.
 
 ## Wer dahintersteht und wie viel Arbeit es war
 
@@ -104,7 +113,7 @@ des Trailers. Dahinter stehen eine Ausbildung in IT, noch vor der KI-Zeit, und e
 geschrieben, die KI von Anthropic: Neben dem Hauptberuf wäre so ein Projekt sonst zeitlich nicht machbar. Daraus machen
 wir kein Geheimnis, deshalb stehen die Zahlen hier; in der App siehst du sie mit einem Klick auf das Logo.
 
-<p align="center"><img src="docs/img/crew-zahlen.de.png" alt="Crew in Zahlen, Stand 28. Dezember 2026: ca. 83 Stunden Arbeit an 17 Tagen, ca. 310 neue Wünsche, ca. 605 Entscheidungen und ca. 610 Korrekturen, 1.810 Prompts mit 35.264 Wörtern, 237 Bilder. Stunden, Wünsche, Entscheidungen und Korrekturen sind geschätzt." width="760"></p>
+<p align="center"><img src="docs/img/crew-zahlen.de.png" alt="Crew in Zahlen, Stand 29. Dezember 2026: ca. 87 Stunden Arbeit an 18 Tagen, ca. 335 neue Wünsche, ca. 630 Entscheidungen und ca. 625 Korrekturen, 1.889 Prompts mit 36.559 Wörtern, 258 Bilder. Stunden, Wünsche, Entscheidungen und Korrekturen sind geschätzt." width="760"></p>
 
 ## Fragen, Probleme, Sicherheit
 

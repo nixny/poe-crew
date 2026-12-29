@@ -72,6 +72,9 @@ type Settings struct {
 	BuildOpen     string `json:"build_open,omitempty"` // the build looked at last
 	MenuFold      string `json:"menu_fold,omitempty"`  // the glance's row that was folded out last ("-": none)
 	DiscordStatus bool   `json:"discord_status,omitempty"`
+	// The overlay's settings and its overview were used once: until then each says large how its keys work.
+	MenuSeen   bool `json:"menu_seen,omitempty"`
+	GlanceSeen bool `json:"glance_seen,omitempty"`
 	// LastChar is the character of the last level-up in the game log, for the profile banner of the app window.
 	LastChar *CharSeen `json:"last_char,omitempty"`
 	// LastAct is where the player is in the campaign, from the area they entered last: the act, 100 after the campaign.

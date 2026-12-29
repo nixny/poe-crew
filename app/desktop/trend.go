@@ -110,7 +110,7 @@ func fetchDayPrices(league, path, kind string) (map[string][]dayPrice, error) {
 			}
 		}
 		q := url.Values{"category": {kind}, "perPage": {"250"}, "page": {strconv.Itoa(page)}}
-		r, err := c.Get(scoutURL + "poe2/Leagues/" + url.PathEscape(league) + "/" + path + "/ByCategory?" + q.Encode())
+		r, err := toolGet(c, scoutURL+"poe2/Leagues/"+url.PathEscape(league)+"/"+path+"/ByCategory?"+q.Encode())
 		if err != nil {
 			return nil, err
 		}

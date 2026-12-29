@@ -9,6 +9,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"compress/flate"
+	"compress/zlib"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -216,6 +217,40 @@ func readBuild(text string) ([]byte, *buildFile, error) {
 	}
 	f, err := parseBuild(b)
 	return b, f, err
+}
+
+// notBuild says what somebody took for a build. The two that come most often have an answer of their own: the address
+// of a page, and what Path of Building copies (its own code, or its file), which holds no build of the game's kind.
+func notBuild(text string) error {
+	text = strings.TrimSpace(text)
+	if isPoB(text) {
+		return errors.New("build.pob")
+	}
+	if buildLink.MatchString(text) {
+		return errors.New("build.link")
+	}
+	return errBuild
+}
+
+var buildLink = regexp.MustCompile(`(?i)^(?:https?://\S+|(?:www\.)?(?:pobb\.in|pob\.codes|poe\.ninja|maxroll\.gg|mobalytics\.gg|pathofexile2?\.com)/\S*)$`)
+
+// isPoB: the text of a Path of Building file, or that text packed (zlib, base64 for addresses).
+func isPoB(text string) bool {
+	const tag = "<PathOfBuilding" // "2" for this game
+	if strings.HasPrefix(text, "<") {
+		return strings.Contains(text[:min(len(text), 1000)], tag)
+	}
+	code := strings.NewReplacer("+", "-", "/", "_", "=", "").Replace(strings.Join(strings.Fields(text), ""))
+	packed, err := base64.RawURLEncoding.DecodeString(code)
+	if err != nil {
+		return false
+	}
+	z, err := zlib.NewReader(bytes.NewReader(packed))
+	if err != nil {
+		return false
+	}
+	head, _ := io.ReadAll(io.LimitReader(z, 1000))
+	return bytes.Contains(head, []byte(tag))
 }
 
 // ── The folder ──
@@ -554,6 +589,7 @@ func (a *app) handleBuildImport(w http.ResponseWriter, r *http.Request) any {
 	var in struct {
 		Text string `json:"text"`
 		Zip  []byte `json:"zip"`
+		Look bool   `json:"look"` // only what is in it: the assistant sets nothing up before its last step
 	}
 	if json.NewDecoder(io.LimitReader(r.Body, 8*buildMax)).Decode(&in) != nil || len(in.Zip) > buildMax {
 		return map[string]string{"error": "build.invalid"}
@@ -566,11 +602,21 @@ func (a *app) handleBuildImport(w http.ResponseWriter, r *http.Request) any {
 		}
 	}
 	dir, _ := a.buildDir()
-	first, added, had, bad := "", 0, 0, 0
+	first, added, had, bad, why, all := "", 0, 0, 0, errBuild, []buildRow{}
 	for _, text := range texts {
 		b, f, err := readBuild(string(text))
 		if err != nil {
 			bad++
+			why = notBuild(string(text))
+			continue
+		}
+		if len(f.Passives)+len(f.Skills)+len(f.Slots) == 0 { // some other file with a name in it
+			bad++
+			why = errors.New("build.nothing")
+			continue
+		}
+		if in.Look {
+			all = append(all, rowOf("", f, a.toolLang()))
 			continue
 		}
 		file, old, err := putBuild(dir, b, f)
@@ -587,9 +633,13 @@ func (a *app) handleBuildImport(w http.ResponseWriter, r *http.Request) any {
 			first = file
 		}
 	}
-	if first == "" {
-		return map[string]string{"error": "build.invalid"}
+	if len(all) > 0 {
+		return map[string]any{"builds": all, "bad": bad}
 	}
+	if first == "" {
+		return map[string]string{"error": why.Error()}
+	}
+	a.bump() // the app's page says whether there is a build
 	return map[string]any{"file": first, "added": added, "had": had, "bad": bad}
 }
 

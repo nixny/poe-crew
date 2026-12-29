@@ -75,6 +75,8 @@ Das Fenster der App kannst du schließen. Sie läuft unten rechts im Infobereich
 | Shift+F8 | Overlay aus und an |
 | Shift+F9 | Ton aus und an |
 | Shift+F10 | Menü: Lautstärke, Größe, Ecke, Dashboard |
+| Shift+F6 | Überblick: Ausrüstung, Fertigkeiten und Passivbaum deines Builds |
+| Shift+F7 | Preis des Gegenstands, den du im Spiel mit Strg+C kopiert hast |
 
 Andere Tasten stellst du in der App unter „Overlay & Töne“ ein.
 
@@ -159,6 +161,8 @@ oben in der **Menüleiste**: Dort läuft es weiter, wenn du das Fenster schließ
 | ⌘⌥O | Overlay aus und an |
 | ⌘⌥M | Ton aus und an |
 | ⌘⌥P | Menü: Lautstärke, Größe, Ecke, Dashboard |
+| ⌘⌥G | Überblick: Ausrüstung, Fertigkeiten und Passivbaum deines Builds |
+| ⌘⌥K | Preis des Gegenstands, den du im Spiel kopiert hast |
 
 ⌥ ist die Wahltaste (Option). Shift+F8, F9 und F10 gehen auch, solange du keine eigenen Tasten gewählt hast.
 

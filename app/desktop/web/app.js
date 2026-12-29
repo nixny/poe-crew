@@ -435,8 +435,11 @@ function wizard(st) {
   const wayStep = w.mode === 'p2p' && w.crewPick === 'new' && !gone(4) ? 1 : 0;
   // The overlay's keys are a page of their own after the card, and count as well.
   const menuStep = st.webview2 && !gone(6) ? 1 : 0;
-  const total = WIZ_STEPS + (w.wvShown ? 1 : 0) + wayStep + menuStep - [4, 5, 6].filter(gone).length;
-  const shownStep = (showWV || step < 2 || !w.wvShown ? step : step + 1) + (wayStep && (step > 4 || (step === 4 && (w.wayPage || w.dcGuide))) ? 1 : 0) + (menuStep && (step > 6 || (step === 6 && w.menuPage)) ? 1 : 0) - [4, 5, 6].filter((n) => n < step && gone(n)).length;
+  // The tools' own page comes before both (nixny, 29.12.: "einrichtungsassisten soll eine lila seite bekommen die dem
+  // gewidmet ist. vllt nach charakter auswahl"): which build the overlay shows. Who only watches has none.
+  const addonStep = st.webview2 && !gone(6) && !watching ? 1 : 0, onAddon = step === 6 && !!addonStep && !w.addonDone;
+  const total = WIZ_STEPS + (w.wvShown ? 1 : 0) + wayStep + menuStep + addonStep - [4, 5, 6].filter(gone).length;
+  const shownStep = (showWV || step < 2 || !w.wvShown ? step : step + 1) + (wayStep && (step > 4 || (step === 4 && (w.wayPage || w.dcGuide))) ? 1 : 0) + (menuStep && (step > 6 || (step === 6 && w.menuPage)) ? 1 : 0) + (addonStep && (step > 6 || (step === 6 && !onAddon)) ? 1 : 0) - [4, 5, 6].filter((n) => n < step && gone(n)).length;
   if (showWV) {
     if (w.wvOn === undefined) w.wvOn = true;
     body.push(h('h2', {}, t('wiz.wv_title')), h('p', { class: 'lead' }, t('wiz.wv_lead')),
@@ -649,7 +652,9 @@ function wizard(st) {
           bad ? h('small', { class: 'hlp warnt' }, ic('warn', 's'), t('wiz.build_https')) : ''));
       }
     });
-    body.push(list, w.chars.length ? h('p', { class: 'hlp' }, t('wiz.chars_main')) : '');
+    body.push(list, w.chars.length ? h('p', { class: 'hlp' }, t('wiz.chars_main')) : '', w.chars.some((c) => c.on) ? h('p', { class: 'hlp' }, t('wiz.build_link_hint')) : '');
+  } else if (onAddon) {
+    body.push(...wizBuild(w));
   } else if (step === 6) {
     // Two pages, one thing on each (nixny, 28.12., of the page that had it all at once: "das ui ist hässlich
     // unverständlich"): first where the cards come and whose sounds
@@ -696,9 +701,9 @@ function wizard(st) {
     // the crew step, and the way to play where that one is left out. From the way to play the steps after it are
     // gone through again: another way needs other answers.
     const change = (k) => {
-      const to = k === 'you' ? 3 : k === 'chars' ? (gone(5) ? 0 : 5) : gone(4) ? 2 : 4;
+      const to = k === 'you' ? 3 : k === 'chars' ? (gone(5) ? 0 : 5) : k === 'build' ? 6 : gone(4) ? 2 : 4;
       if (!to) return null;
-      return () => { if (w.applying) return; w.backTo = to > 2 ? WIZ_STEPS : 0; w.step = to; w.wayPage = false; w.dcGuide = false; refresh(); };
+      return () => { if (w.applying) return; w.backTo = to > 2 ? WIZ_STEPS : 0; w.step = to; w.wayPage = false; w.dcGuide = false; if (k === 'build') w.addonDone = w.menuPage = false; refresh(); };
     };
     // The characters the profile has already stay (the list only ever grows here), so they count as well: with
     // none switched on from the log the row said "Später im Profil" although there were some (seen by the design).
@@ -717,7 +722,8 @@ function wizard(st) {
       h('div', { class: 'wsum' }, h('div', { class: 'o' }, h('span', { class: 'k' }, t('wiz.sum_k_' + kind)), h('b', { class: 'n' + (name.length > 24 ? ' lang' : '') }, name),
         h('div', { class: 'u' }, h('span', {}, ic(kind === 'solo' ? 'spieler' : 'verteilen'), via), link(change('crew'), 'crew')))),
       h('div', { class: 'wrows' }, row('spieler', t('wiz.sum_you'), you, change('you'), 'you'),
-        row('schwerter', t('wiz.sum_chars'), on.length ? on.join(', ') : t(watching ? 'wiz.sum_watch' : 'wiz.sum_none'), change('chars'), 'chars')));
+        row('schwerter', t('wiz.sum_chars'), on.length ? on.join(', ') : t(watching ? 'wiz.sum_watch' : 'wiz.sum_none'), change('chars'), 'chars'),
+        w.build && !watching ? row('plan', t('wiz.sum_build'), wizBuildName(w.build), change('build'), 'build') : ''));
   } else if (w.mode === 'p2p' && w.crewPick === 'new' && p2p.on && p2p.creator && !p2p.builtin_tailscale && !p2p.meet_only && !w.tsLater) {
     // A new crew without a server: its network right away (the setup guide of the crew tab), or later. The guide's
     // path stands where the assistant's steps were (they are done), its buttons in the assistant's foot.
@@ -770,7 +776,7 @@ function wizard(st) {
   const why = h('span', { class: 'wwhy', id: 'wwhy', role: 'status' }, missing);
   // What is missing is said when the player goes to "Next", not because the last click left the pointer or the focus on it:
   // the next page then began in red (found by the Mac session, 28.12.).
-  const here = step + (w.menuPage ? 'b' : 'a');
+  const here = step + (onAddon ? 'c' : w.menuPage ? 'b' : 'a');
   const left = (e) => w.hinted !== here && (S.refocus || (e && e.type === 'mouseenter' && w.clickAt === e.clientX + ',' + e.clientY));
   const hint = (pulse) => {
     unhint();
@@ -875,6 +881,10 @@ function wizard(st) {
       if (r && r.error === 'input.invalid') r = await save(chars.map(({ level, ...c }) => c));
       if (r && r.error) lateErr = errText(r.error); // the profile takes the characters later; the crew is not lost for it
     }
+    if (!watch && w.build) { // chosen on the tools' page; until here it was only looked at
+      const r = await addBuilds(w.build.what);
+      if (r.error) lateErr = errText(r.error); else { w.build = null; S.hasBuildAt = 0; }
+    }
     // Whom the player left off here is no news on the overview right after ("4 neue Charaktere entdeckt").
     if (!watch) for (const c of (w.chars || []).filter((x) => !x.on)) await api('POST', '/api/chars/seen', { name: c.name });
     msg('');
@@ -919,6 +929,7 @@ function wizard(st) {
       // Another way to play than before: what the assistant set up for the old one goes (solo server, crew,
       // sign-in), so nothing of it is left behind.
       if (step === 2) {
+        w.addonDone = w.menuPage = false; // who only watched has seen neither page of step 6
         if (w.applied && w.applied !== w.mode) {
           msg(t('wiz.undoing'), 'busy');
           await api('POST', '/api/wizard/undo', { keep_identity: true });
@@ -950,6 +961,12 @@ function wizard(st) {
         if (!i || i.error) return refresh(); // a code the app cannot read: the step says why
         // One that leads in over Discord: a page of its own says what that means, or lets the player choose.
         if (i.discord && !w.dcJoin) { w.dcJoin = true; return refresh(); }
+      }
+      if (onAddon) {
+        if (!(await wizBuildCode(w))) return refresh(); // a code still in the field: said here if it is none
+        w.addonDone = true;
+        if (w.backTo) { w.step = w.backTo; w.backTo = 0; w.menuPage = true; } // the keys were pressed already
+        return refresh();
       }
       if (step === 6 && st.webview2 && !w.menuPage) { w.menuPage = true; w.menuFrom = null; w.menuDone = {}; return refresh(); }
       if (step === WIZ_STEPS) return wizHold(w, apply); // "Yes, set it up"
@@ -987,13 +1004,14 @@ function wizard(st) {
     // The characters' choices go back to how the step begins. Which characters there are is no choice: it stays
     // known, so the count of steps does not jump while going back (seen by the design: "4 von 6" became "4 von 7").
     5: () => { (w.chars || []).forEach((c, i) => { c.on = i === 0 && !(w.have || []).length; c.build = ''; }); },
-    6: () => { w.testRun = w.testDone = w.menuPage = false; },
+    6: () => { w.testRun = w.testDone = w.menuPage = w.addonDone = false; w.build = null; w.buildCode = ''; },
   };
   const back = h('button', { type: 'button', class: 'btn ter', id: 'wback', hidden: step === 1 || !!w.setupDone, disabled: w.applying || null, onclick: async (e) => {
     if (w.applying) return; // "Yes" is being carried out: no way back into a step meanwhile (the Mac session, 26.12.)
     if (step === 4 && w.dcJoin) { w.dcJoin = false; return refresh(); }
     if (step === 4 && w.wayPage) { w.wayPage = false; return refresh(); } // from the choice back to the crew's name
     if (step === 6 && w.menuPage) { w.menuPage = false; return refresh(); }
+    if (step === 6 && addonStep && !onAddon) { w.addonDone = false; w.testRun = w.testDone = false; return refresh(); }
     const b = e.currentTarget;
     if (b.disabled) return;
     w.backTo = 0; // going back from a step opened from the summary: the usual way again
@@ -1010,17 +1028,69 @@ function wizard(st) {
   const cancel = w.again ? h('button', { type: 'button', class: 'btn ter wcancel', 'data-klick': 'back', disabled: w.applying || null, onclick: () => (w.applying ? null : finish(true)) }, ic('x', 's'), t('ui.cancel')) : '';
   // The step slides in when it changes, not each time the window is drawn again (every change, every 30 s).
   const pane = h('div', { class: 'wpane' }, ...body);
-  const page = step === 6 && w.menuPage ? 'menu' : step;
+  const page = onAddon ? 'addon' : step === 6 && w.menuPage ? 'menu' : step;
   if (S.wizDrawn === page) pane.style.animation = 'none';
   S.wizDrawn = page;
   // "All ready" is no step: no counter (it jumped from 7 of 7 to 5 of 5, the steps left out for an existing crew do not
   // count) and no foot, only the success and what follows (design §75).
   if (step === WIZ_STEPS && w.setupDone && !net) return [h('div', { class: 'wiz' }, art, h('div', { class: 'wizmain fertig' }, pane))];
-  return [h('div', { class: 'wiz' }, art, h('div', { class: 'wizmain' },
+  return [h('div', { class: onAddon ? 'wiz addon' : 'wiz' }, art, h('div', { class: 'wizmain' },
     h('div', { class: 'wtop' }, h('span', {}, net ? netTitle : t('wiz.step', { n: shownStep, of: total })), net ? net.path : prog),
     pane,
     net ? h('div', { class: 'wfoot' }, ...net.acts, h('button', { type: 'button', class: 'lnk wcancel', onclick: netLeave[1] }, netLeave[0]))
     : h('div', { class: 'wfoot' }, cancel, back, why, tester, tester && !w.testDone ? '' : next)))];
+}
+
+// wizBuild is the assistant's page about the tools: the build the overlay shows. What is chosen is only looked at;
+// "Yes" on the last step puts it into the folder (apply). One that is there already is found by itself.
+function wizBuild(w) {
+  if (!w.buildsAsked) {
+    w.buildsAsked = true;
+    api('GET', '/api/builds').then((d) => { const all = (d.builds || []).filter((b) => !b.broken); if (all.length) { w.builds = { all, open: d.open }; refresh(); } });
+  }
+  const found = w.builds && { builds: [w.builds.all.find((b) => b.file === w.builds.open) || w.builds.all[0]] }, has = w.build || found;
+  const pick = h('input', { type: 'file', multiple: true, accept: BUILD_FILES, hidden: true, onchange: async (e) => {
+    const what = await Promise.all([...e.target.files].map(buildFrom));
+    if (what.length) await wizBuildTake(w, what);
+  } });
+  const choose = (cls, label) => h('button', { type: 'button', id: 'wbfile', class: cls, onclick: () => pick.click() }, ic('upload', 's'), t(label));
+  const code = h('div', { class: 'tbar' }, h('input', { id: 'wbcode', class: 'inp', autocomplete: 'off', spellcheck: 'false', 'aria-label': t('builds.code'), placeholder: t('wiz.addon_code'), value: w.buildCode || '',
+    oninput: (e) => { w.buildCode = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); wizBuildCode(w); } } }),
+  h('button', { type: 'button', class: 'btn ter', onclick: () => wizBuildCode(w) }, t('wiz.addon_take')));
+  return [h('h2', {}, t('wiz.addon_title')), h('p', { class: 'lead' }, t('wiz.addon_lead', { key: keyName('glance') })),
+    has ? h('div', { class: 'card wbau da' }, h('span', { class: 'mk' }, ic('check')), h('div', {}, h('b', {}, wizBuildName(has)), h('span', {}, t(w.build ? 'wiz.addon_ok' : 'wiz.addon_here'))), choose('lnk', 'wiz.addon_other'), code, pick)
+      : h('div', { class: 'card wbau' }, choose('btn ter breit', 'wiz.addon_file'), code, pick),
+    has ? '' : buildKinds(h, ic)];
+}
+const wizBuildName = (b) => { const names = [...new Set(b.builds.map((x) => x.name.replace(/^Act \d+ - /, '')))]; return names.length > 1 ? t('wiz.addon_more', { name: names[0], n: names.length - 1 }) : names[0]; }; // the acts of one build count as one
+// wizBuildTake looks at what was chosen or typed and keeps it for "Yes".
+async function wizBuildTake(w, what) {
+  const builds = [], good = [];
+  let error = '', bad = 0;
+  for (const one of what) {
+    const r = one.error ? one : await api('POST', '/api/builds/import', { ...one, look: true });
+    if (r.error) { error = r.error; continue; }
+    builds.push(...r.builds);
+    bad += r.bad || 0;
+    good.push(one);
+  }
+  if (error) msg(errText(error), true); else if (bad) msg(t('builds.many_bad', { bad }), true); else msg('');
+  if (!good.length) return false;
+  w.build = { what: good, builds };
+  w.buildCode = '';
+  await refresh();
+  return true;
+}
+const wizBuildCode = async (w) => !(w.buildCode || '').trim() || wizBuildTake(w, [{ text: w.buildCode }]);
+// addBuilds puts builds into the folder; the overview shows the first of them.
+async function addBuilds(what) {
+  let file = '', error = '';
+  for (const one of what) {
+    const r = await api('POST', '/api/builds/import', one);
+    if (r.error) error = r.error; else file = file || r.file;
+  }
+  if (file) await api('GET', '/api/builds/one?file=' + encodeURIComponent(file));
+  return { error };
 }
 
 // testMoves: the first card was shown. The test's button moves from the place of "Next" to its left and turns from red to
@@ -3666,6 +3736,23 @@ function stdAsk(st) {
   });
 }
 
+// keyField is one of the overlay's keys: a click, then the new key (wish from the Mac test, 21.12., as in version 1).
+const keyField = ([k, label]) => h('div', { class: 'fld' }, h('label', { for: 'key-' + k }, t(label)),
+  h('button', { type: 'button', id: 'key-' + k, class: 'keyf' + (S.recKey === k ? ' rec' : ''), 'aria-pressed': String(S.recKey === k), onclick: () => recSet(S.recKey === k ? '' : k) },
+    S.recKey === k ? t('overlay.key_press') : keyName(k)));
+// noBuild: the overview has nothing to show without a build. Whoever opens it from the app gets the window to add one,
+// which says what is missing and which builds work (nixny, 29.12.; no dialog before it: Design). In the game the overview
+// says it itself (glance.js).
+async function noBuild() {
+  const d = await api('GET', '/api/builds');
+  if (d.error || !d.builds || d.builds.some((b) => !b.broken)) return false;
+  await opened(api('POST', '/api/tools/open', { tool: 'builds' }));
+  return true;
+}
+// tryBtn shows something in the overlay now; what has rows is opened as its key does it.
+const tryBtn = (kind, label) => h('button', { class: 'btn ter', 'data-k': 'try ' + kind, onclick: async () => { if (kind === 'glance' && (await noBuild())) return; await opened(api('POST', '/api/overlay/test', { kind, text: kind === 'price' ? t('item.sample') : undefined })); } }, ic('play', 's'),
+  h('span', {}, label.split(/ · | \(|\)$/)[0], label.split(/ · | \(|\)$/)[1] ? h('small', {}, label.split(/ · | \(|\)$/)[1]) : ''));
+
 function apOverlay(st) {
   stdAsk(st);
   const o = st.overlay_look || {};
@@ -3706,24 +3793,16 @@ function apOverlay(st) {
     st.platform === 'windows' ? h('details', { class: 'adv' }, h('summary', {}, t('crew.advanced')), h('p', { class: 'hlp' }, t('overlay.style_hint')),
       h('div', { class: 'fld' }, h('label', {}, t('overlay.style')), h('div', { class: 'seg' }, ...[1, 2, 3].map((n) =>
         h('button', { 'aria-pressed': String((st.overlay_style || 3) === n), onclick: () => setSetting({ overlay_style: n }) }, ic('check', 's'), t('overlay.style_n', { n })))))) : '');
-  // The keys: a click, then the new key (wish from the Mac test, 21.12., as in version 1).
-  const keyField = ([k, label]) => h('div', { class: 'fld' }, h('label', { for: 'key-' + k }, t(label)),
-      h('button', { type: 'button', id: 'key-' + k, class: 'keyf' + (S.recKey === k ? ' rec' : ''), 'aria-pressed': String(S.recKey === k), onclick: () => recSet(S.recKey === k ? '' : k) },
-        S.recKey === k ? t('overlay.key_press') : keyName(k)));
-  // The two keys of the tools have a row of their own, in the tools' colour (addon.css).
   const keys = card('schluessel', 'ovt.g_keys', h('div', { class: 'keys' }, ...[['show', 'ap.key_overlay'], ['sound', 'ap.key_sound'], ['menu', 'ap.key_menu']].map(keyField)),
-    h('div', { class: 'keys addon' }, ...[['glance', 'ap.key_glance'], ['item', 'ap.key_item']].map(keyField)),
     h('p', { class: 'hlp' }, t('overlay.keys_hint')));
   // Everything the overlay can show, over whatever is on the screen now: without the game nixny could try only a death and
-  // a level (29.12.: "brauche aber möglichkeiten das overlay zu testen"). The three with rows are opened as their keys do.
-  const show = (kind, label) => h('button', { class: 'btn ter', 'data-k': 'try ' + kind, onclick: () => opened(api('POST', '/api/overlay/test', { kind, text: kind === 'price' ? t('item.sample') : undefined })) }, ic('play', 's'),
-    h('span', {}, label.split(/ · | \(|\)$/)[0], label.split(/ · | \(|\)$/)[1] ? h('small', {}, label.split(/ · | \(|\)$/)[1]) : ''));
-  const demo = (k) => show(k, t('overlay.demo.k_' + k));
+  // a level (29.12.: "brauche aber möglichkeiten das overlay zu testen"). What belongs to the tools is on their page.
+  const demo = (k) => tryBtn(k, t('overlay.demo.k_' + k));
   const group = (key, ...kids) => [h('h3', { class: 'tsub' }, t(key)), h('div', { class: 'proben' }, ...kids)];
   const tryit = card('play', 'ovt.g_try', h('p', { class: 'hlp' }, t(o.hidden ? 'ovt.try_hidden' : o.muted ? 'ovt.try_muted' : 'ovt.try_hint')),
-    h('h3', { class: 'tsub' }, t('ovt.try_windows')), h('div', { class: 'proben' }, show('menu', t('ovt.try_menu')), h('div', { class: 'addon' }, show('glance', t('ovt.try_glance'))), h('div', { class: 'addon' }, show('price', t('ovt.try_price')))),
+    h('h3', { class: 'tsub' }, t('ovt.try_windows')), h('div', { class: 'proben' }, tryBtn('menu', t('ovt.try_menu'))),
     group('ovt.try_cards', ...['death', 'streak', 'level', 'level70', 'map1', 'mapstreak', 'record', 'crash', 'info', 'error'].map(demo)),
-    group('ovt.try_titles', ...['G', 'S', 'E', 'L', 'M'].map((r) => show('title-' + r, t('rarity.' + r)))),
+    group('ovt.try_titles', ...['G', 'S', 'E', 'L', 'M'].map((r) => tryBtn('title-' + r, t('rarity.' + r)))),
     group('ovt.try_songs', ...['m35', 's69', 's100', 'slevel', 'sact', 'screw'].map(demo)),
     // Every kind of overlay card with its sound, in its own window (works without the game and on every system).
     h('div', { class: 'arow' }, h('a', { class: 'lnk', href: 'overlay-demo.html?lang=' + encodeURIComponent(S.lang || 'en'), target: '_blank', rel: 'noopener' }, t('overlay.examples'))));
@@ -3739,15 +3818,35 @@ function apOverlay(st) {
 // of its own (tools.js), and the status in Discord.
 function apTools(st) {
   loadDcStatus();
-  const tool = (id, icon, vars) => h('section', { class: 'card einl' }, h('span', { class: 'mk' }, ic(icon)), h('div', {}, h('b', {}, t('tools.' + id)), h('span', {}, t('tools.' + id + '_text', vars))),
+  const card = (icon, key, ...kids) => h('section', { class: 'card' }, h('p', { class: 'ch' }, ic(icon, 's'), t(key)), ...kids);
+  loadHasBuild();
+  const tool = (id, icon, vars) => h('section', { class: 'card einl' }, h('span', { class: 'mk' }, ic(icon)), h('div', {}, h('b', {}, t('tools.' + id)), h('span', {}, t('tools.' + id + (id === 'builds' && S.hasBuild === false ? '_none' : '_text'), vars))),
     h('button', { class: 'btn ter', 'aria-label': t('tools.open') + ': ' + t('tools.' + id), onclick: () => opened(api('POST', '/api/tools/open', { tool: id })) }, t('tools.open')));
   return [h('h2', {}, t('ap.tools')), h('p', { class: 'lead' }, t('tools.lead')),
     h('div', { class: 'cards2 addon' }, tool('prices', 'muenzen'), tool('item', 'suche', { key: keyName('item') }), tool('builds', 'plan'),
       h('section', { class: 'card' }, h('p', { class: 'ch' }, ic('chat', 's'), t('tools.status')),
         tgl([h('b', {}, t('tools.status_on')), h('small', {}, t('tools.status_hint'))], st.discord_status, async (on) => { await setSetting({ discord_status: on }); loadDcStatus(); }),
         // Always there, also while it is off: the card does not grow with the switch and nothing moves (nixny, 29.12.).
-        h('p', { class: 'hlp zustand' }, dcLine(st)))),
+        h('p', { class: 'hlp zustand' }, dcLine(st))),
+      // Their keys and what they show in the overlay stand here, not among the overlay's own (nixny, 29.12.).
+      ...(st.overlay ? [
+        card('schluessel', 'ovt.g_keys', h('div', { class: 'keys addon' }, ...[['glance', 'ap.key_glance'], ['item', 'ap.key_item']].map(keyField)), h('p', { class: 'hlp' }, t('tools.keys_hint'))),
+        card('play', 'ovt.g_try', h('div', { class: 'proben' }, ...[['glance', 'ovt.try_glance'], ['price', 'ovt.try_price']].map(([k, label]) => h('div', { class: 'addon' }, tryBtn(k, t(label))))),
+          h('p', { class: 'hlp' }, t((st.overlay_look || {}).hidden ? 'tools.try_hidden' : 'ovt.try_hint')))]
+        : [card('schluessel', 'ovt.g_keys', h('p', { class: 'hlp' }, t('tools.over_off')))])),
     h('p', { class: 'hlp' }, t('tools.ggg'))];
+}
+
+// loadHasBuild: the card says it when there is no build. Asked anew when the app says something changed, not in between.
+async function loadHasBuild() {
+  if (S.hasBuildBusy || Date.now() - (S.hasBuildAt || 0) < 1500) return;
+  S.hasBuildBusy = true;
+  const d = await api('GET', '/api/builds');
+  S.hasBuildBusy = false;
+  S.hasBuildAt = Date.now();
+  if (d.error || !d.builds) return;
+  const has = d.builds.some((b) => !b.broken);
+  if (has !== S.hasBuild) { S.hasBuild = has; if (S.ap === 'werk') refresh(true); }
 }
 
 // dcLine says what Discord shows of it.

@@ -6,10 +6,10 @@
 
 <!-- The two download links and the line under them name the version (search for it on this page): change all of them at every release. -->
 <p align="center">
-  <a href="https://github.com/nixny/poe-crew/releases/download/v2.0.1/poecrew-app-windows-amd64.exe"><img src="docs/img/dl-windows.png" alt="Download for Windows 10 and 11" width="350"></a>
-  <a href="https://github.com/nixny/poe-crew/releases/download/v2.0.1/poecrew-app-mac.dmg"><img src="docs/img/dl-mac.png" alt="Download for Mac: macOS 13 or later, Apple chip" width="350"></a>
+  <a href="https://github.com/nixny/poe-crew/releases/download/v2.1.0/poecrew-app-windows-amd64.exe"><img src="docs/img/dl-windows.png" alt="Download for Windows 10 and 11" width="350"></a>
+  <a href="https://github.com/nixny/poe-crew/releases/download/v2.1.0/poecrew-app-mac.dmg"><img src="docs/img/dl-mac.png" alt="Download for Mac: macOS 13 or later, Apple chip" width="350"></a>
 </p>
-<p align="center">Version 2.0.1 · <a href="#install">How to install it</a> · <a href="https://github.com/nixny/poe-crew/releases">All files and older versions</a></p>
+<p align="center">Version 2.1.0 · <a href="#install">How to install it</a> · <a href="https://github.com/nixny/poe-crew/releases">All files and older versions</a></p>
 
 <p align="center"><a href="https://youtu.be/ClTa8K4Riq4"><img src="docs/img/crew-trailer.jpg" alt="Watch the trailer on YouTube" width="640"></a></p>
 
@@ -33,7 +33,8 @@ Each of you installs only the app. You do not need a server.
 4. **Play:** Set Path of Exile 2 to **Windowed Fullscreen**, otherwise the overlay cannot lie over the game. The app sits
    in the notification area and rests while the game is not running.
 
-Keys in the game: `Shift+F8` overlay, `Shift+F9` sound, `Shift+F10` menu. All three can be changed in the app.
+Keys in the game: `Shift+F8` overlay, `Shift+F9` sound, `Shift+F10` menu, `Shift+F6` your build, `Shift+F7` price of
+the copied item. All of them can be changed in the app.
 
 ### Mac
 
@@ -58,6 +59,8 @@ the new one does not start.
   comes with a starter pack of free sounds, songs and animated pictures; your crew keeps what it likes and adds its own.
 - **Dashboard**: campaign and endgame per player (times, deaths, maps per hour, the log of map runs), what happened on
   the side, crowns for the best of each kind, over a hundred titles to collect, a profile per player.
+- **Tools** in windows of their own: your build over the game (gear, skills, passive tree), prices of the currency
+  exchange, what a copied item is worth, and your status in Discord if you want it.
 - **What was before the app**: it reads the game's log along from the day it is set up, and once more from its
   beginning for the deaths and level-ups of your characters ("Read log again" in the settings). The log only knows
   what is still in the file: after a new installation, on another PC or once the file was deleted, the rest is
@@ -87,10 +90,15 @@ before and after: [`docs/en`](docs/en/README.md).
 
 ## How it gets its data
 
-Crew reads the game's own log file (`Client.txt`) and nothing else. It does not read the game's memory, does not
-change the game and sends nothing to anyone but your crew. If your crew's pools hold GIFs from Giphy, every app loads
-these pictures directly from there. Giphy then sees the IP address, as any website does. While the game is not running
-the app is at rest: no connection, no overlay window.
+Crew reads the game's own log file (`Client.txt`). It does not read the game's memory, does not change the game and
+sends your game data to nobody but your crew.
+
+The tools do a little more, and only when you use them: they read a copied item from the clipboard when you press the
+key, and your build files. Prices come from Grinding Gear Games and poe2scout.com, pictures from GitHub. The Discord
+status is off until you switch it on; it then shows class, level, area and playing time.
+
+If your crew's pools hold GIFs from Giphy, every app loads these pictures directly from there. Giphy then sees the IP
+address, as any website does. While the game is not running the app is at rest: no connection, no overlay window.
 
 ## Who made it, and how much work it was
 
@@ -99,7 +107,7 @@ direction of the trailer. nixny trained in IT, before the AI era, and in design.
 code: alongside a day job, there would be no time for a project like this otherwise. Nothing about that is a secret, so
 here are the numbers; the app shows them as well when you click its logo.
 
-<p align="center"><img src="docs/img/crew-zahlen.png" alt="Crew in numbers, as of December 28, 2026: about 83 hours of work on 17 days, about 310 new wishes, 605 decisions and 610 corrections, 1,810 prompts with 35,264 words, 237 pictures. Hours, wishes, decisions and corrections are estimates." width="760"></p>
+<p align="center"><img src="docs/img/crew-zahlen.png" alt="Crew in numbers, as of December 29, 2026: about 87 hours of work on 18 days, about 335 new wishes, 630 decisions and 625 corrections, 1,889 prompts with 36,559 words, 258 pictures. Hours, wishes, decisions and corrections are estimates." width="760"></p>
 
 ## Questions, problems, security
 

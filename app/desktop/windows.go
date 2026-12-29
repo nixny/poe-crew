@@ -256,6 +256,7 @@ func (a *app) hotkey(id int) {
 		a.itemKey() // itemcheck.go
 		return
 	}
+	none := id == hotkeyGlanceID && !a.hasBuild() // reads the folder: not while everything waits for a.mu
 	a.mu.Lock()
 	if try := a.trying(); try && (id == hotkeyShowID || id == hotkeySoundID) {
 		e := overlayEvent{Kind: "info", Key: "try_show", Arg: a.hotkeysNow()["show"]}
@@ -287,8 +288,10 @@ func (a *app) hotkey(id int) {
 		}
 		a.menu = overlayMenu{Glance: glance, Open: !(a.menu.Open && a.menu.Glance == glance) && a.set.Overlay && (runtime.GOOS != "windows" || webView2Version() != ""), Page: a.menu.Page}
 		if glance {
+			a.menu.None = none
 			a.menu.unfold(a.set.MenuFold)
 		}
+		a.menu.Guide = a.menu.Open && !(glance && (none || a.set.GlanceSeen) || !glance && a.set.MenuSeen)
 		if a.menu.Open && a.trying() {
 			a.menu.try = true
 			a.trySet = *a.set
@@ -325,6 +328,7 @@ const hotkeyShowID, hotkeySoundID, hotkeyMenuID, hotkeyItemID, hotkeyGlanceID = 
 var (
 	menuRows   = []string{"volume", "size", "opacity", "sounds", "corner", "defaults", "dashboard", "app"}
 	glanceFold = []string{"level", "gear", "skills", "tree", "item"}
+	glanceNone = []string{"add", "item"} // without a build: what is missing stands above them
 )
 
 type overlayMenu struct {
@@ -336,11 +340,16 @@ type overlayMenu struct {
 	Level  int            `json:"level,omitempty"` // the level the build is looked at with; 0: the character's own
 	Act    int            `json:"act,omitempty"`   // which of the build's acts, from 1; 0: the one the player is in
 	Set    int            `json:"set,omitempty"`   // 1: the second weapon set
+	None   bool           `json:"none,omitempty"`  // the glance has no build to show: it says which ones work and leads to them (nixny, 29.12.)
+	Guide  bool           `json:"guide,omitempty"` // opened for the first time: how its keys work, large (nixny, 29.12.)
 	Look   map[string]any `json:"look,omitempty"`  // opened to try it out: the values to show in it
 	try    bool
 }
 
 func (m *overlayMenu) rows() []string {
+	if m.Glance && m.None {
+		return glanceNone
+	}
 	if m.Glance {
 		return glanceFold
 	}
@@ -349,6 +358,10 @@ func (m *overlayMenu) rows() []string {
 
 // unfold opens the glance's part that was open last ("-": none) and puts the choice on it.
 func (m *overlayMenu) unfold(last string) {
+	if m.None {
+		m.Row, m.Fold = 0, ""
+		return
+	}
 	m.Row = max(slices.Index(glanceFold, last), 1) // the first is the level, which folds nothing out
 	if m.Fold = glanceFold[m.Row]; last == "-" {
 		m.Fold = ""
@@ -384,7 +397,11 @@ func (a *app) handleOverlayMenu(w http.ResponseWriter, r *http.Request) any {
 func (a *app) menuKey(key string) bool {
 	a.gate.seen(&a.gate.show) // used: its window stays (live.go)
 	a.mu.Lock()
+	a.menuPress++
 	m, set := &a.menu, a.set
+	if m.Guide && !m.try && key != "esc" { // used: the next time without
+		set.MenuSeen, set.GlanceSeen = set.MenuSeen || !m.Glance, set.GlanceSeen || m.Glance
+	}
 	stop := func() { go a.stopOverlay() } // a new width or side: the window is made again
 	if m.try {
 		set, stop = &a.trySet, func() {}
@@ -401,6 +418,9 @@ func (a *app) menuKey(key string) bool {
 	fold := func(open bool) {
 		if m.Fold = ""; open {
 			m.Fold = rows[m.Row]
+		}
+		if m.None { // what was open last is about a build
+			return
 		}
 		if set.MenuFold = m.Fold; !open {
 			set.MenuFold = "-"
@@ -450,6 +470,9 @@ func (a *app) menuKey(key string) bool {
 			set.OverlayMuted = false
 			sideLook(set)
 			stop()
+		case "add":
+			m.Open = false
+			go a.openTool("builds")
 		case "dashboard": // without a crew or a server there is none yet: then the app window, where one is set up
 			m.Open = false
 			if m.try {
@@ -471,6 +494,7 @@ func (a *app) menuKey(key string) bool {
 		switch rows[m.Row] {
 		case "level":
 			a.glanceLevel(func(from int) int { return from + step })
+			go a.holdLevel(key, step, a.menuPress)
 		case "gear", "skills", "tree", "item":
 			switch open := m.Fold == rows[m.Row]; {
 			case open && m.Fold != "item":
@@ -937,6 +961,10 @@ func (a *app) handleOverlayTest(w http.ResponseWriter, r *http.Request) any {
 	a.awaitOverlay()
 	if id := map[string]int{"menu": hotkeyMenuID, "glance": hotkeyGlanceID}[in.Kind]; id != 0 { // as its key does; pressed again it closes
 		a.hotkey(id)
+		a.mu.Lock()
+		a.menu.Guide = a.menu.Open && !a.menu.None // to try it out: how the keys work, every time
+		a.mu.Unlock()
+		a.changes.Add(1)
 		hotkeysChanged(a) // it holds the arrow keys while it is open
 		return map[string]bool{"ok": true}
 	}

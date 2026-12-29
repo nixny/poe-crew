@@ -25,6 +25,7 @@ package main
 #import <Carbon/Carbon.h>
 
 extern void goMacHotkey(int id);
+extern void goMacHotkeyUp(int id);
 extern void goMacMenu(int cmd);
 extern int goMacMenuState(void);
 extern void goMacReopen(void);
@@ -351,7 +352,8 @@ static EventHotKeyRef crewKeys[32];
 static OSStatus crewHotkeyEvent(EventHandlerCallRef h, EventRef e, void *u) {
 	EventHotKeyID id;
 	GetEventParameter(e, kEventParamDirectObject, typeEventHotKeyID, NULL, sizeof(id), NULL, &id);
-	goMacHotkey((int)id.id);
+	if (GetEventKind(e) == kEventHotKeyReleased) goMacHotkeyUp((int)id.id);
+	else goMacHotkey((int)id.id);
 	return noErr;
 }
 
@@ -370,8 +372,8 @@ static void crewMainInit(const void *png, int n) {
 	NSMenu *m = [NSMenu new];
 	m.delegate = crewDelegate;
 	crewItem.menu = m;
-	EventTypeSpec spec = {kEventClassKeyboard, kEventHotKeyPressed};
-	InstallApplicationEventHandler(NewEventHandlerUPP(crewHotkeyEvent), 1, &spec, NULL, NULL);
+	EventTypeSpec spec[] = {{kEventClassKeyboard, kEventHotKeyPressed}, {kEventClassKeyboard, kEventHotKeyReleased}};
+	InstallApplicationEventHandler(NewEventHandlerUPP(crewHotkeyEvent), 2, spec, NULL, NULL);
 }
 
 static void crewMainRun(void) { [NSApp run]; }

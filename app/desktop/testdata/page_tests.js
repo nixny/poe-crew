@@ -47,6 +47,10 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
     },
     'overlay keys: a side button of the mouse and the number pad can be chosen, a click stays a click': async () => {
       await at({ platform: 'windows', overlay: true, overlay_look: { keys: { show: 'Shift+F8', glance: 'Ctrl+PageUp' } } }, 'ovt');
+      ok(doc.getElementById('key-show') && !doc.getElementById('key-glance'), 'the keys of the tools stand on their own page');
+      run("S.ap = 'werk'");
+      await run('refresh()');
+      ok(doc.getElementById('key-item') && !doc.getElementById('key-show'), 'only the keys of the tools');
       const field = () => doc.getElementById('key-glance');
       eq(field().textContent, 'Ctrl+' + run("keyWord('PageUp', S.lang)"), 'what the key is called');
       for (const [more, want] of [[{ type: 'mousedown', button: 3 }, 'Mouse4'], [{ code: 'NumpadAdd', ctrlKey: true }, 'Ctrl+NumAdd'], [{ code: 'Insert' }, 'Insert'], [{ code: 'Numpad7', key: 'Home' }, 'Home']]) {
@@ -65,10 +69,55 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
         ok(!press('', { type: 'mouseup', button: 0 }).defaultPrevented, 'a click no longer ends a slider');
       }
     },
+    'without a build the app says what is missing instead of opening an empty overview': async () => {
+      let builds = [];
+      await at({ overlay: true, overlay_look: { keys: {} } }, 'werk', { 'GET /api/builds': () => ({ builds, open: '' }) });
+      await until(() => look().includes(T('tools.builds_none')), 'the card says it');
+      const tries = () => doc.querySelectorAll('button').find((b) => b.getAttribute('data-k') === 'try glance');
+      tries().click();
+      await until(() => asked('POST', '/api/tools/open').length, 'the window');
+      eq(asked('POST', '/api/tools/open')[0][2], { tool: 'builds' }, 'the window to add one');
+      ok(!doc.querySelector('.dlg'), 'a dialog before it');
+      eq(asked('POST', '/api/overlay/test').length, 0, 'the overlay stays closed');
+      builds = [{ file: 'bad.build', name: 'bad', broken: true }];
+      await wait(1300);
+      tries().click();
+      await until(() => asked('POST', '/api/tools/open').length === 2, 'one that cannot be read is none');
+      builds = [{ file: 'x.build', name: 'X' }];
+      await wait(1300);
+      tries().click();
+      await until(() => asked('POST', '/api/overlay/test').length, 'with a build it opens');
+    },
+    'wizard: the tools have a page of their own after the characters, and nothing is put away before "Yes"': async () => {
+      await at({ overlay: true, overlay_look: { keys: { glance: 'Shift+F6' } } }, 'ueb', { 'GET /api/builds': { builds: [], open: '' },
+        'POST /api/builds/import': (b) => (/^CREW/.test(b.text) ? { builds: [{ name: 'Act 1 - Mine' }, { name: 'Act 2 - Mine' }], bad: 0 } : { error: 'build.link' }) });
+      await wiz({ step: 6, mode: 'solo', applied: 'solo' });
+      ok(look().includes(T('wiz.addon_title')) && doc.querySelector('.wiz').className.includes('addon'), 'the page, in violet');
+      ok(look().includes(run("keyName('glance')")) && doc.querySelectorAll('.bgeht li').length === 5, 'its key and which builds work');
+      eq(why(), '', 'nothing is missing: later is fine');
+      const code = async (v) => { byId('wbcode').value = v; byId('wbcode').dispatchEvent({ type: 'input', target: byId('wbcode') }); };
+      await code('https://pobb.in/x');
+      await next();
+      ok(look().includes(T('wiz.addon_title')) && said().includes(T('err.build.link')), 'a link is said to be none');
+      await code('CREWBUILD1:x');
+      await next();
+      ok(look().includes(T('wiz.card_title')), 'goes on');
+      eq(asked('POST', '/api/builds/import').map((c) => c[2].look), [true, true], 'only looked at');
+      await byId('wback').click();
+      ok(look().includes('Mine') && look().includes(T('wiz.addon_ok')), 'the one chosen is still there');
+      await wiz({ ...run('S.wiz'), step: 7, addonDone: true, menuPage: true });
+      ok(look().includes(T('wiz.sum_build')) && look().includes('Mine'), 'in the summary');
+      await wiz({ step: 6, mode: 'p2p', applied: 'p2p', watcher: true });
+      ok(!look().includes(T('wiz.addon_title')), 'who only watches has no build');
+      await wiz({ step: 2, mode: 'solo', applied: 'solo', menuPage: true, addonDone: true });
+      await next();
+      eq(run('[S.wiz.addonDone, S.wiz.menuPage]'), [false, false], 'chosen anew what one plays: both pages of step 6 come again');
+      eq([['Act 1 - Mine', 'Act 2 - Mine'], ['Lightning Arrow - Deadeye'], ['A', 'B']].map((l) => run('wizBuildName')({ builds: l.map((name) => ({ name })) })), ['Mine', 'Lightning Arrow - Deadeye', T('wiz.addon_more#one', { name: 'A' })], 'names');
+    },
     'wizard: the overlay keys are a page of their own, and each one pressed gets its check': async () => {
       const keys = { show: 'Alt+Cmd+O', sound: 'Alt+Cmd+M', menu: 'Alt+Cmd+P' }, used = { show: 0, sound: 2, menu: 3 };
       await at({ overlay: true, overlay_look: { keys } }, 'ueb', { 'GET /api/overlay/menu': () => ({ used: { ...used } }) });
-      await wiz({ step: 6, mode: 'solo', applied: 'solo' });
+      await wiz({ step: 6, mode: 'solo', applied: 'solo', addonDone: true });
       ok(byId('wtest').className.includes('pri') && !byId('wnext'), 'before the card: the test stands where "Next" will be');
       ok(!look().includes(T('wiz.card_scope')), 'whose sounds, playing alone');
       byId('wtest').click();
@@ -122,7 +171,7 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
     },
     'wizard: a new page does not begin in red, only going to "Next" says what is missing': async () => {
       await at({ overlay: true, overlay_look: {} }, 'ueb', { 'GET /api/overlay/menu': () => ({ used: {} }) });
-      await wiz({ step: 6, mode: 'solo', applied: 'solo', testDone: true });
+      await wiz({ step: 6, mode: 'solo', applied: 'solo', addonDone: true, testDone: true });
       const red = () => byId('wwhy').className.includes('on');
       const enter = (x) => byId('wnext').onmouseenter({ type: 'mouseenter', clientX: x, clientY: 5 });
       await byId('wnext').onclick({ clientX: 5, clientY: 5 });

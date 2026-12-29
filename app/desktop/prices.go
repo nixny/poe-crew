@@ -15,6 +15,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -63,11 +64,12 @@ func (d *digest) league(name string) *leaguePrices {
 }
 
 type priceCache struct {
-	mu     sync.Mutex // one fetching at a time
-	now    *digest
-	before *digest // a day earlier
-	tried  time.Time
-	err    error
+	mu      sync.Mutex // one fetching at a time
+	now     *digest
+	before  *digest // a day earlier
+	tried   time.Time
+	err     error
+	offline bool // the last question got no answer at all
 }
 
 type market struct {
@@ -165,7 +167,7 @@ func leagueOf(name string, ms []market) *leaguePrices {
 var errNoHour = errors.New("no data for this hour")
 
 func fetchDigest(c *http.Client, hour int64) (*digest, error) {
-	r, err := c.Get(exchangeURL + strconv.FormatInt(hour, 10))
+	r, err := toolGet(c, exchangeURL+strconv.FormatInt(hour, 10))
 	if err != nil {
 		return nil, err
 	}
@@ -191,7 +193,7 @@ func (a *app) pricesNow(now time.Time) (d, before *digest, err error) {
 	defer p.mu.Unlock()
 	last := now.Unix()/3600*3600 - 3600 // the running hour has no file yet
 	pause := time.Minute
-	if p.now == nil { // nothing to show yet: "try again" does try
+	if p.now == nil && p.offline { // nothing to show yet: "try again" does try. Not where the server said no
 		pause = 5 * time.Second
 	}
 	if p.now != nil && p.now.Hour >= last || now.Sub(p.tried) < pause {
@@ -211,7 +213,8 @@ func (a *app) pricesNow(now time.Time) (d, before *digest, err error) {
 			break
 		}
 	}
-	p.err = err
+	var line *url.Error
+	p.err, p.offline = err, errors.As(err, &line)
 	if err != nil {
 		p.tried = now.Add(time.Since(began)) // who waited for this one does not try again at once
 		log.Printf("exchange prices: %v", err)

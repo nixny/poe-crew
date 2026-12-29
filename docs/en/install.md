@@ -74,6 +74,8 @@ You can close the app's window. The app keeps running in the notification area a
 | Shift+F8 | overlay off and on |
 | Shift+F9 | sound off and on |
 | Shift+F10 | menu: volume, size, corner, dashboard |
+| Shift+F6 | overview: gear, skills and passive tree of your build |
+| Shift+F7 | price of the item you copied in the game with Ctrl+C |
 
 You can set other keys in the app under "Overlay & sounds".
 
@@ -143,6 +145,8 @@ in the **menu bar** at the top: it keeps running there when you close the window
 | ⌘⌥O | overlay off and on |
 | ⌘⌥M | sound off and on |
 | ⌘⌥P | menu: volume, size, corner, dashboard |
+| ⌘⌥G | overview: gear, skills and passive tree of your build |
+| ⌘⌥K | price of the item you copied in the game |
 
 ⌥ is the Option key. Shift+F8, F9 and F10 work as well, as long as you have not chosen keys of your own.
 

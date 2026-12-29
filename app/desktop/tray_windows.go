@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log"
 	"runtime"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -213,6 +214,14 @@ func menuKeys(hwnd uintptr, on bool) {
 }
 
 func init() {
+	menuKeyDown = func(key string) bool {
+		i := slices.Index(menuKeyNames, key)
+		if i < 0 {
+			return false
+		}
+		r, _, _ := pGetAsyncKeyState.Call(menuKeyCodes[i])
+		return r&0x8000 != 0
+	}
 	hotkeysChanged = func(a *app) { // the keys belong to the tray's thread: it registers them again
 		tray.mu.Lock()
 		hwnd := tray.hwnd

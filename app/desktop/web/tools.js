@@ -320,7 +320,6 @@ function drawItem() {
 // ── Builds ──
 
 const modLine = (line) => modParts(line).map(([text, cls, num]) => (cls ? h(num ? 'b' : 'span', { class: cls }, text) : text)); // worth.js
-const SITES = [['mobalytics', 'Mobalytics'], ['maxroll', 'Maxroll'], ['ninja', 'poe.ninja']];
 const B = { list: null, one: null, code: '', dir: null, shown: '', add: false }; // add: the card to add one is open
 
 async function loadBuilds(open) {
@@ -365,16 +364,6 @@ async function importBuilds(what) {
   await loadBuilds(file);
   const all = n.added + n.had + n.bad;
   msg(all === 1 ? t(n.had ? 'builds.had' : 'builds.added') : [n.added && t('builds.many', n), n.had && t('builds.many_had', n), n.bad && t('builds.many_bad', n)].filter(Boolean).join(' '), !!n.bad);
-}
-
-// buildFrom reads a chosen file: a build, or a package of them ("PK" at its start).
-async function buildFrom(f) {
-  if (f.size > 1048576) return { error: 'build.big' };
-  try {
-    if (await f.slice(0, 2).text() !== 'PK') return { text: await f.text() };
-    const url = await new Promise((done, fail) => { const r = new FileReader(); r.onload = () => done(r.result); r.onerror = fail; r.readAsDataURL(f); });
-    return { zip: url.slice(url.indexOf(',') + 1) };
-  } catch (e) { return { error: 'build.gone' }; }
 }
 
 async function copyCode() {
@@ -428,23 +417,25 @@ function partBefore(b) {
 function drawBuilds() {
   const d = B.list;
   if (!d) return draw(head());
-  const pick = h('input', { type: 'file', multiple: true, accept: '.build,.zip,application/json,application/zip', hidden: true, onchange: async (e) => {
+  const pick = h('input', { type: 'file', multiple: true, accept: BUILD_FILES, hidden: true, onchange: async (e) => {
     const what = await Promise.all([...e.target.files].map(buildFrom));
     e.target.value = ''; // the same file can be chosen again
     if (what.length) importBuilds(what);
   } });
   const take = () => { if (B.code.trim()) importBuilds([{ text: B.code }]); };
-  const list = document.querySelector('.wahl1'), top = list ? list.scrollTop : 0, has = d.builds.length > 0;
+  const list = document.querySelector('.wahl1'), top = list ? list.scrollTop : 0, has = d.builds.length > 0, none = !d.builds.some((b) => !b.broken);
   const row = (b, name) => h('button', { type: 'button', 'data-k': b.file, title: b.name, 'aria-pressed': String(!!B.one && B.one.file === b.file), class: [name && 'kurz', B.one && B.one.file === b.file && 'on'].filter(Boolean).join(' ') || null, disabled: b.broken, onclick: () => openBuild(b.file) },
     h('b', {}, name || partName(b.name)), h('small', {}, b.broken ? t('builds.broken') : [!name && b.ascendancy, t(name ? 'builds.n_points' : 'builds.n_passives', { n: b.passives })].filter(Boolean).join(' · ')));
-  draw(head(has ? t(d.game ? 'builds.lead' : d.own_dir ? 'builds.lead_own' : 'builds.lead_nogame') : t('builds.empty_text'), has && !d.game,
-    has ? h('button', { id: 'add', class: 'btn ter', 'aria-expanded': String(B.add), onclick: () => { B.add = !B.add; drawBuilds(); } }, ic(B.add ? 'x' : 'upload', 's'), t(B.add ? 'ui.close' : 'builds.add')) : ''),
-    B.add || !has ? h('section', { class: 'card neu' }, h('p', { class: 'ch' }, ic('upload', 's'), t('builds.add')),
+  draw(head(has ? t(d.game ? 'builds.lead' : d.own_dir ? 'builds.lead_own' : 'builds.lead_nogame') : '', has && !d.game,
+    !none ? h('button', { id: 'add', class: 'btn ter', 'aria-expanded': String(B.add), onclick: () => { B.add = !B.add; drawBuilds(); } }, ic(B.add ? 'x' : 'upload', 's'), t(B.add ? 'ui.close' : 'builds.add')) : ''),
+    none ? h('div', { class: 'modrow warn', role: 'status' }, h('span', { class: 'mk f' }, ic('warn')), h('div', {}, h('b', {}, t(has ? 'builds.bad_title' : 'builds.none_title')), h('span', {}, t(has ? 'builds.bad_text' : 'builds.none_text', { n: d.builds.length })))) : '',
+    B.add || none ? h('section', { class: 'card neu' }, h('p', { class: 'ch' }, ic('upload', 's'), t('builds.add')),
       // One line is enough: the code has none of its own, and in the text of a file they mean nothing.
       h('div', { class: 'tbar' }, h('input', { class: 'inp', autocomplete: 'off', spellcheck: 'false', 'aria-label': t('builds.code'), placeholder: t('builds.code'), value: B.code, oninput: (e) => { B.code = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter') take(); } }),
         h('button', { class: 'btn pri', onclick: take }, t('builds.take'))),
       h('div', { class: 'tbar quelle' }, h('button', { class: 'btn ter', onclick: () => pick.click() }, ic('upload', 's'), t('builds.file')), pick,
-        h('p', { class: 'hlp' }, t('builds.sites'), SITES.map(([id, name], i) => [i ? ', ' : ' ', h('button', { type: 'button', class: 'lnk', onclick: () => api('POST', '/api/builds/site', { site: id }) }, name)]), '. ' + t('builds.sites_how'))),
+        h('p', { class: 'hlp' }, t('builds.sites'), BUILD_SITES.map(([id, name], i) => [i ? ', ' : ' ', h('button', { type: 'button', class: 'lnk', onclick: () => api('POST', '/api/builds/site', { site: id }) }, name)]), '. ' + t('builds.sites_how'))),
+      buildKinds(h, ic),
       h('div', { class: 'setrow' }, h('div', {}, h('b', {}, t('builds.dir')), h('small', { class: 'pfad', title: d.dir }, h('bdi', {}, d.dir))),
         d.own_dir ? h('button', { class: 'lnk', onclick: () => setBuildDir('') }, t('builds.reset_dir')) : '',
         h('button', { class: 'lnk', onclick: () => { B.dir = B.dir === null ? d.dir : null; drawBuilds(); } }, t('builds.other_dir')),

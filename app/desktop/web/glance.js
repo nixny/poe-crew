@@ -12,8 +12,9 @@ const glanceAsk = (path) => fetch('/api/' + path, { headers: { 'X-PoeCrew-UI': S
 
 // glanceOf returns what is known ("build", "item", "head": what stands beside the rows), and asks the app for it.
 function glanceOf(what) {
+  const none = what === 'build' && G.data.build && !G.data.build.name; // no build: one that comes is seen soon
   const want = what === 'build' ? G.want : ''; // another level or act was chosen: asked for at once
-  if (!G.busy[what] && (want && want !== G.got || Date.now() - (G.at[what] || 0) > GLANCE_FOR[what])) {
+  if (!G.busy[what] && (want && want !== G.got || Date.now() - (G.at[what] || 0) > (none ? 2000 : GLANCE_FOR[what]))) {
     G.busy[what] = true;
     glanceAsk('glance?what=' + what + want).then((r) => r.json()).catch(() => ({ error: 'app.unreachable' })).then((d) => {
       G.at[what] = Date.now(); G.busy[what] = false;
@@ -108,16 +109,16 @@ function glanceSkills(b) {
   });
 }
 
-// The points with a name of their own, each lit up in the tree above; first those the act adds to the one before.
+// The points with a name of their own, each lit up in the tree above, in the order they are taken (glance.go inOrder).
 function glancePoints(b, tree) {
   const had = new Set(), [now, later] = glanceNow(b.points, b.level, glanceEnd(b.points));
-  const fresh = new Set(b.fresh), all = [...now, ...later.sort(glanceSoon)];
-  return [...all.filter((p) => fresh.has(p.id)), ...all.filter((p) => !fresh.has(p.id))].filter((p) => {
+  const fresh = new Set(b.fresh);
+  return [...now, ...later.sort(glanceSoon)].filter((p) => {
     const n = tree.nodes[tree.at.get(p.id)];
     return n && (n[3] === 'n' || n[3] === 'k') && !had.has(p.id) && had.add(p.id);
   }).map((p) => {
     const at = tree.at.get(p.id), n = tree.nodes[at];
-    return { key: [p.id], at, sign: treePic(tree, n, 36), what: t(n[3] === 'k' ? 'glance.keystone' : 'glance.notable'), name: n[4], when: fresh.has(p.id) ? t('glance.new_act', { n: b.act }) : glanceWhen(p, b.level), rows: (n[7] || '').split('\n').filter(Boolean).map(glanceMod) };
+    return { key: [p.id], start: fresh.has(p.id), at, sign: treePic(tree, n, 36), what: t(n[3] === 'k' ? 'glance.keystone' : 'glance.notable'), name: n[4], when: fresh.has(p.id) ? t('glance.new_act', { n: b.act }) : glanceWhen(p, b.level), rows: (n[7] || '').split('\n').filter(Boolean).map(glanceMod) };
   });
 }
 
@@ -256,30 +257,51 @@ function glanceBox(row, set) {
   if (!d) box.append(el('div', 'qwait', '…'));
   else if (d.error) box.append(el('p', 'qlater', t('glance.error')));
   else if (row === 'item') box.append(...glanceItem(d));
-  else box.append(d.name ? glanceBuild(d, row, set) : el('p', 'qlater', t('glance.no_build')));
+  else if (d.name) box.append(glanceBuild(d, row, set));
   return Object.assign(box, glanceTurns(box));
 }
 
 // glancePage is which card stands there. The app only counts ← →; when the cards were made anew, for another level or
-// act, the thing looked at stays, or what the chosen level brings comes up. Other weapons and another act start at the first.
+// act, the thing looked at stays, or what the chosen level brings comes up. Other weapons start at the first, an act at the first point it adds.
 function glancePage(fold, open, m, build) {
   const page = (m.page || [])[GLANCE_ROWS.indexOf(open)] || 0, n = fold.cards.length, was = G.spot[open];
   const part = [(build.name || '').replace(/^.+? - /, ''), open === 'gear' ? m.set || 0 : open === 'tree' ? build.act || 0 : 0].join(), level = build.level;
   const most = Math.max(...fold.cards.map((c) => c.fresh || 0)), news = most ? fold.cards.findIndex((c) => c.fresh === most) : -1;
-  let shift = was ? was.shift : Math.max(news, 0) - page; // the app may still count from an earlier window
+  const begin = Math.max(open === 'tree' ? fold.cards.findIndex((c) => c.start) : was ? 0 : news, 0);
+  let shift = was ? was.shift : begin - page; // the app may still count from an earlier window
   if (was && was.fold !== fold) {
     const fresh = was.level !== level ? news : -1;
     const same = (parts) => fold.cards.findIndex((c) => c.key.slice(0, parts).join() === was.key.slice(0, parts).join());
-    if (was.part !== part) shift = -page;
+    if (was.part !== part) shift = begin - page;
     else shift = (fresh >= 0 ? fresh : same(2) >= 0 ? same(2) : Math.max(same(1), 0)) - was.page;
   }
   G.spot[open] = { fold, part, level, page, shift, key: fold.cards[(((page + shift) % n) + n) % n].key };
   return page + shift;
 }
 
+// drawNone: there is no build to show. What is missing and which ones work stands first, then the way to add one; the
+// item checked last needs no build (nixny, 29.12.).
+const GLANCE_NONE = ['add', 'item']; // the rows then (windows.go glanceNone)
+function drawNone(box, m) {
+  const build = glanceOf('build') || {}, item = (glanceOf('head') || {}).item, bad = build.broken > 0;
+  const say = el('div', 'qnone'), open = m.fold === 'item', fold = open && glanceBox('item', 0);
+  say.append(el('b', '', t(bad ? 'builds.bad_title' : 'glance.none_title')), el('p', '', t(bad ? 'builds.bad_text' : 'glance.none_text', { n: build.broken })));
+  const rows = GLANCE_NONE.map((r, i) => {
+    const row = el('div', 'omr fold ad' + (i === m.row ? ' on' : '') + (r === 'item' && open ? ' open' : ''));
+    row.append(icon(r === 'add' ? 'plan' : 'suche'), el('span', '', t('overlay.menu.' + r)), r === 'add' ? el('b', '', t('overlay.menu.opens')) : el('b', '', item && item.ex > 0 ? itemWorth(item, item.stack || 1, langNow) : ''));
+    if (r === 'item') row.append(icon('runter', 'chev'));
+    return r === 'item' && fold ? [row, fold] : row;
+  });
+  const title = el('div', 'omh qtop');
+  title.append(el('span', '', t('glance.title')));
+  G.box = null;
+  box.replaceChildren(title, say, ...rows.flat(), el('div', 'omf', t('overlay.menu.' + (m.row === 0 ? 'keys_none' : open ? 'keys_shut' : 'keys_open'))));
+}
+
 // drawGlance draws the card into the menu's box (overlay.js drawMenu). What is folded out stays the same element while
 // only the choice moves or ← → turn it: else its pictures and the tree were made again at every key, and it blinked.
 function drawGlance(box, m) {
+  if (m.none) return drawNone(box, m);
   const head = glanceOf('head') || {}, build = glanceOf('build') || {}, open = GLANCE_ROWS.includes(m.fold) ? m.fold : '';
   const item = ((open === 'item' && G.data.item) || head).item, worth = item && item.ex > 0 ? itemWorth(item, item.stack || 1, langNow) : '';
   const is = JSON.stringify([open, langNow, G.n[glanceFrom(open)], !!G.data.tree, open === 'gear' && m.set, look.keys, innerWidth, innerHeight]);
@@ -300,7 +322,7 @@ function drawGlance(box, m) {
   const next = { gear: sets && 'set', skills: build.skill_steps && 'level', tree: build.acts > 1 && 'act' }[on]; // what Enter goes on to in the open row
   const help = on === 'level' ? (build.steps ? 'keys_row' : 'keys_row1') : open !== on ? 'keys_open' : next ? (fold.many ? 'keys_' : 'keys1_') + next : fold.many ? 'keys_pages' : 'keys_shut';
   title.append(el('span', '', t('glance.title')));
-  box.replaceChildren(title, el('p', 'qname', build.name ? partName(build.name) : '\u00a0'), ...rows.flat(), el('div', 'omf', t('overlay.menu.' + help)));
+  box.replaceChildren(title, el('p', 'qname', build.name ? partName(build.name) : '\u00a0'), ...rows.flat(), m.guide ? menuGuide(['pick', 'turn', 'next', 'close']) : el('div', 'omf', t('overlay.menu.' + help)));
   if (!fold) return;
   if (fold.turn) fold.turn(glancePage(fold, open, m, build));
   glanceFit(fold); // also when it stayed the same: a row above may have grown by a line

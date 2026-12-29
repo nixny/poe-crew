@@ -3,6 +3,8 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"compress/zlib"
+	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -525,10 +527,10 @@ func TestBuilds(t *testing.T) {
 		t.Errorf("%+v", rows)
 	}
 
-	if err := os.WriteFile(filepath.Join(dir, "from the web.build"), []byte(`{"name":"Other"}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "from the web.build"), []byte(`{"name":"Other","passives":["a1"]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if r := add(`{ "name": "Other" }`); r["file"] != "from the web.build" || r["had"] != 1.0 {
+	if r := add(`{ "name": "Other", "passives": ["a1"] }`); r["file"] != "from the web.build" || r["had"] != 1.0 {
 		t.Errorf("there under another file name: %v", r)
 	}
 	deep, _ := encodeBuild([]byte(`{"name":"x","y":` + strings.Repeat("[", 5000) + "1" + strings.Repeat(",1", 40000) + strings.Repeat("]", 5000) + `}`))
@@ -644,6 +646,75 @@ func TestDiscordStatus(t *testing.T) {
 	}
 }
 
+// A skill a build lists twice, for two stretches of levels: only the one that begins is new.
+func TestNewOnce(t *testing.T) {
+	f := &buildFile{Skills: []buildPart{{ID: "x", Levels: buildLevels{10, 19}}, {ID: "x", Levels: buildLevels{20, 100}}}}
+	v := testApp(t).buildView(f)
+	markNew(v, f, 10, heldAt(f, 9))
+	if s := v["skills"].([]builtPart); !s[0].New || s[1].New {
+		t.Errorf("%+v", s)
+	}
+}
+
+// Without a build the overview says so: its key and the app's button open a card with the way to add one, and what
+// somebody takes for a build gets an answer that says why it is none (nixny, 29.12.).
+func TestNoBuild(t *testing.T) {
+	a := testApp(t)
+	a.set.Overlay, a.set.BuildDir, a.set.MenuFold = true, t.TempDir(), "tree"
+	post := func(in map[string]any) map[string]any {
+		b, _ := json.Marshal(in)
+		out, _ := json.Marshal(a.handleBuildImport(nil, httptest.NewRequest("POST", "/", bytes.NewReader(b))))
+		m := map[string]any{}
+		json.Unmarshal(out, &m)
+		return m
+	}
+	get := func() string {
+		b, _ := json.Marshal(a.handleGlance(nil, httptest.NewRequest("GET", "/api/glance?what=build", nil)))
+		return string(b)
+	}
+	if a.hotkey(hotkeyGlanceID); !a.menu.Open || !a.menu.None || a.menu.Guide || a.menu.Row != 0 || a.menu.Fold != "" {
+		t.Errorf("no build: %+v", a.menu)
+	}
+	a.menuKey("right") // nothing folds out there
+	a.menuKey("up")
+	if a.menuKey("enter"); a.menu.Row != 1 || a.menu.Fold != "item" || a.set.MenuFold != "tree" {
+		t.Errorf("the item: %+v, kept %q", a.menu, a.set.MenuFold)
+	}
+	os.WriteFile(filepath.Join(a.set.BuildDir, "bad.build"), []byte("{"), 0o600)
+	if got := get(); got != `{"broken":1,"name":""}` || !a.menu.None {
+		t.Error(got)
+	}
+	var pob bytes.Buffer
+	z := zlib.NewWriter(&pob)
+	io.WriteString(z, "<?xml version=\"1.0\"?>\n<PathOfBuilding2><Build level=\"90\"/></PathOfBuilding2>")
+	z.Close()
+	for text, want := range map[string]string{
+		"https://mobalytics.gg/poe-2/builds/some-build": "build.link", "pobb.in/abcDEF123": "build.link", " https://pobb.in/x \n": "build.link",
+		base64.URLEncoding.EncodeToString(pob.Bytes()): "build.pob", "<?xml version=\"1.0\"?><PathOfBuilding2>": "build.pob",
+		`{"name":"package","version":"1"}`: "build.nothing", "hello": "build.invalid", `{"passives":["a1"]}`: "build.invalid", "<html>": "build.invalid",
+	} {
+		for _, look := range []bool{true, false} {
+			if r := post(map[string]any{"text": text, "look": look}); r["error"] != want {
+				t.Errorf("%.40q: %v, want %s", text, r, want)
+			}
+		}
+	}
+	good := `{"name":"Act 1 - Mine","passives":["a1"]}`
+	if r := post(map[string]any{"text": good, "look": true}); r["error"] != nil || len(r["builds"].([]any)) != 1 {
+		t.Errorf("looked at: %v", r)
+	}
+	if files, _ := os.ReadDir(a.set.BuildDir); len(files) != 1 || a.hasBuild() {
+		t.Errorf("only looked at, but there: %v", files)
+	}
+	n := a.changes.Load()
+	if r := post(map[string]any{"text": good}); r["added"] != 1.0 || a.changes.Load() == n {
+		t.Errorf("added: %v", r)
+	}
+	if get(); a.menu.None || a.menu.Fold != "tree" { // the card is still open: now it shows the build
+		t.Errorf("added while it is open: %+v", a.menu)
+	}
+}
+
 // A package of builds, as mobalytics.gg gives one per act.
 func TestBuildPackage(t *testing.T) {
 	a := testApp(t)
@@ -668,7 +739,7 @@ func TestBuildPackage(t *testing.T) {
 		return m
 	}
 	a.set.BuildDir = filepath.Join(t.TempDir(), "in", "here")
-	acts := pack("Act 1.build", `{"name":"Act 1 - [1.0] X's"}`, "../../../Act 2.build", `{"name":"../../Act 2"}`, "read me.txt", "hello",
+	acts := pack("Act 1.build", `{"name":"Act 1 - [1.0] X's","passives":["a1"]}`, "../../../Act 2.build", `{"name":"../../Act 2","passives":["a1"]}`, "read me.txt", "hello",
 		"__MACOSX/._Act 1.build", "x", "sub/", "", "broken.build", "{", "big.build", `{"name":"big","description":"`+strings.Repeat("a", buildMax)+`"}`)
 	if r := add(acts); r["file"] != "Act 1 - [1.0] X's.build" || r["added"] != 2.0 || r["had"] != 0.0 || r["bad"] != 2.0 {
 		t.Errorf("%v", r)
@@ -924,6 +995,8 @@ func TestBuildPictures(t *testing.T) {
 func TestGlance(t *testing.T) {
 	a := testApp(t)
 	a.set.Overlay = true
+	a.set.BuildDir = t.TempDir()
+	os.WriteFile(filepath.Join(a.set.BuildDir, "first.build"), []byte(`{"name":"first"}`), 0o600)
 	a.hotkey(hotkeyGlanceID)
 	keys := func(names string) string {
 		for k := range strings.FieldsSeq(names) {
@@ -975,9 +1048,6 @@ func TestGlance(t *testing.T) {
 		return string(b)
 	}
 	if got := get("item"); got != `{"item":null}` {
-		t.Error(got)
-	}
-	if got := get("build"); got != `{"name":""}` {
 		t.Error(got)
 	}
 	a.set.BuildDir, a.set.BuildOpen = t.TempDir(), "x.build"
@@ -1126,6 +1196,125 @@ func TestGlanceSteps(t *testing.T) {
 	a.hotkey(hotkeyGlanceID)
 	if a.menuKey("enter"); a.menu.Fold != "gear" {
 		t.Errorf("folded in before anything was known: %+v", a.menu)
+	}
+}
+
+// The points of a build come in the order they are taken, act by act; a list in no such order is walked through the tree.
+func TestPointOrder(t *testing.T) {
+	art := buildArt()
+	near := map[string][]string{}
+	for _, e := range art.edges {
+		x, y := art.nodes[e.A], art.nodes[e.B]
+		if x.Kind != "a" && y.Kind != "a" && x.Asc == "" && y.Asc == "" {
+			near[x.ID], near[y.ID] = append(near[x.ID], y.ID), append(near[y.ID], x.ID)
+		}
+	}
+	ids := func(list []buildPart) (out []string) {
+		for _, p := range list {
+			out = append(out, p.ID)
+		}
+		return
+	}
+	loose := func(list []string) (n int) { // points that touch none taken before
+		had := map[string]bool{}
+		for i, id := range list {
+			if i > 0 && !slices.ContainsFunc(near[id], func(o string) bool { return had[o] }) {
+				n++
+			}
+			had[id] = true
+		}
+		return n
+	}
+	way := []string{"melee17"}
+	for i := 0; len(way) < 40; i++ {
+		for _, id := range near[way[i]] {
+			if !slices.Contains(way, id) && len(way) < 40 {
+				way = append(way, id)
+			}
+		}
+	}
+	part := func(list []string) (out []buildPart) {
+		for _, id := range list {
+			out = append(out, buildPart{ID: id})
+		}
+		return
+	}
+	if got := ids(walked(part(way))); !slices.Equal(got, way) || loose(way) != 0 {
+		t.Errorf("an order that works was changed: %v", got)
+	}
+	if got := ids(walked(part([]string{"intelligence11", "spells18"}))); got[0] != "spells18" { // the only way there, beside a class's start
+		t.Errorf("a short list in the wrong order: %v", got)
+	}
+	mixed := slices.Sorted(slices.Values(way))
+	if loose(mixed) == 0 {
+		t.Fatal("the mixed list is an order already")
+	}
+	got := ids(walked(part(append(mixed, "nobody knows it"))))
+	if loose(got[:40]) != 0 || len(got) != 41 || got[40] != "nobody knows it" {
+		t.Errorf("walked: %d loose, %d points", loose(got), len(got))
+	}
+	act1, act2 := part(way[:3]), part([]string{way[1], way[0], way[4], way[2], way[3]})
+	act2[1].Text = "of act 2"
+	out := inOrder(&buildFile{Passives: act2}, []actPart{{1, "", &buildFile{Passives: append(act1, buildPart{ID: "gone"})}}}).Passives
+	if got := ids(out); len(got) != 5 || !slices.Equal(got[:3], way[:3]) || out[0].Text != "of act 2" {
+		t.Errorf("act by act: %v", out)
+	}
+}
+
+// Held, → runs through the levels until it is let go, another key comes or the menu closes. The first time each of the
+// two menus says how its keys work.
+func TestMenuHeld(t *testing.T) {
+	down, wait, step, fast := menuKeyDown, holdWait, holdStep, holdFast
+	defer func() { menuKeyDown, holdWait, holdStep, holdFast = down, wait, step, fast }()
+	holdWait, holdStep, holdFast = 5*time.Millisecond, time.Millisecond, time.Millisecond
+	var held atomic.Bool
+	menuKeyDown = func(string) bool { return held.Load() }
+	a := testApp(t)
+	a.set.Overlay = true
+	a.set.BuildDir = t.TempDir()
+	os.WriteFile(filepath.Join(a.set.BuildDir, "x.build"), []byte(`{"name":"x"}`), 0o600)
+	level := func() int { a.mu.Lock(); defer a.mu.Unlock(); return a.menu.Level }
+	a.hotkey(hotkeyGlanceID)
+	if !a.menu.Guide {
+		t.Error("the first time without the guide")
+	}
+	a.menuKey("esc")
+	if a.hotkey(hotkeyGlanceID); !a.menu.Guide {
+		t.Error("closed unused, the guide is gone")
+	}
+	a.menuKey("up") // the level's row
+	press := func(key string) {
+		a.menuKey(key)
+		a.mu.Lock()
+		n := a.menuPress
+		a.mu.Unlock()
+		step := map[string]int{"right": 1, "left": -1}[key]
+		a.holdLevel(key, step, n) // as the one that runs beside it, waited for
+	}
+	press("right")
+	if level() != 1 {
+		t.Errorf("a short press: level %d", level())
+	}
+	held.Store(true)
+	press("right")
+	if level() != 100 {
+		t.Errorf("held to the end: level %d", level())
+	}
+	done := make(chan bool)
+	go func() { press("left"); done <- true }()
+	for level() > 80 {
+		time.Sleep(time.Millisecond)
+	}
+	a.menuKey("down")
+	if <-done; level() < 2 {
+		t.Errorf("another key did not end it: level %d", level())
+	}
+	a.menuKey("esc")
+	if a.hotkey(hotkeyGlanceID); a.menu.Guide {
+		t.Error("the guide comes again")
+	}
+	if a.hotkey(hotkeyMenuID); !a.menu.Guide {
+		t.Error("the settings have a guide of their own")
 	}
 }
 

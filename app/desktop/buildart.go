@@ -283,9 +283,9 @@ func (a *app) fetchArt(pic string) (b []byte, err error) {
 	}
 	c := countedClient("other", wait)
 	defer c.CloseIdleConnections()
-	r, err := c.Get(from)
+	r, err := toolGet(c, from)
 	if err != nil {
-		s.note(host) // no way there: the others of this host need not try
+		s.note(host) // no way there, or it asked us to wait: the others of this host need not try
 		return nil, err
 	}
 	defer func() {

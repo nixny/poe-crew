@@ -7,6 +7,7 @@ package main
 //   - What the currency exchange trades is priced from there (prices.go).
 //   - Unique items: the average poe2scout.com works out from the offers on the trade site. The app fetches its whole
 //     list for a league and looks the item up itself, so nobody is told what was copied.
+//     (Its picture is another matter: the first time it comes from GitHub, buildart.go.)
 //   - How a price moved in the last days: trend.go.
 //   - Anything else depends on its modifiers: for that there is the official trade site, opened in the browser.
 
@@ -201,7 +202,7 @@ func (a *app) uniques(league string, now time.Time) (map[string]uniquePrice, tim
 func fetchUniques(league string) (map[string]uniquePrice, map[string]string, error) {
 	c := countedClient("other", 30*time.Second)
 	defer c.CloseIdleConnections()
-	r, err := c.Get(scoutURL + "poe2/Leagues/" + url.PathEscape(league) + "/Items")
+	r, err := toolGet(c, scoutURL+"poe2/Leagues/"+url.PathEscape(league)+"/Items")
 	if err != nil {
 		return nil, nil, err
 	}

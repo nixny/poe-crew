@@ -1,7 +1,7 @@
 package main
 
 // Suggestions while the player types an item's name into the window "Check an item". The names are the app's own list
-// (gamenames.tsv), searched here: nobody is told what was typed. English and German names count alike, also mixed
+// (gamenames.tsv), searched here: nobody is told what was typed (the pictures beside the names come from GitHub the first time, buildart.go). English and German names count alike, also mixed
 // ("Göttlicher Orb" finds the Göttliche Sphäre, the Divine Orb), and small mistakes are forgiven.
 
 import (
