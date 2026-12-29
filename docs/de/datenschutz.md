@@ -23,8 +23,8 @@ Dabei können auch Charakternamen von Mitspielern stehen. Chat wertet die App ni
 Crew.
 
 Die Zwischenablage liest die App nur, wenn du die Taste für den kopierten Gegenstand drückst. Der Text bleibt auf
-deinem Computer. Schaltest du den Status in Discord ein, zeigt Discord dort Klasse, Level, Gebiet und wie lange du
-schon spielst, solange das Spiel läuft.
+deinem Computer. Schaltest du den Status in Discord ein, sehen alle, die dein Discord-Profil sehen können, Klasse,
+Level, Gebiet und wie lange du schon spielst, solange das Spiel läuft.
 
 ## Crew mit Server
 

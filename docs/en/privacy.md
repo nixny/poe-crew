@@ -23,8 +23,8 @@ Character names of people you play with can be among them. The app does not eval
 crew.
 
 The app reads the clipboard only when you press the key for the copied item. The text stays on your computer. If you
-switch on the status in Discord, your Discord profile shows class, level, area and how long you have been playing
-while the game runs.
+switch on the status in Discord, everyone who can see your Discord profile sees class, level, area and how long you
+have been playing while the game runs.
 
 ## Crew with a server
 
