@@ -48,11 +48,8 @@ func TestOverlayMenu(t *testing.T) {
 	}
 	a.set.Overlay = true
 	a.hotkey(hotkeyMenuID)
-	if !a.menu.Open || a.menu.Row != 0 {
+	if !a.menu.Open || a.menu.Fold != "settings" || menuRows[a.menu.Row] != "volume" {
 		t.Fatalf("open: %+v", a.menu)
-	}
-	for range slices.Index(menuRows, "volume") { // past the rows that fold out
-		a.menuKey("down")
 	}
 	a.menuKey("left") // volume 80 → 70
 	a.menuKey("down")
@@ -141,7 +138,7 @@ func TestOverlayMenuDashboard(t *testing.T) {
 	}
 	a.set.Overlay = true
 	a.hotkey(hotkeyMenuID)
-	for range row {
+	for a.menu.Row != row {
 		a.menuKey("down")
 	}
 	if a.menuKey("enter") || a.menu.Open {

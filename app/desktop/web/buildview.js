@@ -72,7 +72,6 @@ function skillView(b) {
 
 const treeKey = (b) => S.lang + ' ' + (b.asc || ''); // the names in it are in the page's language
 const treeOf = (b) => V.trees[treeKey(b)];
-const SIZE = { k: 95, n: 62, j: 62, a: 80 }; // in the tree's own measure; a small one has 38
 
 async function loadTree(b) {
   const id = treeKey(b);
@@ -84,59 +83,21 @@ async function loadTree(b) {
   if (B.one === b) drawBuilds();
 }
 
-// fitTree looks at what the build takes; without a point at the whole tree.
-function fitTree(tree, taken, w, height) {
-  const pts = taken.size ? tree.nodes.filter((n, i) => taken.has(i)) : tree.nodes;
-  const xs = pts.map((n) => n[1]), ys = pts.map((n) => n[2]), a = Math.min(...xs) - 400, b = Math.max(...xs) + 400, c = Math.min(...ys) - 400, d = Math.max(...ys) + 400;
-  return { x: (a + b) / 2, y: (c + d) / 2, z: Math.min(w / (b - a), height / (d - c)), file: V.file };
-}
-
-function paintTree(cv, tree, taken) {
-  const w = cv.clientWidth, height = cv.clientHeight, dpr = window.devicePixelRatio || 1;
-  if (!w) return;
-  if (!V.eye || V.eye.file !== V.file) V.eye = fitTree(tree, taken, w, height);
-  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(height * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(height * dpr); }
-  const g = cv.getContext('2d'), css = getComputedStyle(cv);
-  const col = (name) => css.getPropertyValue(name).trim();
-  const { x, y, z } = V.eye;
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  g.clearRect(0, 0, cv.width, cv.height);
-  g.setTransform(dpr * z, 0, 0, dpr * z, dpr * (w / 2 - x * z), dpr * (height / 2 - y * z));
-  const seen = (n) => Math.abs(n[1] - x) * z < w / 2 + 150 && Math.abs(n[2] - y) * z < height / 2 + 150;
-  const lines = (on) => {
-    g.beginPath();
-    for (const [i, j, cx, cy] of tree.edges) {
-      const a = tree.nodes[i], b = tree.nodes[j];
-      if ((taken.has(i) && taken.has(j)) !== on || !seen(a) && !seen(b)) continue;
-      g.moveTo(a[1], a[2]);
-      if (cx === undefined) { g.lineTo(b[1], b[2]); continue; }
-      const from = Math.atan2(a[2] - cy, a[1] - cx), to = Math.atan2(b[2] - cy, b[1] - cx), turn = (to - from + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
-      g.arc(cx, cy, Math.hypot(a[1] - cx, a[2] - cy), from, to, turn < 0); // the short way round
-    }
-    g.lineWidth = on ? Math.max(20, 2 / z) : Math.max(8, 0.6 / z);
-    g.strokeStyle = col(on ? '--b-on' : '--b-line');
-    g.stroke();
-  };
-  lines(false);
-  lines(true);
-  tree.nodes.forEach((n, i) => {
-    if (!seen(n)) return;
-    const on = taken.has(i), r = SIZE[n[3]] || 38;
-    g.beginPath();
-    g.arc(n[1], n[2], on ? Math.max(r, 2.5 / z) : r, 0, 2 * Math.PI);
-    g.fillStyle = col(on ? '--b-on' : '--b-dot');
-    g.fill();
-    if (i === V.over || on && (n[3] === 'n' || n[3] === 'k')) { g.lineWidth = Math.max(14, 1.5 / z); g.strokeStyle = col('--b-ring'); g.stroke(); }
-  });
-}
-
 function treeView(b) {
   if (!b.points.length) return h('p', {}, t('builds.no_points'));
   const tree = treeOf(b);
   if (!tree) { loadTree(b); return h('p', {}, '…'); }
   const now = b.points.filter(holds), taken = new Set(now.map((p) => tree.at.get(p.id)).filter((i) => i !== undefined)), notes = new Map(b.points.map((p) => [p.id, p]));
   const cv = h('canvas', { class: 'b-tree', role: 'img', 'aria-label': t('builds.tree_label', { n: now.length }) }), tip = h('div', { class: 'b-tip', hidden: true });
-  const paint = () => paintTree(cv, tree, taken);
+  const paint = () => {
+    if (!cv.clientWidth) return;
+    if (!V.eye || V.eye.file !== V.file) { // the strip with the buttons stays free
+      const e = fitTree(tree, taken, cv.clientWidth, cv.clientHeight - 56);
+      V.eye = { ...e, y: e.y - 28 / e.z, file: V.file };
+    }
+    paintTree(cv, tree, taken, V.eye, V.over);
+  };
+  treeSheet(tree, () => { if (cv.isConnected) paint(); });
   const zoom = (f, px, py) => { // the point under the mouse stays where it is
     const e = V.eye, z = Math.min(0.6, Math.max(0.012, e.z * f)), dx = (px === undefined ? 0 : px - cv.clientWidth / 2), dy = (py === undefined ? 0 : py - cv.clientHeight / 2);
     e.x += dx / e.z - dx / z; e.y += dy / e.z - dy / z; e.z = z;
@@ -151,7 +112,7 @@ function treeView(b) {
     tip.hidden = best < 0;
     if (best < 0) return;
     const n = tree.nodes[best], p = notes.get(n[0]);
-    tip.replaceChildren(h('b', {}, n[4]), ...[p && p.set ? t('builds.set', { n: p.set }) : '', p ? spanText(p) : '', p && p.text].filter(Boolean).map((s) => h('small', {}, s)));
+    tip.replaceChildren(h('b', {}, n[4]), ...[n[7], p && p.set ? t('builds.set', { n: p.set }) : '', p ? spanText(p) : '', p && p.text].filter(Boolean).map((s) => h('small', {}, s)));
     tip.style.left = Math.min(px + 14, cv.clientWidth - tip.offsetWidth - 8) + 'px';
     tip.style.top = Math.min(py + 14, cv.clientHeight - tip.offsetHeight - 8) + 'px';
   };
@@ -169,12 +130,13 @@ function treeView(b) {
   if (V.watch) V.watch.disconnect();
   V.watch = new ResizeObserver(paint); // also the first time: only then is its size known
   V.watch.observe(cv);
-  const big = [...taken].map((i) => tree.nodes[i]).filter((n) => n[3] === 'n' || n[3] === 'k');
+  const big = treeBig(tree, taken);
   const btn = (label, sign, go) => h('button', { type: 'button', class: 'btn ter', 'aria-label': label, title: label, onclick: go }, sign);
-  return [h('div', { class: 'b-treebox' }, cv, tip, h('div', { class: 'b-zoom' }, btn(t('builds.zoom_in'), '+', () => zoom(1.4)), btn(t('builds.zoom_out'), '−', () => zoom(1 / 1.4)),
+  return [b.lost ? h('p', { class: 'hlp warnt' }, ic('warn', 's'), t('builds.lost', { n: b.lost })) : '', h('div', { class: 'b-treebox' }, cv, tip, h('div', { class: 'b-zoom' }, btn(t('builds.zoom_in'), '+', () => zoom(1.4)), btn(t('builds.zoom_out'), '−', () => zoom(1 / 1.4)),
     btn(t('builds.fit'), t('builds.fit'), () => { V.eye = null; paint(); }))),
-  big.length ? [h('h3', { class: 'tsub' }, t('builds.big_points')), h('div', { class: 'b-big' }, big.map((n) => h('button', { type: 'button', class: 'lnk', 'data-k': 'node ' + n[0],
-    onclick: () => { V.eye = { ...V.eye, x: n[1], y: n[2], z: Math.max(V.eye.z, 0.16) }; V.over = tree.at.get(n[0]); paint(); cv.scrollIntoView({ block: 'nearest' }); } }, n[4])))] : ''];
+  big.length ? [h('h3', { class: 'tsub' }, t('builds.big_points')), h('div', { class: 'b-big' }, big.map((n) => h('button', { type: 'button', class: 'b-node', 'data-k': 'node ' + n[0],
+    onclick: () => { V.eye = { ...V.eye, x: n[1], y: n[2], z: Math.max(V.eye.z, 0.16) }; V.over = tree.at.get(n[0]); paint(); cv.scrollIntoView({ block: 'nearest' }); } },
+    treePic(tree, n, 40), h('span', {}, h('b', {}, n[4]), n[7] ? h('small', {}, n[7]) : ''))))] : ''];
 }
 
 // ── The whole ──

@@ -1,7 +1,7 @@
 package main
 
-// The overlay menu's first rows fold out (windows.go menuKey): prices, the item checked last, and what the build looked
-// at last wants next. So the player sees them over the game, without leaving it.
+// The overlay menu's first rows fold out (windows.go menuKey): the build looked at last, prices, and the item checked
+// last. So the player sees them over the game, without leaving it.
 
 import (
 	"math"
@@ -11,17 +11,12 @@ import (
 	"time"
 )
 
-const glanceRows = 6
-
-type glanceNext struct {
-	Name string `json:"name"`
-	Pic  string `json:"pic,omitempty"`
-	From int    `json:"from,omitempty"` // the level it comes with; 0: it holds now
-	Slot string `json:"slot,omitempty"`
-}
+const glanceRows = 7
 
 func (a *app) handleGlance(w http.ResponseWriter, r *http.Request) any {
 	switch r.URL.Query().Get("what") {
+	case "head":
+		return a.glanceHead()
 	case "prices":
 		return a.glancePrices(time.Now())
 	case "item":
@@ -79,48 +74,48 @@ func (a *app) glancePrices(now time.Time) any {
 	return map[string]any{"league": l.Name, "div": l.Div, "chaos": l.Chaos, "rows": rows}
 }
 
-// glanceBuild: what the build looked at last brings with the next levels; if it brings nothing more, what it wears now.
+// glanceHead is what stands on the closed rows. It asks nobody: what the app has not looked up yet is left out.
+func (a *app) glanceHead() any {
+	out := map[string]any{"level": a.charLevel()}
+	p := &a.tools.prices
+	p.mu.Lock()
+	d := p.now
+	p.mu.Unlock()
+	if d != nil {
+		if l := a.priceLeague(d); l != nil {
+			out["div"] = l.Div
+		}
+	}
+	st := &a.tools.item
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	out["item"] = st.last
+	return out
+}
+
+// charLevel is the level of the character played last; 0: not known.
+func (a *app) charLevel() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if c := a.set.LastChar; c != nil {
+		return c.Level
+	}
+	return 0
+}
+
+// glanceBuild is the build looked at last, as the window shows it, with the player's level.
 func (a *app) glanceBuild() any {
 	a.mu.Lock()
-	file, level := a.set.BuildOpen, 0
-	if c := a.set.LastChar; c != nil {
-		level = c.Level
-	}
+	file := a.set.BuildOpen
 	a.mu.Unlock()
-	var f *buildFile
 	if path, ok := a.buildPath(file); ok {
 		if b, err := readBuildFile(path); err == nil {
-			f, _ = parseBuild(b)
-		}
-	}
-	if f == nil {
-		return map[string]any{"name": ""}
-	}
-	v := a.buildView(f)
-	next, now := []glanceNext{}, []glanceNext{}
-	add := func(p builtPart, slot string) {
-		switch {
-		case p.Name == "":
-		case p.Span[0] > max(level, 1):
-			next = append(next, glanceNext{p.Name, p.Pic, p.Span[0], slot})
-		case p.Span[1] >= level:
-			now = append(now, glanceNext{p.Name, p.Pic, 0, slot})
-		}
-	}
-	for _, s := range v["skills"].([]builtPart) {
-		add(s, "")
-		for _, u := range s.Supports {
-			if u.Span[0] > s.Span[0] { // the ones that come with their skill are not told one by one
-				add(u, "")
+			if f, err := parseBuild(b); err == nil {
+				v := a.buildView(f)
+				v["level"] = a.charLevel()
+				return v
 			}
 		}
 	}
-	for _, g := range v["gear"].([]builtPiece) {
-		add(g.builtPart, g.Slot)
-	}
-	slices.SortStableFunc(next, func(x, y glanceNext) int { return x.From - y.From })
-	if len(next) == 0 {
-		next = now
-	}
-	return map[string]any{"name": f.Name, "level": level, "next": next[:min(len(next), glanceRows)]}
+	return map[string]any{"name": ""}
 }

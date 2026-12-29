@@ -892,23 +892,42 @@ func TestBuildPictures(t *testing.T) {
 	}
 }
 
-// The menu's first rows fold out and in, one at a time; what they show comes from what the app has already.
+// The menu's first rows fold out and in, one at a time, and the one open last is open the next time; what they show comes
+// from what the app has already.
 func TestGlance(t *testing.T) {
 	a := testApp(t)
 	a.set.Overlay = true
 	a.hotkey(hotkeyMenuID)
-	if a.menuKey("enter"); a.menu.Fold != "prices" {
-		t.Errorf("Enter: %+v", a.menu)
+	keys := func(names string) string {
+		for k := range strings.FieldsSeq(names) {
+			a.menuKey(k)
+		}
+		return menuRows[a.menu.Row] + " " + a.menu.Fold
 	}
-	a.menuKey("down")
-	if a.menuKey("left"); a.menu.Fold != "prices" {
-		t.Error("another row's arrow folded it in")
+	for _, c := range [][2]string{
+		{"up", "settings settings"},
+		{"up enter", "item item"},
+		{"down down", "dashboard item"}, // the settings are folded in: past their rows
+		{"up up up up enter", "build build"},
+		{"right right", "build build"},
+		{"down left", "prices build"}, // another row's arrow folds nothing in
+		{"right", "prices prices"},
+		{"left", "prices "},
+	} {
+		if got := keys(c[0]); got != c[1] {
+			t.Errorf("%s: %q, want %q", c[0], got, c[1])
+		}
 	}
-	if a.menuKey("right"); a.menu.Fold != "item" {
-		t.Errorf("→: %+v", a.menu)
+	reopen := func() { a.hotkey(hotkeyMenuID); a.hotkey(hotkeyMenuID) }
+	if reopen(); a.menu.Fold != "" || a.menu.Row != 0 {
+		t.Errorf("all folded in: %+v", a.menu)
 	}
-	if a.menuKey("left"); a.menu.Fold != "" || !a.menu.Open {
-		t.Errorf("←: %+v", a.menu)
+	keys("enter")
+	if reopen(); a.menu.Fold != "build" || a.menu.Row != 0 || a.menu.Page != 2 {
+		t.Errorf("opened again: %+v", a.menu)
+	}
+	if keys("right"); a.menu.Page != 0 {
+		t.Errorf("after the last page: %+v", a.menu)
 	}
 	get := func(what string) string {
 		b, _ := json.Marshal(a.handleGlance(nil, httptest.NewRequest("GET", "/api/glance?what="+what, nil)))
@@ -924,11 +943,10 @@ func TestGlance(t *testing.T) {
 	os.WriteFile(filepath.Join(a.set.BuildDir, "x.build"), []byte(`{"name":"x","skills":[{"id":"y/One","level_interval":[1,100],"support_skills":[{"id":"y/Late","level_interval":[40,100]}]}],
 		"inventory_slots":[{"inventory_id":"Helm1","level_interval":[30,100],"additional_text":"Rusted Greathelm"},{"inventory_id":"Belt1","level_interval":[1,20],"additional_text":"old"}]}`), 0o600)
 	a.set.LastChar = &core.CharSeen{Level: 25}
-	if got := get("build"); !strings.Contains(got, `"from":30`) || strings.Index(got, `"from":30`) > strings.Index(got, `"from":40`) || strings.Contains(got, "old") || strings.Contains(got, "One") {
+	if got := get("build"); !strings.Contains(got, `"level":25`) || !strings.Contains(got, "Greathelm") || !strings.Contains(got, "Late") {
 		t.Error(got)
 	}
-	a.set.LastChar.Level = 90
-	if got := get("build"); !strings.Contains(got, "One") || !strings.Contains(got, "Greathelm") || strings.Contains(got, `"from"`) {
+	if got := get("head"); got != `{"item":null,"level":25}` {
 		t.Error(got)
 	}
 }

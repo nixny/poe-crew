@@ -911,34 +911,43 @@ function applyLook(d) {
   drawMenu(d.menu || {});
 }
 
-// drawMenu shows the overlay menu (Shift+F10) over the stack: ↑↓ choose a row, ←→ change it, Enter, Esc closes.
-const MENU_ROWS = ['prices', 'item', 'build', 'volume', 'size', 'opacity', 'sounds', 'corner', 'defaults', 'dashboard', 'app'];
+// drawMenu shows the overlay menu (Shift+F10) over the stack: ↑↓ choose a row, ←→ change it, Enter, Esc closes. Four rows
+// fold out, one at a time (m.fold): three to a quick look (glance.js), "settings" to the rows below it.
+const MENU_ROWS = ['build', 'prices', 'item', 'settings', 'volume', 'size', 'opacity', 'sounds', 'corner', 'defaults', 'dashboard', 'app'];
+const MENU_SET = ['volume', 'size', 'opacity', 'sounds', 'corner', 'defaults'];
 function drawMenu(m) {
   let box = document.getElementById('omenu');
   const s = stack();
   if (!m.open) {
-    if (box) box.remove();
+    if (box) { box.remove(); glanceOver(); }
     drawMenu.was = '';
     s.classList.remove('menuopen');
     return;
   }
   if (!box) { box = el('div', 'omenu'); box.id = 'omenu'; document.body.appendChild(box); }
   if (!drawMenu.soon) drawMenu.soon = setTimeout(() => { drawMenu.soon = 0; poll(); }, 150); // open: its keys show at once
-  const v = m.look || look, now = JSON.stringify([m, v.corner, v.size, v.opacity, v.volume, v.muted, look.corner, langNow, glanceOf(m.fold)]);
+  const v = m.look || look, head = glanceOf('head') || {}; // tried out in the assistant (m.look): what the keys change is only shown
+  glanceOf(m.fold);
+  const now = JSON.stringify([m, v.corner, v.size, v.opacity, v.volume, v.muted, look.corner, langNow, G.v]);
   if (now === drawMenu.was) return;
-  drawMenu.was = now;
-  // tried out in the assistant (m.look): what the keys change is only shown
   box.className = 'omenu ' + look.corner;
+  box.lang = langNow; // long names break where the language allows it
   s.classList.add('menuopen');
   const val = { volume: v.volume + ' %', size: v.size + ' %', opacity: v.opacity + ' %',
-    sounds: t(v.muted ? 'overlay.menu.off' : 'overlay.menu.on'), corner: { tr: '↗', tl: '↖', br: '↘', bl: '↙', tc: '↑', bc: '↓' }[v.corner] || '↗' };
+    sounds: t(v.muted ? 'overlay.menu.off' : 'overlay.menu.on'), corner: { tr: '↗', tl: '↖', br: '↘', bl: '↙', tc: '↑', bc: '↓' }[v.corner] || '↗',
+    build: head.level ? t('glance.level', { n: head.level }) : '', prices: head.div ? '1 Div = ' + worthNum(head.div, langNow) + ' Ex' : '',
+    item: head.item && head.item.ex > 0 ? worthOf(head.item.ex * (head.item.stack || 1), head.item, langNow) : '', settings: '' };
   const rows = MENU_ROWS.map((r, i) => {
-    const row = el('div', 'omr' + (i === m.row ? ' on' : ''));
-    if (i < 3) row.classList.add('fold', ...(r === m.fold ? ['open'] : []));
-    row.append(el('span', '', t('overlay.menu.' + r)), el('b', '', i < 3 ? (r === m.fold ? '▾' : '▸') : val[r] !== undefined ? val[r] : 'Enter'));
-    return r === m.fold ? [row, glanceBox(r)] : row;
+    if (MENU_SET.includes(r) && m.fold !== 'settings') return [];
+    const sign = GLANCE[r], open = !!sign && m.fold === r;
+    const row = el('div', 'omr' + (i === m.row ? ' on' : '') + (sign ? ' fold' : '') + (sign && r !== 'settings' ? ' ad' : '') + (open ? ' open' : '') + (MENU_SET.includes(r) ? ' in' : ''));
+    if (sign) row.append(icon(sign));
+    row.append(el('span', '', t('overlay.menu.' + r)), el('b', '', val[r] !== undefined ? val[r] : 'Enter'));
+    if (sign) row.append(icon('runter', 'chev'));
+    return open && r !== 'settings' ? [row, glanceBox(r, m.page || 0)] : row;
   });
-  let foot = el('div', 'omf', t('overlay.menu.keys', { menu: ovKey('menu') }));
+  const on = MENU_ROWS[m.row], help = !GLANCE[on] ? 'keys' : m.fold !== on ? 'keys_open' : on === 'build' ? 'keys_pages' : 'keys_shut';
+  let foot = el('div', 'omf', t('overlay.menu.' + help, { menu: ovKey('menu') }));
   if (m.look) { // the first time it is opened, in the assistant: how it is used, large
     foot = el('div', 'omg');
     for (const [caps, text] of [['↑ ↓', 'pick'], ['← →', 'change'], ['Enter', 'enter'], ['Esc', 'close']]) {
@@ -948,6 +957,7 @@ function drawMenu(m) {
     }
   }
   box.replaceChildren(el('div', 'omh', t('overlay.menu.title')), ...rows.flat(), foot);
+  drawMenu.was = now; // drawn: only then
 }
 
 // ── Polling the app ─────────────────────────────────────────────────────────────────────────────────────────────

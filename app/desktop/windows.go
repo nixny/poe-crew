@@ -280,9 +280,11 @@ func (a *app) hotkey(id int) {
 		if !a.menu.Open && a.trying() { // the key works, also where no menu can come: the assistant waits for it
 			a.menuUsed.Menu++
 		}
-		a.menu = overlayMenu{Open: !a.menu.Open && a.set.Overlay && (runtime.GOOS != "windows" || webView2Version() != "")}
+		a.menu = overlayMenu{Open: !a.menu.Open && a.set.Overlay && (runtime.GOOS != "windows" || webView2Version() != ""), Page: a.menu.Page}
+		a.menu.unfold(a.set.MenuFold)
 		if a.menu.Open && a.trying() {
 			a.menu.try = true
+			a.menu.unfold("") // what is tried out are the settings
 			a.trySet = *a.set
 		}
 	default:
@@ -299,7 +301,7 @@ func (a *app) hotkey(id int) {
 func (a *app) menuOver() {
 	a.mu.Lock()
 	open := a.menu.Open
-	a.menu = overlayMenu{}
+	a.menu = overlayMenu{Page: a.menu.Page}
 	a.mu.Unlock()
 	if open {
 		a.bump()
@@ -311,14 +313,44 @@ const hotkeyShowID, hotkeySoundID, hotkeyMenuID, hotkeyItemID = 1, 2, 3, 4
 
 // The overlay menu (design: Shift+F10): a card over the stack with rows the arrow keys change. While it is open the
 // app holds ↑ ↓ ← → Enter Esc (so they do not reach the game); the game keeps the focus.
-var menuRows = []string{"prices", "item", "build", "volume", "size", "opacity", "sounds", "corner", "defaults", "dashboard", "app"}
+// Four rows fold out, one at a time: "build", "prices" and "item" to a quick look (glance.go), "settings" to the rows
+// below it. What was open last is open again the next time, so one key is enough for a look.
+var menuRows = []string{"build", "prices", "item", "settings", "volume", "size", "opacity", "sounds", "corner", "defaults", "dashboard", "app"}
+
+const menuFolds, menuSet = 4, 6 // so many rows fold out; so many belong to "settings"
+
+const glancePages = 3 // the build: gear, skills, passive tree
 
 type overlayMenu struct {
 	Open bool           `json:"open"`
 	Row  int            `json:"row"`
 	Fold string         `json:"fold,omitempty"` // the row that is folded out (glance.go)
+	Page int            `json:"page,omitempty"` // the build's page
 	Look map[string]any `json:"look,omitempty"` // opened to try it out: the values to show in it
 	try  bool
+}
+
+// unfold opens the menu's part that was open last and puts the choice on it.
+func (m *overlayMenu) unfold(last string) {
+	m.Fold, m.Row = last, 0
+	switch i := slices.Index(menuRows[:menuFolds-1], last); {
+	case last == "-":
+		m.Fold = ""
+	case i >= 0:
+		m.Row = i
+	default:
+		m.Fold, m.Row = "settings", menuFolds // on the volume, as ever
+	}
+}
+
+// step goes to the next row that is shown: those of the settings only while they are folded out.
+func (m *overlayMenu) step(by int) {
+	for {
+		m.Row = (m.Row + len(menuRows) + by) % len(menuRows)
+		if m.Fold == "settings" || m.Row < menuFolds || m.Row >= menuFolds+menuSet {
+			return
+		}
+	}
 }
 
 // menuUse counts the overlay's keys pressed on the assistant's page about them: the app holds these keys for the whole
@@ -363,12 +395,20 @@ func (a *app) menuKey(key string) bool {
 		a.changes.Add(1)
 	}()
 	corner, size, opacity, volume := set.OverlayLook()
+	fold := func(open bool) {
+		if m.Fold = ""; open {
+			m.Fold = menuRows[m.Row]
+		}
+		if set.MenuFold = m.Fold; !open {
+			set.MenuFold = "-"
+		}
+	}
 	step := 0
 	switch key {
 	case "up":
-		m.Row = (m.Row + len(menuRows) - 1) % len(menuRows)
+		m.step(-1)
 	case "down":
-		m.Row = (m.Row + 1) % len(menuRows)
+		m.step(1)
 	case "left":
 		step = -1
 	case "right":
@@ -377,12 +417,8 @@ func (a *app) menuKey(key string) bool {
 		m.Open = false
 	case "enter":
 		switch menuRows[m.Row] {
-		case "prices", "item", "build":
-			if m.Fold == menuRows[m.Row] {
-				m.Fold = ""
-			} else {
-				m.Fold = menuRows[m.Row]
-			}
+		case "build", "prices", "item", "settings":
+			fold(m.Fold != menuRows[m.Row])
 		case "sounds":
 			set.OverlayMuted = !set.OverlayMuted
 		case "defaults":
@@ -408,11 +444,12 @@ func (a *app) menuKey(key string) bool {
 	}
 	if step != 0 {
 		switch menuRows[m.Row] {
-		case "prices", "item", "build":
-			if step > 0 {
-				m.Fold = menuRows[m.Row]
-			} else if m.Fold == menuRows[m.Row] {
-				m.Fold = ""
+		case "build", "prices", "item", "settings":
+			switch open := m.Fold == menuRows[m.Row]; {
+			case open && m.Fold == "build":
+				m.Page = (m.Page + glancePages + step) % glancePages
+			case step > 0 || open:
+				fold(step > 0)
 			}
 		case "volume":
 			set.OverlayVolume = min(max(volume+10*step, 1), 100)
