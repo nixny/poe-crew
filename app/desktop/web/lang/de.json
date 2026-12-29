@@ -1685,7 +1685,7 @@
   "item.paste_hint": "Der Text eines im Spiel kopierten Gegenstands",
   "item.check": "Prüfen",
   "item.each": "{n} Stück, je {worth}",
-  "item.thin": "In dieser Stunde wurden weniger als zehn gehandelt: Der Preis ist nur ein grober Anhalt.",
+  "item.thin": "In dieser Stunde wurden nur wenige gehandelt: Der Preis ist nur ein grober Anhalt.",
   "item.from_exchange": "Währungsbörse, Stunde ab {time}",
   "item.from_scout": "Durchschnitt der Angebote, von poe2scout.com, Stand {time}. Wie gut deiner gewürfelt ist, steckt nicht darin.",
   "item.none": "Dafür ist in deiner Liga gerade kein Preis bekannt.",

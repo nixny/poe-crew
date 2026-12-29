@@ -70,7 +70,7 @@ func focusAppWindow() { focusWindow("app") }
 
 // focusWindow shows one of the app's windows ("app", "dash") in front, restored if it was minimized.
 func focusWindow(kind string) {
-	cls, _ := windows.UTF16PtrFromString("PoECrew_" + kind)
+	cls, _ := windows.UTF16PtrFromString(windowClass(kind))
 	hwnd, _, _ := pFindWindowW.Call(uintptr(unsafe.Pointer(cls)), 0)
 	if hwnd == 0 {
 		return

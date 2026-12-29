@@ -130,7 +130,7 @@ func winOlderQuit(version, settingsPath string) {
 
 // runningProgram is the file of the Crew app that runs ("" = none, or not to be read).
 func runningProgram() string {
-	cls, _ := windows.UTF16PtrFromString("PoECrew_tray")
+	cls, _ := windows.UTF16PtrFromString(windowClass("tray"))
 	hwnd, _, _ := pFindWindowW.Call(uintptr(unsafe.Pointer(cls)), 0)
 	if hwnd == 0 {
 		return ""

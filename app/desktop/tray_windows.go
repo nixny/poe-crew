@@ -87,7 +87,7 @@ func (a *app) runTray() {
 		log.Printf("tray: %v", err)
 		return
 	}
-	cls, _ := windows.UTF16PtrFromString("PoECrew_tray")
+	cls, _ := windows.UTF16PtrFromString(windowClass("tray"))
 	wc := wndClassEx{wndProc: windows.NewCallback(trayProc), instance: inst, className: cls}
 	wc.size = uint32(unsafe.Sizeof(wc))
 	if r, _, err := pRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc))); r == 0 {
@@ -121,7 +121,11 @@ func (a *app) runTray() {
 func trayData() notifyIconData {
 	d := notifyIconData{wnd: tray.hwnd, id: 1, flags: nifMessage | nifIcon | nifTip, callbackMessage: wmTrayCallback, icon: tray.icon}
 	d.size = uint32(unsafe.Sizeof(d))
-	copy(d.tip[:], windows.StringToUTF16("Crew"))
+	tip := "Crew"
+	if sideName != "" {
+		tip = sideName
+	}
+	copy(d.tip[:], windows.StringToUTF16(tip))
 	return d
 }
 
@@ -158,7 +162,7 @@ func trayBalloon(title, text string) {
 
 // showRunningApp asks an already running app (from a second start) to show its window; false if there is none.
 func showRunningApp() bool {
-	cls, _ := windows.UTF16PtrFromString("PoECrew_tray")
+	cls, _ := windows.UTF16PtrFromString(windowClass("tray"))
 	hwnd, _, _ := pFindWindowW.Call(uintptr(unsafe.Pointer(cls)), 0)
 	if hwnd == 0 {
 		return false

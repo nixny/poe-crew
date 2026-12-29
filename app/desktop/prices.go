@@ -245,6 +245,25 @@ func (a *app) toolLang() string {
 	return "en"
 }
 
+// wildFactor: a price that far from yesterday's comes from a few odd trades (somebody paid 125 divine orbs for a common
+// essence, 29.12.), not from the item.
+const wildFactor = 5
+
+// sinceYesterday is how much an item's price changed, measured in divine orbs: the exalted orb itself loses worth over a
+// league, and every price would seem to rise. nil: not known, or no change to be told. wild: the price now is not to be
+// trusted either.
+func (l *leaguePrices) sinceYesterday(old *leaguePrices, id string) (change *float64, wild bool) {
+	if old == nil || old.Div <= 0 || l.Div <= 0 || old.Items[id].Ex <= 0 || l.Items[id].Ex <= 0 || id == idDivine {
+		return nil, false
+	}
+	x := (l.Items[id].Ex / l.Div) / (old.Items[id].Ex / old.Div)
+	if x > wildFactor || x < 1/float64(wildFactor) {
+		return nil, l.Items[id].Units < 100*thinUnits
+	}
+	x--
+	return &x, false
+}
+
 type priceRow struct {
 	ID     string   `json:"id"`
 	Name   string   `json:"name"`
@@ -282,11 +301,9 @@ func (a *app) handlePrices(w http.ResponseWriter, r *http.Request) any {
 			n.De = n.En
 		}
 		row := priceRow{ID: id, Name: n.in(lang), Cat: n.Cat, Ex: p.Ex, Units: p.Units, Thin: p.Units < thinUnits}
-		// Measured in divine orbs: the exalted orb itself loses worth over a league, and every price would seem to rise.
-		if old != nil && old.Div > 0 && l.Div > 0 && old.Items[id].Ex > 0 && id != idDivine {
-			c := (p.Ex/l.Div)/(old.Items[id].Ex/old.Div) - 1
-			row.Change = &c
-		}
+		var wild bool
+		row.Change, wild = l.sinceYesterday(old, id)
+		row.Thin = row.Thin || wild
 		rows = append(rows, row)
 	}
 	slices.SortFunc(rows, func(x, y priceRow) int {

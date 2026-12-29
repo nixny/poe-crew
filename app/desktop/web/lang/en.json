@@ -1685,7 +1685,7 @@
   "item.paste_hint": "The text of an item copied in the game",
   "item.check": "Check",
   "item.each": "{n} pieces, {worth} each",
-  "item.thin": "Fewer than ten were traded in that hour: take the price as a rough guide.",
+  "item.thin": "Only a few were traded in that hour: take the price as a rough guide.",
   "item.from_exchange": "Currency exchange, hour from {time}",
   "item.from_scout": "Average of the offers, from poe2scout.com, as of {time}. How well this one rolled is not in it.",
   "item.none": "No price is known for this in your league right now.",

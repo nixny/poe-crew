@@ -55,7 +55,7 @@ func main() {
 
 	path := *settingsFile
 	if path == "" {
-		p, err := core.SettingsPath()
+		p, err := usualSettings()
 		if err != nil {
 			log.Fatalf("settings: %v", err)
 		}

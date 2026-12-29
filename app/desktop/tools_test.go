@@ -223,6 +223,56 @@ func TestItemWorth(t *testing.T) {
 	}
 }
 
+// A few odd trades: no "+4,522,397 %", and the price says that it is a rough one.
+func TestPriceOutlier(t *testing.T) {
+	old := &leaguePrices{Div: 400, Items: map[string]itemPrice{"a": {1, 500}, "b": {1, 500}, "c": {1, 500}, idDivine: {400, 9000}}}
+	now := &leaguePrices{Div: 200, Items: map[string]itemPrice{"a": {46870, 14}, "b": {1, 500}, "c": {0.05, 5000}, "d": {1, 500}, idDivine: {200, 9000}}}
+	for id, want := range map[string]struct{ change, wild bool }{"a": {false, true}, "b": {true, false}, "c": {false, false}, "d": {false, false}, idDivine: {false, false}} {
+		if c, wild := now.sinceYesterday(old, id); (c != nil) != want.change || wild != want.wild {
+			t.Errorf("%s: %v %v", id, c, wild)
+		}
+	}
+	if c, _ := now.sinceYesterday(old, "b"); !near(*c, 1) {
+		t.Errorf("%v", *c)
+	}
+	if c, wild := now.sinceYesterday(nil, "a"); c != nil || wild {
+		t.Error("without yesterday")
+	}
+}
+
+// A build at the side has a place, windows and settings of its own.
+func TestSideBuild(t *testing.T) {
+	if appName() != "PoE Crew" || windowClass("tray") != "PoECrew_tray" {
+		t.Error("the app's own names changed")
+	}
+	dir := t.TempDir()
+	for _, k := range []string{"HOME", "AppData", "XDG_CONFIG_HOME"} {
+		t.Setenv(k, dir)
+	}
+	usual, err := usualSettings()
+	if _, no := os.Stat(usual); err != nil || no == nil {
+		t.Fatal("a normal start wrote settings")
+	}
+	sideName = "Crew Werkzeuge"
+	t.Cleanup(func() { sideName = "" })
+	p, err := usualSettings()
+	if err != nil || filepath.Base(filepath.Dir(p)) != sideName || p == usual || windowClass("tray") == "PoECrew_tray" {
+		t.Fatalf("%s %v", p, err)
+	}
+	set, err := core.LoadSettings(p)
+	if err != nil || !set.OverlayMuted || !set.Onboarded || set.Server != "" || set.Solo || set.Hotkeys["show"] != "Ctrl+Shift+F8" {
+		t.Errorf("%+v %v", set, err)
+	}
+	set.Lang = "en"
+	if err := set.Save(p); err != nil {
+		t.Fatal(err)
+	}
+	usualSettings()
+	if set, _ := core.LoadSettings(p); set.Lang != "en" {
+		t.Error("the second start wrote the settings anew")
+	}
+}
+
 // How a price moved: from the daily averages, measured in divine orbs.
 func TestPriceTrend(t *testing.T) {
 	now := time.Now()

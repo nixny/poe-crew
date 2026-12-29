@@ -89,7 +89,7 @@ func (a *app) handleUninstall(w http.ResponseWriter, r *http.Request) any {
 		exe = p
 	}
 	dataDir := filepath.Dir(a.settingsPath)
-	if filepath.Base(dataDir) != "PoE Crew" { // settings in a folder of the player's (-settings): that folder is not ours to remove
+	if filepath.Base(dataDir) != appName() { // settings in a folder of the player's (-settings): that folder is not ours to remove
 		dataDir = ""
 	}
 	a.mu.Lock()

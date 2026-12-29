@@ -209,7 +209,7 @@ func runWebWindow(kind, url, dataDir string) error {
 	if err != nil {
 		return err
 	}
-	cls, _ := windows.UTF16PtrFromString("PoECrew_" + kind)
+	cls, _ := windows.UTF16PtrFromString(windowClass(kind))
 	cursor, _, _ := pLoadCursorW.Call(0, 32512) // IDC_ARROW
 	wc := wndClassEx{wndProc: windows.NewCallback(wndProc), instance: inst, cursor: windows.Handle(cursor), className: cls}
 	if kind != "overlay" {

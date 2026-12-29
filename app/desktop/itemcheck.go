@@ -234,12 +234,16 @@ func fetchUniques(league string) (map[string]uniquePrice, map[string]string, err
 // priceItem works out what an item is worth.
 func (a *app) priceItem(it *gameItem, now time.Time) *itemAnswer {
 	out := &itemAnswer{Name: it.Name, Base: it.Base, Stack: it.Stack, At: now.Unix()}
-	d, _, _ := a.pricesNow(now)
+	d, before, _ := a.pricesNow(now)
 	if d == nil {
 		out.How = "offline"
 		return out
 	}
 	l := a.priceLeague(d)
+	var old *leaguePrices
+	if before != nil {
+		old = before.league(l.Name)
+	}
 	out.League, out.Div, out.Chaos, out.Hour = l.Name, l.Div, l.Chaos, d.Hour
 	if it.Rarity == "unique" {
 		if it.Base == "" { // only its base type stands there until it is identified
@@ -273,7 +277,8 @@ func (a *app) priceItem(it *gameItem, now time.Time) *itemAnswer {
 	known := gameNames().name[strings.ToLower(it.Name)]
 	for _, n := range known {
 		if p, ok := l.Items[n.ID]; ok {
-			out.How, out.Ex, out.Thin = "exchange", p.Ex, p.Units < thinUnits
+			_, wild := l.sinceYesterday(old, n.ID)
+			out.How, out.Ex, out.Thin = "exchange", p.Ex, p.Units < thinUnits || wild
 			out.of = trendOf{key: n.ID}
 			return out
 		}

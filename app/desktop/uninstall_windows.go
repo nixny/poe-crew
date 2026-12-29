@@ -16,7 +16,9 @@ func init() {
 			return err
 		}
 		uninstallTraces()
-		uninstallEntries()
+		if sideName == "" { // the entries are the installed app's
+			uninstallEntries()
+		}
 		return nil
 	}
 }
@@ -54,7 +56,7 @@ func removeLater(dataDir, exe string, own bool) error {
 // administrator can delete it.
 func uninstallTraces() {
 	if k, err := registry.OpenKey(registry.CURRENT_USER, approvedKey, registry.SET_VALUE); err == nil {
-		k.DeleteValue("PoE Crew")
+		k.DeleteValue(appName())
 		k.Close()
 	}
 	setups, _ := filepath.Glob(filepath.Join(os.TempDir(), "poecrew-wv2*"))

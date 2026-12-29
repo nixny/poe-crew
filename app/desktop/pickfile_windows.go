@@ -60,7 +60,7 @@ func init() {
 					done <- result{"", fmt.Errorf("file dialog: %v", r)}
 				}
 			}()
-			cls, _ := windows.UTF16PtrFromString("PoECrew_app")
+			cls, _ := windows.UTF16PtrFromString(windowClass("app"))
 			owner, _, _ := pFindWindowW.Call(uintptr(unsafe.Pointer(cls)), 0)
 			buf := make([]uint16, 4096)
 			// The filter is a list of texts with a NUL between them and two at its end. windows.StringToUTF16 panics on

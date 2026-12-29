@@ -19,7 +19,7 @@ func setAutostart(on bool, settingsPath string) error {
 	}
 	defer k.Close()
 	if !on {
-		if err := k.DeleteValue("PoE Crew"); err != nil && err != registry.ErrNotExist {
+		if err := k.DeleteValue(appName()); err != nil && err != registry.ErrNotExist {
 			return err
 		}
 		return nil
@@ -28,7 +28,7 @@ func setAutostart(on bool, settingsPath string) error {
 	if err != nil {
 		return err
 	}
-	return k.SetStringValue("PoE Crew", autostartCommand(exe, settingsPath))
+	return k.SetStringValue(appName(), autostartCommand(exe, settingsPath))
 }
 
 func autostartCommand(exe, settingsPath string) string {
