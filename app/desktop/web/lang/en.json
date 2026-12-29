@@ -1678,6 +1678,7 @@
   "item.step1": "In the game, point at an item and press Ctrl+C.",
   "item.step2": "Then press Crew's key:",
   "item.step3": "The price appears as a card in the overlay and is also shown here.",
+  "item.mac": "The first time, macOS may ask whether Crew may read the clipboard. So press the key once before you play: in full screen you may not see the question.",
   "item.step3_off": "The price is shown here. For a card in the game, switch the overlay on and show it.",
   "item.once": "Crew reads the clipboard only at that press of the key, and never types anything into the game.",
   "item.paste": "Or paste it here",

@@ -186,7 +186,8 @@ function drawItem() {
   draw(head(t('tools.item')),
     I.last ? itemResult(I.last) : '',
     card('schluessel', t('item.how'), h('ol', {}, h('li', {}, t('item.step1')), h('li', {}, t('item.step2') + ' ', h('kbd', {}, keyLabel(I.key) || '–')),
-      h('li', {}, t(I.overlay ? 'item.step3' : 'item.step3_off'))), h('p', { class: 'hlp' }, t('item.once'))),
+      h('li', {}, t(I.overlay ? 'item.step3' : 'item.step3_off'))), h('p', { class: 'hlp' }, t('item.once')),
+      S.mac ? h('p', { class: 'hlp' }, t('item.mac')) : ''),
     card('kopie', t('item.paste'), h('div', { class: 'fld' }, h('textarea', { id: 'itemtext', class: 'inp', rows: 6, spellcheck: 'false', 'aria-label': t('item.paste'), placeholder: t('item.paste_hint'), value: I.text, oninput: (e) => { I.text = e.target.value; } })),
       h('button', { id: 'check', class: 'btn pri', 'aria-disabled': I.busy ? 'true' : null, onclick: checkItem }, t(I.busy ? 'prices.loading' : 'item.check'))),
     foreign());

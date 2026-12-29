@@ -1678,6 +1678,7 @@
   "item.step1": "Zeige im Spiel auf einen Gegenstand und drücke Strg+C.",
   "item.step2": "Drücke dann die Taste von Crew:",
   "item.step3": "Der Preis kommt als Karte ins Overlay und steht auch hier.",
+  "item.mac": "Beim ersten Mal kann macOS fragen, ob Crew die Zwischenablage lesen darf. Drücke die Taste darum einmal, bevor du spielst: Im Vollbild siehst du die Frage vielleicht nicht.",
   "item.step3_off": "Der Preis steht hier. Für eine Karte im Spiel schalte das Overlay ein und zeige es an.",
   "item.once": "Crew liest die Zwischenablage nur bei diesem Tastendruck und tippt nie etwas ins Spiel.",
   "item.paste": "Oder hier einfügen",
