@@ -26,6 +26,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -102,13 +103,14 @@ func (l *buildLevels) UnmarshalJSON(b []byte) error {
 
 // span is the first and the last level it holds for.
 func (l buildLevels) span() [2]int {
+	lvl := func(n int) int { return max(1, min(n, 100)) }
 	switch len(l) {
 	case 0:
 		return [2]int{1, 100}
 	case 1:
-		return [2]int{l[0], 100} // "from this level on"
+		return [2]int{lvl(l[0]), 100} // "from this level on"
 	}
-	return [2]int{l[0], l[1]}
+	return [2]int{lvl(l[0]), lvl(l[1])}
 }
 
 func (l buildLevels) String() string {
@@ -163,13 +165,25 @@ func parseBuild(b []byte) (*buildFile, error) {
 	if many {
 		return nil, errBuild
 	}
+	// Names come from strangers and stand in lists and on cards: one line, and no longer than one.
+	if f.Name, f.Author = oneLine(f.Name), oneLine(f.Author); f.Name == "" {
+		return nil, errBuild
+	}
 	return f, nil
+}
+
+func oneLine(s string) string {
+	r := []rune(strings.Join(strings.FieldsFunc(s, func(c rune) bool { return unicode.IsControl(c) || c == '\u2028' || c == '\u2029' }), " "))
+	return strings.TrimSpace(string(r[:min(len(r), 200)]))
 }
 
 // buildMarkup is the game's formatting: <red>{text}, <rgb(1, 2, 3)>{text}, one in the other.
 var buildMarkup = regexp.MustCompile(`<(?:[a-z]+|rgb\([0-9 ,]+\))>\{([^{}]*)\}`)
 
 func plainText(s string) string {
+	if len(s) > 20000 { // a made-up one: it would hold up the card over the game
+		s = strings.ToValidUTF8(s[:20000], "")
+	}
 	for range 8 {
 		n := buildMarkup.ReplaceAllString(s, "$1")
 		if n == s {
@@ -187,7 +201,7 @@ func encodeBuild(b []byte) (string, error) {
 	if err := json.Compact(&small, bytes.TrimPrefix(b, []byte("\xef\xbb\xbf"))); err != nil {
 		return "", err
 	}
-	w, _ := flate.NewWriter(&out, flate.BestCompression)
+	w, _ := flate.NewWriter(&out, flate.DefaultCompression) // the best one takes seconds for a file made to be slow
 	w.Write(small.Bytes())
 	if err := w.Close(); err != nil {
 		return "", err

@@ -269,6 +269,8 @@ async function checkItem(en) {
   I.next = null;
   if (next) I.text = next[0];
   drawItem();
+  const again = document.getElementById('itemtext');
+  if (!next && again && I.text && I.text === sent) again.select(); // no item: what is pasted next takes its place
   if (next) checkItem(next[1]);
 }
 
@@ -380,13 +382,13 @@ async function setBuildDir(dir) {
 // buildGroups: builds that are called the same after the first " - " are parts of one, as the acts of a campaign: its name
 // is said once, the parts below it are short.
 function buildGroups(list) {
-  const cut = (b) => (b.broken ? null : /^(.+?) - (.+)$/.exec(b.name)), n = {}, asc = {}, out = [];
-  for (const b of list) { const m = cut(b); if (m && b.ascendancy) (asc[m[2]] = asc[m[2]] || new Set()).add(b.ascendancy); }
+  const cut = (b) => (b.broken ? null : /^(.+?) - (.+)$/.exec(b.name)), n = new Map(), asc = new Map(), out = []; // by names others gave: a Map, no object, that has names of its own
+  for (const b of list) { const m = cut(b); if (m && b.ascendancy) asc.set(m[2], (asc.get(m[2]) || new Set()).add(b.ascendancy)); }
   // Two classes under one name are two builds. A part that names none (the first acts) belongs to the only one there is.
-  const of = (b, name) => name + '\n' + (b.ascendancy || (asc[name] && asc[name].size === 1 ? [...asc[name]][0] : ''));
-  for (const b of list) { const m = cut(b); if (m) n[of(b, m[2])] = (n[of(b, m[2])] || 0) + 1; }
+  const of = (b, name) => name + '\n' + (b.ascendancy || ((asc.get(name) || {}).size === 1 ? [...asc.get(name)][0] : ''));
+  for (const b of list) { const m = cut(b); if (m) n.set(of(b, m[2]), (n.get(of(b, m[2])) || 0) + 1); }
   for (const b of list) {
-    const m = cut(b), key = m ? of(b, m[2]) : '', name = m && n[key] > 1 ? m[2] : '';
+    const m = cut(b), key = m ? of(b, m[2]) : '', name = m && n.get(key) > 1 ? m[2] : '';
     let g = name ? out.find((x) => x.key === key) : null;
     if (!g) out.push(g = { key: name && key, name, asc: name && key.split('\n')[1], list: [] });
     g.list.push({ b, part: name && partName(m[1]) });

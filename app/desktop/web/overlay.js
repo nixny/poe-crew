@@ -545,7 +545,7 @@ function confetti(g, e) {
 }
 
 // priceCard is the card of a copied item (itemcheck.go): its name, below it large what it is worth, on the right the last
-// days. It is an add-on's card, so it has a look of its own (worth.css).
+// days, below which league that is: hardcore has prices of its own. It is an add-on's card, so it has a look of its own (worth.css).
 function priceCard(e, card) {
   const x = e.price || { how: 'empty' }, n = x.stack || 1, priced = x.how === 'exchange' || x.how === 'unique', tr = priced && x.trend;
   const mk = el('span', 'mk'), ob = el('div', 'ob');
@@ -554,7 +554,7 @@ function priceCard(e, card) {
   if (priced) {
     ob.append(el('b', 'pw', itemWorth(x, n, langNow)));
     const more = [n > 1 && t('overlay.price.each', { worth: itemWorth(x, 1, langNow) }), x.thin && t('prices.thin')].filter(Boolean).join(' · ');
-    if (more) ob.append(el('span', 'ps', more));
+    for (const line of [more, x.league]) if (line) ob.append(el('span', 'ps', line));
   } else ob.append(el('p', '', t('overlay.price.' + x.how)));
   card.append(mk, ob);
   if (tr) {

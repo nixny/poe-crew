@@ -22,6 +22,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"poecrew/app/core"
 )
@@ -716,6 +717,23 @@ func TestNoBuild(t *testing.T) {
 }
 
 // A package of builds, as mobalytics.gg gives one per act.
+// What a stranger wrote into a build stands in the window and over the game: it must not hold either of them up.
+func TestBuildFromStranger(t *testing.T) {
+	f, err := parseBuild([]byte(`{"name":" Act 1\n - \u2028Mine\u0000 ","author":"` + strings.Repeat("ä", 5000) + `","skills":[{"id":"x","level_interval":[0,900]}]}`))
+	if err != nil || f.Name != "Act 1  -  Mine" || len([]rune(f.Author)) != 200 {
+		t.Fatalf("name %q, author %d, %v", f.Name, len([]rune(f.Author)), err)
+	}
+	if s := f.Skills[0].Levels.span(); s != [2]int{1, 100} {
+		t.Errorf("levels %v", s)
+	}
+	if _, err := parseBuild([]byte(`{"name":"\n\u0000"}`)); err == nil {
+		t.Error("a build without a name was taken")
+	}
+	if s := plainText(strings.Repeat("ä\n", 200000)); len(s) > 20000 || !utf8.ValidString(s) {
+		t.Errorf("text of %d bytes", len(s))
+	}
+}
+
 func TestBuildPackage(t *testing.T) {
 	a := testApp(t)
 	pack := func(files ...string) []byte {

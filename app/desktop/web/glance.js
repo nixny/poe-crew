@@ -87,7 +87,7 @@ function glanceGear(b, set) {
   const pair = (g, a, b) => all.find((x) => x !== g && g.slot.startsWith(a) && x.slot === g.slot.replace(a, b) && is(x) === is(g));
   return all.filter((g) => !pair(g, 'Offhand', 'Weapon')).map((g) => {
     const key = pair(g, 'Weapon', 'Offhand') ? 'glance.both' + g.slot.slice(-1) : 'builds.s_' + g.slot.toLowerCase(), s = t(key), slot = s === key ? g.slot : s;
-    const lines = (g.text || '').split('\n').filter((l) => l.trim()).map((l) => l.replace(/^\s*(\d+[.)]|[-•*])\s+/, ''));
+    const lines = (g.text || '').split('\n').filter((l) => l.trim()).map((l) => l.replace(/^\s*(\d+[.)]|[-•*])\s+/, '')).slice(0, 100);
     return { key: [g.slot + (g.x || 0), g.name], fresh: g.new ? 2 : 0, news: g.new, pic: g.pic, w: g.w || 2, h: g.h || 2, what: g.name ? slot : '', name: g.name || slot, when: glanceWhen(g, b.level, b), later: glanceLater(g, b.level), uq: g.unique,
       rows: lines.map(glanceMod), none: 'builds.no_props' };
   });
@@ -241,6 +241,7 @@ function glanceItem(d) {
   if (!x || x.how === 'empty') return [el('p', 'qlater', look.keys && look.keys.item ? t('glance.no_item', { key: ovKey('item') }) : t('glance.no_key'))];
   const head = el('div', 'qitem'), say = el('div', ''), n = x.stack || 1;
   say.append(el('span', 'qiname', x.name + (n > 1 ? ' ×' + n : '')), worth ? el('b', 'qworth', itemWorth(x, n, langNow)) : el('span', 'qwhy', t('overlay.price.' + (/^(none|rare|hidden|offline)$/.test(x.how) ? x.how : 'none'))));
+  if (worth && x.league) say.append(el('span', 'qwhy', x.league)); // hardcore has prices of its own
   if (x.pic) head.append(glancePic(x.pic, 'big'));
   head.append(say);
   if (worth && x.trend) {
