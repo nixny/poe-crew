@@ -1111,7 +1111,7 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       s = text({ ...rare, price: { ...rare.price, white: true }, item: { ...item, name: '', rarity: 0, lines: [], free: [3, 3] } });
       has(s, T('card.white'), T('card.free_rare', { n: 3 }), T('craft.rarity0').toLowerCase() + ', ' + T('card.search_level', { n: 82 }) + 'Enter');
       not(s, T('overlay.price.rare'));
-      s = text({ n: 2, price: { how: 'unique', name: 'Belt', ex: 5, offers: true, league: 'Test' }, picks: ['trade'], pick: 'trade', keys: true });
+      s = text({ n: 2, price: { how: 'unique', rarity: 'unique', name: 'Belt', ex: 5, offers: true, league: 'Test' }, picks: ['trade'], pick: 'trade', keys: true });
       has(s, 'Belt', '5 Ex', T('card.average'), T('card.trade') + T('card.offers') + 'Enter');
       not(s, T('card.craft'), '↓');
       s = text({ n: 3, price: { how: 'exchange', name: 'Orb', ex: 2, stack: 3 }, picks: null, pick: '', keys: false });
@@ -1159,8 +1159,8 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       const at = (card) => box.sound({ card, shut, ui_sound: true });
       for (const x of [{ ...rare, fresh: true }, rare, { ...rare, pick: 'craft' }]) at(x);
       shut++;
-      for (const x of [null, null, { ...rare, n: 4, fresh: true, craft: { ...c, done: true } }, null, { ...rare, n: 4 }]) at(x);
-      eq(heard.join(' '), 'main step back ok', 'heard like the menus, and silent when it goes by itself');
+      for (const x of [null, null, { ...rare, n: 4, fresh: true, craft: { ...c, done: true } }, null, { ...rare, n: 4 }, { ...rare, pick: '', fresh: true }, rare]) at(x);
+      eq(heard.join(' '), 'main step back ok main', 'heard like the menus, and silent when it goes by itself');
     },
     'builds: two pictures are asked for at a time, and what is opened last comes first': async () => {
       const src = file('art.js'), asked = [], open = [], box = vm.createContext({});

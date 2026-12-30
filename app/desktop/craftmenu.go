@@ -28,6 +28,7 @@ func (a *app) planKeys(now time.Time) {
 	a.mu.Lock()
 	on, menu := a.set.Overlay && !a.set.OverlayHidden, a.menu.Open && !a.menu.Rest
 	corner, _, _, _ := a.set.OverlayLook()
+	under := corner[1] == 'c' && a.menu.Open && a.menu.Rest
 	choosing := a.keysFree // a new key is being chosen in the app: it has to get them all
 	a.mu.Unlock()
 	if corner[1] == 'c' && (menu || a.itemShown(now)) { // it would lie over them there
@@ -51,6 +52,9 @@ func (a *app) planKeys(now time.Time) {
 	held := seen && !st.chat && !choosing && now.Sub(st.at) < planTry
 	esc := seen && !menu && !choosing
 	st.mu.Unlock()
+	if seen && under { // in the middle the plan lies over the glance
+		a.menuOver()
+	}
 	if !seen {
 		a.windowStop(planKind)
 	} else if !a.windowRuns(planKind) {
@@ -65,6 +69,9 @@ func (a *app) planKeys(now time.Time) {
 
 // planMine: the item was copied again. The plan has the keys once more.
 func (a *app) planMine(now time.Time) {
+	if a.itemShown(now) { // beside the plan that is the price of an orb: it has been read
+		a.itemDone()
+	}
 	st := &a.tools.craft
 	st.mu.Lock()
 	st.at, st.chat = now, false
@@ -109,13 +116,6 @@ func (a *app) keysHeld() bool { return len(a.heldKeys()) > 0 }
 // planShow opens the plan; try: without the game, for the example.
 func (a *app) planShow(try bool) {
 	st, now := &a.tools.craft, time.Now()
-	a.mu.Lock()
-	corner, _, _, _ := a.set.OverlayLook()
-	under := corner[1] == 'c' && a.menu.Open && a.menu.Rest
-	a.mu.Unlock()
-	if under { // in the middle the plan lies over the glance
-		a.menuOver()
-	}
 	st.mu.Lock()
 	st.plan, st.shown, st.try, st.chat, st.at, st.row, st.rows = true, false, try, false, now, 0, 0
 	st.mu.Unlock()

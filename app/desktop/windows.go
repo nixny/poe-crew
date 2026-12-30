@@ -402,9 +402,16 @@ func (a *app) menuMakesRoom() {
 	glance := a.menu.Open && a.menu.Glance
 	a.mu.Unlock()
 	if glance {
+		st, c := &a.tools.item, &a.tools.craft
+		st.mu.Lock()
+		kept := (st.card.due || !st.card.until.IsZero()) && !st.card.chat // the one before still has the keys, not the game
+		st.mu.Unlock()
+		c.mu.Lock()
+		kept = kept || c.plan && !c.chat
+		c.mu.Unlock()
 		lent := a.menuRest(true)
 		a.mu.Lock()
-		a.menu.lent = lent
+		a.menu.lent = lent || a.menu.lent && kept
 		a.mu.Unlock()
 	} else {
 		a.menuOver()

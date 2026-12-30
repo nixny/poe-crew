@@ -1252,3 +1252,85 @@ func TestPlanInTheMiddle(t *testing.T) {
 		}
 	}
 }
+
+// The second review: a price beside the plan, the overview's keys over two copies, Crew's own key, and one sound for one copy.
+func TestCardAndPlanAround(t *testing.T) {
+	a, copies := cardTest(t)
+	st, craft := &a.tools.item, &a.tools.craft
+	again := func(text string) {
+		t.Helper()
+		time.Sleep(time.Millisecond)
+		copies(text)
+		st.mu.Lock()
+		st.lastAt = time.Time{}
+		st.mu.Unlock()
+		a.copyNow()
+	}
+	a.pressed(t, bootsText(t))
+	setCraft(t, a, `{"goals":["FireResist5","ColdResist5"]}`)
+
+	// In the middle the price of an orb hides the plan; the item copied again brings it back with its keys.
+	a.set.OverlayCorner = "tc"
+	aWindow(t, a, planKind)
+	a.planShow(false)
+	again(orbText)
+	nextCard(t, a)
+	if a.planKeys(time.Now()); a.windowRuns(planKind) {
+		t.Error("the plan lies over the price")
+	}
+	aWindow(t, a, planKind)
+	if again(bootsText(t)); a.itemShown(time.Now()) || !craft.held.Load() {
+		t.Errorf("the item copied again: price there %v, plan has its keys %v", a.itemShown(time.Now()), craft.held.Load())
+	}
+	// And it does not lie over an overview.
+	a.menu = overlayMenu{Open: true, Glance: true}
+	a.planKeys(time.Now())
+	aWindow(t, a, planKind)
+	if again(bootsText(t)); a.menu.Open || !craft.held.Load() {
+		t.Errorf("plan and overview over each other: %+v", a.menu)
+	}
+	a.set.OverlayCorner = "tr"
+	a.planShut()
+
+	// Two items one after the other: the overview gets its keys back, for nobody left for the game.
+	a.menu = overlayMenu{Open: true, Glance: true}
+	again(ringText)
+	nextCard(t, a)
+	again(ringText + "\n")
+	nextCard(t, a)
+	if a.menuKey("esc"); a.menu.Rest {
+		t.Error("after two copies the overview has lost its keys")
+	}
+	a.menuOver()
+
+	// The player's own key closes the price, not the crafting card under it.
+	again(bootsText(t))
+	nextCard(t, a)
+	again(orbText)
+	nextCard(t, a)
+	a.cardShut()
+	if c := a.cardView(time.Now()); c == nil || c["pick"] == "" {
+		t.Error("with the price the card of the crafted item is closed as well")
+	}
+
+	// A price that ends because another program is in front leaves no key behind.
+	again(orbText)
+	nextCard(t, a)
+	craft.front.Store(false)
+	if a.itemKeys(time.Now()); a.keysHeld() || a.itemShown(time.Now()) {
+		t.Errorf("in another program: %v", a.heldKeys())
+	}
+	craft.front.Store(true)
+	a.itemKeys(time.Now())
+
+	// The same text written twice is one copy.
+	again(bootsText(t))
+	if c := a.cardView(time.Now()); c == nil || c["fresh"] != true {
+		t.Errorf("copied again: %v", c)
+	}
+	copies(bootsText(t))
+	a.copyNow()
+	if c := a.cardView(time.Now()); c == nil || c["fresh"] != false {
+		t.Error("one copy is heard twice")
+	}
+}

@@ -204,7 +204,7 @@ func (a *app) itemKeys(now time.Time) {
 		if !now.Before(card.until) || !card.due && !free {
 			back = !card.chat // read to its end: a menu that rests beside it goes on
 			*card, gone = st.under, true
-			card.chat, st.under = true, itemCard{}
+			card.chat, card.off, st.under = true, !free && card.stays(), itemCard{}
 		}
 	case card.off == free: // hidden or shown again; the keys do not come back by themselves, for the chat may be open
 		card.off, gone = !free, true
@@ -279,9 +279,13 @@ func (a *app) itemLate() {
 func (a *app) cardShut() {
 	st := &a.tools.item
 	st.mu.Lock()
-	chat := st.card.chat
+	chat, under := st.card.chat, st.under.stays()
 	st.mu.Unlock()
 	st.shut.Add(1)
+	if under { // it was the price of an orb: the card of the item that is crafted comes back
+		a.itemLate()
+		return
+	}
 	if a.itemDone(); !chat {
 		a.menuGoesOn()
 	}
@@ -423,7 +427,8 @@ func (a *app) cardBack(text string, now time.Time) bool {
 	}
 	ok := card.there(now) && card.stays() && card.x.text == text
 	if ok {
-		card.quiet, card.told = false, false
+		card.told = card.told && !card.chat && !card.quiet && card.n == st.seq.Load() // the same copy seen twice is heard once
+		card.quiet = false
 		card.n = st.seq.Load() // it answers this copy
 		card.mine(now)
 		card.hold(now)

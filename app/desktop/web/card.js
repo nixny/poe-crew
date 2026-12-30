@@ -40,7 +40,8 @@ function itemCard(c, old) {
   const x = c.price || {}, it = (c.craft || c).item, goals = (c.craft || {}).goals || [], out = [], n = x.stack || 1;
   const kind = it ? [it.name && it.kind, t('craft.rarity' + it.rarity), t('craft.level_short', { n: it.level }).replace(' ', '\u00a0')].filter(Boolean).join(' · ') : x.base || '';
   const name = it ? it.name || it.kind : x.name;
-  if (name) out.push(el('div', 'crkh', el('b', it ? 'crr' + it.rarity : x.how === 'unique' ? 'crr3' : x.how === 'exchange' ? 'crw' : '', name + (n > 1 ? ' ×' + n.toLocaleString(langNow === 'de' ? 'de-DE' : 'en-US') : '')), kind && el('small', '', kind)));
+  const tone = it ? 'crr' + it.rarity : x.how === 'exchange' ? 'crw' : { normal: 'crr0', magic: 'crr1', rare: 'crr2', unique: 'crr3' }[x.rarity] || '';
+  if (name) out.push(el('div', 'crkh', el('b', tone, name + (n > 1 ? ' ×' + n.toLocaleString(langNow === 'de' ? 'de-DE' : 'en-US') : '')), kind && el('small', '', kind)));
   out.push(cardWorth(x, n));
 
   const done = !!(c.craft && c.craft.done), news = done ? ['gut', t('card.reached'), c.craft.spent > 0 ? t('craft.done_spent', { cost: craftMoney(c.craft.spent, c.craft.div, langNow).replace(/ (?=Ex$|Div$)/, '\u00a0') }) : ''] : c.craft && craftNews(c.craft);
@@ -205,7 +206,7 @@ window.addEventListener('resize', () => { // the window comes to its size
 function cardSound(d) {
   const c = d.card, k = window.crewKlick, was = P.card, done = !!(c && c.craft && c.craft.done);
   if (k) k.set({ sound: !!d.ui_sound, haptic: false, volume: (d.volume || 80) / 100, own: (d.ui_volume || 70) / 100 });
-  const kind = c && c.fresh ? (done && !P.done ? 'ok' : 'main') : c && was && c.pick !== was.pick ? 'step' : !c && was && d.shut !== P.shut ? 'back' : '';
+  const kind = c && c.fresh ? (done && !P.done ? 'ok' : 'main') : c && was && was.pick && c.pick !== was.pick ? 'step' : !c && was && d.shut !== P.shut ? 'back' : '';
   P.card = c;
   P.done = done;
   P.shut = d.shut;

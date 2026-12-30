@@ -130,6 +130,7 @@ type itemAnswer struct {
 	How    string  `json:"how"`
 	Name   string  `json:"name,omitempty"`
 	Base   string  `json:"base,omitempty"`
+	Rarity string  `json:"rarity,omitempty"`
 	Pic    string  `json:"pic,omitempty"`
 	Stack  int     `json:"stack,omitempty"`
 	Ex     float64 `json:"ex,omitempty"` // one piece, in exalted orbs
@@ -308,7 +309,7 @@ func fetchUniques(league string) (map[string]uniquePrice, map[string]string, err
 
 // priceItem works out what an item is worth.
 func (a *app) priceItem(it *gameItem, now time.Time) *itemAnswer {
-	out := &itemAnswer{Name: it.Name, Base: it.Base, Stack: it.Stack, At: now.Unix(), unique: it.Rarity == "unique" && it.Base != ""}
+	out := &itemAnswer{Name: it.Name, Base: it.Base, Rarity: it.Rarity, Stack: it.Stack, At: now.Unix(), unique: it.Rarity == "unique" && it.Base != ""}
 	d, before := a.pricesSoon(now)
 	if d == nil {
 		out.How = "offline"
