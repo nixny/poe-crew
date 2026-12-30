@@ -28,13 +28,14 @@ const (
 // copyWatch finds a new copy. A held Ctrl+C and a program that writes in several steps count up more than once: it waits
 // until the number stands still.
 type copyWatch struct {
-	at   int64 // the number at the last look
-	news bool  // it went up with the game in front
+	at   int64     // the number at the last look
+	when time.Time // it went up
+	news bool      // with the game in front
 }
 
 func (w *copyWatch) look(n int64, front func() bool) bool {
 	if n != w.at {
-		w.at, w.news = n, front()
+		w.at, w.when, w.news = n, time.Now(), front()
 		return false
 	}
 	news := w.news
@@ -45,8 +46,11 @@ func (w *copyWatch) look(n int64, front func() bool) bool {
 // lookCopy is one look, many times a second while the game runs.
 func (a *app) lookCopy(w *copyWatch) {
 	st := &a.tools.item
-	if st.waits.Load() && enterDown() {
-		st.chat.Store(true)
+	st.lookEnter()
+	if st.held.Load() || a.tools.craft.held.Load() { // what they hold is missed in another program at once
+		a.craftFrontNow(core.GameFocused())
+		a.craftKeys(time.Now())
+		a.itemKeys(time.Now())
 	}
 	if !w.look(copyCount(), gameFront) {
 		return
@@ -55,14 +59,25 @@ func (a *app) lookCopy(w *copyWatch) {
 		w.news = true // the one before is still being read: this one is next
 		return
 	}
-	go func(n int64) { // reading may wait for the system's question whether Crew may
+	go func(n int64, when time.Time) { // reading may wait for the system's question whether Crew may
 		defer st.reading.Store(false)
-		a.copied(n, time.Now())
-	}(w.at)
+		a.copied(n, when)
+	}(w.at, w.when)
 }
 
-// enterDown tells whether Enter is held or was pressed a moment ago (tray_windows.go; on a Mac any key, macapp_darwin.go).
-var enterDown = func() bool { return false }
+// lastEnter is when Enter was pressed last, if that was since it was asked last (tray_windows.go; on a Mac any key,
+// macapp_darwin.go). enterLead: a press that long before the copy was seen may have come after it, for the game takes a
+// moment to copy and the app one to see it.
+var (
+	lastEnter = func() (time.Time, bool) { return time.Time{}, false }
+	enterLead time.Duration
+)
+
+func (st *itemState) lookEnter() {
+	if t, ok := lastEnter(); ok {
+		st.enterAt.Store(t.UnixNano())
+	}
+}
 
 func gameFront() bool {
 	front, _ := core.GameFocused()
@@ -77,7 +92,7 @@ func (a *app) copyCards() bool {
 	return on && (runtime.GOOS != "windows" || webView2Version() != "")
 }
 
-// copied answers to the copy with the number n in the game.
+// copied answers to the copy with the number n in the game, seen at now.
 func (a *app) copied(n int64, now time.Time) {
 	st, c := &a.tools.item, &a.tools.craft
 	if c.copied.Load() == n || st.copied.Load() == n { // a key was quicker and has answered it
@@ -100,10 +115,7 @@ func (a *app) copied(n int64, now time.Time) {
 		st.copied.CompareAndSwap(was, n)
 		return
 	}
-	if _, ok := parseItem(text); !ok || len(text) > itemTextMax {
-		st.mu.Lock()
-		st.lastText = ""
-		st.mu.Unlock()
+	if !isItem(text) {
 		return
 	}
 	if a.craftGoesOn(text, now) {
@@ -112,18 +124,29 @@ func (a *app) copied(n int64, now time.Time) {
 	}
 	if st.seq.CompareAndSwap(seq, seq+1) {
 		st.copied.Store(n)
-		a.itemAsk(text, seq+1)
+		a.itemAsk(text, seq+1, now)
 	}
 }
 
 // took notes the copy that is answered now, by a key or by itself. was is the one before, again: it had the same text a
-// moment ago.
+// moment ago. What is no item is not kept: it may be anything, a password too.
 func (st *itemState) took(n int64, text string, now time.Time) (was int64, again bool) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	was, again = st.lastN, st.lastText == text && now.Sub(st.lastAt) < copyEcho
+	if !isItem(text) {
+		text = ""
+	}
 	st.lastN, st.lastText, st.lastAt = n, text, now
 	return was, again
+}
+
+func isItem(text string) bool {
+	if len(text) > itemTextMax {
+		return false
+	}
+	_, ok := parseItem(text)
+	return ok
 }
 
 // ── Going on with crafting ──
@@ -186,19 +209,18 @@ func (a *app) craftCopied(text string, n int64) {
 // itemCard is the card on the screen; itemState.mu guards it.
 type itemCard struct {
 	x     *itemAnswer // where Enter leads; nil: nowhere
+	asked time.Time   // copied, or the key pressed
 	due   bool        // on its way to the overlay's page
 	until time.Time   // how long it is there, or while it is due how long it is waited for
 }
 
 // itemAsk looks the item up and shows its card, unless something newer was copied or crafted meanwhile (then seq is not n
 // any more).
-func (a *app) itemAsk(text string, n int64) {
-	st, asked := &a.tools.item, time.Now()
+func (a *app) itemAsk(text string, n int64, asked time.Time) {
+	st := &a.tools.item
 	a.tools.craft.mu.Lock()
 	a.tools.craft.note = "" // it would lie over the card
 	a.tools.craft.mu.Unlock()
-	enterDown() // one from before does not count
-	st.chat.Store(false)
 	st.waits.Store(true)
 	go func() {
 		out := a.checkText(text)
@@ -209,7 +231,7 @@ func (a *app) itemAsk(text string, n int64) {
 			return
 		}
 		now := time.Now()
-		st.card = itemCard{due: true, until: now.Add(itemLate)}
+		st.card = itemCard{due: true, asked: asked, until: now.Add(itemLate)}
 		if out.tradeable() && now.Sub(asked) < itemLate {
 			st.card.x = out
 		}
@@ -243,10 +265,11 @@ func (a *app) itemEvents(events []overlayEvent, now time.Time) []overlayEvent {
 
 func (a *app) itemSeen(now time.Time) bool {
 	st := &a.tools.item
+	st.lookEnter()
 	st.mu.Lock()
 	if st.card.due {
 		st.card.due, st.card.until = false, now.Add(itemHold)
-		if st.chat.Load() { // Enter was pressed since the copy: the chat is open, and it needs the next one
+		if st.enterAt.Load() >= st.card.asked.Add(-enterLead).UnixNano() { // Enter was pressed since the copy: the chat is open, and it needs the next one
 			st.card.x = nil
 		}
 	}
@@ -302,13 +325,14 @@ func (a *app) itemDone() {
 
 func (a *app) itemEnter() {
 	st := &a.tools.item
+	front, known := core.GameFocused()
 	st.mu.Lock()
 	x := st.card.x
 	st.card.x = nil
 	st.held.Store(false) // the caller gives the key back
 	st.mu.Unlock()
 	a.bump()
-	if x != nil {
+	if x != nil && (front || !known) { // the player may have left the game a moment ago
 		go openBrowser(x.trade())
 	}
 }

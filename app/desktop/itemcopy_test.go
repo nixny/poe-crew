@@ -136,6 +136,24 @@ func TestCopyShowsCard(t *testing.T) {
 	}
 }
 
+// The privacy policy: what is no item is forgotten at once, also where a key has read it.
+func TestCopyForgetsWhatIsNoItem(t *testing.T) {
+	a, copies := copyTest(t)
+	st := &a.tools.item
+	for name, read := range map[string]func(){"copying": func() { a.copied(copyCount(), time.Now()) }, "item key": a.itemKey, "crafting key": a.craftKey} {
+		for _, text := range []string{"a password", bootsText(t) + strings.Repeat("x", itemTextMax)} {
+			st.took(1, bootsText(t), time.Now())
+			copies(text)
+			read()
+			st.mu.Lock()
+			if st.lastN == 1 || st.lastText != "" {
+				t.Errorf("%s: kept %.20q", name, st.lastText)
+			}
+			st.mu.Unlock()
+		}
+	}
+}
+
 // The page misses nothing between two of its questions, and waits only for what it has not seen.
 func TestOverlayAnswerWaits(t *testing.T) {
 	a, copies := copyTest(t)
@@ -202,16 +220,60 @@ func TestCopyGivesEnterBack(t *testing.T) {
 	if a.itemKeys(time.Now()); a.keysHeld() {
 		t.Error("Enter is taken for a card that never named it")
 	}
-	down := enterDown
-	t.Cleanup(func() { enterDown = down })
-	copies(ringText)
-	enterDown = func() bool { return false }
-	a.copied(copyCount(), time.Now())
-	enterDown = func() bool { return true } // the player opens the chat
+	old, lead := lastEnter, enterLead
+	t.Cleanup(func() { lastEnter, enterLead = old, lead })
+	for _, c := range []struct {
+		name  string
+		looks int // at the copy before Enter is pressed: the second one reads it
+		ago   time.Duration
+		lead  time.Duration
+		enter bool
+	}{
+		{"after the copy is read", 2, 0, 0, false},
+		{"before it is read (Windows test, 30.12.)", 1, 0, 0, false},
+		{"before it is seen", 0, 0, 200 * time.Millisecond, false},
+		{"long before", 0, 5 * time.Second, 200 * time.Millisecond, true},
+		{"Mac: the copying key itself", 0, time.Millisecond, 0, true},
+	} {
+		w := copyWatch{at: copyCount()}
+		var at time.Time
+		lastEnter, enterLead = func() (time.Time, bool) { t := at; at = time.Time{}; return t, !t.IsZero() }, c.lead // tells of each press once
+		a.tools.item.enterAt.Store(0)
+		copies(ringText + strings.Repeat("\n", int(last)))
+		for i := range 3 {
+			if i == c.looks {
+				at = time.Now().Add(-c.ago)
+			}
+			a.lookCopy(&w)
+		}
+		e := nextCard(t, a, last)
+		if last = e.ID; e.Enter != c.enter || a.keysHeld() != c.enter {
+			t.Errorf("Enter pressed %s: the card has it: %v", c.name, e.Enter)
+		}
+		a.itemDone()
+	}
+	lastEnter = func() (time.Time, bool) { return time.Time{}, false }
+
+	// The game is left with the card there: the next look gives Enter back, and one pressed before that opens nothing.
+	opened, browser := make(chan string, 1), openBrowser
+	openBrowser = func(u string) error { opened <- u; return nil }
+	t.Cleanup(func() { openBrowser = browser })
+	card()
+	focused := core.GameFocused
+	core.GameFocused = func() (bool, bool) { return false, true }
 	w := copyWatch{at: copyCount()}
-	a.lookCopy(&w)
-	if e := nextCard(t, a, last); e.Enter || a.keysHeld() {
-		t.Error("Enter is taken from the chat that was opened since the copy")
+	if a.lookCopy(&w); a.keysHeld() {
+		t.Error("another program lacks Enter until the slow look")
+	}
+	core.GameFocused = focused
+	a.tools.craft.front.Store(true)
+	card()
+	core.GameFocused = func() (bool, bool) { return false, true }
+	a.menuKey("enter")
+	select {
+	case <-opened:
+		t.Error("Enter in another program opens the trade site")
+	case <-time.After(100 * time.Millisecond):
 	}
 }
 

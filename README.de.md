@@ -99,8 +99,8 @@ Crew liest die Log-Datei des Spiels (`Client.txt`). Die App liest nicht den Spei
 nicht und schickt deine Spieldaten nur an deine Crew.
 
 Die Werkzeuge tun etwas mehr, und nur, wenn du sie benutzt: Sie lesen einen Gegenstand aus der Zwischenablage,
-wenn du im Spiel einen kopierst oder die Taste drückst, und deine Build-Dateien. Preise kommen von Grinding Gear Games und
-poe2scout.com, Bilder von GitHub. Der Discord-Status ist aus, bis du ihn einschaltest; dann zeigt er Klasse, Level,
+wenn du im Spiel einen kopierst (abschaltbar) oder die Taste drückst, und deine Build-Dateien. Preise kommen von
+Grinding Gear Games und poe2scout.com, Bilder von GitHub. Der Discord-Status ist aus, bis du ihn einschaltest; dann zeigt er Klasse, Level,
 Gebiet und Spielzeit.
 
 Liegen in den Pools deiner Crew GIFs von Giphy, lädt jede App diese Bilder direkt dort. Giphy sieht dabei, wie jede

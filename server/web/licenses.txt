@@ -1485,7 +1485,7 @@ github.com/pires/go-proxyproto
    limitations under the License.
 
 ================================================================================
-github.com/repoe-fork/poe2 (names of items, passive tree and which picture belongs to what)
+github.com/repoe-fork/poe2 (names of items, modifiers, passive tree and which picture belongs to what)
 --------------------------------------------------------------------------------
 
 Copyright <YEAR> <COPYRIGHT HOLDER>

@@ -97,8 +97,8 @@ func TestKeysFreeWhileChoosing(t *testing.T) {
 	}
 	time.Sleep(50 * time.Millisecond) // its hotkeysChanged runs beside
 	n := len(a.cards.items)
-	a.keyTaken("Shift+F8")
-	if a.keyTaken("Shift+F8"); len(a.cards.items) != n+1 {
+	a.keyTaken("Shift+F8", "taken")
+	if a.keyTaken("Shift+F8", "taken"); len(a.cards.items) != n+1 {
 		t.Errorf("said %d times", len(a.cards.items)-n)
 	}
 }

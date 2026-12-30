@@ -47,7 +47,7 @@ const goItself, likeGo = "Go (runtime and standard library)", "golang.org/x/sys"
 
 // data is what the programs carry from others without its being a module: its licence lies next to this file.
 var data = map[string]string{
-	"repoe-fork-poe2.txt": "github.com/repoe-fork/poe2 (names of items, passive tree and which picture belongs to what)",
+	"repoe-fork-poe2.txt": "github.com/repoe-fork/poe2 (names of items, modifiers, passive tree and which picture belongs to what)",
 }
 
 func main() {

@@ -343,8 +343,7 @@ func registerMacKeys(a *app) {
 		k, err := parseHotkey(keys[name])
 		code, mods, ok := macKey(k)
 		if err != nil || !ok || !macHotkey(i, i+1, code, mods) {
-			log.Printf("hotkey %s: not available", k)
-			a.keyTaken(k.String())
+			a.keyTaken(k.String(), "not available")
 		}
 	}
 	for i, code := range []int{0x64, 0x65, 0x6D, 0x62, 0x61, 0x63} { // Shift+F8/F9/F10/F7/F6 and F3, only next to the default keys
@@ -375,7 +374,10 @@ func registerMacKeys(a *app) {
 
 func init() {
 	// The system does not say which key it was, not without a permission: any key counts, and the card comes without Enter.
-	enterDown = func() bool { return core.KeySeconds() < 0.07 }
+	lastEnter = func() (time.Time, bool) {
+		s := core.KeySeconds()
+		return time.Now().Add(-time.Duration(s * float64(time.Second))), s >= 0 && s < 60
+	}
 	menuKeyDown = func(key string) bool {
 		return int(macKeyDown.Load()) == menuKeyBase+slices.Index(menuKeyNames, key)
 	}

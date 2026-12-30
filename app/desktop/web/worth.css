@@ -7,10 +7,15 @@
 .oc2.price{--ec:#C3A6FF;--ebr:rgba(160,116,250,.85);--eg:rgba(145,96,242,.28);grid-template-columns:auto minmax(0,1fr) auto;padding:10px 16px;
  background:linear-gradient(160deg,rgba(58,31,116,.97),rgba(18,8,40,.96) 70%)}
 .oc2.price>.mk{width:32px;height:32px;border-radius:8px}.oc2.price>.mk .i{width:18px;height:18px}
-.oc2.price .pn{display:block;font-size:.875rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.oc2.price .pn{display:block;font-size:.875rem;line-height:1.35;font-weight:600;overflow-wrap:anywhere;hyphens:auto}
 .oc2.price .pw{display:block;font:600 1.5rem/1.15 var(--disp)}
 .oc2.price .ps{display:block;font-size:.8rem;color:#C9BEE6}
 .oc2.price .kurs{display:grid;justify-items:end;gap:4px;max-width:112px;font-size:.8rem;line-height:1.2;text-align:right}
+/* Kleines Overlay: Diese Karte hat der Spieler gerade selbst geholt, und auf ihr stehen die Tasten. Darum wird nur sie schmaler, ihre Schrift
+   nie kleiner als bei 85 %. Der Verlauf rückt dann in eine eigene Zeile. */
+.oc2.price{zoom:var(--pgross,1)}
+.ovl.eng .oc2.price{grid-template-columns:auto minmax(0,1fr);padding:10px 12px;gap:6px 12px}
+.ovl.eng .oc2.price .kurs{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:none}
 .oc2.price .pk{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:4px;padding-top:9px;border-top:1px solid rgba(160,116,250,.4);font-size:.9rem;color:#EDE6FF}
 .oc2.price .pk span{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
 .oc2.price .pk kbd{padding:2px 9px;border-radius:6px;border:1px solid #8E68E8;background:#32205F;font:600 .875rem/1.4 var(--body);color:#fff}

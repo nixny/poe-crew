@@ -165,7 +165,7 @@ type itemState struct {
 	// The card of a copied item (itemcopy.go).
 	reading atomic.Bool  // the clipboard is being read
 	waits   atomic.Bool  // a card is on its way
-	chat    atomic.Bool  // Enter was pressed meanwhile
+	enterAt atomic.Int64 // when Enter was pressed last (UnixNano)
 	held    atomic.Bool  // it has Enter
 	seq     atomic.Int64 // goes up with every item a card was asked for, and when crafting takes over
 	copied  atomic.Int64 // the clipboard's count (copyCount) of the item it was asked for last
@@ -437,9 +437,9 @@ func clipboard() string {
 func (a *app) itemKey() {
 	st, n := &a.tools.item, copyCount()
 	st.copied.Store(n)
-	seq, text := st.seq.Add(1), clipboard() // read right now: a moment later something else may have been copied
-	st.took(n, text, time.Now())
-	a.itemAsk(text, seq)
+	now, seq, text := time.Now(), st.seq.Add(1), clipboard() // read right now: a moment later something else may have been copied
+	st.took(n, text, now)
+	a.itemAsk(text, seq, now)
 }
 
 // handleItem is the last answer, for the window.

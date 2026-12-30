@@ -74,7 +74,7 @@ function craftCard(c, old) {
   out.push(head);
 
   if (c.done) out.push(big('check', t('craft.done'), c.spent > 0 ? t('craft.done_spent', { cost: craftMoney(c.spent, c.div, lang) }) : t('craft.done_text'), 'gut'));
-  else if (c.err === 'goals') out.push(big('amboss', t('craft.no_goals'), t('craft.no_goals_text', { key }), 'wahl'));
+  else if (c.err === 'goals') out.push(big('amboss', t('craft.no_goals'), t('craft.no_goals_text'), 'wahl'));
   else if (c.err) {
     const miss = c.err === 'hidden' ? goals.filter((g) => g.have === undefined).map((g) => craftText(g.text)).join(', ') : ''; // chosen for good there
     out.push(big('warn', t('craft.e_' + c.err), t('craft.e_' + c.err + '_text') + (miss ? ' ' + t('craft.e_hidden_take', { names: miss }) : '')));

@@ -907,7 +907,11 @@ function applyLook(d) {
   if (look.corner !== corner) setCorner(look.corner);
   const s = stack();
   // Set only on a change: the page asks every second, and a style written anew makes the page lay out again.
-  if (look.size !== before.size || !before.known) s.style.zoom = String(look.size / 100);
+  if (look.size !== before.size || !before.known) {
+    s.style.zoom = String(look.size / 100);
+    s.style.setProperty('--pgross', String(Math.max(1, 85 / look.size))); // an item's card is there to be read: it stays large enough (worth.css)
+    s.classList.toggle('eng', look.size < 85);
+  }
   if (look.opacity !== before.opacity || !before.known) s.style.opacity = String(look.opacity / 100);
   if (master && look.volume !== before.volume) master.gain.value = look.volume / 100;
   if (window.crewKlick) crewKlick.set({ sound: !!d.ui_sound && !look.muted, haptic: false, volume: look.volume / 100 });
@@ -1020,6 +1024,7 @@ async function poll() {
     lastID = Math.max(lastID, d.last || 0); // one left out because something newer has come counts too
     seen = d.seen ?? '';
   } catch (e) { /* the app is restarting: try again */ } finally { poll.busy = false; }
+  if (!poll.soon && document.querySelector('.oc2.price:not(.out)')) poll.soon = setTimeout(() => { poll.soon = 0; poll(); }, 150); // who copies one item copies the next: its card should not wait for the next second
 }
 
 if (!document.documentElement.hasAttribute('data-demo')) {

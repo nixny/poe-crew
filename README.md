@@ -94,8 +94,8 @@ Crew reads the game's own log file (`Client.txt`). It does not read the game's m
 sends your game data to nobody but your crew.
 
 The tools do a little more, and only when you use them: they read an item from the clipboard when you copy one in
-the game or press the key, and your build files. Prices come from Grinding Gear Games and poe2scout.com, pictures from GitHub. The Discord
-status is off until you switch it on; it then shows class, level, area and playing time.
+the game (you can switch that off) or press the key, and your build files. Prices come from Grinding Gear Games and
+poe2scout.com, pictures from GitHub. The Discord status is off until you switch it on; it then shows class, level, area and playing time.
 
 If your crew's pools hold GIFs from Giphy, every app loads these pictures directly from there. Giphy then sees the IP
 address, as any website does. While the game is not running the app is at rest: no connection, no overlay window.

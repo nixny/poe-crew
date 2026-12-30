@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"maps"
 	"net/http"
 	"runtime"
@@ -186,8 +187,9 @@ func (a *app) keysDone() {
 	a.keysFree, a.keysBack = false, nil
 }
 
-// keyTaken says on a card that another program has a key; once for each, as the keys are taken anew after every choice.
-func (a *app) keyTaken(k string) {
+// keyTaken says on a card and in app.log that another program has a key; once for each, as the keys are taken anew after
+// every choice and whenever the game comes to the front.
+func (a *app) keyTaken(k string, why any) {
 	a.mu.Lock()
 	told := slices.Contains(a.keysTold, k)
 	if !told {
@@ -195,6 +197,7 @@ func (a *app) keyTaken(k string) {
 	}
 	a.mu.Unlock()
 	if !told {
+		log.Printf("hotkey %s: %v", k, why)
 		a.cards.push(overlayEvent{Kind: "error", Key: "hotkey", Arg: k})
 	}
 }

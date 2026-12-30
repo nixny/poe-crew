@@ -219,7 +219,8 @@ func menuKeys(hwnd uintptr, names []string) {
 }
 
 func init() {
-	enterDown = func() bool { r, _, _ := pGetAsyncKeyState.Call(0x0D); return r&0x8001 != 0 }
+	lastEnter = func() (time.Time, bool) { r, _, _ := pGetAsyncKeyState.Call(0x0D); return time.Now(), r&0x8001 != 0 }
+	enterLead = 200 * time.Millisecond
 	menuKeyDown = func(key string) bool {
 		i := slices.Index(menuKeyNames, key)
 		if i < 0 {
@@ -258,7 +259,13 @@ var (
 func watchKeys(a *app, hwnd uintptr, run int64, keys []watchedKey) {
 	down := func(vk, bits uintptr) bool { r, _, _ := pGetAsyncKeyState.Call(vk); return r&bits != 0 }
 	w := &keyWatch{keys: keys, enter: watchedKey{code: 0x0D}, esc: watchedKey{code: 0x1B}, alt: 0x0001,
-		pressed: func(vk uintptr) bool { return down(vk, 0x8001) },
+		pressed: func(vk uintptr) bool {
+			d := down(vk, 0x8001)
+			if d && vk == 0x0D { // the system tells of a short press only once: lookEnter would miss it
+				a.tools.item.enterAt.Store(time.Now().UnixNano())
+			}
+			return d
+		},
 		held: func() (mods uintptr) {
 			for _, m := range [][2]uintptr{{0x12, 0x0001}, {0x11, 0x0002}, {0x10, modShift}, {0x5B, 0x0008}, {0x5C, 0x0008}} { // VK_MENU, VK_CONTROL, VK_SHIFT; the Windows keys: Win+G is not G
 				if down(m[0], 0x8000) {
@@ -328,8 +335,7 @@ func registerHotkeys(a *app, hwnd uintptr) {
 			continue
 		}
 		if r, _, err := pRegisterHotKey.Call(hwnd, id, mods|modNoRepeat, vk); r == 0 {
-			log.Printf("hotkey %s: %v", k, err)
-			a.keyTaken(k.String())
+			a.keyTaken(k.String(), err)
 		}
 	}
 	pUnregisterHotKey.Call(hwnd, craftTooID)
