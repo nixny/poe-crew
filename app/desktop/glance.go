@@ -64,11 +64,15 @@ func (a *app) actSeen(e *core.LogEvent) {
 	default:
 		a.set.LastAct = actOver
 	}
-	if c := a.set.LastChar; c != nil && a.set.ActFrom[a.set.LastAct] == 0 { // the first time; a way back changes nothing
+	if act := a.set.LastAct; a.set.ActFrom[act] == 0 { // the first time; a way back changes nothing
+		from := -1 // where the app finds them, or an act they had left behind: nobody knows since when
+		if c := a.set.LastChar; c != nil && c.Level > 0 && len(a.set.ActFrom) > 0 && act > slices.Max(slices.Collect(maps.Keys(a.set.ActFrom))) {
+			from = c.Level
+		}
 		if a.set.ActFrom = maps.Clone(a.set.ActFrom); a.set.ActFrom == nil {
 			a.set.ActFrom = map[int]int{}
 		}
-		a.set.ActFrom[a.set.LastAct] = c.Level
+		a.set.ActFrom[act] = from
 	}
 }
 

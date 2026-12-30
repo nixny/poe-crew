@@ -732,6 +732,20 @@ func TestNewFromTheActsStart(t *testing.T) {
 	if json.Unmarshal(b, &kept); kept.ActFrom[2] != 16 {
 		t.Errorf("kept: %v", kept.ActFrom)
 	}
+	// Where the app finds the player, nobody knows since when they have been there: only what the file dates counts.
+	for level, area := range map[int]string{34: "G2_1", 90: "MapSteppe"} {
+		a.set.ActFrom, a.set.LastAct = nil, 0
+		enter(level, area)
+		is(level, "2 [0 10 0]")
+		is(level+1, "2 [0 10 0]")
+	}
+	a.set.ActFrom, a.set.LastAct = nil, 0
+	enter(14, "G1_4")
+	enter(17, "G2_1")
+	is(19, "2 [0 0 17]")
+	enter(17, "G1_4")
+	enter(18, "G2_1")
+	is(19, "2 [0 0 17]")
 	a.switchChar(1)
 	if a.set.LastAct == 0 && a.set.ActFrom != nil {
 		t.Errorf("another character: %v", a.set.ActFrom)
