@@ -2,7 +2,7 @@ package main
 
 // The card of a copied item (nixny, 30.12.: "strg c als only shortcut", one card "nähe mouse", "mit pfeiltasten auswählen ob
 // craftingseite oder handelsseite"): what it is worth, what it rolled and what is free on it, and below that the two ways
-// on. ← → choose one, Enter opens it, Esc closes the card. While the player crafts that item, Crafting is chosen already
+// on, one under the other. ↑ ↓ choose one, Enter opens it, Esc closes the card. While the player crafts that item, Crafting is chosen already
 // and the next click stands there; Enter opens the full plan over the game (craftmenu.go).
 //
 // These four keys are Crew's only as long as the card is there, and it is there only while the game is in front. Only a new
@@ -41,10 +41,6 @@ const (
 // itemGrace: nobody answers to a card that has just appeared, so a key that early is for the game, and an Enter takes the keys
 // off the card (Windows test, 30.12.). A variable for the tests.
 var itemGrace = 300 * time.Millisecond
-
-// cardEsc: Esc closes the card and nothing else. false: it stays the game's, which closes the inventory with it, and where the
-// system lets the app see that press the card goes as well (escSeen).
-var cardEsc = true
 
 const (
 	pickTrade = "trade"
@@ -153,13 +149,8 @@ func (x *itemAnswer) trade() string {
 
 // ── The keys ──
 
-// cardKeys are the menu keys the card has; ↑ ↓ stay the game's.
-func cardKeys() []string {
-	if cardEsc {
-		return []string{"left", "right", "enter", "esc"}
-	}
-	return []string{"left", "right", "enter"}
-}
+// cardKeys are the menu keys the card has; ← → stay the game's. Esc closes the card and nothing else (nixny, 30.12.).
+var cardKeys = []string{"up", "down", "enter", "esc"}
 
 // itemKeys takes the keys for the card or gives them back, as things are now, and takes the card away once its time is
 // over or the game is no longer in front.
@@ -254,7 +245,7 @@ func (a *app) cardMenuKey(key string) bool {
 	st.mu.Unlock()
 	switch {
 	case !card.there(now):
-	case key == "left" || key == "right":
+	case key == "up" || key == "down":
 		if n := len(card.picks); n > 1 {
 			a.cardPick(card.picks[(slices.Index(card.picks, card.pick)+1)%n])
 		} else {
@@ -364,12 +355,14 @@ func (a *app) cardView(now time.Time) map[string]any {
 	if !card.there(now) {
 		return nil
 	}
-	out := map[string]any{"n": card.n, "price": card.x.in(a.itemLang()), "picks": card.picks, "pick": card.pick, "keys": named, "esc": cardEsc, "why": card.why}
+	out := map[string]any{"n": card.n, "price": card.x.in(a.itemLang()), "picks": card.picks, "pick": card.pick, "keys": named, "why": card.why}
 	switch {
 	case card.crafts:
 		out["craft"] = a.craftView(false)
 	case card.f != nil:
-		out["item"], _ = a.craftItem(card.f, craftGoals(a.planNow(card.f.Base), card.f.Base))
+		goals := craftGoals(a.planNow(card.f.Base), card.f.Base)
+		out["item"], _ = a.craftItem(card.f, goals)
+		out["aims"] = len(goals) > 0 // chosen for its kind before: Crafting goes on with them
 	}
 	return out
 }
@@ -503,15 +496,15 @@ func (a *app) cardsClose() {
 	a.planShut()
 }
 
-// cardAside is how far beside the mouse the card's column begins, in percent of the screen's height: half the width of the
+// cardAside is how far beside the mouse the card's column begins, in percent of the whole screen's height, for that is what the game fills: half the width of the
 // game's own box about the item. Estimated, not yet measured in the game (Design, 30.12.).
 const cardAside = 21
 
 // cardPlace is where the card's column of width w goes, on a screen from left to right and top to bottom with the mouse at
-// mx, my, all in the same unit: beside the game's own box about the item. That one hangs over the mouse and never past an
+// mx, my, all in the same unit; high: the height of the whole screen, with the bars that are left out of top to bottom. Beside the game's own box about the item. That one hangs over the mouse and never past an
 // edge. The card goes to the side with more room. y: how far down the mouse is, 0 to 1.
-func cardPlace(mx, my, left, top, right, bottom, w int) (x int, y float64) {
-	half := (bottom - top) * cardAside / 100
+func cardPlace(mx, my, left, top, right, bottom, high, w int) (x int, y float64) {
+	half := high * cardAside / 100
 	mid := max(min(mx, right-half), left+half)
 	if x = mid + half; mx-left > right-mx {
 		x = mid - half - w

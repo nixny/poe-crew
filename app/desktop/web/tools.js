@@ -309,7 +309,7 @@ function itemWay() {
   const wrap = (k) => keyLabel(k).replace(/ /g, '\u00a0').replace(/\+/g, '+\u200b');
   if (I.auto) return h('section', { class: 'card buehne' }, h('ol', { class: 'wege' },
     step(h('kbd', {}, t('item.copy_key')), t('item.way1'), t('item.way1_text')), step(ic('muenzen'), t('item.auto2'), t('item.auto2_text')),
-    step(h('kbd', {}, '← → Enter'), t('item.auto3'), t('item.auto3_text'))), S.mac ? h('p', { class: 'hlp' }, t('item.mac')) : '');
+    step(h('kbd', {}, '↑ ↓ Enter'), t('item.auto3'), t('item.auto3_text'))), S.mac ? h('p', { class: 'hlp' }, t('item.mac')) : '');
   return h('section', { class: 'card buehne' }, h('ol', { class: 'wege' },
     step(h('kbd', {}, t('item.copy_key')), t('item.way1'), t('item.way1_text')), step(h('kbd', {}, wrap(I.key) || '–'), t('item.way2'), t(I.key ? 'item.way2_text' : I.overlay ? 'item.card_off' : 'item.over_off')),
     step(ic('muenzen'), t('item.way3'), t(I.overlay ? 'item.step3' : 'item.step3_off'))), S.mac && I.key ? h('p', { class: 'hlp' }, t('item.mac')) : '');

@@ -42,9 +42,6 @@ func (w *copyWatch) look(n int64, front func() bool) bool {
 func (a *app) lookCopy(w *copyWatch) {
 	st := &a.tools.item
 	a.lookEnter()
-	if !cardEsc && escSeen() {
-		a.itemDone()
-	}
 	if st.named.Load() || a.tools.craft.held.Load() { // what they hold is missed in another program at once
 		a.craftFrontNow(core.GameFocused())
 		a.planKeys(time.Now())
@@ -70,7 +67,6 @@ var (
 	lastEnter = func() (time.Time, bool) { return time.Time{}, false }
 	enterLead time.Duration
 	enterMods = func() bool { return false } // Ctrl or Shift is held: with them Enter answers a whisper, and no card gets that press
-	escSeen   = func() bool { return false } // Esc was pressed since the last question (cardEsc)
 )
 
 // lookEnter notes a press of Enter. One that opened the chat although a card or the plan has the plain key takes the keys off it:

@@ -51,17 +51,18 @@ function itemCard(c, old) {
   }
   if (it) out.push(...cardMods(it, goals));
   else if (c.why) out.push(el('p', 'crkn', el('b', '', t('craft.note_' + c.why) + '. '), t('craft.note_' + c.why + '_text')));
-  if (c.pick) {
-    // The key stands where it works: the chosen way has Enter, the other one the arrow to it. What both say lies in one place, so
-    // nothing jumps when the choice goes over.
-    const craft = c.picks.indexOf('craft'), at = c.picks.indexOf(c.pick), ways = el('div', 'crkz' + (c.picks.length < 2 ? ' eine' : at ? ' re' : '')), say = el('div', 'crkd');
+  if (c.pick) { // two full rows, the chosen one has Enter, the other one the arrow to it; each says itself what it does, so nothing jumps
+    const at = c.picks.indexOf(c.pick), ways = el('div', 'crkz');
     c.picks.forEach((p, i) => {
-      ways.append(el('div', (i ? 'rechts' : 'links') + (i === at ? ' an' : ''), icon(i === craft ? 'amboss' : 'muenzen'), el('span', '', t(i === craft ? 'card.craft' : 'card.trade')), c.keys && el('kbd', '', i === at ? 'Enter' : i ? '→' : '←')));
-      say.append(el('div', i === at ? 'an' : '', ...(i !== craft ? [el('p', '', x.offers ? t('card.offers') : it && x.league ? t('card.search', { what: cardSearch(it) }) + (it.lines.length ? ' ' + t('card.search_mods') : '') : t('card.open'))] : c.craft ? cardCraft(c.craft, old) : [el('p', '', t('card.no_goals'))])));
+      const craft = p === 'craft', click = craft && c.craft && !done && c.craft.err !== 'goals';
+      const says = click ? '' : !craft ? (x.offers ? t('card.offers') : it && x.league ? t('card.search', { what: cardSearch(it) }) : t('card.open')) : t(done ? 'card.done' : c.aims ? 'card.click' : 'card.no_goals');
+      const way = click ? cardCraft(c.craft, old) : [], other = way[0] && way[0].className === 'anders' && way.shift(); // in the row itself: saves a line
+      ways.append(el('div', i === at ? 'an' : '', el('div', 'crkt', icon(craft ? 'amboss' : 'muenzen'), el('b', '', t(craft ? 'card.craft' : 'card.trade')), other || says && el('span', '', says), c.keys && el('kbd', '', i === at ? 'Enter' : i ? '↓' : '↑')),
+        click && el('div', 'crkd', ...way)));
     });
-    out.push(ways, say);
+    out.push(ways);
   }
-  const again = c.pick === 'craft' && c.craft && !done && !c.craft.err && t('card.again', { key: t('item.copy_key') }), esc = c.keys && c.esc;
+  const again = c.pick && c.craft && !done && !c.craft.err && t('card.again', { key: t('item.copy_key') }), esc = c.keys;
   if (again || esc) out.push(el('div', 'crkf', again && el('span', '', again), esc && el('kbd', '', 'Esc'), esc && t('card.k_close')));
   return out;
 }
@@ -113,8 +114,6 @@ function craftOther(c, w) {
 // all goals are on. Everything else is in the plan, one Enter away.
 function cardCraft(c, old) {
   const title = (text, more) => el('div', 'crkj', el('b', '', text), more && el('b', '', more)), p = (text) => el('p', '', text);
-  if (c.done) return [p(t('card.done'))];
-  if (c.err === 'goals') return [p(t('card.no_goals'))];
   if (c.err) {
     const miss = c.err === 'hidden' ? c.goals.filter((g) => g.have === undefined).map((g) => craftText(g.text)).join(', ') : ''; // chosen for good there
     return [title(t('craft.e_' + c.err)), p(t('craft.e_' + c.err + '_text') + (miss ? ' ' + t('craft.e_hidden_take', { names: miss }) : ''))];

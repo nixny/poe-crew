@@ -57,7 +57,7 @@ func (a *app) heldKeys() []string {
 		return menuKeyNames
 	}
 	if a.tools.item.held.Load() {
-		return cardKeys()
+		return cardKeys
 	}
 	return nil
 }

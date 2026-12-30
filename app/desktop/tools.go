@@ -160,6 +160,8 @@ func (a *app) toolURL(tool string) string {
 	return "http://" + a.host + "/tools.html?w=" + tool + "#" + a.secret
 }
 
+var toolFront = focusWindow // a variable for the tests
+
 // openTool shows a tool's window, or brings it to the front; without a web view the browser shows it, like the
 // dashboard (showDashWindow).
 func (a *app) openTool(tool string) {
@@ -172,7 +174,7 @@ func (a *app) openTool(tool string) {
 	t.winMu.Lock()
 	defer t.winMu.Unlock()
 	if t.wins[tool] != nil {
-		focusWindow(kind)
+		toolFront(kind)
 		return
 	}
 	cmd, err := a.startChild(kind, url)

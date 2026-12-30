@@ -380,7 +380,7 @@ func placeCard(hwnd uintptr, page *edge.Chromium, w int) {
 	wa, y := mi.work, 0.0
 	for range 2 { // on a screen with another scale Windows tells the window so in between, and wndProc makes it another size
 		wide, x := min(w*int(curDPI)/96, int(wa.right-wa.left)), 0
-		x, y = cardPlace(int(pt.x), int(pt.y), int(wa.left), int(wa.top), int(wa.right), int(wa.bottom), wide)
+		x, y = cardPlace(int(pt.x), int(pt.y), int(wa.left), int(wa.top), int(wa.right), int(wa.bottom), int(mi.monitor.bottom-mi.monitor.top), wide)
 		pSetWindowPos.Call(hwnd, 0, uintptr(x), uintptr(wa.top), uintptr(wide), uintptr(wa.bottom-wa.top), swpNoZOrderNoAct)
 	}
 	page.Eval(fmt.Sprintf("cardAt(%.4f)", y))

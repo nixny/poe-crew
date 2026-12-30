@@ -152,7 +152,7 @@ func TestCopyShowsCard(t *testing.T) {
 	if item["free"] != [2]int{1, 2} || len(item["lines"].([]craftLine)) != 3 || c["price"].(*itemAnswer).How != "rare" {
 		t.Errorf("what is on it: %v", c)
 	}
-	if got := a.heldKeys(); !slices.Equal(got, cardKeys()) {
+	if got := a.heldKeys(); !slices.Equal(got, cardKeys) {
 		t.Fatalf("the card holds %v", got)
 	}
 	if a.tools.craft.item != nil {
@@ -195,7 +195,7 @@ func TestCopyShowsCard(t *testing.T) {
 	}
 }
 
-// ← → choose, and Crafting has the helper take the item: with nothing wanted on it Enter leads to the window, else to the
+// ↑ ↓ choose, and Crafting has the helper take the item: with nothing wanted on it Enter leads to the window, else to the
 // plan. Esc closes the card.
 func TestCardChooses(t *testing.T) {
 	a, copies := cardTest(t)
@@ -211,7 +211,7 @@ func TestCardChooses(t *testing.T) {
 	}
 	show()
 	for i, want := range []string{pickCraft, pickTrade, pickCraft} {
-		if !a.menuKey([]string{"right", "left", "right"}[i]) {
+		if !a.menuKey([]string{"down", "up", "up"}[i]) {
 			t.Fatal("choosing loses the keys")
 		}
 		if c := a.cardView(time.Now()); c["pick"] != want || c["craft"] == nil {
@@ -227,9 +227,20 @@ func TestCardChooses(t *testing.T) {
 
 	show()
 	aWindow(t, a, "craft") // it is open already
-	a.menuKey("right")
-	if a.menuKey("enter"); st.plan || a.keysHeld() {
+	opened, front := make(chan string, 1), toolFront
+	toolFront = func(kind string) { opened <- kind }
+	defer func() { toolFront = front }()
+	a.menuKey("down")
+	if a.menuKey("enter"); st.plan || a.keysHeld() || a.cardView(time.Now()) != nil {
 		t.Error("a plan without a goal")
+	}
+	select { // at once, with nothing in between (nixny, 30.12.: "einfach nur ein weiterer zwischenschritt")
+	case kind := <-opened:
+		if kind != toolKind+"craft" {
+			t.Errorf("%s is opened", kind)
+		}
+	case <-time.After(20 * time.Second):
+		t.Error("the window to choose the goals does not open")
 	}
 	setCraft(t, a, `{"goals":["FireResist5","ColdResist5"]}`)
 	aWindow(t, a, planKind)
@@ -248,9 +259,21 @@ func TestCardChooses(t *testing.T) {
 	}
 	copies(ringText)
 	a.copyNow()
-	if c := nextCard(t, a); st.plan || c["pick"] != pickTrade || !slices.Equal(a.heldKeys(), cardKeys()) {
+	if c := nextCard(t, a); st.plan || c["pick"] != pickTrade || !slices.Equal(a.heldKeys(), cardKeys) {
 		t.Errorf("another item: plan %v, %v", st.plan, c["pick"])
 	}
+	// Crafted long ago: Crafting says that it goes on with the goals from then.
+	a.itemDone()
+	st.mu.Lock()
+	with := st.with
+	st.with = time.Time{}
+	st.mu.Unlock()
+	if c := show(); c["pick"] != pickTrade || c["aims"] != true {
+		t.Errorf("goals from before: %v, %v", c["pick"], c["aims"])
+	}
+	st.mu.Lock()
+	st.with = with
+	st.mu.Unlock()
 	if st.item.Base.En != "Sekhema Sandals" {
 		t.Error("an item only looked at takes the place of the one that is crafted")
 	}
@@ -431,24 +454,6 @@ func TestCardNeverComesBack(t *testing.T) {
 		if a.itemKeys(time.Now().Add(later)); a.keysHeld() || a.cardView(time.Now()) != nil {
 			t.Fatalf("after %v a card is there again", later)
 		}
-	}
-}
-
-// Esc stays the game's where that is chosen: the card has the other keys only, and goes with a press the app sees.
-func TestCardLeavesEsc(t *testing.T) {
-	a, copies := cardTest(t)
-	seen := escSeen
-	t.Cleanup(func() { cardEsc, escSeen = true, seen })
-	cardEsc = false
-	copies(ringText)
-	a.copyNow()
-	if c := nextCard(t, a); c["esc"] != false || !slices.Equal(a.heldKeys(), []string{"left", "right", "enter"}) {
-		t.Errorf("Esc is taken: %v", a.heldKeys())
-	}
-	escSeen = func() bool { return true }
-	w := copyWatch{at: copyCount()}
-	if a.lookCopy(&w); a.keysHeld() || a.cardView(time.Now()) != nil {
-		t.Error("the game closes the inventory, and the card stays")
 	}
 }
 
@@ -686,16 +691,17 @@ func TestCardTry(t *testing.T) {
 // Beside the game's box about the item, on the side with more room, and never off the screen.
 func TestCardPlace(t *testing.T) {
 	for _, c := range []struct {
-		mx, my, left, top, right, bottom, w, x int
-		y                                      float64
+		mx, my, left, top, right, bottom, high, w, x int
+		y                                            float64
 	}{
-		{1500, 540, 0, 0, 1920, 1080, 418, 856, 0.5},     // the inventory: left of the box
-		{300, 270, 0, 0, 1920, 1080, 418, 526, 0.25},     // the stash: right of it
-		{1900, 0, 0, 0, 1920, 1080, 418, 1050, 0},        // at the edge the box has moved inwards, and the card with it
-		{-1000, 400, -1920, 0, 0, 1080, 418, -774, 0.37}, // a second screen on the left
-		{500, 2000, 0, 0, 1000, 1000, 900, 100, 1},       // too narrow for both: on the screen all the same
+		{1500, 540, 0, 0, 1920, 1080, 1080, 418, 856, 0.5},     // the inventory: left of the box
+		{300, 270, 0, 0, 1920, 1080, 1080, 418, 526, 0.25},     // the stash: right of it
+		{1900, 0, 0, 0, 1920, 1080, 1080, 418, 1050, 0},        // at the edge the box has moved inwards, and the card with it
+		{-1000, 400, -1920, 0, 0, 1080, 1080, 418, -774, 0.37}, // a second screen on the left
+		{1500, 540, 0, 0, 1920, 1040, 1080, 418, 856, 0.52},    // with the taskbar the game is as high as the screen all the same
+		{500, 2000, 0, 0, 1000, 1000, 1000, 900, 100, 1},       // too narrow for both: on the screen all the same
 	} {
-		x, y := cardPlace(c.mx, c.my, c.left, c.top, c.right, c.bottom, c.w)
+		x, y := cardPlace(c.mx, c.my, c.left, c.top, c.right, c.bottom, c.high, c.w)
 		if x != c.x || y < c.y-0.01 || y > c.y+0.01 {
 			t.Errorf("mouse at %d, %d: %d, %.2f, want %d, %.2f", c.mx, c.my, x, y, c.x, c.y)
 		}

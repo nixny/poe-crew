@@ -226,7 +226,6 @@ func init() {
 		shift, _, _ := pGetAsyncKeyState.Call(0x10)
 		return (ctrl|shift)&0x8000 != 0
 	}
-	escSeen = func() bool { r, _, _ := pGetAsyncKeyState.Call(0x1B); return r&0x8001 != 0 }
 	menuKeyDown = func(key string) bool {
 		i := slices.Index(menuKeyNames, key)
 		if i < 0 {

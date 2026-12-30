@@ -470,8 +470,8 @@ func goMacHotkey(id C.int) {
 func goMacCardWidth(word *C.char) C.int { return C.int(cardWidth(C.GoString(word))) }
 
 //export goMacCardPlace
-func goMacCardPlace(mx, my, left, top, right, bottom, w C.int, x *C.int, y *C.double) {
-	cx, cy := cardPlace(int(mx), int(my), int(left), int(top), int(right), int(bottom), int(w))
+func goMacCardPlace(mx, my, left, top, right, bottom, high, w C.int, x *C.int, y *C.double) {
+	cx, cy := cardPlace(int(mx), int(my), int(left), int(top), int(right), int(bottom), int(high), int(w))
 	*x, *y = C.int(cx), C.double(cy)
 }
 

@@ -31,7 +31,7 @@ extern int goMacMenuState(void);
 extern void goMacReopen(void);
 extern void goMacOnMain(void);
 extern int goMacCardWidth(char *word);
-extern void goMacCardPlace(int mx, int my, int left, int top, int right, int bottom, int w, int *x, double *y);
+extern void goMacCardPlace(int mx, int my, int left, int top, int right, int bottom, int high, int w, int *x, double *y);
 
 static NSString *nsstr(const char *s) { return s ? [NSString stringWithUTF8String:s] : @""; }
 
@@ -65,7 +65,7 @@ static void crewCardPlace(int w) {
 	NSRect va = sc.visibleFrame;
 	int x = 0;
 	double y = 0;
-	goMacCardPlace(m.x, NSMaxY(va) - m.y, NSMinX(va), 0, NSMaxX(va), va.size.height, w, &x, &y);
+	goMacCardPlace(m.x, NSMaxY(va) - m.y, NSMinX(va), 0, NSMaxX(va), va.size.height, sc.frame.size.height, w, &x, &y);
 	[crewWin setFrame:NSMakeRect(x, NSMinY(va), w, va.size.height) display:NO];
 	[(WKWebView *)crewWin.contentView evaluateJavaScript:[NSString stringWithFormat:@"cardAt(%.4f)", y] completionHandler:nil];
 }
