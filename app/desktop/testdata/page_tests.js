@@ -1157,9 +1157,9 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       box.window.crewKlick = { set() {}, play: (k) => heard.push(k) };
       let shut = 0;
       const at = (card) => box.sound({ card, shut, ui_sound: true });
-      for (const x of [rare, rare, { ...rare, pick: 'craft' }]) at(x);
+      for (const x of [{ ...rare, fresh: true }, rare, { ...rare, pick: 'craft' }]) at(x);
       shut++;
-      for (const x of [null, null, { ...rare, n: 4, craft: { ...c, done: true } }, null]) at(x);
+      for (const x of [null, null, { ...rare, n: 4, fresh: true, craft: { ...c, done: true } }, null, { ...rare, n: 4 }]) at(x);
       eq(heard.join(' '), 'main step back ok', 'heard like the menus, and silent when it goes by itself');
     },
     'builds: two pictures are asked for at a time, and what is opened last comes first': async () => {

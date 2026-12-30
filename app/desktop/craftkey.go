@@ -52,7 +52,7 @@ func (a *app) craftFrontNow(front, known bool) {
 	}
 	a.mu.Lock()
 	keys := a.hotkeysNow()
-	has := keys["item"] != "" || keys["craft"] != ""
+	has := keys["item"] != "" || keys["craft"] != "" || a.menu.Open && a.menu.Rest // that one has Esc only in the game (heldKeys)
 	a.mu.Unlock()
 	if has {
 		hotkeysChanged(a)

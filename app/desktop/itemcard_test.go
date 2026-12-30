@@ -843,7 +843,7 @@ func TestCardWithoutChoice(t *testing.T) {
 	}{
 		{itemCard{}, cardNote},
 		{itemCard{picks: []string{pickTrade}}, cardLook},
-		{itemCard{picks: []string{pickTrade, pickCraft}, crafts: true, try: true}, cardLook},
+		{itemCard{picks: []string{pickTrade, pickCraft}, crafts: true, demo: true}, cardLook},
 	} {
 		if x.card.hold(now); !x.card.there(now.Add(x.want-time.Millisecond)) || x.card.there(now.Add(x.want)) {
 			t.Errorf("%+v does not stay %v", x.card, x.want)
@@ -1108,5 +1108,147 @@ func TestCardHigh(t *testing.T) {
 	}
 	if a.itemDone(); a.cardHigh() != 0 {
 		t.Error("the card is gone, and its room is kept")
+	}
+}
+
+// What happens around a card that stays (review, 30.12.): nobody gets keys that were not asked for, and it is not lost.
+func TestCraftCardAround(t *testing.T) {
+	a, copies := cardTest(t)
+	st, craft := &a.tools.item, &a.tools.craft
+	again := func(text string) {
+		t.Helper()
+		time.Sleep(time.Millisecond)
+		copies(text)
+		st.mu.Lock()
+		st.lastAt = time.Time{}
+		st.mu.Unlock()
+		a.copyNow()
+	}
+	a.pressed(t, bootsText(t))
+	setCraft(t, a, `{"goals":["FireResist5","ColdResist5","LightningResist5"]}`)
+	fresh := func() map[string]any {
+		t.Helper()
+		a.itemDone()
+		a.menuOver()
+		again(bootsText(t))
+		return nextCard(t, a)
+	}
+	only := func(why string, want ...string) {
+		t.Helper()
+		a.planKeys(time.Now())
+		a.itemKeys(time.Now())
+		if got := a.heldKeys(); !slices.Equal(got, want) {
+			t.Errorf("%s: %v, want %v", why, got, want)
+		}
+	}
+	glance := func() { a.menu = overlayMenu{Open: true, Glance: true} }
+	late := time.Now().Add(cardNote + time.Second)
+
+	// The trade site comes to the front, and the overview beside the card gets no keys there.
+	a.itemDone()
+	glance()
+	again(ringText)
+	nextCard(t, a)
+	opened := opens(t)
+	a.menuKey("enter")
+	<-opened
+	only("the browser is opened", "esc")
+	keys := 0
+	hotkeysChanged = func(*app) { keys++ }
+	if a.craftFrontNow(false, true); keys != 1 || a.keysHeld() {
+		t.Errorf("another program has not all its keys: %d, %v", keys, a.heldKeys())
+	}
+	a.craftFrontNow(true, true)
+
+	// The price of an orb is read to its end, beside the plan or the card that had the keys before.
+	fresh()
+	glance()
+	a.menuMakesRoom()
+	st.clickAt.Store(time.Now().UnixNano())
+	only("a click into the game", "esc")
+	again(orbText)
+	nextCard(t, a)
+	if a.itemKeys(late); !a.menu.Rest {
+		t.Error("the overview gets keys nobody gave it")
+	}
+	only("the price is read", "esc")
+	if a.menuKey("esc"); !a.menu.Rest {
+		t.Error("the game had the keys, maybe for the chat, and now the overview has them")
+	}
+
+	// Esc in the game: what is only hidden, or under a price, is not closed by it.
+	fresh()
+	escSeen = func() bool { return true }
+	st.ownAt.Store(0)
+	w := copyWatch{at: copyCount()}
+	a.set.OverlayHidden = true
+	a.itemKeys(time.Now())
+	a.lookCopy(&w)
+	a.set.OverlayHidden = false
+	if a.itemKeys(time.Now()); !a.itemShown(time.Now()) {
+		t.Error("hidden, and Esc in the game closes it")
+	}
+	again(orbText)
+	nextCard(t, a)
+	w = copyWatch{at: copyCount()}
+	a.lookCopy(&w)
+	escSeen = func() bool { return false }
+	if c := a.cardView(time.Now()); c == nil || c["pick"] == "" || c["fresh"] != false {
+		t.Error("Esc closes the price, and with it the card under it")
+	}
+
+	// Copied again while the price of an orb is there: the last click's news are kept.
+	fresh()
+	again(orbText)
+	nextCard(t, a)
+	news := craft.news
+	again(bootsText(t))
+	if c := a.cardView(time.Now()); c == nil || c["keys"] != true || c["fresh"] != true || craft.news != news {
+		t.Errorf("copied again under a price: %v", c)
+	}
+
+	// One that came late gets its keys by copying again.
+	fresh()
+	st.card.quiet = true
+	only("late", "esc")
+	again(bootsText(t))
+	only("late, copied again", cardKeys...)
+
+	// Another program in front is seen at the next look, also with nothing but Esc held.
+	st.clickAt.Store(time.Now().UnixNano())
+	only("clicked", "esc")
+	core.GameFocused = func() (bool, bool) { return false, true }
+	w = copyWatch{at: copyCount()}
+	if a.lookCopy(&w); a.keysHeld() {
+		t.Error("Esc is missing in another program")
+	}
+	core.GameFocused = func() (bool, bool) { return craft.front.Load(), true }
+
+	// Another item is taken in the window: the card of the old one does not come back with it. Goals are no other item.
+	setCraft(t, a, `{"goals":["FireResist5","ColdResist5"]}`)
+	if !a.itemHas() {
+		t.Error("other goals take the card away")
+	}
+	setCraft(t, a, `{"base":"`+craft.item.Base.En+`","level":80}`)
+	if a.itemHas() {
+		t.Error("the card shows one item with the price of another")
+	}
+}
+
+// In the middle the plan would lie over a menu that has the keys.
+func TestPlanInTheMiddle(t *testing.T) {
+	a, _ := cardTest(t)
+	st := &a.tools.craft
+	a.pressed(t, bootsText(t))
+	setCraft(t, a, `{"goals":["FireResist5","ColdResist5"]}`)
+	for _, corner := range []string{"tr", "tc"} {
+		a.set.OverlayCorner = corner
+		a.menu = overlayMenu{}
+		aWindow(t, a, planKind)
+		a.planShow(false)
+		a.menu = overlayMenu{Open: true}
+		if a.planKeys(time.Now()); !st.plan || a.windowRuns(planKind) != (corner == "tr") {
+			t.Errorf("%s: open %v, seen %v", corner, st.plan, a.windowRuns(planKind))
+		}
 	}
 }

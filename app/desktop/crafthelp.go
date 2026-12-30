@@ -856,6 +856,7 @@ func (a *app) handleCraftSet(w http.ResponseWriter, r *http.Request) any {
 	if in.Text != "" || in.Base != "" {
 		a.craftFresh(f)
 	}
+	a.cardFollows()
 	plan, again := a.planNow(f.Base), in.Again || in.Demo || in.Text != "" || in.Base != ""
 	was := plan
 	money := func(to *float64, v *float64) bool {

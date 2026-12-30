@@ -79,8 +79,9 @@ You can close the app's window. The app keeps running in the notification area a
 | Shift+F6 | overview: gear, skills and passive tree of your build |
 | Ctrl+C over an item | copies it (the game does that), and the item card opens in the overlay: its worth, its modifiers and the way to trade or crafting |
 
-On the card ↑ ↓ choose "Trade" or "Crafting", Enter opens it, Esc closes the card. Only while it is there, these keys
-belong to it instead of the game. If it should not open when you copy, switch off "Item card when copying" in the app
+On the card ↑ ↓ choose "Trade" or "Crafting", Enter opens it, Esc closes the card. These keys belong to it for a
+moment, until you click into the game; copying the item again brings them back. While you craft it stays open until you
+press Esc or copy another item. If it should not open when you copy, switch off "Item card when copying" in the app
 under "Tools". If you would rather have the card on a key of its own, set one there under "Advanced"; it works only
 while the game is in front.
 

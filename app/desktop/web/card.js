@@ -40,7 +40,7 @@ function itemCard(c, old) {
   const x = c.price || {}, it = (c.craft || c).item, goals = (c.craft || {}).goals || [], out = [], n = x.stack || 1;
   const kind = it ? [it.name && it.kind, t('craft.rarity' + it.rarity), t('craft.level_short', { n: it.level }).replace(' ', '\u00a0')].filter(Boolean).join(' · ') : x.base || '';
   const name = it ? it.name || it.kind : x.name;
-  if (name) out.push(el('div', 'crkh', el('b', '', name + (n > 1 ? ' ×' + n.toLocaleString(langNow === 'de' ? 'de-DE' : 'en-US') : '')), kind && el('small', '', kind)));
+  if (name) out.push(el('div', 'crkh', el('b', it ? 'crr' + it.rarity : x.how === 'unique' ? 'crr3' : x.how === 'exchange' ? 'crw' : '', name + (n > 1 ? ' ×' + n.toLocaleString(langNow === 'de' ? 'de-DE' : 'en-US') : '')), kind && el('small', '', kind)));
   out.push(cardWorth(x, n));
 
   const done = !!(c.craft && c.craft.done), news = done ? ['gut', t('card.reached'), c.craft.spent > 0 ? t('craft.done_spent', { cost: craftMoney(c.craft.spent, c.craft.div, langNow).replace(/ (?=Ex$|Div$)/, '\u00a0') }) : ''] : c.craft && craftNews(c.craft);
@@ -63,7 +63,7 @@ function itemCard(c, old) {
     out.push(ways);
   }
   // While the game has the arrows and Enter it says how they come back; the next click ends with copying anyway.
-  const again = c.esc && !c.keys ? t('card.back', { key: t('item.copy_key') }) : c.pick && c.craft && !done && !c.craft.err && t('card.again', { key: t('item.copy_key') }), esc = c.esc;
+  const again = c.copies === false ? '' : c.esc && !c.keys ? t('card.back', { key: t('item.copy_key') }) : c.pick && c.craft && !done && !c.craft.err && t('card.again', { key: t('item.copy_key') }), esc = c.esc;
   if (again || esc) out.push(el('div', 'crkf', again && el('span', '', again), esc && el('kbd', '', 'Esc'), esc && t('card.k_close')));
   return out;
 }
@@ -93,9 +93,9 @@ function cardMods(it, goals) {
     const box = el('div', 'crkg', el('div', 'crkk', el('span', '', t(i ? 'card.suffixes' : 'card.prefixes')), places, !it.stuck && el('small', '', free ? t(it.rarity < 2 ? 'card.free_rare' : 'card.free', { n: free }) : t('card.full'))));
     for (const l of lines) {
       const rank = l.hidden ? '' : [l.fractured && t('card.fixed'), l.tier > 0 && t('craft.tier_best', { n: l.tier })].filter(Boolean).join(' · ');
-      box.append(el('div', l.goal ? 'da' : l.bad ? 'stoert' : '', l.goal ? icon('check') : l.bad ? icon('warn') : el('i', 'crp'), el('span', '', nice(l.text)), rank && el('small', '', rank)));
+      box.append(el('div', l.goal ? 'da' : l.bad ? 'stoert' : '', l.goal ? icon('check') : l.bad ? icon('warn') : el('i', 'crp'), l.bad ? el('span', '', nice(l.text)) : el('span', '', ...modNodes(nice(l.text), el)), rank && el('small', '', rank)));
     }
-    for (const g of miss) box.append(el('div', 'fehlt', el('i', 'cro'), el('span', '', nice(craftLeast(g.text))), g.tier > 0 && el('small', '', t(g.tier > 1 ? 'card.tier_least' : 'craft.tier_best', { n: g.tier }))));
+    for (const g of miss) box.append(el('div', 'fehlt', el('i', 'cro'), el('span', '', ...modNodes(nice(craftLeast(g.text)), el)), g.tier > 0 && el('small', '', t(g.tier > 1 ? 'card.tier_least' : 'craft.tier_best', { n: g.tier }))));
     out.push(box);
   }
   if (it.stuck) out.push(el('p', 'crkn', el('b', '', t('craft.e_stuck') + '. '), t('craft.e_stuck_text')));
@@ -114,7 +114,7 @@ function craftOther(c, w) {
 // cardCraft says what Crafting is about: the next click, how likely it works, what it can take, and what is left to pay until
 // all goals are on. Everything else is in the plan, one Enter away.
 function cardCraft(c, old) {
-  const title = (text, more) => el('div', 'crkj', el('b', '', text), more && el('b', '', more)), p = (text) => el('p', '', text);
+  const title = (text, more, cls) => el('div', 'crkj', el('b', cls || '', text), more && el('b', '', more)), p = (text) => el('p', '', text);
   if (c.err) {
     const miss = c.err === 'hidden' ? c.goals.filter((g) => g.have === undefined).map((g) => craftText(g.text)).join(', ') : ''; // chosen for good there
     return [title(t('craft.e_' + c.err)), p(t('craft.e_' + c.err + '_text') + (miss ? ' ' + t('craft.e_hidden_take', { names: miss }) : ''))];
@@ -125,7 +125,7 @@ function cardCraft(c, old) {
   const warn = (text) => out.push(el('p', 'warnt', icon('warn'), el('span', '', text)));
   const other = !old && craftOther(c, w);
   if (other) out.push(el('small', 'anders', t('craft.k_other')));
-  out.push(title(craftStepName(s), craftMoney(s.price, x.div, langNow)));
+  out.push(title(craftStepName(s), craftMoney(s.price, x.div, langNow), s.do === 'new' ? 'crr0' : 'crw'));
   if (x.limit > 0 && x.spent + s.price > x.limit) warn(t('craft.over') + '. ' + craftTooMuch(s.price, x.spent, x.limit, cost, x.div, langNow)); // to be read before the click
   if (s.do !== 'new' && s.names.length > 1) say.push(t('craft.omens', { names: s.names.slice(1).join(t('craft.and')) }) + '.');
   if (s.do === 'new') say.push(t('craft.k_white', { n: c.item.level }), craftNewNote(w));
@@ -146,7 +146,7 @@ function cardCraft(c, old) {
 
 const W = 386, GAP = 16; // as wide as the overlay's menus, and that far from the screen's edges
 const ROOM = 260; // what the crew's cards need of the column: a card that leaves less stands beside it
-const P = { n: 0, was: '', seen: '', known: false, high: 0, aside: false };
+const P = { item: '', was: '', seen: '', known: false, high: 0, aside: false };
 
 function draw(d) {
   const c = d.card, box = document.getElementById('karte');
@@ -164,6 +164,9 @@ function draw(d) {
   const now = JSON.stringify([c, d.size, d.opacity, d.corner, d.menu, langNow]);
   if (now === P.was) return;
   P.was = now;
+  const item = c.craft && c.craft.item ? c.craft.item.base : 'n' + c.n;
+  if (item !== P.item) P.aside = false; // another one: its place is looked for anew
+  P.item = item;
   const next = el('section', '', ...itemCard(c, old));
   next.id = 'karte';
   next.style.opacity = String((d.opacity || 100) / 100);
@@ -173,19 +176,21 @@ function draw(d) {
 }
 
 // place puts the card where the overlay is (nixny, 30.12.): at its corner, or in the column beside that while a menu is open
-// there, and where it is so high that the crew's cards would have no room; then it stays there until it goes. Below 100 % it
+// there, and where it is so high that the crew's cards would have no room; then it stays there until it goes. A screen too narrow
+// for that column makes it smaller, or keeps it at the corner. Below 100 % it
 // is only narrower, down to 280 px, for it is there to be read; a screen that is too low makes it smaller.
 function place(box) {
   const { size = 100, corner = 'tr', menu } = P.d, h = window.innerHeight, zoom = Math.max(100, size) / 100;
   const w = Math.round(Math.max(280, W * Math.min(100, size) / 100)), column = 420 * Math.max(72, size) / 100 + 16; // itemcard.go cardLeast
   box.style.width = w + 'px';
   box.style.zoom = String(zoom);
-  const z = zoom * Math.min(1, (h - 2 * GAP) / Math.max(box.offsetHeight * zoom, 1));
+  let z = zoom * Math.min(1, (h - 2 * GAP) / Math.max(box.offsetHeight * zoom, 1));
+  P.aside = P.aside || box.offsetHeight * z > h - 2 * GAP - ROOM * size / 100;
+  const side = corner[1], next = (side === 'c' ? (window.innerWidth + W * size / 100) / 2 : column) + GAP; // where the column beside it begins
+  const fits = Math.min(z, (window.innerWidth - GAP - next) / w), least = .7 * Math.min(z, 1), aside = (P.aside || !!menu) && (fits >= least || !!menu);
+  if (aside) z = Math.max(fits, least);
   box.style.zoom = String(z);
-  const high = box.offsetHeight * z;
-  P.aside = P.aside || high > h - 2 * GAP - ROOM * size / 100;
-  const aside = P.aside || !!menu, side = corner[1];
-  const edge = side === 'c' ? (window.innerWidth - w * z) / 2 : GAP, x = Math.min(edge + (aside ? column : 0), window.innerWidth - w * z - GAP);
+  const high = box.offsetHeight * z, x = aside ? Math.min(next, window.innerWidth - GAP - w * z) : side === 'c' ? (window.innerWidth - w * z) / 2 : GAP;
   box.style[side === 'r' ? 'right' : 'left'] = x / z + 'px';
   box.style[corner[0] === 'b' ? 'bottom' : 'top'] = GAP / z + 'px';
   P.high = aside ? 0 : Math.ceil(high) + 8;
@@ -200,9 +205,8 @@ window.addEventListener('resize', () => { // the window comes to its size
 function cardSound(d) {
   const c = d.card, k = window.crewKlick, was = P.card, done = !!(c && c.craft && c.craft.done);
   if (k) k.set({ sound: !!d.ui_sound, haptic: false, volume: (d.volume || 80) / 100, own: (d.ui_volume || 70) / 100 });
-  const kind = c && c.n !== P.n ? (done && !P.done ? 'ok' : 'main') : c && was && c.pick !== was.pick ? 'step' : !c && was && d.shut !== P.shut ? 'back' : '';
+  const kind = c && c.fresh ? (done && !P.done ? 'ok' : 'main') : c && was && c.pick !== was.pick ? 'step' : !c && was && d.shut !== P.shut ? 'back' : '';
   P.card = c;
-  if (c) P.n = c.n;
   P.done = done;
   P.shut = d.shut;
   if (k && kind) k.play(kind);

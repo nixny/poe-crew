@@ -43,10 +43,10 @@ func (w *copyWatch) look(n int64, front func() bool) bool {
 func (a *app) lookCopy(w *copyWatch) {
 	st := &a.tools.item
 	a.lookEnter()
-	if escSeen() && a.escWasGames() { // what was copied is closed, and its card would only come late
-		a.itemDone()
+	if escSeen() && a.escWasGames() {
+		a.itemLate()
 	}
-	if st.named.Load() || a.tools.craft.held.Load() { // what they hold is missed in another program at once
+	if c := &a.tools.craft; st.named.Load() || st.esc.Load() || c.held.Load() || c.esc.Load() { // what they hold is missed in another program at once
 		a.craftFrontNow(core.GameFocused())
 		a.planKeys(time.Now())
 		a.itemKeys(time.Now())

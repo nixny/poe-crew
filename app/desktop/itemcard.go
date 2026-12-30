@@ -61,17 +61,20 @@ type itemCard struct {
 	pick   string       // the chosen one
 	crafts bool         // the crafting helper is at it: its next click is on the card
 	try    bool         // the example from the settings: there without the game
+	demo   bool         // that example, also once the game is in front: it goes by itself
 	quiet  bool         // it has no keys
 	chat   bool         // Enter was pressed since asked: the chat is open, and it needs the next one; or the game was clicked
 	asked  time.Time    // copied, or the key pressed; also the last press that was Crew's own (mine)
 	due    bool         // on its way to its page
 	from   time.Time    // since when it can have the keys
 	until  time.Time    // how long it is there, or while it is due how long it is waited for; one that stays has its keys so long
+	told   bool         // its page has it: a window made again shows it without a sound
+	over   bool         // one was there before it: until its page has it the crew's cards stay where they are
 	off    bool         // one that stays is hidden: the game is not in front, or the overlay is off
 }
 
-// stays: it does not go by itself. The example does: it has the keys everywhere.
-func (c *itemCard) stays() bool { return c.crafts && !c.try && len(c.picks) > 0 }
+// stays: it does not go by itself. The example does.
+func (c *itemCard) stays() bool { return c.crafts && !c.demo && len(c.picks) > 0 }
 
 func (c *itemCard) there(now time.Time) bool {
 	return !c.due && !c.off && !c.until.IsZero() && (c.stays() || now.Before(c.until))
@@ -148,6 +151,7 @@ func (a *app) cardPut(card itemCard, n int64) {
 	if st.card.stays() && !st.card.due {
 		st.under = st.card
 	}
+	card.over = st.card.there(now)
 	if len(card.picks) > 0 {
 		st.under = itemCard{}
 	}
@@ -198,7 +202,7 @@ func (a *app) itemKeys(now time.Time) {
 	case card.until.IsZero():
 	case card.due || !card.stays():
 		if !now.Before(card.until) || !card.due && !free {
-			back = !card.chat && free // read to its end: a menu that rests beside it goes on
+			back = !card.chat // read to its end: a menu that rests beside it goes on
 			*card, gone = st.under, true
 			card.chat, st.under = true, itemCard{}
 		}
@@ -220,14 +224,14 @@ func (a *app) itemKeys(now time.Time) {
 	named := card.there(now) && !card.quiet && !card.chat && !choosing && now.Before(card.until)
 	esc := named || card.there(now) && card.stays() && !menu && !choosing
 	on := named && !wait && !now.Before(card.from)
-	news, changed, two := st.named.Swap(named) != named, st.held.Swap(on) != on, len(card.picks) > 1
+	news, changed, two, was := st.named.Swap(named) != named, st.held.Swap(on) != on, len(card.picks) > 1, st.esc.Swap(esc)
 	changed = st.choice.Swap(two) != two || changed
-	changed = st.esc.Swap(esc) != esc || changed
+	changed = was != esc || changed
 	st.mu.Unlock()
 	if back {
-		a.menuRest(false)
+		a.menuGoesOn()
 	}
-	if gone || news {
+	if gone || news || was != esc {
 		a.bump()
 	}
 	if changed || news {
@@ -249,11 +253,56 @@ func (a *app) itemDone() {
 	}
 }
 
-// cardShut is itemDone for a key of the player's: that is heard.
+// itemLate: Esc went to the game, so what was copied is closed and its card would only come late, or the price of an orb has been
+// read. The card of the item that is crafted stays: it is hidden, or under that price.
+func (a *app) itemLate() {
+	st := &a.tools.item
+	st.mu.Lock()
+	st.seq.Add(1)
+	if st.card.stays() && !st.card.due {
+		st.card.n = st.seq.Load()
+		st.mu.Unlock()
+		return
+	}
+	was := !st.card.until.IsZero()
+	st.card, st.under = st.under, itemCard{}
+	st.card.chat = true
+	st.mu.Unlock()
+	a.itemKeys(time.Now())
+	if was {
+		a.bump()
+	}
+}
+
+// cardShut is itemDone for a key of the player's: that is heard. A menu that rests beside it goes on, unless the game had the
+// keys already: then the chat may be open.
 func (a *app) cardShut() {
-	a.tools.item.shut.Add(1)
-	a.itemDone()
-	a.menuRest(false)
+	st := &a.tools.item
+	st.mu.Lock()
+	chat := st.card.chat
+	st.mu.Unlock()
+	st.shut.Add(1)
+	if a.itemDone(); !chat {
+		a.menuGoesOn()
+	}
+}
+
+// cardFollows takes the card of an item away when another one was taken in the window: it shows what the helper is at.
+func (a *app) cardFollows() {
+	c, st := &a.tools.craft, &a.tools.item
+	c.mu.Lock()
+	text := c.text
+	c.mu.Unlock()
+	st.mu.Lock()
+	card := &st.card
+	if st.under.stays() {
+		card = &st.under
+	}
+	other := card.stays() && card.x != nil && card.x.text != text
+	st.mu.Unlock()
+	if other {
+		a.itemDone()
+	}
 }
 
 // itemShown: the card is there.
@@ -262,6 +311,14 @@ func (a *app) itemShown(now time.Time) bool {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	return st.card.there(now)
+}
+
+// itemHas: there is a card, also one that is hidden.
+func (a *app) itemHas() bool {
+	st := &a.tools.item
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return !st.card.due && !st.card.until.IsZero()
 }
 
 // cardPick chooses a way on. Crafting lets the helper look at the item: only then, so what is only looked at takes nothing
@@ -325,8 +382,9 @@ func (a *app) cardOpen(card itemCard) {
 		return
 	}
 	if card.pick == pickTrade {
-		if a.cardLeave(); !card.stays() {
-			a.cardShut()
+		if a.cardLeave(); !card.stays() { // without cardShut: the browser comes to the front, and a menu beside it gets no keys
+			a.tools.item.shut.Add(1)
+			a.itemDone()
 		}
 		go openBrowser(card.x.trade())
 		return
@@ -360,8 +418,12 @@ func (a *app) cardBack(text string, now time.Time) bool {
 	st := &a.tools.item
 	st.mu.Lock()
 	card := &st.card
+	if st.under.stays() && st.under.x.text == text { // from under the price of an orb
+		*card, st.under = st.under, itemCard{}
+	}
 	ok := card.there(now) && card.stays() && card.x.text == text
 	if ok {
+		card.quiet, card.told = false, false
 		card.n = st.seq.Load() // it answers this copy
 		card.mine(now)
 		card.hold(now)
@@ -383,10 +445,14 @@ func (a *app) cardKey(pick string) {
 	}
 	defer st.busy.Store(false)
 	a.menuMakesRoom()
+	now, n := time.Now(), copyCount()
+	if pick == pickCraft && st.copied.Load() == n && a.tools.craft.esc.Load() && !a.tools.craft.held.Load() { // the plan has given its keys back
+		a.planMine(now)
+		return
+	}
 	if a.planShut() && pick == pickCraft { // asked for its card the plan makes way for it
 		return
 	}
-	now, n := time.Now(), copyCount()
 	st.mu.Lock()
 	card := st.card
 	st.mu.Unlock()
@@ -424,7 +490,7 @@ func (a *app) cardTry() {
 	a.craftAsk()
 	x := a.checkText(text)
 	a.awaitCard()
-	a.cardPut(itemCard{n: n, x: x, f: f, crafts: true, try: true, due: true, asked: time.Now()}, n)
+	a.cardPut(itemCard{n: n, x: x, f: f, crafts: true, try: true, demo: true, due: true, asked: time.Now()}, n)
 }
 
 // ── The page ──
@@ -442,11 +508,12 @@ func (a *app) cardView(now time.Time) map[string]any {
 	a.itemKeys(now)
 	st.mu.Lock()
 	card, named, esc := st.card, st.named.Load(), st.esc.Load()
+	st.card.told = st.card.told || card.there(now)
 	st.mu.Unlock()
 	if !card.there(now) {
 		return nil
 	}
-	out := map[string]any{"n": card.n, "price": card.x.in(a.itemLang()), "picks": card.picks, "pick": card.pick, "keys": named, "esc": esc, "why": card.why}
+	out := map[string]any{"n": card.n, "price": card.x.in(a.itemLang()), "picks": card.picks, "pick": card.pick, "keys": named, "esc": esc, "why": card.why, "fresh": !card.told, "copies": a.copyCards()}
 	switch {
 	case card.crafts:
 		out["craft"] = a.craftView(false)
@@ -491,10 +558,13 @@ func (a *app) handleItemCard(w http.ResponseWriter, r *http.Request) any {
 
 // cardHigh is how much of the overlay's column the card takes, in the page's pixels: the crew's cards stand beside that.
 func (a *app) cardHigh() int64 {
-	if !a.itemShown(time.Now()) {
+	st := &a.tools.item
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if !st.card.there(time.Now()) && !(st.card.due && st.card.over) {
 		return 0
 	}
-	return a.tools.item.high.Load()
+	return st.high.Load()
 }
 
 // ── The window ──
@@ -555,7 +625,7 @@ func (a *app) cardEnded(cmd *exec.Cmd, began time.Time, err error) {
 	}
 	none := t.wins[cardKind] == nil && !t.cardAnew
 	t.winMu.Unlock()
-	if none && a.itemShown(time.Now()) { // one that is still on its way waits for the next window
+	if none && a.itemHas() { // one that is still on its way waits for the next window
 		a.itemDone()
 	}
 }
@@ -578,7 +648,7 @@ func (a *app) overlayAnew() {
 	t.cardAnew = false
 	none := t.wins[cardKind] == nil
 	t.winMu.Unlock()
-	if none && a.itemShown(time.Now()) { // it did not start: nobody sees the card
+	if none && a.itemHas() { // it did not start: nobody sees the card
 		a.itemDone()
 	}
 }

@@ -354,6 +354,8 @@ var (
 
 type overlayMenu struct {
 	Open   bool           `json:"open"`
+	lent   bool           // and it had them until then
+	Alone  bool           `json:"alone,omitempty"`  // set for the page: nothing beside it has Esc
 	Rest   bool           `json:"rest,omitempty"`   // the glance is only seen: the card or the plan beside it has the keys (menuMakesRoom)
 	Glance bool           `json:"glance,omitempty"` // the glance, not the settings
 	Row    int            `json:"row"`
@@ -400,14 +402,17 @@ func (a *app) menuMakesRoom() {
 	glance := a.menu.Open && a.menu.Glance
 	a.mu.Unlock()
 	if glance {
-		a.menuRest(true)
+		lent := a.menuRest(true)
+		a.mu.Lock()
+		a.menu.lent = lent
+		a.mu.Unlock()
 	} else {
 		a.menuOver()
 	}
 }
 
 // menuRest takes the keys off an open glance or gives them back.
-func (a *app) menuRest(rest bool) {
+func (a *app) menuRest(rest bool) bool {
 	a.mu.Lock()
 	news := a.menu.Open && a.menu.Rest != rest
 	if news {
@@ -417,6 +422,18 @@ func (a *app) menuRest(rest bool) {
 	if news {
 		a.bump()
 		hotkeysChanged(a)
+	}
+	return news
+}
+
+// menuGoesOn: what took the glance's keys is closed. It gets them back, unless something else beside it is still there, or it had
+// none before: then the player is at the game.
+func (a *app) menuGoesOn() {
+	a.mu.Lock()
+	lent := a.menu.lent
+	a.mu.Unlock()
+	if lent && a.tools.craft.front.Load() && !a.craftStays() {
+		a.menuRest(false)
 	}
 }
 
@@ -1032,6 +1049,7 @@ func (a *app) handleOverlayEvents(w http.ResponseWriter, r *http.Request) any {
 		a.menuOver()
 		menu = overlayMenu{}
 	}
+	menu.Alone = !a.tools.item.esc.Load() && !a.tools.craft.esc.Load()
 	return map[string]any{"events": events, "last": after, "seen": seen, "lang": lang, "corner": corner, "size": size,
 		"opacity": opacity, "volume": volume, "muted": muted, "ui_sound": clicks, "ui_volume": clickVol, "hidden": hidden, "menu": menu, "keys": keys,
 		"copies": a.copyCards(), "card": a.cardHigh(), "net": a.overlayNet(time.Now())}

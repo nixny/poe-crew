@@ -5,3 +5,6 @@
 /* Farben der Eigenschaften: die des Spiels, für den dunklen Grund aufgehellt. Das Wort steht immer dabei, die Farbe hilft nur beim Finden. */
 .m-num{font-weight:600;color:var(--fg)}
 .m-fire{color:#FF9166}.m-cold{color:#7CC8FF}.m-light{color:#FFE36E}.m-chaos{color:#EE86DC}.m-phys{color:#EBD6B4}.m-life{color:#FF8FA0}.m-mana{color:#94A9FF}.m-es{color:#9BE3E6}
+/* Was vom Gegenstand kommt, trägt die Farben des Spiels, für den dunklen Grund aufgehellt (nixny, 30.12.): der Name nach seiner Seltenheit, Währung, Essenzen und
+   Omen im Ton ihrer Schrift. Rahmen, Knöpfe und Auswahl bleiben die der Erweiterungen. */
+:root .crr0{color:#E4E4E4}:root .crr1{color:#A3AAFF}:root .crr2{color:#FFEE6B}:root .crr3{color:#F0A060}:root .crw{color:#EBD9A8}

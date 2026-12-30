@@ -2340,10 +2340,11 @@
   "tools.item_noover": "Zeigt, was ein kopierter Gegenstand wert ist und was drauf ist. Schalte dafür unter „Overlay & Töne“ das Overlay ein und zeige es an.",
   "tools.craft_noover": "Sagt dir für einen Gegenstand den besten Weg zu den Eigenschaften, die du willst, mit Kosten und Chancen. Für die Karte im Spiel schalte unter „Overlay & Töne“ das Overlay ein und zeige es an.",
   "card.white": "Kein fester Preis: Art und Stufe entscheiden.",
-  "card.search_level": "ab Stufe {n}",
+  "card.search_level": "ab Stufe {n}",
   "card.tries": "Schon {n} Versuche ohne Treffer.",
   "card.back": "{key} holt ↑ ↓ und Enter zurück",
   "card.free_rare": "{n} frei, wenn selten",
   "craft.g_back": "{key} holt die Tasten zurück",
-  "overlay.menu.rest": "{key} holt die Tasten zurück · Esc schließt"
+  "overlay.menu.rest": "{key} holt die Tasten zurück · Esc schließt",
+  "overlay.menu.rest_card": "{key} holt die Tasten zurück"
 }

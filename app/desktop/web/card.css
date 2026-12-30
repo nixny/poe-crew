@@ -32,3 +32,5 @@
 .crkd .warnt{display:flex;gap:8px;color:#F7C767}.crkd .warnt .i{margin-top:1px}
 .crkf{display:flex;justify-content:flex-end;align-items:center;gap:6px;margin-top:8px;font-size:var(--t-xs);color:#C9BEE6}.crkf span{margin-right:auto}
 @container crk (max-width:290px){.crkt span,.crkt .anders{order:1}.crkt span{flex-basis:100%}.crkj{flex-wrap:wrap;gap:0 12px}}
+/* Zahlen in Eigenschaften nicht fett: Das bleibt den Zielen, die noch fehlen (Design, 30.12.). */
+.crkg .m-num{font-weight:inherit}.crkt span{hyphens:manual}

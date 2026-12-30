@@ -27,14 +27,18 @@ func overlayKind(kind string) bool { return kind == "overlay" || kind == planKin
 func (a *app) planKeys(now time.Time) {
 	a.mu.Lock()
 	on, menu := a.set.Overlay && !a.set.OverlayHidden, a.menu.Open && !a.menu.Rest
+	corner, _, _, _ := a.set.OverlayLook()
 	choosing := a.keysFree // a new key is being chosen in the app: it has to get them all
 	a.mu.Unlock()
+	if corner[1] == 'c' && (menu || a.itemShown(now)) { // it would lie over them there
+		on = false
+	}
 	st, click := &a.tools.craft, a.tools.item.clickAt.Load()
 	st.mu.Lock()
 	if st.front.Load() {
 		st.try = false // from here on as in the game
 	}
-	if st.try && now.Sub(st.at) >= planTry { // an example nobody goes through is not left lying
+	if (st.try || st.demo != nil) && now.Sub(st.at) >= planTry { // an example nobody goes through is not left lying
 		st.plan, st.try = false, false
 	}
 	seen := st.plan && on && (st.front.Load() || st.try)
@@ -105,6 +109,13 @@ func (a *app) keysHeld() bool { return len(a.heldKeys()) > 0 }
 // planShow opens the plan; try: without the game, for the example.
 func (a *app) planShow(try bool) {
 	st, now := &a.tools.craft, time.Now()
+	a.mu.Lock()
+	corner, _, _, _ := a.set.OverlayLook()
+	under := corner[1] == 'c' && a.menu.Open && a.menu.Rest
+	a.mu.Unlock()
+	if under { // in the middle the plan lies over the glance
+		a.menuOver()
+	}
 	st.mu.Lock()
 	st.plan, st.shown, st.try, st.chat, st.at, st.row, st.rows = true, false, try, false, now, 0, 0
 	st.mu.Unlock()
@@ -127,6 +138,7 @@ func (a *app) planShut() bool {
 // planMenuKey is a key while the plan has them. It returns whether it keeps them.
 func (a *app) planMenuKey(key string) bool {
 	st := &a.tools.craft
+	had := st.held.Load()
 	st.mu.Lock()
 	st.at = time.Now()
 	if key != "esc" && !st.shown { // its window takes a moment to start: nobody sees yet what a key would do
@@ -160,8 +172,8 @@ func (a *app) planMenuKey(key string) bool {
 		}
 	}
 	a.planKeys(time.Now())
-	if key == "esc" {
-		a.menuRest(false)
+	if key == "esc" && had {
+		a.menuGoesOn()
 	}
 	a.bump()
 	return st.held.Load()

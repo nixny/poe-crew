@@ -509,6 +509,7 @@ func (a *app) handleItemCraft(w http.ResponseWriter, r *http.Request) any {
 		return map[string]string{"error": "craft." + craftError(err)}
 	}
 	a.craftTake(f, text, nil)
+	a.cardFollows()
 	a.craftFresh(f)
 	a.tools.craft.mu.Lock()
 	a.tools.craft.with = time.Now()

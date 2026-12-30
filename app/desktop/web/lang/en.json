@@ -2340,10 +2340,11 @@
   "tools.item_noover": "Shows what a copied item is worth and what it rolled. For that switch the overlay on and show it, under “Overlay & sounds”.",
   "tools.craft_noover": "Tells you the best way to the modifiers you want on an item, with costs and chances. For the card in the game switch the overlay on and show it, under “Overlay & sounds”.",
   "card.white": "No fixed price: its kind and level decide.",
-  "card.search_level": "level {n} and up",
+  "card.search_level": "level {n} and up",
   "card.tries": "{n} tries without a hit so far.",
   "card.back": "{key} brings ↑ ↓ and Enter back",
   "card.free_rare": "{n} free once rare",
   "craft.g_back": "{key} brings the keys back",
-  "overlay.menu.rest": "{key} brings the keys back · Esc closes"
+  "overlay.menu.rest": "{key} brings the keys back · Esc closes",
+  "overlay.menu.rest_card": "{key} brings the keys back"
 }

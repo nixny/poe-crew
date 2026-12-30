@@ -59,7 +59,8 @@ const partName = (name) => name.replace(/^Act (\d+)(?= - |$)/, (all, act) => t('
 // It returns the parts as [text, class, is a number]; a part without a class is plain.
 const MODS = [['fire', /\b(fire|feuer)/i], ['cold', /\b(cold|kälte)/i], ['light', /\b(lightning|blitz)/i], ['chaos', /\bchaos/i], ['phys', /\b(physical|physisch|bleed|blut)/i],
   ['es', /\b(energy shield|energieschild)/i], ['mana', /\bmana/i], ['life', /\b(life|leben)/i]];
-const MOD_WORDS = /([+\-−]?\d[\d.,]*\d%?|[+\-−]?\d%?)|\b(energy shield|energieschild\S*|(?:fire|cold|lightning|chaos|physical|life|mana|feuer|kälte|blitz|leben|physisch)[a-zäöüß]*(?: (?:damage|resistances?|regeneration|recovery|schaden[a-zäöüß]*))?)/gi;
+const MOD_WORDS = /([+\-−]?\d[\d.,]*\d(?:[ \u00a0]?%)?|[+\-−]?\d(?:[ \u00a0]?%)?)|\b(energy shield|energieschild\S*|(?:fire|cold|lightning|chaos|physical|life|mana|feuer|kälte|blitz|leben|physisch)[a-zäöüß]*(?: (?:damage|resistances?|regeneration|recovery|schaden[a-zäöüß]*))?)/gi;
+const modNodes = (line, make) => modParts(line).map(([text, cls, num]) => (cls ? make(num ? 'b' : 'span', cls, text) : text));
 function modParts(line) {
   const kinds = MODS.filter(([, re]) => re.test(line)).map(([k]) => k), out = [];
   let at = 0;
