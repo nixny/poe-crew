@@ -4,14 +4,21 @@
 
 // Estimated figures have two digits: 194 would sound more exact than it is.
 const twoDigits = (n) => { if (n < 10) return Math.round(n * 10) / 10; const k = 10 ** (Math.floor(Math.log10(n)) - 1); return Math.round(n / k) * k; };
-// craftMoney writes a price, craftAbout an estimate; div: what a divine orb is worth in exalted orbs.
+// craftMoney writes a price; div: what a divine orb is worth in exalted orbs.
 const craftMoney = (ex, div, lang) => (ex <= 0 ? '0 Ex' : ex < 1 ? t('craft.under_one') : worthOf(ex, { div }, lang));
-const craftAbout = (ex, div, lang) => craftMoney(div > 0 && ex >= div ? twoDigits(ex / div) * div : ex < 1 ? ex : twoDigits(ex), div, lang);
-// craftColumn writes estimates that stand below each other in one unit, the one that suits the first of them.
+// craftColumn writes amounts that belong together in one unit, the one that suits the first of them; below a tenth of a
+// divine orb it stays with exalted orbs. exact: what was set or spent, not an estimate.
 const craftColumn = (first, div, lang) => {
-  const by = div > 0 && first >= 2 * div ? div : 1, unit = by > 1 ? ' Div' : ' Ex';
-  return (ex) => (by === 1 && ex > 0 && ex < 1 ? t('craft.under_one') : twoDigits(ex / by).toLocaleString(lang === 'de' ? 'de-DE' : 'en-US', { maximumFractionDigits: by > 1 || ex < 10 ? 1 : 0 }) + unit);
+  const inDiv = div > 0 && first >= 2 * div;
+  return (ex, exact) => {
+    if (ex <= 0) return '0\u00a0Ex'; // the unit stays beside its number at the end of a line
+    if (ex < 1) return t('craft.under_one');
+    const big = inDiv && ex >= div / 10, n = big ? ex / div : ex, digits = n >= 10 ? 0 : big && n < 1 ? 2 : 1;
+    return (exact ? n : n < 1 ? Math.round(n * 100) / 100 : twoDigits(n)).toLocaleString(lang === 'de' ? 'de-DE' : 'en-US', { maximumFractionDigits: exact && big ? 2 : digits }) + (big ? '\u00a0Div' : '\u00a0Ex');
+  };
 };
+// craftOf: "60 of 200 Ex", the unit only once where both have the same.
+const craftOf = (a, b) => { const unit = (s) => /[\s\u00a0](Ex|Div)$/.exec(s)[1]; return t('craft.of_limit', { n: unit(a) === unit(b) || a[0] === '0' && !/[1-9]/.test(a) ? a.slice(0, -unit(a).length - 1) : a, of: b }); };
 const craftCount = (n, lang) => twoDigits(n).toLocaleString(lang === 'de' ? 'de-DE' : 'en-US', { maximumFractionDigits: n < 10 ? 1 : 0 });
 // craftOdds writes a chance as "7 of 100", the way people count tries.
 const craftOdds = (p) => (p > 0 && p < 0.01 ? t('craft.odds_rare') : t('craft.odds', { n: Math.min(p < 1 ? 99 : 100, Math.round(p * 100)) }));

@@ -86,7 +86,7 @@ function craftCard(c) {
     for (const x of c.ways) {
       const r = el('div', x === w ? 'on' : ''), what = el('span', '', t('craft.way_' + x.kind));
       const count = el('small', '', craftCount(x.steps, lang));
-      count.append(el('i', '', ' ' + t('craft.clicks')));
+      count.append(el('i', '', ' ' + t('craft.clicks_unit')));
       if (x.works < 0.995) what.append(el('em', '', t('craft.hit', { odds: craftOdds(x.works) })));
       r.append(what, el('b', '', cost(x.mean[1])), count);
       ways.append(r);
@@ -98,10 +98,10 @@ function craftCard(c) {
       i.style.width = Math.min(100, c.spent / c.limit * 100) + '%';
       bar.append(i);
       if (over) { const say = el('b', ''); say.append(icon('warn'), t('craft.over')); line.append(say); }
-      line.append(el('span', '', t('craft.spent')), bar, el('span', '', t('craft.of_limit', { n: money(c.spent), of: money(c.limit) })));
+      line.append(el('span', '', t('craft.spent')), bar, el('span', '', craftOf(cost(c.spent, true), cost(c.limit, true))));
       out.push(line);
       if (!over && w.within !== undefined) out.push(el('p', 'crsay', t('craft.within', { odds: craftOdds(w.within) })));
-    } else if (c.spent > 0) out.push(el('p', 'crsay', t('craft.spent') + ': ' + money(c.spent)));
+    } else if (c.spent > 0) out.push(el('p', 'crsay', t('craft.spent') + ': ' + cost(c.spent, true)));
   }
   const foot = el('div', 'crfoot');
   foot.append(el('kbd', '', key), el('span', '', t(c.err === 'goals' ? 'craft.key_open' : 'craft.key_close')));

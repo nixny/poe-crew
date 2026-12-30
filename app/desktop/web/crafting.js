@@ -116,18 +116,15 @@ function craftShare(w, x) {
   return w.works * (i + (q[i + 1] > q[i] ? (x - q[i]) / (q[i + 1] - q[i]) : 0)) / n;
 }
 
-// craftAxis writes an amount below the curve, all in the unit of the largest.
-const craftAxis = (x, max, div) => (div > 0 && max >= div ? craftCount(x / div, S.lang) + ' Div' : craftCount(x, S.lang) + ' Ex');
-
-// craftCurve draws how likely the goal is reached for how much; under the mouse it says it in words.
-function craftCurve(w, max, limit, div) {
+// craftCurve draws how likely the goal is reached for how much, cost writes the amounts; under the mouse it says it in words.
+function craftCurve(w, max, limit, cost) {
   const W = 640, H = 190, l = 46, r = 12, o = 10, u = 26;
   const X = (x) => l + (W - l - r) * Math.min(1, x / max);
   const Y = (p) => H - u - (H - o - u) * p;
   const make = (tag, attrs, text) => { const n = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (text !== undefined) n.textContent = text; return n; };
   const svg = make('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': t('craft.curve') });
   for (const p of [0, 0.25, 0.5, 0.75, 1]) svg.append(make('line', { x1: l, x2: W - r, y1: Y(p), y2: Y(p), class: 'g' }), make('text', { x: l - 8, y: Y(p) + 4, 'text-anchor': 'end' }, p * 100 + ' %'));
-  for (let i = 0; i <= 4; i++) svg.append(make('text', { x: X(max * i / 4), y: H - 6, 'text-anchor': i === 0 ? 'start' : i === 4 ? 'end' : 'middle' }, i ? craftAxis(max * i / 4, max, div) : '0'));
+  for (let i = 0; i <= 4; i++) svg.append(make('text', { x: X(max * i / 4), y: H - 6, 'text-anchor': i === 0 ? 'start' : i === 4 ? 'end' : 'middle' }, i ? cost(max * i / 4) : '0'));
   let line = '';
   for (let i = 0; i <= 160; i++) line += (i ? 'L' : 'M') + X(max * i / 160).toFixed(1) + ' ' + Y(craftShare(w, max * i / 160)).toFixed(1);
   svg.append(make('path', { d: line + `L${X(max)} ${Y(0)}L${l} ${Y(0)}Z`, class: 'f' }), make('path', { d: line, class: 'l' }));
@@ -137,7 +134,7 @@ function craftCurve(w, max, limit, div) {
   svg.onpointermove = (e) => {
     const at = svg.getBoundingClientRect(), x = Math.max(0, Math.min(1, ((e.clientX - at.left) / at.width * W - l) / (W - l - r))) * max, p = craftShare(w, x);
     tip.hidden = false;
-    tip.textContent = t('craft.tip', { cost: craftMoney(x, div, S.lang), odds: craftOdds(p) });
+    tip.textContent = t('craft.tip', { cost: cost(x), odds: craftOdds(p) });
     tip.style.left = Math.max(90, Math.min(at.width - 90, X(x) / W * at.width)) + 'px';
     tip.style.top = Y(p) / H * at.height + 'px';
     dot.setAttribute('cx', X(x)); dot.setAttribute('cy', Y(p)); dot.setAttribute('visibility', 'visible');
@@ -155,9 +152,8 @@ function craftAnswer(d) {
   if (d.err === 'goals') return [say('stern', 'start')];
   if (d.err || !d.ways || !d.ways.length || !d.ways[0].next) return [say('warn', 'e_' + (d.err || 'noway')), d.err === 'prices' ? h('button', { class: 'btn sec', onclick: () => setCraft({ again: true }) }, t('prices.again')) : ''];
   const lang = S.lang, w = d.ways.find((x) => x.kind === d.way) || d.ways[0], n = w.next;
-  const about = (x) => craftAbout(x, d.div, lang);
   const money = (x) => craftMoney(x, d.div, lang);
-  const cost = craftColumn(w.mean[1], d.div, lang); // one unit for all of them
+  const cost = craftColumn(w.mean[1], d.div, lang); // one unit for all that this way costs
   const ways = h('div', { class: 'crpick', role: 'group', 'aria-label': t('craft.ways') }, d.ways.map((x) => h('button', { type: 'button', 'data-k': 'way ' + x.kind, 'aria-pressed': String(x === w), onclick: () => setCraft({ way: x.kind }) },
     h('b', {}, t('craft.way_' + x.kind)), h('strong', {}, cost(x.mean[1])), h('small', {}, x.works < 0.995 ? h('b', {}, t('craft.hit', { odds: craftOdds(x.works) })) : t('craft.n_clicks', { n: craftCount(x.steps, lang) })), h('small', {}, t('craft.hint_' + x.kind)))));
   const next = card('pfeil', t('craft.next'), h('div', { class: 'crdo' }, n.pic ? itemPic(n.pic, 'big') : '', h('div', {}, h('h3', {}, craftStepName(n) + ' · ' + money(n.price).replace(' ', '\u00a0')),
@@ -167,23 +163,23 @@ function craftAnswer(d) {
   const max = Math.max(w.costs[45] || 0, w.half * 2, d.limit * 1.1, 10), limit = K.limit ?? d.limit, rest = (v) => Math.max(0, v - d.spent);
   const curve = h('div', {}), line = h('p', { class: 'crsay0' }), at = h('b', {});
   const show = (v) => {
-    curve.replaceChildren(craftCurve(w, max, rest(v), d.div));
-    line.replaceChildren(v > 0 ? t(d.spent > 0 ? 'craft.with_rest' : 'craft.with_limit', { cost: money(rest(v)), odds: craftOdds(v === d.limit && w.within !== undefined ? w.within : craftShare(w, rest(v))) }) : t('craft.no_limit'));
-    at.textContent = v > 0 ? money(v) : t('craft.none');
+    curve.replaceChildren(craftCurve(w, max, rest(v), cost));
+    line.replaceChildren(v > 0 ? t(d.spent > 0 ? 'craft.with_rest' : 'craft.with_limit', { cost: cost(rest(v), true), odds: craftOdds(v === d.limit && w.within !== undefined ? w.within : craftShare(w, rest(v))) }) : t('craft.no_limit'));
+    at.textContent = v > 0 ? cost(v, true) : t('craft.none');
   };
   show(limit);
   const costs = card('muenzen', t('craft.budget'), line, curve,
     h('div', { class: 'crrange' }, h('span', {}, t('craft.limit')), h('input', { id: 'crlimit', type: 'range', min: 0, max: Math.ceil(max), step: Math.max(1, Math.round(max / 100)), value: limit, 'aria-label': t('craft.limit'),
       oninput: (e) => { K.limit = +e.target.value; show(K.limit); }, onchange: (e) => { K.limit = null; setCraft({ limit: +e.target.value }); } }), at),
-    h('p', { class: 'hlp' }, w.works < 0.995 ? t('craft.once', { odds: craftOdds(w.works) }) : t('craft.luck', { half: about(w.half), bad: about(w.bad) })),
-    d.spent > 0 ? h('div', { class: 'setrow' }, h('div', {}, h('b', {}, t('craft.spent') + ': ' + money(d.spent)), h('small', {}, t('craft.spent_text'))), h('button', { class: 'btn ter', onclick: () => setCraft({ spent: 0 }) }, t('craft.spent_reset'))) : '');
+    h('p', { class: 'hlp' }, w.works < 0.995 ? t('craft.once', { odds: craftOdds(w.works) }) : t('craft.luck', { half: cost(w.half), bad: cost(w.bad) })),
+    d.spent > 0 ? h('div', { class: 'setrow' }, h('div', {}, h('b', {}, t('craft.spent') + ': ' + cost(d.spent, true)), h('small', {}, t('craft.spent_text'))), h('button', { class: 'btn ter', onclick: () => setCraft({ spent: 0 }) }, t('craft.spent_reset'))) : '');
   const rows = w.buy.filter((x) => x.times * x.price >= 0.5), few = w.buy.reduce((s, x) => s + x.times * x.price, 0) - rows.reduce((s, x) => s + x.times * x.price, 0);
   const list = card('kopie', t('craft.buy'), h('table', { class: 'crbuy' }, h('thead', {}, h('tr', {}, ['craft.what', 'craft.count', 'craft.each', 'craft.sum'].map((k, i) => h('th', { scope: 'col', class: i ? 'r' : null }, t(k))))),
-    h('tbody', {}, rows.map((x) => h('tr', {}, h('td', {}, x.do === 'new' ? t('craft.new', { name: x.name }) : x.name), h('td', { class: 'r' }, x.times < 0.5 ? t('craft.seldom') : craftCount(Math.round(x.times), lang)), h('td', { class: 'r' }, money(x.price)), h('td', { class: 'r' }, about(x.times * x.price)))),
-      few >= 0.5 ? h('tr', {}, h('td', { colspan: 3 }, t('craft.rest')), h('td', { class: 'r' }, about(few))) : '')),
+    h('tbody', {}, rows.map((x) => h('tr', {}, h('td', {}, x.do === 'new' ? t('craft.new', { name: x.name }) : x.name), h('td', { class: 'r' }, x.times < 0.5 ? t('craft.seldom') : craftCount(Math.round(x.times), lang)), h('td', { class: 'r' }, money(x.price)), h('td', { class: 'r' }, cost(x.times * x.price)))),
+      few >= 0.5 ? h('tr', {}, h('td', { colspan: 3 }, t('craft.rest')), h('td', { class: 'r' }, cost(few))) : '')),
     h('div', { class: 'setrow' }, h('div', {}, h('b', {}, t('craft.new_price')), h('small', {}, t('craft.new_price_text'))), h('input', { id: 'crnew', class: 'inp', type: 'number', min: 0, step: 'any', value: d.new, 'aria-label': t('craft.new_price'), onchange: (e) => setCraft({ new: Math.max(0, +e.target.value || 0) }) })));
   const sure = card('idee', t('craft.sure'), h('p', { class: 'crsay0' }, h('b', {}, t('craft.sure_prices')), ' ', t('craft.sure_prices_text', { time: time(d.hour), league: d.league })), h('p', { class: 'crsay0' }, h('b', {}, t('craft.sure_rules')), ' ', t('craft.sure_rules_text')),
-    h('p', { class: 'crsay0' }, h('b', {}, t('craft.sure_odds')), ' ', t('craft.sure_odds_text', { cost: about(w.mean[1]), low: about(w.mean[0]), high: about(w.mean[2]) })), h('p', { class: 'crsay0' }, h('b', {}, t('craft.sure_worth')), ' ', t('craft.sure_worth_text')));
+    h('p', { class: 'crsay0' }, h('b', {}, t('craft.sure_odds')), ' ', t('craft.sure_odds_text', { cost: cost(w.mean[1]), low: cost(w.mean[0]), high: cost(w.mean[2]) })), h('p', { class: 'crsay0' }, h('b', {}, t('craft.sure_worth')), ' ', t('craft.sure_worth_text')));
   return [ways, next, costs, list, sure];
 }
 

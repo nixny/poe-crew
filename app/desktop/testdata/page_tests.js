@@ -908,6 +908,16 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       ok(look().includes(T('tools.item_nokey')) && !look().includes('–'), 'without a key it says where to choose one');
     },
 
+    'crafting: what belongs together is written in one unit, which stays beside its number': () => {
+      const box = vm.createContext({ t: (k, v) => T(k, v) });
+      vm.runInContext(file('craftwords.js') + ';this.column = craftColumn; this.of = craftOf', box);
+      const ex = box.column(180, 300, 'en'), div = box.column(3000, 300, 'en'), plain = (l) => l.map((x) => x.replaceAll('\u00a0', ' '));
+      eq(plain([ex(486), ex(486, true), ex(1500), ex(0.4), ex(0)]), ['490 Ex', '486 Ex', '1,500 Ex', 'under 1 Ex', '0 Ex'], 'exalted, also above a divine');
+      eq(plain([div(3000), div(486, true), div(195), div(15)]), ['10 Div', '1.62 Div', '0.65 Div', '15 Ex'], 'divine, but never 0 Div');
+      ok(ex(486).includes('\u00a0'), 'no line ends between them');
+      eq(plain([box.of(ex(60, true), ex(200, true)), box.of(div(15, true), div(1500, true)), box.of(div(0, true), div(1500, true)), box.of(ex(0.4, true), ex(200, true))]),
+        ['60 of 200 Ex', '15 Ex of 5 Div', '0 of 5 Div', 'under 1 of 200 Ex'], 'the unit once');
+    },
     'builds: two pictures are asked for at a time, and what is opened last comes first': async () => {
       const src = file('art.js'), asked = [], open = [], box = vm.createContext({});
       vm.runInContext(src.slice(src.indexOf('const A = {'), src.indexOf('// art is one of')) + ';this.turn = artTurn', box);

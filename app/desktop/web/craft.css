@@ -31,7 +31,7 @@
 .tools .tasten{flex:none;display:flex;align-items:center;gap:8px;color:var(--mut);font-size:var(--t-s)}
 .critem{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}.critem b{display:block;font:600 1.15rem/1.25 var(--disp)}.critem small{color:#D6CEF2;font-size:var(--t-xs)}.critem label{flex:none;display:grid;gap:2px}.critem .inp{width:76px;min-height:36px}
 .crhas{display:grid;gap:6px;margin:0 0 14px;padding:0;list-style:none;font-size:var(--t-s);line-height:1.4;color:#D6CEF2}.crhas li{display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:8px;align-items:center;margin:0}.crhas .da{color:var(--fg)}.crhas .i{width:16px;height:16px;color:var(--ok)}.crhas small{color:var(--mut);font-size:var(--t-xs)}.crhas .stoert,.crhas .stoert :is(small,.i){color:var(--warn)}
-.crgoal{display:grid;grid-template-columns:16px minmax(0,1fr) 36px;gap:10px;align-items:center;padding:6px 0;font-size:var(--t-s)}.crgoal .i{color:var(--ok)}.crgoal>div{display:grid;gap:4px;min-width:0}.crmore{width:100%;margin-top:12px}.crgoal select.inp{min-height:40px;text-overflow:ellipsis;background-color:rgba(40,20,80,.6)}
+.crgoal{display:grid;grid-template-columns:16px minmax(0,1fr) 36px;gap:10px;align-items:center;padding:6px 0;font-size:var(--t-s)}.crgoal .i{color:var(--ok)}.crgoal>div{display:grid;gap:4px;min-width:0}.crmore{width:100%;margin-top:12px}.crgoal select.inp{-webkit-appearance:none;appearance:none;min-height:40px;padding-right:34px;text-overflow:ellipsis;cursor:pointer;background:linear-gradient(45deg,transparent 50%,var(--mut) 50%) calc(100% - 18px) 50%/6px 6px no-repeat,linear-gradient(135deg,var(--mut) 50%,transparent 50%) calc(100% - 12px) 50%/6px 6px no-repeat,rgba(40,20,80,.6)}
 .crx{display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:8px;background:none;color:var(--mut)}.crx:hover{background:var(--card2);color:var(--fg)}.crgoal .crx .i{width:18px;height:18px;color:inherit}
 .crgoal+.crgoal{border-top:1px solid var(--line)}.crgrid .tbar{margin-top:12px}
 .crchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.crchips button{min-height:32px;padding:0 12px;border:0;border-radius:16px;background:var(--card2);color:#D6CEF2;font:400 var(--t-xs) var(--ui)}.crchips button:hover{background:rgba(145,96,242,.26)}.crchips button[aria-pressed=true]{background:var(--fill);color:#fff;font-weight:600}
@@ -41,7 +41,7 @@
 .crpick{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.crpick button{display:grid;gap:2px;align-content:start;padding:16px;border:0;border-radius:var(--r-card);background:var(--card);box-shadow:inset 0 0 0 1px var(--line);color:var(--fg);text-align:left}.crpick button:hover{background:var(--card2)}
 .crpick button[aria-pressed=true]{background:rgba(145,96,242,.28);box-shadow:inset 0 0 0 2px var(--fill2)}.crpick strong{font:600 var(--t-h2)/1.15 var(--disp)}.crpick small{color:#D6CEF2;font-size:var(--t-xs);line-height:1.45}
 .crdo{display:flex;align-items:center;gap:16px}.crdo>div:nth-last-child(1):not(.crhit),.crdo>div:has(h3){flex:1;min-width:0}.crdo h3{margin:0;font-size:1.25rem;line-height:1.25}.crdo p{margin:4px 0 0;color:#D6CEF2;font-size:var(--t-s);line-height:1.45}
-.crhit{flex:none;max-width:150px;text-align:right}.crhit b{display:block;font:600 var(--t-h2)/1.15 var(--disp)}.crhit small{color:var(--mut);font-size:var(--t-xs)}
+.crhit{flex:none;max-width:180px;text-align:right}.crhit b{display:block;font:600 var(--t-h2)/1.15 var(--disp)}.crhit small{color:var(--mut);font-size:var(--t-xs)}
 .crsay0{margin:0;color:#D6CEF2;font-size:var(--t-s);line-height:1.55}.crsay0+.crsay0{margin-top:8px}.crsay0 b{color:var(--fg)}
 .crcurve{position:relative;margin-top:12px}.crcurve svg{display:block;width:100%;height:auto;overflow:visible}.crcurve text{fill:var(--mut);font-size:12px}.crcurve .g{stroke:var(--line);stroke-width:1}.crcurve .f{fill:rgba(145,96,242,.16)}.crcurve .l{fill:none;stroke:var(--d4);stroke-width:2;stroke-linejoin:round}
 .crcurve line.m{stroke:var(--fg);stroke-dasharray:3 3}.crcurve circle.m{fill:var(--fg);stroke:#1B0F3B;stroke-width:2}.crcurve .d{fill:var(--d4);stroke:#1B0F3B;stroke-width:2}
@@ -50,6 +50,8 @@
 .crbuy{width:100%}.crbuy :is(td,th){height:36px;text-align:left}.crbuy th{color:var(--mut);font-size:var(--t-xs);font-weight:400}.crbuy td{border-top:1px solid var(--line);font-size:var(--t-s)}.crbuy .r{text-align:right;font-variant-numeric:tabular-nums}
 .crmsg{display:flex;align-items:center;gap:14px}.crmsg>.i{flex:none;width:28px;height:28px;color:var(--d4)}.crmsg b{display:block}.crmsg span{display:block;margin-top:2px;color:#D6CEF2;font-size:var(--t-s);line-height:1.5}
 .crgrid .setrow{margin-top:12px}.crgrid .setrow>div{flex:1;min-width:0}.crgrid .setrow .inp{flex:none;width:96px;min-height:36px}
+/* Schmal: Taste und Satz dazu bekommen eine eigene Zeile, sonst bleibt für den Text im Kopf ein Wort je Zeile. */
+@media (max-width:940px){.tools.w-craft .ap>.thead{flex-wrap:wrap}.tools.w-craft .ap>.thead>.tasten{order:3;flex:1 1 100%}}
 @media (max-width:860px){.crgrid{grid-template-columns:minmax(0,1fr)}.crdo{flex-wrap:wrap}.crhit{text-align:left}}
 @media (max-width:1120px){.crpick:has(>:nth-child(4):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}}
 .crbusy{opacity:.6}
