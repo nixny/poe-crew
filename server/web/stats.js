@@ -146,8 +146,9 @@ const charRows = (x, cells) => (x.chars.length < 2 ? [] : x.chars.slice().sort((
   return h('tr', { class: 'cr' + (x.mine ? ' mine' : '') }, h('td', { class: 'rk' }), h('td', {}, name, small, now), ...cells(c));
 }));
 const charCamp = (c) => Object.entries(c.deaths_by || {}).reduce((a, [k, n]) => a + (isCampPart(k) ? n : 0), 0);
-// campOpen: some of its deaths have no act (the interludes), so its number could stand below the player's own too low.
-const campOpen = (x, c) => !!(c.deaths_by || {}).other && sum(x.chars, charCamp) !== x.cd;
+// campOpen: its number does not fit the player's above it. Some of its deaths have no act (the interludes), or it died
+// before it was in the profile and the player's count leaves that out.
+const campOpen = (x, c) => { const n = sum(x.chars, charCamp); return n > x.cd || !!(c.deaths_by || {}).other && n !== x.cd; };
 const th2 = (icon, label) => h('th', {}, icon ? ic(icon) : '', label);
 const mean = (list) => (list.length ? sum(list, (v) => v) / list.length : 0);
 // avgRow is a table's last row in grey: the crew's average per column; lead: columns before the player.

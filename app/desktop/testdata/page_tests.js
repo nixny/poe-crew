@@ -336,6 +336,24 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       await next();
       eq(asked('POST', '/api/server/characters').slice(-1)[0][2].characters.map((c) => [c.name, c.build_url]), [['Old', 'https://old.example/'], ['A', 'https://poe.ninja/y']], 'not over the link of another');
     },
+    'wizard: a link of the build file does not take the place of the one a profile has': async () => {
+      const go = async (chars) => {
+        await at({ ...srv, me: me('a1', 'Anna') }, 'ueb', { 'GET /api/builds': { builds: [], open: '' }, 'GET /api/log/characters': { characters: [] },
+          'GET /api/crew/v2/me': me('a1', 'Anna', { characters: chars }), 'POST /api/builds/import': { builds: [{ name: 'Mine', link: 'https://pobb.in/x' }], bad: 0 } });
+        await wiz({ step: 6, mode: 'solo', applied: 'solo', charsLoaded: true, chars: [], have: [] }); // alone, nobody known yet
+        await run("wizBuildTake(S.wiz, [{ text: 'CREWBUILD1:x' }])");
+        await next();
+        eq(run('S.wiz.buildLink'), 'https://pobb.in/x', 'kept for whoever comes');
+        await wiz({ ...run('S.wiz'), step: 2, mode: 'server', charsFor: 'solo|' }); // the summary's "Change"
+        await next();
+        await wiz({ ...run('S.wiz'), step: 4 });
+        await next();
+        await until(() => run('S.wiz.charsLoaded') && (run('S.wiz.have') || []).length);
+        return run('[wizLink(S.wiz), S.wiz.buildLink === undefined]');
+      };
+      eq(await go([{ id: '1', name: 'Old', main: true, build_url: 'https://old.example/' }]), ['https://old.example/', true], 'the profile has one');
+      eq(await go([{ id: '1', name: 'Old', main: true }]), ['https://pobb.in/x', false], 'the profile has none');
+    },
     'wizard: what was typed for one server is gone with "Back"': async () => {
       await at({ ...srv, me: me('a1', 'Anna', { crew: null }) });
       await wiz({ step: 4, mode: 'server', applied: 'server', jpick: 'join', jname: 'n', jcode: 'c', v1name: 'v', v1pin: 'p', v1code: 'k' });

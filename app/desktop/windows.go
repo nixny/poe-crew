@@ -292,7 +292,12 @@ func (a *app) hotkey(id int) {
 		}
 		a.menu = overlayMenu{Glance: glance, Open: !(a.menu.Open && a.menu.Glance == glance) && a.set.Overlay && (runtime.GOOS != "windows" || webView2Version() != ""), Page: a.menu.Page}
 		if glance {
-			a.menu.None, a.menu.Chars, a.menu.Who, a.glanceKeys = none, len(now.chars), now.who, now
+			if a.glanceKeys.who == now.who { // the page may still have its build and not ask again: the steps it noted hold
+				a.glanceKeys.chars, a.glanceKeys.level = now.chars, now.level
+			} else {
+				a.glanceKeys = now
+			}
+			a.menu.None, a.menu.Chars, a.menu.Who = none, len(now.chars), now.who
 			a.menu.unfold(a.set.MenuFold)
 		}
 		a.menu.Guide = a.menu.Open && !(glance && (none || a.set.GlanceSeen) || !glance && a.set.MenuSeen)

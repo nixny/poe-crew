@@ -1170,6 +1170,12 @@ func TestGlanceSteps(t *testing.T) {
 	if a.hotkey(hotkeyGlanceID); a.menu.Level != 0 || a.menu.Act != 0 || a.menu.Set != 0 {
 		t.Errorf("opened again, not at the character's: %+v", a.menu)
 	}
+	// Over the settings and back: the page still has the build it asked for, so nothing notes the steps anew.
+	a.hotkey(hotkeyMenuID)
+	a.hotkey(hotkeyGlanceID)
+	if len(a.glanceKeys.all) < 2 || a.glanceKeys.acts == 0 {
+		t.Errorf("after the settings Enter goes nowhere: %+v", a.glanceKeys)
+	}
 	keys("up")
 	if a.menu.Level = 100; a.menu.Row == 1 {
 		keys("right")

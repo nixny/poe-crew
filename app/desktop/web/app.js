@@ -389,6 +389,8 @@ function wizard(st) {
         const known = new Set(w.have.map((c) => c.name.toLowerCase()));
         w.chars = (r.characters || []).filter((c) => !known.has(c.name.toLowerCase())).map((c, i) => ({ ...c, on: i === 0 && !w.have.length, build: '' }));
         w.charsLoaded = true;
+        // A link chosen before this profile was known does not take the place of the one it has.
+        if (w.buildLink !== undefined && (wizMain(w) || {}).build_url) { w.buildLink = undefined; w.linkFrom = ''; }
       });
     }
     return w.charsLoad;
@@ -1077,6 +1079,7 @@ const wizLink = (w) => { const m = wizMain(w); return !m ? '' : w.buildLink !== 
 const wizSite = (w) => { try { return new URL(wizLink(w)).hostname.replace(/^www\./, ''); } catch (e) { return wizLink(w); } };
 // wizLinkKeep makes a full address of what was typed; false if it is none.
 function wizLinkKeep(w) {
+  if (!wizMain(w)) return true; // nobody to have one yet: the file's stays for whoever comes
   const typed = wizLink(w).trim(), link = !typed ? typed : 'https://' + typed.replace(/^https?:\/\//i, '');
   if (link && (link.length > 300 || !/^https:\/\/[^\s/<>"]+\.[^\s<>"]+$/.test(link))) { msg(t('err.character.build_url'), true); return false; }
   if (w.buildLink !== undefined) w.buildLink = link;
