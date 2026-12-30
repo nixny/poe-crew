@@ -748,6 +748,27 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       app.state = { ...app.state, watcher: true };
       await run('refresh()');
       ok(look().includes(T('tools.status_watch')), 'who only watches has no status');
+      app.state = { ...app.state, overlay_look: { keys: { item: '', glance: '' } } }; // the player's own key was there first
+      await run('refresh()');
+      ok(look().includes(T('tools.item_nokey')) && !look().includes('–'), 'without a key it says where to choose one');
+    },
+
+    'builds: two pictures are asked for at a time, and what is opened last comes first': async () => {
+      const src = file('buildview.js'), asked = [], open = [], box = vm.createContext({});
+      vm.runInContext(src.slice(src.indexOf('const A = {'), src.indexOf('// art is one of')) + ';this.turn = artTurn', box);
+      for (const p of ['a', 'b', 'c', 'd']) box.turn(() => { asked.push(p); return new Promise((r) => open.push(r)); });
+      eq(asked, ['a', 'b'], 'at once');
+      open[0]('x'); await new Promise((r) => setTimeout(r, 5));
+      eq(asked, ['a', 'b', 'd'], 'the latest next');
+    },
+
+    // ── the overlay's cards ──
+    'overlay: the level around the picture has the steps of the dashboard, and each has a look': async () => {
+      const over = file('overlay.js'), dash = file('../../../server/web/app.js'), css = file('overlay.css');
+      const fn = (s) => vm.runInNewContext(s.slice(s.indexOf('const lvTier'), s.indexOf(';', s.indexOf('const lvTier'))).replace('const lvTier =', ''));
+      const mine = fn(over), theirs = fn(dash);
+      for (let l = 1; l <= 100; l++) eq(mine(l), theirs(l), 'level ' + l);
+      for (const n of [10, 20, 30, 40, 50, 60, 65, 70, 75, 80, 85, 90, 95, 100]) ok(new RegExp('\\.lf' + n + '\\b').test(css), 'lf' + n);
     },
 
     // ── the voice ──

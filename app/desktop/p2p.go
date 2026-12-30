@@ -752,9 +752,9 @@ func (a *app) p2pCards(run *p2pRun, seen map[string]bool, since int64) {
 	want := a.set.Overlay
 	a.mu.Unlock()
 	want = want && a.cardsNow() && a.setupDone()
-	pics := map[string]string{}
+	pics, levels := map[string]string{}, map[string]int{}
 	for _, p := range run.node.Store.Players() {
-		pics[p.ID] = p.Pic
+		pics[p.ID], levels[p.ID] = p.Pic, p.Level
 	}
 	items := run.node.Store.Feed(50)
 	slices.Reverse(items) // oldest first, the order the cards come in
@@ -771,7 +771,11 @@ func (a *app) p2pCards(run *p2pRun, seen map[string]bool, since int64) {
 	doc, _ := run.node.Store.Doc() // what the crew switched off (cardEvents)
 	a.setStdOff(doc.StdOff)
 	for _, it := range lastCards(fresh) {
-		for _, e := range a.cardEvents(it.Player == me, me, it.Name, pics[it.Player], it.Character, it.Level, it.Area, it.Cards) {
+		level := levels[it.Player] // a map's own level is the area's, a death has none
+		if it.Type == "level" {
+			level = it.Level
+		}
+		for _, e := range a.cardEvents(it.Player == me, me, it.Name, pics[it.Player], it.Character, level, it.Area, it.Cards) {
 			a.cards.push(e)
 		}
 	}

@@ -298,6 +298,7 @@ func (a *app) fetchArt(pic string) (b []byte, err error) {
 		return nil, errors.New(r.Status)
 	}
 	if b, err = io.ReadAll(io.LimitReader(r.Body, artMax+1)); err != nil {
+		s.note(host) // it stopped in the middle: the others would take as long
 		return nil, err
 	}
 	if len(b) > artMax || !isWebP(b) {

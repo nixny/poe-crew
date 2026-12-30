@@ -1065,7 +1065,7 @@ function wizBuild(w) {
   // Without a build it is a row of the same card: the list below, of which builds work, stays in sight.
   const link = !who ? '' : h('input', { id: 'wblink', class: 'inp', type: 'text', inputmode: 'url', autocomplete: 'off', spellcheck: 'false', 'aria-label': t('profile.char_build'), placeholder: has ? 'https://…' : t('wiz.addon_link'), value: wizLink(w), oninput: (e) => { w.buildLink = e.target.value; } });
   const source = !who || !has ? '' : h('div', { class: 'card wbau quelle' }, h('label', { for: 'wblink' }, t('profile.char_build')), link, h('small', { class: 'hlp' }, t('wiz.addon_link_hint', { name: who.name })));
-  return [h('h2', {}, t('wiz.addon_title')), h('p', { class: 'lead' }, t('wiz.addon_lead', { key: keyName('glance') })),
+  return [h('h2', {}, t('wiz.addon_title')), h('p', { class: 'lead' }, t(keyName('glance') === '–' ? 'wiz.addon_lead_nokey' : 'wiz.addon_lead', { key: keyName('glance') })),
     has ? h('div', { class: 'card wbau da' }, h('span', { class: 'mk' }, ic('check')), h('div', {}, h('b', {}, wizBuildName(has)), h('span', {}, t(w.build ? 'wiz.addon_ok' : 'wiz.addon_here'))), h('button', { type: 'button', id: 'wbmore', class: 'lnk', 'aria-expanded': String(!!w.buildMore), onclick: () => { w.buildMore = !w.buildMore; if (!w.buildMore) w.buildCode = ''; refresh(); } }, ic(w.buildMore ? 'x' : 'upload', 's'), t(w.buildMore ? 'ui.close' : 'wiz.addon_other'))) : '',
     has && !w.buildMore ? '' : h('div', { class: 'card wbau' }, h('div', { class: 'tbar' }, choose('btn ter', 'wiz.addon_file'), code), has ? '' : link, pick), source,
     has ? '' : buildKinds(h, ic)];
@@ -3869,7 +3869,7 @@ function apTools(st) {
   loadDcStatus();
   const card = (icon, key, ...kids) => h('section', { class: 'card' }, h('p', { class: 'ch' }, ic(icon, 's'), t(key)), ...kids);
   loadHasBuild();
-  const tool = (id, icon, vars) => h('section', { class: 'card einl' }, h('span', { class: 'mk' }, ic(icon)), h('div', {}, h('b', {}, t('tools.' + id)), h('span', {}, t('tools.' + id + (id === 'builds' && S.hasBuild === false ? '_none' : '_text'), vars))),
+  const tool = (id, icon, vars) => h('section', { class: 'card einl' }, h('span', { class: 'mk' }, ic(icon)), h('div', {}, h('b', {}, t('tools.' + id)), h('span', {}, t('tools.' + id + (id === 'builds' && S.hasBuild === false ? '_none' : vars && vars.key === '–' ? '_nokey' : '_text'), vars))),
     h('button', { class: 'btn ter', 'aria-label': t('tools.open') + ': ' + t('tools.' + id), onclick: () => opened(api('POST', '/api/tools/open', { tool: id })) }, t('tools.open')));
   // The language of the names from the game (itemlang.go): English, or German for who plays in it (nixny, 29.12.).
   const names = h('section', { class: 'card wide' }, h('div', { class: 'setrow' },

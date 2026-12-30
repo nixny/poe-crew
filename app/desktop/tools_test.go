@@ -1511,3 +1511,78 @@ func TestOverlayTriedOutByButton(t *testing.T) {
 		t.Errorf("price: %+v", e)
 	}
 }
+
+// The exchange accepts the question and does not answer: the key says what is known after a moment, not after 30 seconds,
+// and says so once that is old.
+func TestOldPricesSayTheyAreOld(t *testing.T) {
+	wait := priceWait
+	priceWait = 50 * time.Millisecond
+	var silent atomic.Bool
+	free := make(chan struct{})
+	toolServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if silent.Load() {
+			<-free
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/ex/") {
+			io.WriteString(w, hourFile(2))
+			return
+		}
+		io.WriteString(w, `[{"Name":"Headhunter","Type":"Heavy Belt","CurrentPrice":900,"CategoryApiId":"accessory"}]`)
+	})
+	t.Cleanup(func() { priceWait = wait })
+	a := testApp(t)
+	alch, _ := parseItem(itemEN)
+	belt, _ := parseItem(itemUQ)
+	now := time.Unix(testDay+60, 0)
+	for _, it := range []*gameItem{alch, belt} {
+		if x := a.priceItem(it, now); x.Ex == 0 || x.Old {
+			t.Fatalf("%s: %+v", it.Name, x)
+		}
+	}
+	silent.Store(true)
+	began := time.Now()
+	for _, c := range []struct {
+		it    *gameItem
+		later time.Duration
+		old   bool
+	}{{alch, time.Hour, false}, {alch, 5 * 24 * time.Hour, true}, {belt, 5 * 24 * time.Hour, true}} {
+		if x := a.priceItem(c.it, now.Add(c.later)); x.Ex == 0 || x.Old != c.old {
+			t.Errorf("%s after %v: %+v", c.it.Name, c.later, x)
+		}
+	}
+	if d := time.Since(began); d > 5*time.Second {
+		t.Errorf("waited %v for an exchange that does not answer", d)
+	}
+	close(free)
+	a.tools.prices.mu.Lock() // the questions under way end before the server does
+	a.tools.prices.mu.Unlock()
+	a.tools.uniq.mu.Lock()
+	a.tools.uniq.mu.Unlock()
+}
+
+// More builds than the list holds: the one just added is in it, and is known the next time.
+func TestManyBuilds(t *testing.T) {
+	a := testApp(t)
+	a.set.BuildDir = t.TempDir()
+	long := time.Now().Add(-time.Hour)
+	for i := range buildFilesMax + 20 {
+		p := filepath.Join(a.set.BuildDir, fmt.Sprintf("B%03d.build", i))
+		os.WriteFile(p, []byte(fmt.Sprintf(`{"name":"B%03d","passives":["p1"]}`, i)), 0o600)
+		os.Chtimes(p, long, long)
+	}
+	add := func() map[string]any {
+		b, _ := json.Marshal(map[string]string{"text": `{"name":"Zebra","passives":["p1"]}`})
+		return a.handleBuildImport(nil, httptest.NewRequest("POST", "/api/builds/import", strings.NewReader(string(b)))).(map[string]any)
+	}
+	if x := add(); x["added"] != 1 || x["file"] != "Zebra.build" {
+		t.Fatalf("%v", x)
+	}
+	rows, more := a.buildRows()
+	if !more || len(rows) != buildFilesMax || !slices.ContainsFunc(rows, func(r buildRow) bool { return r.File == "Zebra.build" }) {
+		t.Errorf("%d rows, more %v, the new one is missing", len(rows), more)
+	}
+	if x := add(); x["had"] != 1 || x["added"] != 0 {
+		t.Errorf("added twice: %v", x)
+	}
+}

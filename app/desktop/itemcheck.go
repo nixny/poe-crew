@@ -136,6 +136,7 @@ type itemAnswer struct {
 	League string  `json:"league,omitempty"`
 	Hour   int64   `json:"hour,omitempty"` // the exchange: which hour; else when the price was fetched
 	At     int64   `json:"at,omitempty"`   // when it was checked
+	Old    bool    `json:"old,omitempty"`  // the newest prices could not be had: these are from hours or days ago
 
 	Trend *priceTrend `json:"trend,omitempty"` // the last days (trend.go)
 	of    trendOf
@@ -174,6 +175,15 @@ type uniqueCache struct {
 	kind   map[string]string      // what the exchange trades: id → its kind at poe2scout (trend.go)
 	tried  time.Time              // the last question that failed, and for which league
 	failed string
+	have   atomic.Pointer[uniquesHad]
+}
+
+// uniquesHad is one list of the unique items' prices, to be read while a newer one is fetched.
+type uniquesHad struct {
+	league string
+	price  map[string]uniquePrice
+	at     time.Time
+	err    error
 }
 
 type uniquePrice struct {
@@ -183,6 +193,19 @@ type uniquePrice struct {
 }
 
 var errScout = errors.New("poe2scout does not answer")
+
+// uniquesSoon is uniques for who does not want to wait; the list may be an old one.
+func (a *app) uniquesSoon(league string, now time.Time) (map[string]uniquePrice, time.Time, error) {
+	old := a.tools.uniq.have.Load()
+	if old != nil && old.league != league {
+		old = nil
+	}
+	x := soon(old, func() *uniquesHad {
+		price, at, err := a.uniques(league, now)
+		return &uniquesHad{league, price, at, err}
+	})
+	return x.price, x.at, x.err
+}
 
 // uniques returns the unique items' prices of a league, fetched at most once an hour.
 func (a *app) uniques(league string, now time.Time) (map[string]uniquePrice, time.Time, error) {
@@ -208,6 +231,7 @@ func (a *app) uniques(league string, now time.Time) (map[string]uniquePrice, tim
 		return nil, time.Time{}, errScout
 	}
 	u.league, u.at, u.price, u.kind, u.failed = league, now, price, kind, ""
+	u.have.Store(&uniquesHad{league: league, price: price, at: now})
 	return price, now, nil
 }
 
@@ -249,7 +273,7 @@ func fetchUniques(league string) (map[string]uniquePrice, map[string]string, err
 // priceItem works out what an item is worth.
 func (a *app) priceItem(it *gameItem, now time.Time) *itemAnswer {
 	out := &itemAnswer{Name: it.Name, Base: it.Base, Stack: it.Stack, At: now.Unix()}
-	d, before, _ := a.pricesNow(now)
+	d, before := a.pricesSoon(now)
 	if d == nil {
 		out.How = "offline"
 		return out
@@ -260,17 +284,18 @@ func (a *app) priceItem(it *gameItem, now time.Time) *itemAnswer {
 		old = before.league(l.Name)
 	}
 	out.League, out.Div, out.Chaos, out.Hour = l.Name, l.Div, l.Chaos, d.Hour
+	out.Old = now.Sub(time.Unix(d.Hour, 0)) > 3*time.Hour // the newest file is for the hour before this one
 	if it.Rarity == "unique" {
 		if it.Base == "" { // only its base type stands there until it is identified
 			out.How = "hidden"
 			return out
 		}
-		prices, at, err := a.uniques(l.Name, now)
+		prices, at, err := a.uniquesSoon(l.Name, now)
 		if err != nil {
 			out.How = "offline"
 			return out
 		}
-		out.How, out.Hour = "none", at.Unix()
+		out.How, out.Hour, out.Old = "none", at.Unix(), out.Old || now.Sub(at) > 2*time.Hour
 		name := strings.ToLower(it.Name)
 		names := gameNames().unique[name]
 		if len(names) == 0 { // newer than this app's list: only its English name says something

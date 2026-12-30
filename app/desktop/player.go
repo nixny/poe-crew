@@ -419,9 +419,10 @@ func (a *app) buildOwners(rows []buildRow) (names []string, owned map[string]str
 	return names, of
 }
 
-// ownerLevel is the level of the one character a build belongs to; 0: of none or of several.
-func (a *app) ownerLevel(file string) (level int) {
-	all, n := a.ownChars(), 0
+// ownerLevel is the level of the one character a build belongs to; 0: of none or of several. Whoever has just this file
+// comes first: "Leveling" can be one's and "Endgame" another's.
+func (a *app) ownerLevel(file string) int {
+	all := a.ownChars()
 	if len(all) < 2 {
 		return 0
 	}
@@ -429,15 +430,20 @@ func (a *app) ownerLevel(file string) (level int) {
 	set := buildsOf(rows)
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	for _, c := range all {
-		if own := a.set.BuildOf[strings.ToLower(c.Name)]; own != "" && set.same(own, file) {
-			level, n = c.Level, n+1
+	for _, just := range []bool{true, false} {
+		level, n := 0, 0
+		for _, c := range all {
+			if own := a.set.BuildOf[strings.ToLower(c.Name)]; own != "" && (own == file || !just && set.same(own, file)) {
+				level, n = c.Level, n+1
+			}
+		}
+		if n == 1 {
+			return level
+		} else if n > 1 {
+			return 0
 		}
 	}
-	if n != 1 {
-		return 0
-	}
-	return level
+	return 0
 }
 
 // handleBuildFor gives a build to a character of the profile, or takes it back.

@@ -876,8 +876,14 @@ func (a *app) feedOnce(st *feedState) {
 	// set st.last, and every entry after it of the last 150 seconds came up as a card again after a restart (found
 	// by the Mac session, 26.12.).
 	first := st.last < 0
+	levels := map[string]int{} // a server until 2.0 names the level only with deaths and level-ups: the last one named
 	for _, it := range items {
 		key := keys(strconv.FormatInt(it.At, 10) + "|" + it.Kind + "|" + it.Account + "|" + it.Character + "|" + strconv.Itoa(it.Level))
+		if who := it.Account + "|" + it.Character; it.Level > 0 {
+			levels[who] = it.Level
+		} else {
+			it.Level = levels[who]
+		}
 		if show && !first && it.At >= st.last && !st.seen[key] && it.At >= time.Now().Unix()-cardMaxAge {
 			fresh = append(fresh, it)
 		}

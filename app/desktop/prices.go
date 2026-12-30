@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -69,7 +70,36 @@ type priceCache struct {
 	before  *digest // a day earlier
 	tried   time.Time
 	err     error
-	offline bool // the last question got no answer at all
+	offline bool                       // the last question got no answer at all
+	have    atomic.Pointer[[2]*digest] // now and before, to be read while a fetching is under way
+}
+
+// priceWait is how long the key "check the copied item" waits for newer prices while there are older ones: the player
+// stands in the game and wants an answer. A variable for the tests.
+var priceWait = 3 * time.Second
+
+// soon is what fetch brings, or old (if there is any) when that takes too long; what comes later is for the next time.
+func soon[T any](old *T, fetch func() *T) *T {
+	if old == nil {
+		return fetch()
+	}
+	got := make(chan *T, 1)
+	go func() { got <- fetch() }()
+	select {
+	case x := <-got:
+		return x
+	case <-time.After(priceWait):
+		return old
+	}
+}
+
+// pricesSoon is pricesNow for who does not want to wait; the digest may be an old one.
+func (a *app) pricesSoon(now time.Time) (d, before *digest) {
+	x := soon(a.tools.prices.have.Load(), func() *[2]*digest {
+		d, before, _ := a.pricesNow(now)
+		return &[2]*digest{d, before}
+	})
+	return x[0], x[1]
 }
 
 type market struct {
@@ -224,6 +254,7 @@ func (a *app) pricesNow(now time.Time) (d, before *digest, err error) {
 	if b, err := fetchDigest(c, d.Hour-24*3600); err == nil {
 		p.before = b
 	}
+	p.have.Store(&[2]*digest{p.now, p.before})
 	return p.now, p.before, nil
 }
 

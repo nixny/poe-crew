@@ -98,6 +98,69 @@ body { color: var(--fg); font: 400 16px/1.35 var(--body); }
 .oc2.rec .ob em { background: linear-gradient(100deg, #FFD163 0 34%, #FFF6D6 50%, #FFD163 66% 100%) 100% 0/240% 100%;
   -webkit-background-clip: text; background-clip: text; color: transparent; animation: rshine 2.4s ease-in-out 2 forwards; }
 
+/* §173 (nixny, 30.12.: „die rahmen animieren von den level und das level hinschreiben“): Ist das Level des Spielers bekannt,
+   zeigt der Ring um das Bild seine Stufe (Farben wie im Dashboard, crew.css §17) und die Zahl steht darunter. Die Kartenart
+   sagen weiter Rand, Fläche, Schein und Symbol. Ohne Stufe bleibt der Ring in --ec, wie bisher.
+   Je höher, desto mehr: bis 60 läuft ein Licht um den Ring, ab 65 dreht er sich, ab 85 leuchtet er dazu, 95 hat zwei
+   gegenläufige Ringe, 100 glüht. Nichts läuft endlos (§33): Nach zwei Runden (--t) läuft der Ring in einer langsamen dritten aus,
+   auch wenn eine Karte mit GIF länger steht. Ältere Karten halten an. Der äußere Schein liegt auf .av, das
+   selbst nicht bewegt wird (§72). Der dunkle Grund darunter trennt den Ring von jeder Kartenfarbe. */
+.oav { position: relative; }
+.lf0, .lf0 + .alv { --c1: #5E6CA8; --c2: #98A3C7; }
+.lf10, .lf10 + .alv { --c1: #7C89B8; --c2: #C3CCEA; }
+.lf20, .lf20 + .alv { --c1: #3D6BFF; --c2: #A9C0FF; }
+.lf30, .lf30 + .alv { --c1: #2FD8FF; --c2: #B4F1FF; }
+.lf40, .lf40 + .alv { --c1: #39FF88; --c2: #C6FFDD; }
+.lf50, .lf50 + .alv { --c1: #A35CFF; --c2: #DCC2FF; }
+.lf60, .lf60 + .alv { --c1: #FF3DD2; --c2: #FFC0F1; }
+.lf65, .lf65 + .alv { --c1: #FFC23D; --c2: #FFF0B8; }
+.lf70, .lf70 + .alv { --c1: #3D6BFF; --c2: #DDE3EE; }
+.lf75, .lf75 + .alv { --c1: #39FF88; --c2: #DDE3EE; }
+.lf80, .lf80 + .alv { --c1: #FF4D5B; --c2: #DDE3EE; }
+.lf85, .lf85 + .alv { --c1: #39FF88; --c2: #000; --gl: rgba(57,255,136,.6); }
+.lf90, .lf90 + .alv { --c1: #FF4D5B; --c2: #000; --gl: rgba(255,45,61,.7); }
+.lf95, .lf95 + .alv { --c1: #FF2D3D; --c2: #000; --gl: rgba(96,120,255,.75); }
+.lf100, .lf100 + .alv { --c1: #FFC23D; --c2: #FF6A2B; --gl: rgba(255,176,50,.85); }
+.oc2 .av[class*=" lf"] { position: relative; box-shadow: 0 0 0 7px var(--bg), 0 0 14px 6px var(--gl, transparent); }
+.oc2 .av[class*=" lf"]::before { content: ""; position: absolute; inset: -5.5px; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(var(--c1) 0 50%, var(--c2) 78%, #fff 88%, var(--c1) 91%);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3.5px));
+  animation: orund 1.7s cubic-bezier(.45,.05,.55,.95) .15s 4; }
+.oc2 .av.lf65::before, .oc2 .av.lf70::before, .oc2 .av.lf75::before, .oc2 .av.lf80::before, .oc2 .av.lf85::before, .oc2 .av.lf90::before {
+  background: conic-gradient(var(--c1), var(--c2), var(--c1), var(--c2), var(--c1)); }
+.oc2 .av.lf65, .oc2 .av.lf70, .oc2 .av.lf75, .oc2 .av.lf80 { --t: 3s; } .oc2 .av.lf85, .oc2 .av.lf90 { --t: 2.4s; } .oc2 .av.lf95 { --t: 2.6s; } .oc2 .av.lf100 { --t: 2.2s; }
+.oc2 .av.lf65::before, .oc2 .av.lf70::before, .oc2 .av.lf75::before, .oc2 .av.lf80::before, .oc2 .av.lf85::before, .oc2 .av.lf90::before, .oc2 .av.lf95::before, .oc2 .av.lf100::before {
+  animation: oaus calc(var(--t) * 4) linear; }
+.oc2 .av.lf95::before { inset: -6.5px; background: conic-gradient(#FF2D3D, #000, #FF2D3D, #000, #FF2D3D);
+  -webkit-mask-image: radial-gradient(farthest-side, transparent calc(100% - 3.3px), #000 calc(100% - 2.8px));
+  mask-image: radial-gradient(farthest-side, transparent calc(100% - 3.3px), #000 calc(100% - 2.8px)); }
+.oc2 .av.lf95::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(#3D6BFF, #fff 8%, #3D6BFF 16%, #0A1240 30%, #3D6BFF 33.3%, #fff 41.3%, #3D6BFF 49.3%, #0A1240 63.3%, #3D6BFF 66.6%, #fff 74.6%, #3D6BFF 82.6%, #0A1240 96.6%, #3D6BFF);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3.3px), #000 calc(100% - 2.8px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3.3px), #000 calc(100% - 2.8px));
+  animation: oausr 7.6s linear; }
+.oc2 .av.lf100::before { background: conic-gradient(#FFC23D, #FF6A2B 18%, #FF2D3D 32%, #1A0000 48%, #FFC23D 62%, #FFF3C8 70%, #FFC23D 76%, #FF6A2B 90%, #FFC23D); }
+.oc2 .av.lf100::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; pointer-events: none; border: 2px solid #FFC23D; opacity: 0;
+  animation: oglut 2.2s cubic-bezier(.2,.6,.3,1) 4; }
+.alv { position: absolute; left: 50%; bottom: -8px; box-sizing: border-box; min-width: 24px; height: 20px; padding: 0 6px; margin: 0; border-radius: 999px;
+  transform: translateX(-50%); background: var(--bg); border: 1.5px solid var(--c1, var(--line2)); color: var(--fg);
+  font: 700 .95rem/17px var(--disp); text-align: center; white-space: nowrap; }
+.lf100 + .alv { background: linear-gradient(180deg, #FFE7A6, #FFB52E); border-color: #FFF3C8; color: #04061A; }
+/* Level-Up: Eine Welle geht vom Ring aus, und die Zahl springt auf. Die Welle liegt über dem Bild, nicht darunter: Sonst bekäme .av
+   auf dem Mac eine eigene Ebene und verlöre seinen Schein (§72). */
+.oc2.lvl .oav::after { content: ""; position: absolute; inset: -7px; border-radius: 50%; pointer-events: none; border: 3px solid var(--ec); opacity: 0;
+  animation: owelle .75s cubic-bezier(.2,.6,.3,1) .3s; }
+.oc2.lvl .alv { animation: ozahl .5s cubic-bezier(.3,0,.3,1) .22s backwards; }
+.ovl .oc2.dim .av::before, .ovl .oc2.dim .av::after { animation-play-state: paused; }
+@keyframes orund { to { transform: rotate(360deg); } }
+/* Zwei Runden und das Auslaufen in EINER Bewegung: Zwei auf demselben Ring rechnet Chromium selbst, statt sie der Grafikkarte zu geben. */
+@keyframes oaus { 50% { transform: rotate(720deg); animation-timing-function: cubic-bezier(.33,.66,.6,1); } 100% { transform: rotate(1080deg); } }
+@keyframes oausr { 50% { transform: rotate(-720deg); animation-timing-function: cubic-bezier(.33,.66,.6,1); } 100% { transform: rotate(-1080deg); } }
+@keyframes oglut { 0% { transform: scale(.98); opacity: .9; } 65%, 100% { transform: scale(1.34); opacity: 0; } }
+@keyframes owelle { 0% { transform: scale(.9); opacity: 1; } 100% { transform: scale(1.7); opacity: 0; } }
+@keyframes ozahl { 0% { transform: translateX(-50%) scale(.2); opacity: 0; } 55% { transform: translateX(-50%) scale(1.35); opacity: 1; } 100% { transform: translateX(-50%); } }
+
 /* Info is narrow (icon and sentence), an error keeps the gold frame. */
 .oc2.info, .oc2.err { grid-template-columns: auto 1fr; padding: 8px 16px; }
 .oc2.info > .mk, .oc2.err > .mk { width: 28px; height: 28px; }
@@ -165,7 +228,8 @@ body { color: var(--fg); font: 400 16px/1.35 var(--body); }
 @keyframes gbounce { from { transform: translateY(8px) rotate(-6deg) scale(.96); } to { transform: translateY(-10px) rotate(6deg) scale(1.06); } }
 @keyframes gfall { to { transform: translateY(176px) rotate(540deg); } }
 @media (prefers-reduced-motion: reduce) {
-  .ovl .oc2, .ovl .oc2.rec, .oc2.tit .ob em, .oc2.rec .ob em, .gifp .gico, .gifp i, .gifp.up i, .oc2.bump .obadge, .oc2.err.fest::after { animation: none !important; }
+  .ovl .oc2, .ovl .oc2.rec, .oc2.tit .ob em, .oc2.rec .ob em, .gifp .gico, .gifp i, .gifp.up i, .oc2.bump .obadge, .oc2.err.fest::after,
+  .oc2 .av::before, .oc2 .av::after, .oc2 .oav::after, .alv { animation: none !important; }
   .ovl .oc2.out { opacity: 0; }
 }
 

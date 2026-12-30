@@ -202,6 +202,11 @@ func TestBuildPerCharacter(t *testing.T) {
 	if a.ownerLevel("mine-7.build") != 87 || a.ownerLevel("Act 1 - Swords (2).build") != 87 {
 		t.Error("the owner of a copy")
 	}
+	a.set.BuildOf["frostone"] = "mine-7.build" // one part each
+	if a.ownerLevel("mine-7.build") != 31 || a.ownerLevel("Act 2 - Swords.build") != 87 || a.ownerLevel("Act 1 - Swords (2).build") != 0 {
+		t.Error("a build two of them share")
+	}
+	delete(a.set.BuildOf, "frostone")
 	write("Frost.build", `{"name":"Frost","ascendancy":"Sorceress1","passives":["p3"]}`)
 	a.set.BuildOf["frostone"] = "gone.build"
 	was = a.me

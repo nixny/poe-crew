@@ -296,7 +296,8 @@ function itemResult(x) {
         h('p', { class: 'sub' }, t('trend.range', { low: worth(Math.min(...known)), high: worth(Math.max(...known)) }))] : ''),
     tr ? trendView(x) : ''),
     x.thin ? h('p', { class: 'hlp warnt' }, ic('warn', 's'), t('item.thin')) : '',
-    h('p', { class: 'hlp' }, t(x.how === 'unique' ? 'item.from_scout' : 'item.from_exchange', { time: time(x.hour) }), tr ? ' ' + t(tr.in === 'ex' ? 'trend.from_ex' : 'trend.from') : ''));
+    x.old ? h('p', { class: 'hlp warnt' }, ic('warn', 's'), t('prices.old')) : '',
+    h('p', { class: 'hlp' }, t(x.how === 'unique' ? 'item.from_scout' : 'item.from_exchange', { time: (x.old ? new Date(x.hour * 1000).toLocaleDateString(local(), { day: 'numeric', month: 'long' }) + ', ' : '') + time(x.hour) }), tr ? ' ' + t(tr.in === 'ex' ? 'trend.from_ex' : 'trend.from') : ''));
 }
 
 // The way to a price has one place: first how it goes, later the answer. So nothing jumps with the first one.

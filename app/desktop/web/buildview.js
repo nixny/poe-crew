@@ -2,7 +2,7 @@
 // their supports. A level chosen above dims what does not hold yet or any more.
 'use strict';
 
-const V = { tab: 'gear', level: 0, set: 1, slot: '', file: '', trees: {}, parts: {}, pics: {}, eye: null, over: -1, pick: '' }; // pick: the point of the tree the player chose
+const V = { tab: 'gear', level: 0, own: 0, set: 1, slot: '', file: '', trees: {}, parts: {}, pics: {}, eye: null, over: -1, pick: '' }; // pick: the point of the tree the player chose
 // Where each slot stands in the grid (build.css); several of one kind are told apart by their number.
 const DOLL = ['Weapon', 'Offhand', 'Helm1', 'Amulet1', 'Ring1', 'Ring2', 'BodyArmour1', 'Gloves1', 'Boots1', 'Belt1', 'Flask1:0', 'Flask1:1', 'Charm1:0', 'Charm1:1', 'Charm1:2'];
 
@@ -13,13 +13,27 @@ function spanText(x) {
 }
 const slotName = (id) => { const k = 'builds.s_' + id.split(':')[0].toLowerCase(); return S.fallback[k] ? t(k) : id.split(':')[0]; };
 
+// artTurn asks for two pictures at a time, the latest first: a browser has six lines to the app, and on a slow one to the
+// pictures all would wait, the next click on a build with them.
+const A = { wait: [], loads: 0 };
+function artTurn(ask) {
+  const url = new Promise((done) => A.wait.push(() => ask().then(done)));
+  artNext();
+  return url;
+}
+function artNext() {
+  if (A.loads >= 2 || !A.wait.length) return;
+  A.loads++;
+  A.wait.pop()().then(() => { A.loads--; artNext(); });
+}
+
 // art is one of the game's pictures. Without it (no connection) the place stays as it is: every picture has its name beside it.
 function art(pic, cls) {
   const img = h('img', { class: cls, alt: '', draggable: 'false' });
   if (!pic) return img;
   if (V.pics[pic] === undefined) {
-    V.pics[pic] = fetch('/api/art?p=' + encodeURIComponent(pic), { headers: { 'X-PoeCrew-UI': SECRET } })
-      .then((r) => (r.ok ? r.blob() : null)).then((b) => (b ? URL.createObjectURL(b) : null)).catch(() => null)
+    V.pics[pic] = artTurn(() => fetch('/api/art?p=' + encodeURIComponent(pic), { headers: { 'X-PoeCrew-UI': SECRET } })
+      .then((r) => (r.ok ? r.blob() : null)).then((b) => (b ? URL.createObjectURL(b) : null)).catch(() => null))
       .then((url) => { if (!url) delete V.pics[pic]; return url; }); // asked again the next time
   }
   V.pics[pic].then((url) => { if (url) img.src = url; });
@@ -243,10 +257,10 @@ function whose(file) {
 }
 
 function buildView(b) {
-  if (V.file !== b.file) { // another build: from its beginning
-    Object.assign(V, { file: b.file, slot: '', set: hasSet(b, 1) || !hasSet(b, 2) ? 1 : 2, over: -1, pick: '' });
-    if (!V.level) V.level = b.level > 1 ? b.level : 100;
-  }
+  // At the level of the character it is for (own). One chosen by hand stays, until the build of another character opens.
+  if (!V.level || b.level > 1 && b.level !== V.own && (V.file !== b.file || V.level === V.own)) V.level = b.level > 1 ? b.level : 100;
+  V.own = b.level;
+  if (V.file !== b.file) Object.assign(V, { file: b.file, slot: '', set: hasSet(b, 1) || !hasSet(b, 2) ? 1 : 2, over: -1, pick: '' }); // another build: from its beginning
   const notes = [...new Set(b.points.map((p) => p.text).filter(Boolean))];
   const tabs = [['gear', 'builds.tab_gear', gearView], ['skills', 'builds.tab_skills', skillView], ['tree', 'builds.tab_tree', treeView], ...(notes.length || b.description ? [['notes', 'builds.notes', () => [b.description ? h('p', { class: 'b-text' }, b.description) : '', notes.length ? h('ul', { class: 'gems' }, notes.map((n) => h('li', {}, n))) : '']]] : [])];
   const tab = tabs.find((x) => x[0] === V.tab) || tabs[0], says = h('b', {}, t('builds.at_level', { n: V.level }));

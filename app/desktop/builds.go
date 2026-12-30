@@ -26,6 +26,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 )
@@ -337,20 +338,36 @@ func readBuildFile(path string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(f, buildMax+1))
 }
 
+// buildEntries are the build files of the folder by name. Of too many the newest: one just added is always there.
+func buildEntries(dir string) (out []os.DirEntry, more bool) {
+	entries, _ := os.ReadDir(dir) // no folder yet: no builds
+	for _, e := range entries {
+		if !e.IsDir() && strings.EqualFold(filepath.Ext(e.Name()), buildExt) {
+			out = append(out, e)
+		}
+	}
+	if len(out) <= buildFilesMax {
+		return out, false
+	}
+	at := map[string]time.Time{}
+	for _, e := range out {
+		if st, err := e.Info(); err == nil {
+			at[e.Name()] = st.ModTime()
+		}
+	}
+	slices.SortStableFunc(out, func(x, y os.DirEntry) int { return at[y.Name()].Compare(at[x.Name()]) })
+	out = out[:buildFilesMax]
+	slices.SortFunc(out, func(x, y os.DirEntry) int { return strings.Compare(x.Name(), y.Name()) })
+	return out, true
+}
+
 // buildRows is the list of the folder, and whether there are more than it holds.
 func (a *app) buildRows() (rows []buildRow, more bool) {
 	dir, _ := a.buildDir()
 	lang := a.itemLang()
 	rows = []buildRow{}
-	entries, _ := os.ReadDir(dir) // no folder yet: no builds
+	entries, more := buildEntries(dir)
 	for _, e := range entries {
-		if e.IsDir() || !strings.EqualFold(filepath.Ext(e.Name()), buildExt) {
-			continue
-		}
-		if len(rows) == buildFilesMax {
-			more = true
-			break
-		}
 		row := buildRow{File: e.Name(), Name: strings.TrimSuffix(e.Name(), filepath.Ext(e.Name())), Broken: true}
 		if b, err := readBuildFile(filepath.Join(dir, e.Name())); err == nil {
 			if f, err := parseBuild(b); err == nil {
@@ -564,15 +581,8 @@ func buildFileName(name string) string {
 
 // sameBuild is the file in the folder that holds this build already, whatever it is called.
 func sameBuild(dir, code string) string {
-	entries, _ := os.ReadDir(dir)
-	n := 0
+	entries, _ := buildEntries(dir)
 	for _, e := range entries {
-		if e.IsDir() || !strings.EqualFold(filepath.Ext(e.Name()), buildExt) {
-			continue
-		}
-		if n++; n > buildFilesMax {
-			break
-		}
 		if b, err := readBuildFile(filepath.Join(dir, e.Name())); err == nil && len(b) <= buildMax && !tooDeep(b) {
 			if c, err := encodeBuild(b); err == nil && c == code {
 				return e.Name()
