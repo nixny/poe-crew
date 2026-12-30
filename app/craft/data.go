@@ -32,6 +32,7 @@ type Mod struct {
 	NameDe     []string // its forms
 	Values     [][2]float64
 
+	loose bool // its text is another one each time
 	where []tagWeight
 	adds  []string // tags it gives the item: they can keep other modifiers away
 }
@@ -91,6 +92,9 @@ var lists = sync.OnceValue(func() *data {
 				x, _ := strconv.ParseFloat(lo, 64)
 				y, _ := strconv.ParseFloat(hi, 64)
 				m.Values = append(m.Values, [2]float64{x, y})
+			}
+			if len(m.En) == 0 { // Essence of Delirium
+				m.loose, m.En, m.De = true, []string{"Allocates a random Notable Passive Skill"}, []string{"Teilt eine zufällige bedeutende passive Fertigkeit zu"}
 			}
 			d.mods = append(d.mods, m)
 			d.byID[m.ID] = m

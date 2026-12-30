@@ -66,6 +66,8 @@ var (
 	ErrTogether = errors.New("these goals cannot be on one item")
 	ErrStuck    = errors.New("the item cannot be changed any more")
 	ErrNever    = errors.New("the item cannot have this")
+	ErrHidden   = errors.New("a modifier has to be revealed at the Well of Souls first")
+	ErrNoWay    = errors.New("nothing leads there")
 )
 
 // Check says whether the goals can be on one item of this kind and level.
@@ -76,13 +78,17 @@ func (q *Ask) Check() error {
 	if q.Item.Stuck != "" {
 		return ErrStuck
 	}
+	if slices.ContainsFunc(q.Item.Mods, func(h Have) bool { return h.Hidden }) {
+		return ErrHidden
+	}
+	b := &bench{base: q.Item.Base, goals: q.Goals}
 	n, dark, made := [2]int{}, 0, 0
 	for i, g := range q.Goals {
 		if !q.Item.Base.Can(g.Mod) || g.Mod.Level > q.Item.Level {
 			return ErrNever
 		}
-		for _, o := range q.Goals[:i] {
-			if g.Mod.shares(o.Mod) {
+		for j, o := range q.Goals[:i] {
+			if g.Mod.shares(o.Mod) || !b.fits(i, o.Mod) && !b.fits(j, g.Mod) {
 				return ErrTogether
 			}
 		}
@@ -99,7 +105,7 @@ func (q *Ask) Check() error {
 			i := slices.IndexFunc(q.Goals, func(g Goal) bool { return g.reached(h.Mod) })
 			if i < 0 {
 				n[side(h.Suffix)]++
-				if slices.ContainsFunc(q.Goals, func(g Goal) bool { return g.Mod.shares(h.Mod) }) {
+				if share, bar := b.blocks(h.Mod); share|bar != 0 {
 					return ErrTogether
 				}
 			}
@@ -134,7 +140,7 @@ func (q *Ask) Ways() ([]*Way, error) {
 	if value[0] >= never*0.99 { // nothing leads there, or not for sure: then as far as it goes
 		never = 1e6
 		if value, pick = p.solve(q.Click, never, nil, nil); pick[0] == giveUp {
-			return nil, nil
+			return nil, ErrNoWay
 		}
 	}
 	best := p.way("best", pick)
@@ -423,7 +429,7 @@ func (q *Ask) steps(b *bench) []do {
 		})
 	}
 	add(Step{Do: "alchemy", Uses: []string{idAlchemy}}, func(s situation) spread {
-		if !is(s, Normal) {
+		if is(s, Rare) || s.fractured() { // what a magic item has is lost
 			return nil
 		}
 		d := spread{{rarity: uint8(Rare)}: 1}
@@ -481,7 +487,12 @@ func (q *Ask) steps(b *bench) []do {
 		if s.desecrated == 0 {
 			return nil
 		}
-		return spread{s.without(s.desecrated): 1}
+		if s.desecrated >= 3 {
+			return spread{b.without(s, s.desecrated): 1}
+		}
+		s.junk[s.desecrated-1]--
+		s.desecrated = 0
+		return spread{s: 1}
 	})
 	// Fractured modifiers multiply the situations by thirteen. With a cheap plain item they save nothing, with one for 200
 	// exalted orbs up to a fifth: worth it as long as the answer still comes in a second or two.
@@ -495,7 +506,7 @@ func (q *Ask) steps(b *bench) []do {
 					return nil
 				}
 				s.rarity = uint8(Rare)
-				return b.give(s, e.mods)
+				return b.give(s, &e)
 			})
 			continue
 		}
@@ -504,7 +515,7 @@ func (q *Ask) steps(b *bench) []do {
 				if !is(s, Rare) {
 					return nil
 				}
-				return b.swap(s, on, e.mods)
+				return b.swap(s, on, &e)
 			})
 		})
 	}

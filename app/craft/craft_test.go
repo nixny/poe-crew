@@ -3,6 +3,7 @@ package craft
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"math/rand/v2"
 	"slices"
@@ -57,9 +58,12 @@ func ask(t testing.TB, base string, level int, r Rarity, have []Have, goals ...s
 
 // Every step in every situation leads somewhere with a chance of 1 in all, and no situation has more than it can.
 func TestChancesAddUp(t *testing.T) {
+	t.Parallel()
 	for _, q := range []*Ask{
 		ask(t, "Sapphire Ring", 82, Normal, nil, "IncreasedLife8", "FireResist6", "ColdResist6"),
 		ask(t, "Heavy Belt", 60, Rare, []Have{{Mod: mod(t, "IncreasedLife3")}, {Mod: mod(t, "Strength2"), Fractured: true}}, "IncreasedLife7", "FireResist5"),
+		ask(t, "Attuned Wand", 82, Rare, nil, "EssenceSpellSkillLevel1H1", "SpellCriticalStrikeChance4"),
+		ask(t, "Linen Belt", 82, Rare, []Have{{Mod: mod(t, "AttackerTakesDamage6")}}, "AbyssModBeltAmanamuSuffixThornsBaseCriticalStrikeChance", "IncreasedLife5"),
 	} {
 		p := q.plan()
 		for i := range p.opts {
@@ -111,6 +115,7 @@ func show(t *testing.T, q *Ask) []*Way {
 }
 
 func TestWaysLook(t *testing.T) {
+	t.Parallel()
 	ring := show(t, ask(t, "Sapphire Ring", 82, Normal, nil, "IncreasedLife8", "FireResist6", "ColdResist6"))
 	for _, w := range ring[1:] {
 		switch {
@@ -168,6 +173,7 @@ func TestSolveByHand(t *testing.T) {
 
 // The best way against plain value iteration, which is slow but has no tricks.
 func TestSolvePlain(t *testing.T) {
+	t.Parallel()
 	q := ask(t, "Heavy Belt", 60, Magic, []Have{{Mod: mod(t, "IncreasedLife7")}}, "IncreasedLife6", "FireResist3")
 	p := q.plan()
 	value, _ := p.solve(0, 1e9, nil, nil)
@@ -196,6 +202,7 @@ func TestSolvePlain(t *testing.T) {
 
 // The situations against single throws with real modifiers: groups, sides and levels one by one.
 func TestAddAgainstThrows(t *testing.T) {
+	t.Parallel()
 	r := rand.New(rand.NewPCG(1, 2))
 	for _, c := range []struct {
 		base  string
@@ -241,8 +248,10 @@ func TestRules(t *testing.T) {
 	}
 	// Removing: one of four, the wanted one with 1/4.
 	d := b.remove(s, either)
-	near(t, "life lost", d[s.without(3)], 0.25, 1e-9)
-	near(t, "a suffix gone", d[s.without(1+suffix)], 0.5, 1e-9)
+	less := s
+	less.junk[suffix]--
+	near(t, "life lost", d[b.without(s, 3)], 0.25, 1e-9)
+	near(t, "a suffix gone", d[less], 0.5, 1e-9)
 	// A suffix omen never touches the life.
 	for x := range b.remove(s, suffix) {
 		if x.goal[0] != there {
@@ -250,25 +259,25 @@ func TestRules(t *testing.T) {
 		}
 	}
 	// Four can be fractured: each with 1/4. With a desecrated one among them only three can: not possible.
-	near(t, "life fractured", b.fracture(s)[s.lock(3)], 0.25, 1e-9)
+	near(t, "life fractured", b.fracture(s)[b.lock(s, 3)], 0.25, 1e-9)
 	dark := s
 	dark.desecrated = 1 + suffix
 	if b.fracture(dark) != nil {
 		t.Error("three are not enough for a Fracturing Orb")
 	}
 	// Nothing takes away what is fractured.
-	for x := range b.remove(s.lock(3), either) {
+	for x := range b.remove(b.lock(s, 3), either) {
 		if x.goal[0] != thereLocked {
 			t.Error("a fractured modifier is gone")
 		}
 	}
 	// One crafted modifier at most, and it stays the one when fractured.
-	life := []*Mod{mod(t, "IncreasedLife7")}
+	life := &essence{mods: []*Mod{mod(t, "IncreasedLife7")}}
 	made := situation{rarity: uint8(Rare), junk: [2]uint8{1, 1}, crafted: 1 + suffix}
 	if b.give(made, life) != nil || b.swap(made, either, life) != nil {
 		t.Error("a second crafted modifier")
 	}
-	if b.give(made.lock(1+suffix), life) != nil {
+	if b.give(b.lock(made, 1+suffix), life) != nil {
 		t.Error("a second crafted modifier beside a fractured one")
 	}
 	// A full side makes a Perfect Essence take one of that side.
@@ -294,6 +303,139 @@ func TestRules(t *testing.T) {
 	}
 	if n := (&Item{Base: FindBase("Penumbra Ring")}).slots(Magic); n != [2]int{3, 0} {
 		t.Errorf("a magic Penumbra Ring: %v", n)
+	}
+}
+
+// One more modifier on any kind of item, against the list of all that could come: what comes out has to be the same
+// situations, with nearly the same chances. Every kind of item, with goals and modifiers by chance.
+func TestAddEverywhere(t *testing.T) {
+	t.Parallel()
+	r := rand.New(rand.NewPCG(3, 4))
+	seen, tried, worst := map[*Base]bool{}, 0, 0.0
+	for _, list := range lists().bases {
+		for _, base := range list {
+			if seen[base] || base.Class == "" {
+				continue
+			}
+			seen[base] = true
+		}
+	}
+	bases := slices.SortedFunc(maps.Keys(seen), func(a, b *Base) int { return strings.Compare(a.En, b.En) })
+	for _, base := range bases {
+		pool := base.Of()
+		if len(pool) < 10 {
+			continue
+		}
+		for range 3 {
+			q := &Ask{Item: &Item{Base: base, Level: 40 + r.IntN(45), Rarity: Rare}}
+			for range 1 + r.IntN(4) {
+				q.Goals = append(q.Goals, Goal{pool[r.IntN(len(pool))]})
+				if q.Check() != nil {
+					q.Goals = q.Goals[:len(q.Goals)-1]
+				}
+			}
+			for range r.IntN(5) {
+				if open := q.Item.Open(); len(open) > 0 {
+					q.Item.Mods = append(q.Item.Mods, Have{Mod: open[r.IntN(len(open))]})
+				}
+			}
+			open := q.Item.Open()
+			if len(q.Goals) == 0 || len(open) == 0 {
+				continue
+			}
+			tried++
+			b := newBench(q.Item, q.Goals, Even)
+			s := b.see(q.Item)
+			if x, y := q.Item.Free(); b.free(&s) != [2]int{x, y} {
+				t.Fatalf("%s %+v: free %v, not %d and %d", base.En, s, b.free(&s), x, y)
+			}
+			want, got := map[situation]float64{}, b.add(s, b.from(0), either)
+			for _, m := range open {
+				it := *q.Item
+				it.Mods = append(slices.Clone(it.Mods), Have{Mod: m})
+				want[b.see(&it)] += 1 / float64(len(open))
+			}
+			sum := 0.0
+			for x, p := range got {
+				sum += p
+				worst = max(worst, math.Abs(p-want[x]))
+				if p > 0.002 && want[x] == 0 {
+					t.Errorf("%s, goals %v, has %v: %+v with %.4f cannot come", base.En, names(q.Goals), have(q.Item), x, p)
+				}
+			}
+			for x, p := range want {
+				if p > 0.02 && got[x] == 0 {
+					t.Errorf("%s, goals %v, has %v: %+v with %.4f is left out", base.En, names(q.Goals), have(q.Item), x, p)
+				}
+			}
+			near(t, base.En, sum, 1, 1e-9)
+		}
+	}
+	t.Logf("%d questions, %d kinds of items, chances off by %.3f at most", tried, len(bases), worst)
+}
+
+func names(goals []Goal) (out []string) {
+	for _, g := range goals {
+		out = append(out, g.Mod.ID)
+	}
+	return out
+}
+
+func have(it *Item) (out []string) {
+	for _, h := range it.Mods {
+		out = append(out, h.ID)
+	}
+	return out
+}
+
+// Rules that once were wrong.
+func TestRulesFixed(t *testing.T) {
+	step := func(q *Ask, b *bench, do string, last string) func(situation) spread {
+		for _, d := range q.steps(b) {
+			if d.step.Do == do && d.step.Uses[len(d.step.Uses)-1] == last {
+				return d.on
+			}
+		}
+		t.Fatalf("no %s with %s", do, last)
+		return nil
+	}
+	// The Omen of Light takes the desecrated modifier, and then there is none.
+	q := ask(t, "Sapphire Ring", 82, Rare, nil, "IncreasedLife7", "FireResist6")
+	b := newBench(q.Item, q.Goals, Even)
+	s := situation{rarity: uint8(Rare), junk: [2]uint8{0, 2}, desecrated: 1 + suffix}
+	near(t, "Omen of Light", step(q, b, "annul", omenAnnulDark)(s)[situation{rarity: uint8(Rare), junk: [2]uint8{0, 1}}], 1, 1e-9)
+	// Alchemy takes a magic item too, and nothing of it stays.
+	for x := range step(q, b, "alchemy", idAlchemy)(situation{rarity: uint8(Magic), junk: [2]uint8{1, 1}}) {
+		if n := b.used(&x); n[0]+n[1] != 4 {
+			t.Errorf("alchemy: %+v", x)
+		}
+	}
+	// Whittling: either of the two may be the crafted one.
+	marked := situation{rarity: uint8(Rare), junk: [2]uint8{0, 2}, desecrated: 1 + suffix, crafted: 1 + suffix}
+	for x, p := range b.removeLowest(marked, suffix) {
+		if near(t, "Whittling", p, 0.5, 1e-9); x.desecrated != 0 && x.crafted != 0 {
+			t.Errorf("one modifier is both: %+v", x)
+		}
+	}
+	// The Essence of the Breach adds a fractured one.
+	q = ask(t, "Sapphire Ring", 82, Rare, nil, "EssenceBreach")
+	b = newBench(q.Item, q.Goals, Even)
+	for _, e := range q.essences(b) {
+		for x := range b.swap(situation{rarity: uint8(Rare), junk: [2]uint8{1, 0}}, either, &e) {
+			if x.goal[0] != thereLocked {
+				t.Errorf("Breach: %+v", x)
+			}
+		}
+	}
+	// Fire and cold on one wand shut each other out.
+	q = ask(t, "Attuned Wand", 82, Normal, nil, "GlobalFireSpellGemsLevelWeaponPrefix3", "FreezeDamageIncrease3")
+	if err := q.Check(); !errors.Is(err, ErrTogether) {
+		t.Errorf("fire and cold: %v", err)
+	}
+	// Nothing can desecrate a jewel, and then it says so.
+	q = ask(t, "Ruby", 82, Normal, nil, "AbyssModJewelSuffixIncreasedStrength")
+	if _, err := q.Ways(); !errors.Is(err, ErrNoWay) {
+		t.Errorf("a desecrated jewel: %v", err)
 	}
 }
 
@@ -327,6 +469,7 @@ func TestCheck(t *testing.T) {
 
 // The same question gets the same answer, to the last digit.
 func TestSameAnswer(t *testing.T) {
+	t.Parallel()
 	ways := func() string {
 		w, err := ask(t, "Heavy Belt", 60, Normal, nil, "IncreasedLife6", "FireResist3").Ways()
 		if err != nil || len(w) == 0 {

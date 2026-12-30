@@ -56,9 +56,10 @@ func (g *graph) solve(each, stop float64, may func(int, *option) bool, pick []in
 		}
 	}
 	if pick[0] != giveUp {
-		g.evaluate(value, pick, stop, 1e-3, cost)
+		g.evaluate(value, pick, stop, cost)
 	}
-	for round := range 200 {
+	fresh := true // the values are exactly those of the policy
+	for round := 0; round < 4000; round++ {
 		changed := false
 		for i := n - 1; i >= 0; i-- {
 			if g.done[i] {
@@ -71,7 +72,7 @@ func (g *graph) solve(each, stop float64, may func(int, *option) bool, pick []in
 				if c >= best { // and all after it cost more still
 					break
 				}
-				if k == now || may != nil && !may(i, o) {
+				if k == now && fresh || may != nil && !may(i, o) {
 					continue
 				}
 				sum, same := c, 0.0
@@ -88,142 +89,226 @@ func (g *graph) solve(each, stop float64, may func(int, *option) bool, pick []in
 			}
 			value[i] = best
 		}
-		if !changed {
+		if !changed && fresh {
 			break
 		}
-		exact := 1e-3 // the first rounds change nearly everything anyway
-		if round > 2 {
-			exact = 1e-7
+		// Working out a policy costs as much as many looks at all options, so it has some rounds to get better first.
+		if fresh = !changed || round%3 == 2; fresh {
+			g.evaluate(value, pick, stop, cost)
 		}
-		g.evaluate(value, pick, stop, exact, cost)
 	}
 	return value, pick
 }
 
-// evaluate works out the values of a fixed policy. Rare modifiers take thousands of tries, and plain sweeps would need as
-// many; but nearly all those tries come back to the same place, the plain item. With that place's value taken as given,
-// all others follow from it in a few sweeps, as a fixed part and a share of it, and then it follows from itself. What
-// still comes back elsewhere only shrinks by the same factor each time, so the rest of it can be added at once.
-func (g *graph) evaluate(value []float64, pick []int, stop, exact float64, cost func(*Step) float64) {
+// evaluate works out the values of a fixed policy, exactly. Rare modifiers take thousands of tries, so going through the
+// situations again and again until nothing changes would take as many rounds. But nearly all tries come back to the same
+// place, the plain item. With that place taken as given, few circles are left: groups of situations that lead to each
+// other. They are taken in order, what comes last first; inside a group one situation after the other is taken out by
+// going past it. Every value is then a fixed part and a chance not to come back to the plain item, and that gives its own.
+func (g *graph) evaluate(value []float64, pick []int, stop float64, cost func(*Step) float64) {
 	n := len(value)
-	// The policy in one piece, situations met later first: steps mostly lead from earlier ones to later ones.
-	type row struct {
-		at, from, to int32
-		cost         float64
-	}
-	rows, outs := make([]row, 0, n), make([]arrow, 0, 8*n)
+	base, leave := make([]float64, n), make([]float64, n)
 	hub := g.hub
-	for i := n - 1; i >= 0; i-- {
-		if g.done[i] || pick[i] == giveUp || i == hub {
-			continue
-		}
-		o, same := &g.opts[i][pick[i]], 0.0
-		from := len(outs)
-		for _, x := range o.out {
-			if x.to == i {
-				same += x.p
-			} else {
-				outs = append(outs, arrow{x.p, int32(x.to)})
-			}
-		}
-		for k := from; k < len(outs); k++ {
-			outs[k].p /= 1 - same
-		}
-		rows = append(rows, row{int32(i), int32(from), int32(len(outs)), cost(o.step) / (1 - same)})
-	}
-	base, share := make([]float64, n), make([]float64, n) // value = base + share × the hub's value
-	for i := range base {
-		if pick[i] == giveUp && !g.done[i] {
-			base[i] = value[i] // giving up has its value already
-		}
-	}
 	free := !g.done[hub] && pick[hub] != giveUp
-	if free {
-		base[hub], share[hub] = 0, 1
-		for i := range value { // the values so far are a good start
-			if i != hub && !g.done[i] && pick[i] != giveUp {
-				base[i] = max(0, value[i]-value[hub])
-				share[i] = 1
+	fixed := func(i int) bool { return g.done[i] || pick[i] == giveUp || i == hub && free }
+	for i := range base {
+		if !(i == hub && free) && fixed(i) {
+			leave[i] = 1
+			if !g.done[i] {
+				base[i] = value[i] // giving up has its value already
 			}
 		}
-	} else {
-		copy(base, value)
 	}
-	hubNow := func() float64 {
-		if !free {
-			return 0
-		}
-		o := &g.opts[hub][pick[hub]]
-		b, s := cost(o.step), 0.0
-		for _, x := range o.out {
-			b, s = b+x.p*base[x.to], s+x.p*share[x.to]
-		}
-		if s >= 1-1e-13 {
-			return stop
-		}
-		return min(stop, b/(1-s))
+	at := make([]int32, n) // where in its group a situation is
+	for i := range at {
+		at[i] = -1
 	}
-	db0, db1, ds0, ds1 := make([]float64, n), make([]float64, n), make([]float64, n), make([]float64, n)
-	sweep := func(db, ds []float64) {
-		for _, r := range rows {
-			b, s := r.cost, 0.0
-			for _, x := range outs[r.from:r.to] {
-				b += x.p * base[x.to]
-				s += x.p * share[x.to]
+	g.groups(pick, fixed, func(group []int32) {
+		if len(group) == 1 {
+			i := group[0]
+			o, same, b, l := &g.opts[i][pick[i]], 0.0, 0.0, 0.0
+			for _, x := range o.out {
+				if x.to == int(i) {
+					same += x.p
+				} else {
+					b, l = b+x.p*base[x.to], l+x.p*leave[x.to]
+				}
 			}
-			db[r.at], ds[r.at] = b-base[r.at], s-share[r.at]
-			base[r.at], share[r.at] = b, s
-		}
-	}
-	small := func(db, ds []float64, h float64) bool {
-		for _, r := range rows {
-			if math.Abs(db[r.at]+h*ds[r.at]) > exact*(1+base[r.at]+h*share[r.at]) {
-				return false
-			}
-		}
-		return true
-	}
-	ahead := func(v, d0, d1 []float64) {
-		num, den := 0.0, 0.0
-		for _, r := range rows {
-			num += d1[r.at] * d0[r.at]
-			den += d0[r.at] * d0[r.at]
-		}
-		f := num / den
-		if den == 0 || !(f > 0) || f >= 1-1e-12 {
-			return
-		}
-		for _, r := range rows { // a value below 0 is nonsense: then not at all
-			if v[r.at]+d1[r.at]*f/(1-f) < 0 {
+			if same >= 1 {
+				base[i], leave[i] = stop, 1
 				return
 			}
+			base[i], leave[i] = (cost(o.step)+b)/(1-same), l/(1-same)
+			return
 		}
-		for _, r := range rows {
-			v[r.at] += d1[r.at] * f / (1 - f)
-		}
-	}
-	last := math.Inf(1)
-	for range 300 {
-		for range 4 {
-			sweep(db0, ds0)
-		}
-		sweep(db1, ds1)
-		h := hubNow()
-		if small(db1, ds1, h) && math.Abs(h-last) <= exact*(1+h) {
-			break
-		}
-		last = h
-		ahead(base, db0, db1)
-		ahead(share, ds0, ds1)
-	}
-	h := hubNow()
-	for i := range value {
-		if !g.done[i] && pick[i] != giveUp {
-			value[i] = min(stop, base[i]+share[i]*h)
-		}
-	}
+		g.circle(group, at, pick, base, leave, stop, cost)
+	})
+	h := 0.0
 	if free {
+		o := &g.opts[hub][pick[hub]]
+		b, l := cost(o.step), 0.0
+		for _, x := range o.out {
+			b, l = b+x.p*base[x.to], l+x.p*leave[x.to]
+		}
+		if h = stop; l > 0 {
+			h = min(stop, b/l)
+		}
 		value[hub] = h
+	}
+	for i := range value {
+		if !fixed(i) {
+			value[i] = base[i]
+			if l := 1 - leave[i]; l > 0 && free {
+				value[i] += l * h
+			}
+			value[i] = min(stop, value[i])
+		}
+	}
+}
+
+// groups calls f for every group of situations that lead to each other under a policy, those that others lead to first
+// (Tarjan's way to find them).
+func (g *graph) groups(pick []int, fixed func(int) bool, f func(group []int32)) {
+	type frame struct{ at, next int32 }
+	n := len(pick)
+	seen, low, on := make([]int32, n), make([]int32, n), make([]bool, n)
+	var stack []int32
+	var calls []frame
+	count := int32(0)
+	enter := func(i int) {
+		count++
+		seen[i], low[i], on[i] = count, count, true
+		stack, calls = append(stack, int32(i)), append(calls, frame{int32(i), 0})
+	}
+	for i := range n {
+		if seen[i] > 0 || fixed(i) {
+			continue
+		}
+		for enter(i); len(calls) > 0; {
+			c := &calls[len(calls)-1]
+			at := c.at
+			if out := g.opts[at][pick[at]].out; int(c.next) < len(out) {
+				to := out[c.next].to
+				c.next++
+				if fixed(to) {
+					continue
+				}
+				if seen[to] == 0 {
+					enter(to)
+				} else if on[to] {
+					low[at] = min(low[at], seen[to])
+				}
+				continue
+			}
+			calls = calls[:len(calls)-1]
+			if len(calls) > 0 {
+				up := calls[len(calls)-1].at
+				low[up] = min(low[up], low[at])
+			}
+			if low[at] == seen[at] {
+				k := slices.Index(stack, at)
+				for _, x := range stack[k:] {
+					on[x] = false
+				}
+				f(stack[k:])
+				stack = stack[:k]
+			}
+		}
+	}
+}
+
+// circle works out one group. at is all -1, before and after.
+func (g *graph) circle(group, at []int32, pick []int, base, leave []float64, stop float64, cost func(*Step) float64) {
+	type row struct {
+		out         []arrow // inside the group, in order; places in it, not situations
+		b, l, other float64 // what is certain so far; the chance to be done; the chance to be out of the group
+		in          []int32 // who leads here; some may not any more
+		gone        bool
+	}
+	rows := make([]row, len(group))
+	for k, i := range group {
+		at[i] = int32(k)
+	}
+	for k, i := range group {
+		o, r := &g.opts[i][pick[i]], &rows[k]
+		r.b = cost(o.step)
+		for _, x := range o.out {
+			if to := at[x.to]; to >= 0 {
+				r.out = append(r.out, arrow{x.p, to})
+				rows[to].in = append(rows[to].in, int32(k))
+			} else {
+				r.b, r.l, r.other = r.b+x.p*base[x.to], r.l+x.p*leave[x.to], r.other+x.p
+			}
+		}
+		slices.SortFunc(r.out, func(a, b arrow) int { return int(a.to - b.to) })
+	}
+	order := make([]int32, 0, len(group))
+	var merged []arrow
+	for range rows {
+		best, least := int32(-1), math.MaxInt
+		for k := range rows { // the one that makes the fewest new arrows
+			if r := &rows[k]; !r.gone && len(r.in)*len(r.out) < least {
+				best, least = int32(k), len(r.in)*len(r.out)
+			}
+		}
+		r := &rows[best]
+		r.gone = true
+		order = append(order, best)
+		away := r.other // summed up rather than 1 minus the rest: that would lose very small chances
+		kept := r.out[:0]
+		for _, x := range r.out {
+			if x.to != best {
+				away += x.p
+				kept = append(kept, x)
+			}
+		}
+		r.out = kept
+		if away <= 0 { // it never ends
+			r.b, r.l, r.other, away = stop, 1, 1, 1
+		}
+		for x := range r.out {
+			r.out[x].p /= away
+		}
+		r.b, r.l, r.other = r.b/away, r.l/away, r.other/away
+		for _, k := range r.in {
+			q := &rows[k]
+			if q.gone {
+				continue
+			}
+			x, ok := slices.BinarySearchFunc(q.out, best, func(a arrow, to int32) int { return int(a.to - to) })
+			if !ok {
+				continue
+			}
+			p := q.out[x].p
+			q.b, q.l, q.other = q.b+p*r.b, q.l+p*r.l, q.other+p*r.other
+			merged = merged[:0]
+			u, v := q.out, r.out
+			for len(u) > 0 || len(v) > 0 {
+				switch {
+				case len(u) > 0 && u[0].to == best:
+					u = u[1:]
+				case len(v) == 0 || len(u) > 0 && u[0].to < v[0].to:
+					merged, u = append(merged, u[0]), u[1:]
+				case len(u) > 0 && u[0].to == v[0].to:
+					merged, u, v = append(merged, arrow{u[0].p + p*v[0].p, u[0].to}), u[1:], v[1:]
+				default:
+					merged = append(merged, arrow{p * v[0].p, v[0].to})
+					rows[v[0].to].in = append(rows[v[0].to].in, k)
+					v = v[1:]
+				}
+			}
+			q.out = append(q.out[:0], merged...)
+		}
+	}
+	for _, k := range slices.Backward(order) {
+		r := &rows[k]
+		for _, x := range r.out {
+			r.b, r.l = r.b+x.p*rows[x.to].b, r.l+x.p*rows[x.to].l
+		}
+		base[group[k]], leave[group[k]] = r.b, r.l
+	}
+	for _, i := range group {
+		at[i] = -1
 	}
 }
 
@@ -270,7 +355,7 @@ func (g *graph) average(pick []int, stop float64, cost func(*Step) float64) floa
 			value[i] = stop
 		}
 	}
-	g.evaluate(value, pick, math.Inf(1), 1e-7, cost)
+	g.evaluate(value, pick, math.Inf(1), cost)
 	return value[0]
 }
 

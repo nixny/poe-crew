@@ -93,6 +93,7 @@ type essence struct {
 	id      string
 	mods    []*Mod // one of these
 	swaps   bool   // used on a rare item: it takes a modifier away first
+	locks   bool   // what it adds is fractured
 	classes string
 }
 
@@ -108,7 +109,8 @@ var essences = sync.OnceValue(func() (out []*essence) {
 			continue
 		}
 		out = append(out, &essence{id: cur + f[0], mods: []*Mod{m}, classes: f[1],
-			swaps: strings.HasPrefix(f[0], "CurrencyPerfect") || strings.HasPrefix(f[0], "CurrencyCorrupted") || strings.HasPrefix(f[0], "CurrencyConquerors")})
+			swaps: strings.HasPrefix(f[0], "CurrencyPerfect") || strings.HasPrefix(f[0], "CurrencyCorrupted") || strings.HasPrefix(f[0], "CurrencyConquerors"),
+			locks: f[0] == "CurrencyCorruptedEssenceBreach"})
 	}
 	return out
 })

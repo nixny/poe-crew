@@ -154,3 +154,42 @@ func TestReadAll(t *testing.T) {
 		t.Errorf("%d of %d modifiers not found again", bad, all)
 	}
 }
+
+// What once was read wrongly.
+func TestReadTraps(t *testing.T) {
+	item := func(class, rarity, name, rest string) string {
+		return "Item Class: " + class + "\nRarity: " + rarity + "\n" + name + "\n--------\nItem Level: 80\n--------\n" + rest
+	}
+	for _, c := range []struct {
+		text, base, mods string
+		err              error
+	}{
+		{item("Jewels", "Rare", "X Y\nTime-Lost Ruby", "{ Prefix Modifier \"Cruel\" (Tier: 1) }\n5(4-7)% increased Fire Damage"), "", "", ErrBase},
+		{item("Charms", "Magic", "Analyst's Ruby Charm", "{ Prefix Modifier \"Analyst's\" (Tier: 1) }\n21(20-25)% increased Charges gained"), "", "", ErrBase},
+		{item("Rings", "Magic", "Sapphire Ring", "{ Implicit Modifier — Elemental, Cold, Resistance }\n+25(20-30)% to Cold Resistance"), "Sapphire Ring", "", nil},
+		{item("Rings", "Rare", "X Y\nGold Ring", "+68 to maximum Life\n+30 to Intelligence"), "", "", ErrShort},
+		{item("One Hand Maces", "Magic", "Heavy Crown Mace of Menace", "{ Prefix Modifier \"Heavy\" (Tier: 8) }\n45(40-49)% increased Physical Damage\n{ Suffix Modifier \"of Menace\" (Tier: 6) }\n15(10-16)% increased Critical Hit Chance"),
+			"Crown Mace", "LocalIncreasedPhysicalDamagePercent1 LocalIncreasedCriticalStrikeChance1", nil},
+		{"Gegenstandsklasse: Einhandschwerter\nSeltenheit: Magisch\nRasiermesserscharfes Messer\n--------\nGegenstandsstufe: 80", "Messer", "", nil},
+		{item("Two Hand Maces", "Rare", "X Y\nAberrant Sledge", "{ Crafted Suffix Modifier \"of the Essence\" }\n+3 to Level of all Attack Skills"), "Aberrant Sledge", "EssenceAttackSkillLevel2H1+", nil},
+		{item("Body Armours", "Rare", "X Y\nSacramental Robe", "{ Crafted Prefix Modifier \"Essence's\" }\nAllocates Paragon"), "Sacramental Robe", "EssenceGrantedPassive+", nil},
+		{item("Belts", "Rare", "X Y\nHeavy Belt", "{ Crafted Suffix Modifier \"of Blood\" }\nLegacy of Ruby Flask"), "Heavy Belt", "?+", nil},
+		{item("Rings", "Rare", "X Y\nSapphire Ring", "{ Prefix Modifier \"Stout\" (Tier: 4) }\n"+strings.Repeat("1(", 1<<20)), "", "", ErrNoItem},
+		{item("Rings", "Rare", "X Y\nSapphire Ring", "{ Prefix Modifier \"Stout\" (Tier: 4) }\n"+strings.Repeat("1(", 7<<10)), "Sapphire Ring", "IncreasedLife5", nil}, // at once
+	} {
+		f, err := Read(c.text)
+		switch name := strings.Split(c.text, "\n")[2]; {
+		case !errors.Is(err, c.err):
+			t.Errorf("%s: %v, want %v", name, err, c.err)
+		case err == nil && (f.Base.En != c.base && f.Base.De != c.base || ids(f) != c.mods):
+			t.Errorf("%s: %s %s", name, f.Base.En, ids(f))
+		}
+	}
+	f, err := Read(item("Rings", "Rare", "X Y\nSapphire Ring", "{ Desecrated Suffix Modifier }\nDesecrated Suffix"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = (&Ask{Item: &f.Item, Goals: []Goal{{mod(t, "IncreasedLife7")}}, Price: testPrice}).Ways(); !errors.Is(err, ErrHidden) {
+		t.Errorf("a hidden modifier: %v", err)
+	}
+}

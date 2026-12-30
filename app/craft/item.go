@@ -1,6 +1,7 @@
 package craft
 
 import (
+	"cmp"
 	"errors"
 	"regexp"
 	"slices"
@@ -43,9 +44,10 @@ var (
 var (
 	header   = regexp.MustCompile(`^\{ ([^"—]*?)(?: "([^"]*)")?(?: \((?:Tier|Level): (\d+)\))?(?: \([^)]*\))?(?: — .*)? \}$`)
 	itemLvl  = regexp.MustCompile(`^(?:Item Level|Gegenstandsstufe): (\d+)`)
-	numbers  = regexp.MustCompile(`[+-]?\d[\d.,]*(?:\([^)]*\))?|[+-]?\([\d.,+-]+\)`)
+	numbers  = regexp.MustCompile(`[+-]?\d[\d.,]*(?:\([^()]{0,40}\))?|[+-]?\([\d.,+-]+\)`)
 	rolled   = regexp.MustCompile(`([+-]?\d[\d.]*)\((-?\d[\d.]*)-(-?\d[\d.]*)\)`)
-	ranges   = regexp.MustCompile(`(\d)\([^)]*\)`)
+	values   = regexp.MustCompile(`\d[\d.]*(\([^()]{0,40}\))`)
+	ranges   = regexp.MustCompile(`(\d)\([^()]{0,40}\)`)
 	allowing = regexp.MustCompile(`^([+-]\d) (Prefix|Suffix|Präfix|Suffix)-?\s?Modif\S* (?:allowed|erlaubt)`)
 )
 
@@ -58,6 +60,9 @@ func unknown(suf bool, name string) *Mod {
 
 // Read reads a copied item, in English or German.
 func Read(text string) (*Found, error) {
+	if len(text) > 16<<10 { // no item is that long
+		return nil, ErrNoItem
+	}
 	var parts [][]string
 	part := []string{}
 	for line := range strings.Lines(text) {
@@ -70,12 +75,12 @@ func Read(text string) (*Found, error) {
 	}
 	parts = append(parts, part)
 
-	f, class, rarity, names := &Found{}, "", "", []string(nil)
+	f, class, english, rarity, names := &Found{}, "", false, "", []string(nil)
 	for _, l := range parts[0] {
 		key, v, ok := strings.Cut(l, ": ")
 		switch {
 		case ok && (key == "Item Class" || key == "Gegenstandsklasse"):
-			class = v
+			class, english = v, key == "Item Class"
 		case ok && (key == "Rarity" || key == "Seltenheit"):
 			rarity = v
 		default:
@@ -93,6 +98,9 @@ func Read(text string) (*Found, error) {
 		return nil, ErrBase
 	}
 	bases := findBases(names[len(names)-1], f.Rarity == Magic)
+	if english { // a Ruby Charm is no Ruby; the German names do not mix
+		bases = slices.DeleteFunc(bases, func(b *Base) bool { return b.Class != class })
+	}
 	if len(bases) == 0 {
 		return nil, ErrBase
 	}
@@ -107,9 +115,10 @@ func Read(text string) (*Found, error) {
 	}
 	var mods []raw
 	var shift [2]int
-	hidden := false
+	hidden, short := false, false
 	for _, p := range parts[1:] {
 		var now *raw
+		headed := false
 		for _, l := range p {
 			if m := allowing.FindStringSubmatch(l); m != nil {
 				n, _ := strconv.Atoi(m[1])
@@ -120,7 +129,7 @@ func Read(text string) (*Found, error) {
 				continue
 			}
 			if strings.HasPrefix(l, "{") {
-				now = nil
+				now, headed = nil, true
 				if m := header.FindStringSubmatch(l); m != nil && strings.Contains(m[1], "fix") {
 					tier, _ := strconv.Atoi(m[3])
 					mods = append(mods, raw{kind: m[1], name: m[2], tier: tier})
@@ -140,6 +149,9 @@ func Read(text string) (*Found, error) {
 			case "Sanctified", "Geheiligt":
 				f.Stuck = "sanctified"
 			}
+			// A modifier without a header: runes and enchantments say in brackets what they are, all else has a colon.
+			short = short || !headed && f.Level > 0 && strings.ContainsAny(l, "0123456789") && !strings.Contains(l, ":") && !strings.HasSuffix(l, ")") &&
+				!allowing.MatchString(l)
 			hidden = hidden || strings.HasPrefix(l, "Unidentified") || strings.HasPrefix(l, "Nicht identifiziert")
 		}
 	}
@@ -148,7 +160,7 @@ func Read(text string) (*Found, error) {
 		return nil, ErrUnknown
 	case f.Level == 0:
 		return nil, ErrNoItem
-	case f.Rarity != Normal && len(mods) == 0 && strings.Contains(text, "%"): // a rare item can be bare, but rarely is
+	case f.Rarity != Normal && len(mods) == 0 && short:
 		return nil, ErrShort
 	}
 
@@ -177,20 +189,28 @@ func Read(text string) (*Found, error) {
 	return f, nil
 }
 
-// findBases finds the kinds of items of that name; a magic item's name has its modifiers around it.
+// findBases finds the kinds of items of that name, the longest name first. A magic item's name has its modifiers around
+// it, and some of them look like the start of another kind: Heavy + Crown Mace.
 func findBases(name string, within bool) []*Base {
-	name = strings.ToLower(name)
-	if b := lists().bases[name]; len(b) > 0 {
-		return b
+	name = " " + strings.ToLower(name) + " "
+	if strings.Contains(name, " time-lost ") || strings.Contains(name, " zeitverloren") { // jewels of their own kind
+		return nil
 	}
-	best := ""
+	var fit []string
 	for n := range lists().bases {
-		if i := strings.Index(name, n); i >= 0 && len(n) > len(best) && (i == 0 || name[i-1] == ' ') &&
-			(i+len(n) == len(name) || name[i+len(n)] == ' ') && (within || i+len(n) == len(name)) { // "Superior …"
-			best = n
+		if x := " " + n + " "; strings.HasSuffix(name, x) || within && strings.Contains(name, x) { // "Superior …"
+			fit = append(fit, n)
 		}
 	}
-	return lists().bases[best]
+	slices.SortFunc(fit, func(a, b string) int { return cmp.Or(len(b)-len(a), strings.Compare(a, b)) })
+	if len(fit) > 1 && !within {
+		fit = fit[:1]
+	}
+	var out []*Base
+	for _, n := range fit {
+		out = append(out, lists().bases[n]...)
+	}
+	return out
 }
 
 // line finds out which modifier a header with its text is.
@@ -200,16 +220,17 @@ func (b *Base) line(kind, name string, tier int, text []string, level int) Line 
 	is := func(en, de string) bool { return strings.Contains(kind, en) || strings.Contains(kind, de) }
 	l.Fractured, l.Dark, l.Made = is("Fractured", "Brüchig"), is("Desecrated", "Entweiht"), is("Crafted", "Angefertigt")
 	if strings.HasPrefix(text0(text), "Desecrated ") || strings.HasPrefix(text0(text), "Entweihtes ") {
-		l.Dark, l.Mod, l.Text = true, unknown(suf, name), text
+		l.Dark, l.Hidden, l.Mod, l.Text = true, true, unknown(suf, name), text
 		return l
 	}
-	mine, most := shape(text), 0
+	mine, most, sure := shape(text), 0, false
+	own := strings.ToLower(values.ReplaceAllString(strings.Join(text, " "), "$1"))
 	for i, m := range lists().mods {
 		if m.Suffix != suf || m.Desecrated && !l.Dark {
 			continue
 		}
 		points := 0
-		if s := shapes()[i]; mine == s[0] || mine == s[1] {
+		if s := shapes()[i]; m.loose || mine == s[0] || mine == s[1] {
 			points += 4
 		}
 		if name != "" && (strings.EqualFold(m.Name, name) || slices.ContainsFunc(m.NameDe, func(n string) bool { return strings.EqualFold(n, name) })) {
@@ -218,6 +239,7 @@ func (b *Base) line(kind, name string, tier int, text []string, level int) Line 
 		if points < 4 {
 			continue
 		}
+		both := points == 8
 		if m.Crafted == l.Made {
 			points++
 		}
@@ -229,15 +251,19 @@ func (b *Base) line(kind, name string, tier int, text []string, level int) Line 
 		} else if !l.Made && !l.Fractured {
 			continue
 		}
+		points *= 2 // one hand or two: the same text with other ranges
+		if own == strings.ToLower(strings.Join(m.En, " ")) || own == strings.ToLower(strings.Join(m.De, " ")) {
+			points++
+		}
 		if points > most {
-			most, l.Mod = points, m
+			most, l.Mod, sure = points, m, both || points >= 20
 		}
 	}
 	for _, t := range text {
 		t, _, _ = strings.Cut(t, " — ")
 		l.Text = append(l.Text, ranges.ReplaceAllString(t, "$1"))
 	}
-	if most < 8 { // name and text have to agree, or one of them with the kind of item and the tier
+	if !sure { // name and text have to agree, or one of them with the kind of item and the tier
 		l.Mod = unknown(suf, name)
 		return l
 	}

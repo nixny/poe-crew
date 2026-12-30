@@ -16,7 +16,8 @@ type Have struct {
 	*Mod
 	Fractured bool // locked in place
 	Made      bool // crafted: from an essence, an alloy or the like
-	Dark      bool // from the Well of Souls, or still hidden there
+	Dark      bool // from the Well of Souls
+	Hidden    bool // and not revealed there yet
 }
 
 // Item is what the calculation knows of an item.
@@ -82,7 +83,7 @@ func (it *Item) Open() []*Mod {
 // Choice is a modifier the player can wish for, with all its tiers on this kind of item, the best first.
 type Choice struct {
 	Tiers []*Mod
-	Why   string // why not: "level" (the item's level is too low for all of them), "fixed" (something fractured is in the way)
+	Why   string // why not: "level" (the item's level is too low for all of them), "fixed" (something fractured is in the way), "bone" (no bone for this kind)
 }
 
 // Choices are all modifiers this kind of item can have, also those that only come from the Well of Souls or an essence.
@@ -100,7 +101,7 @@ func (it *Item) Choices() []Choice {
 	seen, most := map[*Mod]bool{}, it.slots(Rare)
 	var out []Choice
 	for _, m := range mods {
-		if seen[m] {
+		if seen[m] || !it.Base.Can(m) { // Bloodmarks are left out: RULES.md
 			continue
 		}
 		c := Choice{Tiers: it.Base.Tiers(m)}
@@ -117,6 +118,8 @@ func (it *Item) Choices() []Choice {
 			c.Why = "fixed"
 		case c.Tiers[len(c.Tiers)-1].Level > it.Level:
 			c.Why = "level"
+		case m.Desecrated && len(bones[it.Base.boneKind()]) == 0:
+			c.Why = "bone"
 		}
 		out = append(out, c)
 	}

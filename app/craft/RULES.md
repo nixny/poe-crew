@@ -37,6 +37,9 @@ measured or reported by players; **assumed** = nobody says, this is what the cal
 | Chaos: one modifier goes at random, then one comes on any side with room | game; that all are equally likely to go: assumed |
 | Omens for a side; Greater Exaltation needs two free places | game |
 | Whittling takes the modifier with the lowest level | game; the helper only knows the levels of wanted modifiers, for the others it goes by their average |
+| Alchemy: a normal or magic item becomes a rare one with four new modifiers, what a magic one had is lost | game |
+| Some modifiers keep others away with a tag they give the item: fire skill levels and Freeze on one wand | game's data |
+| Essence of the Breach: what it adds is fractured | game |
 | Fracturing Orb: one of at least four modifiers, desecrated ones do not count | game; any with the same chance: assumed |
 | Lesser to Greater Essences: magic item becomes rare, keeps its modifiers, gets one certain one, which is crafted | game |
 | Perfect and corrupted essences: rare item, one goes at random, one certain one comes; on a full side one of that side goes | game; the last part: players |
@@ -44,6 +47,7 @@ measured or reported by players; **assumed** = nobody says, this is what the cal
 | Whether a low item level stops an essence: sources disagree; the helper takes it that it does | assumed |
 | Bones: one hidden modifier, at the Well of Souls one of three is chosen. One of them is an exclusive one, if there are any | wiki, [players](https://github.com/Dboire9/POE2_HTC/blob/main/docs/validation.md): 0/170/30/0 in 200 |
 | Gnawed bones up to item level 64; Ancient bones from modifier level 40 | wiki |
+| A modifier not yet revealed at the Well of Souls: the helper asks to reveal it first | game |
 | Omen of Abyssal Echoes shows three others once; whether the first three can still be taken then is not known, so the helper only counts on it if none of them was wanted | game / assumed |
 | Forgemarks take the place of modifiers of one's choice and become random fractured ones, once per item | game; that they stay on their side: assumed |
 
