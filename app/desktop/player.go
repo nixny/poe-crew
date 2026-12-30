@@ -5,6 +5,7 @@ package main
 // named counts as the one that plays, until the player says otherwise in the overview (its row "Character").
 
 import (
+	"cmp"
 	"encoding/json"
 	"io"
 	"maps"
@@ -91,7 +92,7 @@ func (a *app) renamedChars(ids map[string]string) {
 		}
 	}
 	for id, name := range ids {
-		if was := a.set.CharIDs[id]; was != name {
+		if was := a.set.CharIDs[id]; was != "" && was != name {
 			delete(of, was)
 		}
 	}
@@ -238,6 +239,11 @@ func (a *app) buildNow() (file string, f *buildFile, who core.CharSeen, all []co
 	return file, f, who, all
 }
 
+// noBuild stands in the settings (BuildOf) for a character whose build was taken away, "" while there is no character: none
+// is suggested either, until one is added. Under noGuess it means that for all without a build of their own: what was taken
+// from one is not to turn up at another.
+const noBuild, noGuess = "-", "*"
+
 // buildOf is that build for any of the characters: the profile says of each which one it is.
 func (a *app) buildOf(who core.CharSeen, all []core.CharSeen) (file string, f *buildFile) {
 	a.mu.Lock()
@@ -246,6 +252,12 @@ func (a *app) buildOf(who core.CharSeen, all []core.CharSeen) (file string, f *b
 	own := ""
 	if len(all) > 0 {
 		own = of[strings.ToLower(who.Name)]
+	}
+	if own == noBuild {
+		return "", nil
+	}
+	if len(all) == 0 && (of[""] != "" || of[strings.ToLower(who.Name)] == noBuild) { // the profile may only be out of reach
+		return "", nil
 	}
 	if f = a.readBuildOf(own); f != nil {
 		return own, f
@@ -265,6 +277,9 @@ func (a *app) buildOf(who core.CharSeen, all []core.CharSeen) (file string, f *b
 				}
 			}
 		}
+	}
+	if of[noGuess] != "" {
+		return "", nil
 	}
 	free := func(file string) bool {
 		return !slices.ContainsFunc(all, func(c core.CharSeen) bool {
@@ -416,7 +431,7 @@ func (a *app) handleBuildGive(w http.ResponseWriter, r *http.Request) any {
 		} else {
 			char = a.buildForClass(asc)
 		}
-		if in.Chosen && char != "" && a.hasOwnBuild(char) { // the package was for the one chosen: nobody else loses theirs
+		if in.Chosen && char != "" && a.decided(char) { // the package was for the one chosen: for nobody else anything changes
 			char = ""
 		}
 		if char == "" {
@@ -470,22 +485,29 @@ func (a *app) keepShown(but string, files ...string) {
 	}
 }
 
-func (a *app) hasOwnBuild(char string) bool {
+// decided: this character was given a build, or it was taken away.
+func (a *app) decided(char string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.set.BuildOf[strings.ToLower(char)] != ""
 }
 
-// giveBuild makes a build a character's own ("": nobody's more). a.mu is held.
+func (a *app) hasOwnBuild(char string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	own := a.set.BuildOf[strings.ToLower(char)]
+	return own != "" && own != noBuild
+}
+
+// giveBuild makes a build a character's own, or noBuild. a.mu is held.
 func (a *app) giveBuild(char, file string) {
 	if a.set.BuildOf = maps.Clone(a.set.BuildOf); a.set.BuildOf == nil {
 		a.set.BuildOf = map[string]string{}
 	}
-	if k := strings.ToLower(char); file == "" {
-		delete(a.set.BuildOf, k)
-	} else {
-		a.set.BuildOf[k] = file
+	if file != noBuild {
+		delete(a.set.BuildOf, "")
 	}
+	a.set.BuildOf[strings.ToLower(char)] = file
 	a.save()
 }
 
@@ -497,7 +519,8 @@ func (a *app) buildShown() map[string]string {
 		shown[c.Name], _ = a.buildOf(c, all)
 	}
 	if len(all) == 0 {
-		shown[""], _ = a.buildOf(core.CharSeen{}, nil)
+		who, _ := a.whoPlays()
+		shown[""], _ = a.buildOf(who, nil)
 	}
 	return shown
 }
@@ -529,11 +552,11 @@ func (a *app) ownerLevel(file string) int {
 	return 0
 }
 
-// handleBuildFor gives a build to a character of the profile, or takes it back.
+// handleBuildFor gives a build to a character of the profile, or takes it away; the file stays where it is.
 func (a *app) handleBuildFor(w http.ResponseWriter, r *http.Request) any {
 	var in struct {
 		Char string `json:"char"`
-		File string `json:"file"` // "": none of its own
+		File string `json:"file"` // "": none
 	}
 	if json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&in) != nil {
 		return map[string]string{"error": "input.invalid"}
@@ -542,17 +565,31 @@ func (a *app) handleBuildFor(w http.ResponseWriter, r *http.Request) any {
 		return map[string]string{"error": "build.gone"}
 	}
 	all := a.ownChars()
-	if charIn(all, in.Char) < 0 {
+	if charIn(all, in.Char) < 0 && (len(all) > 0 || in.Char != "" || in.File != "") { // without a character one can only be taken away
 		return map[string]string{"error": "input.invalid"}
 	}
 	was, _, who, _ := a.buildNow()
 	rows, _ := a.buildRows()
+	gone := ""
 	if in.File != "" {
 		a.keepShown(in.Char, in.File)
+	} else {
+		a.keepShown(in.Char)
+		for name, file := range a.buildShown() {
+			if strings.EqualFold(name, in.Char) {
+				gone = file
+			}
+		}
 	}
 	a.mu.Lock()
-	a.giveBuild(in.Char, in.File)
-	if strings.EqualFold(in.Char, who.Name) && !buildsOf(rows).same(was, in.File) { // another build in the overview: it starts at its first thing
+	if a.giveBuild(in.Char, cmp.Or(in.File, noBuild)); in.File == "" {
+		a.giveBuild(noGuess, noBuild)
+		if buildsOf(rows).same(a.set.BuildOpen, gone) { // nor is it the one looked at last, while nobody knows who plays
+			a.set.BuildOpen = ""
+			a.save()
+		}
+	}
+	if (strings.EqualFold(in.Char, who.Name) || len(all) == 0) && !buildsOf(rows).same(was, in.File) { // another build in the overview: it starts at its first thing
 		a.menu.Page = [6]int{}
 	}
 	if len(all) == 1 && in.File != "" { // alone it is the one looked at last (buildOf)

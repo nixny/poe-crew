@@ -330,7 +330,8 @@ func (a *app) glanceBuild(level, act int) any {
 		if slices.ContainsFunc(rows, func(r buildRow) bool { return !r.Broken }) { // there are some, but none for this character
 			broken = 0
 		}
-		return map[string]any{"name": "", "who": who.Name, "who_class": who.Class, "broken": broken, "other": len(rows) > 0 && broken == 0}
+		// other: it is this character that has none. Without a profile there is no character to add one at.
+		return map[string]any{"name": "", "who": who.Name, "who_class": who.Class, "broken": broken, "other": len(chars) > 0 && len(rows) > 0 && broken == 0}
 	}
 	own := who.Level
 	parts, steps := a.buildActs(file, f), glanceSteps{chars: chars, who: who.Name, level: own}

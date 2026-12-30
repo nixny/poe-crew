@@ -431,9 +431,9 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       const box = (n) => byId('bau-' + n), go = (n, k) => box(n).querySelectorAll('button').find((b) => b.getAttribute('data-k') === k);
       await until(() => box('HammerOne') && box('FrostOne'), 'a part at each');
       ok(box('HammerOne').textContent.includes('Swords') && box('FrostOne').textContent.includes(T('builds.add')), 'whose build, and where one is missing the button to add it');
-      eq(go('FrostOne', 'bau'), undefined, 'nothing to open yet');
       await go('FrostOne', 'mehr').click();
       await until(() => byId('wbcode'), 'folded out');
+      eq([go('FrostOne', 'bau'), go('FrostOne', 'weg')], [undefined, undefined], 'nothing to look at or to take away yet');
       ok(box('FrostOne').contains(byId('wbcode')), 'under the character it is for');
       byId('wbcode').value = 'CREWBUILD1:i'; byId('wbcode').dispatchEvent({ type: 'input', target: byId('wbcode') });
       byId('wbcode').focus();
@@ -443,13 +443,24 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       byId('wbcode').dispatchEvent({ type: 'keydown', key: 'Enter', preventDefault() {}, target: byId('wbcode') });
       await until(() => !byId('wbcode') && box('FrostOne').textContent.includes('Ice'), 'added, and the place to add one closes');
       eq(asked('POST', '/api/builds/give')[0][2], { files: ['ice.build'], char: 'FrostOne', chosen: true }, 'for this character');
+      eq(box('FrostOne').querySelectorAll('button').length, 1, 'one button, which folds out');
+      await go('FrostOne', 'mehr').click();
       await go('FrostOne', 'bau').click();
       eq(asked('POST', '/api/tools/open').slice(-1)[0][2], { tool: 'builds', char: 'FrostOne' }, 'what is in it opens in its window');
       await go('HammerOne', 'mehr').click();
-      ok(box('HammerOne').contains(byId('wbcode')) && !go('HammerOne', 'bau'), 'another one is chosen');
+      ok(box('HammerOne').contains(byId('wbcode')) && !go('FrostOne', 'bau'), 'only one is folded out');
       byId('wblie').value = 'ice.build'; byId('wblie').onchange({ target: byId('wblie') });
       await until(() => !byId('wblie') && box('HammerOne').textContent.includes('Ice'), 'changed for one that lies there');
       eq(asked('POST', '/api/builds/for').map((c) => c[2]), [{ char: 'HammerOne', file: 'ice.build' }], 'at once, without "Save"');
+      // Taken away without another one.
+      await go('HammerOne', 'mehr').click();
+      go('HammerOne', 'weg').focus();
+      await go('HammerOne', 'weg').click();
+      await until(() => box('HammerOne').textContent.includes(T('profile.build_none')), 'none');
+      eq([asked('POST', '/api/builds/for').slice(-1)[0][2], !!byId('wbcode'), go('HammerOne', 'mehr').textContent.includes(T('builds.add'))], [{ char: 'HammerOne', file: '' }, false, true], 'and one can be added');
+      ok(doc.activeElement === go('HammerOne', 'mehr'), 'the keyboard stays there');
+      d = { ...d, shown: { ...d.shown, HammerOne: 'ice.build' } };
+      await run('loadBuilds(true)');
       // Asked for in the overlay's menu: the place to add one, for who plays.
       run("S.ap = 'ueb'; S.buildsAt = 0");
       app.state = { ...app.state, builds_asked: true };
@@ -1018,6 +1029,21 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       await tab('teil e.build').click();
       await until(() => on('teil e.build') === 'true', 'its other part');
       eq(asked('POST', '/api/builds/for').map((c) => c[2]), [{ char: 'HammerOne', file: 'e.build' }], 'and in the overlay');
+      // The same act twice: the click decides, also back to the one the overlay shows already.
+      d = { ...acts, builds: [...acts.builds, file('a2b.build', 'Act 2 - Swords', 'Titan')], shown: { HammerOne: 'a2b.build', FrostOne: '' } };
+      await win.poll();
+      await until(() => tab('teil a2b.build') && on('teil a2b.build') === 'true', 'the second one');
+      await tab('teil a1.build').click();
+      await until(() => on('teil a1.build') === 'true', 'an act there is once');
+      await tab('teil a2b.build').click();
+      await until(() => on('teil a2b.build') === 'true', 'and back');
+      await tab('teil a1.build').click();
+      await until(() => on('teil a1.build') === 'true', 'once more');
+      const late = tab('teil a2b.build').click();
+      tab('wer FrostOne').click();
+      await late;
+      await until(() => on('wer FrostOne') === 'true' && !win.run('B.one'), 'another tab before the answer is there: theirs, not that build');
+      await tab('wer HammerOne').click();
       d = { ...acts };
       await win.poll();
       await until(() => on('teil a2.build') === 'true', 'the acts again, at theirs');

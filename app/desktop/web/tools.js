@@ -365,14 +365,17 @@ async function pickChar(who, part = '') {
 // pickPart is another part of the build. Acts are only looked at: which one the overview shows, the game decides. Of parts
 // that are no acts ("Endgame") the overview shows the one chosen here, there is no other place to choose it.
 async function pickPart(x) {
-  const act = (y) => y && /^(act|akt) \d+$/i.test(y.part), shown = B.list.shown[B.who];
-  if (!act(x) || !act(groupOf(shown).list.find((y) => y.b.file === shown))) {
-    const r = await (B.who ? api('POST', '/api/builds/for', { char: B.who, file: x.b.file }) : api('GET', '/api/builds/one?file=' + encodeURIComponent(x.b.file)));
+  const who = B.who, act = (y) => y && /^(act|akt) \d+$/i.test(y.part), shown = B.list.shown[who], g = groupOf(shown);
+  // The same act twice, or first acts that could belong to two classes: the game cannot tell which one, the click does.
+  const open = g.list.filter((y) => y.part === x.part).length > 1 || !g.asc && B.list.builds.some((b) => b.ascendancy && b.name.endsWith(' - ' + g.name));
+  if (open || !act(x) || !act(g.list.find((y) => y.b.file === shown))) {
+    const r = await (who ? api('POST', '/api/builds/for', { char: who, file: x.b.file }) : api('GET', '/api/builds/one?file=' + encodeURIComponent(x.b.file)));
     if (r.error) msg(t('err.' + r.error), true);
-    else B.part = x.b.file;
-    return loadBuilds();
+    else if (who === B.who) B.part = x.b.file;
+    await loadBuilds();
+    if (r.error || who !== B.who || (B.one || {}).file === x.b.file) return; // else it was the overlay's already: nothing had changed there
   }
-  return pickChar(B.who, x.b.file);
+  return pickChar(who, x.b.file);
 }
 
 function drawBuilds() {
