@@ -1073,8 +1073,9 @@ function wizBuildRow(w, c, p, i) {
     lying: buildGood().filter((g) => !g.list.some((x) => x.b.file === mine)), pick: (file) => { p.build = { what: [{ file }], builds: groupOf(file).list.map((x) => x.b) }; wizTaken(c, p); refresh(); } }) : '',
     // The link to where the build comes from (nixny, 29.12.: "zum verlinken zur quelle"): the same one the profile has at
     // the character. The overview cannot read it, so it stands apart from the file and the code.
-    c ? h('div', { class: 'fld' }, h('label', { for: 'wblink' + i }, t('profile.char_build')), h('input', { id: 'wblink' + i, class: 'inp', type: 'text', inputmode: 'url', autocomplete: 'off', spellcheck: 'false', placeholder: 'https://…', value: wizLink(c, p), oninput: (e) => { p.link = e.target.value; } }),
-      h('small', { class: 'hlp' }, t('wiz.addon_link_hint', { name: c.name }))) : '');
+    // While a build is being chosen it says itself what it is, so that the list of what works is seen under it.
+    c ? h('div', { class: 'fld' }, wizAdds(w, c, p) ? '' : h('label', { for: 'wblink' + i }, t('profile.char_build')), h('input', { id: 'wblink' + i, class: 'inp', type: 'text', inputmode: 'url', autocomplete: 'off', spellcheck: 'false', 'aria-label': t('profile.char_build'), placeholder: wizAdds(w, c, p) ? t('wiz.addon_link') : 'https://…', value: wizLink(c, p), oninput: (e) => { p.link = e.target.value; } }),
+      wizAdds(w, c, p) ? '' : h('small', { class: 'hlp' }, t('wiz.addon_link_hint', { name: c.name }))) : '');
   return h('div', { class: 'bchr' + (open || has ? ' auf' : '') }, sw, name, add);
 }
 // wizChars are the characters the profile has after "Yes".
@@ -3907,7 +3908,7 @@ function apTools(st) {
   const card = (icon, key, ...kids) => h('section', { class: 'card' }, h('p', { class: 'ch' }, ic(icon, 's'), t(key)), ...kids);
   loadBuilds();
   const tool = (id, icon, vars) => h('section', { class: 'card einl' }, h('span', { class: 'mk' }, ic(icon)), h('div', {}, h('b', {}, t('tools.' + id)), h('span', {}, t('tools.' + id + (id === 'builds' && B.list && !buildGood().length ? '_none' : vars && vars.key === '–' ? '_nokey' : '_text'), vars))),
-    h('button', { class: 'btn ter', 'aria-label': t('tools.open') + ': ' + t('tools.' + id), onclick: () => (id === 'builds' ? goBuilds() : opened(api('POST', '/api/tools/open', { tool: id }))) }, t('tools.open')));
+    h('button', { class: 'btn ter', 'aria-label': t(id === 'builds' && buildAtChar(st) ? 'tools.builds_go' : 'tools.open') + ': ' + t('tools.' + id), onclick: () => (id === 'builds' ? goBuilds() : opened(api('POST', '/api/tools/open', { tool: id }))) }, t(id === 'builds' && buildAtChar(st) ? 'tools.builds_go' : 'tools.open')));
   // The language of the names from the game (itemlang.go): English, or German for who plays in it (nixny, 29.12.).
   const names = h('section', { class: 'card wide' }, h('div', { class: 'setrow' },
     h('div', {}, h('b', {}, t('tools.names')), h('small', {}, t('tools.names_hint'))),
