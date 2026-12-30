@@ -262,6 +262,10 @@ func (a *app) glanceBuild(level, act int) any {
 				m.Row = 0
 			}
 		}
+		if m.Who != who.Name { // what was chosen was for the other one (as player.go switchChar)
+			m.Level, m.Act, m.Set, m.Page = 0, 0, 0, [6]int{}
+			level, act = 0, 0
+		}
 		m.Chars, m.Who = len(chars), who.Name
 		a.changes.Add(1)
 	}

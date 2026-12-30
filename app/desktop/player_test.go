@@ -272,6 +272,24 @@ func TestGlanceCharacter(t *testing.T) {
 	if a.menuKey("left"); a.menu.Who != "One" {
 		t.Errorf("and back: %+v", a.menu)
 	}
+	// The log names the other one meanwhile: a level chosen for this one does not stay for it.
+	ask := func() map[string]any {
+		return a.handleGlance(nil, httptest.NewRequest("GET", fmt.Sprintf("/api/glance?what=build&level=%d&act=%d", a.menu.Level, a.menu.Act), nil)).(map[string]any)
+	}
+	a.menu.Level = 85
+	if v := ask(); v["who"] != "One" || v["level"] != 85 || a.menu.Level != 85 {
+		t.Errorf("chosen: %v on %v, %+v", v["who"], v["level"], a.menu)
+	}
+	a.mu.Lock()
+	a.played("Two")
+	a.mu.Unlock()
+	if v := ask(); v["who"] != "Two" || v["level"] != 12 || a.menu.Level != 0 {
+		t.Errorf("the other one plays: %v on %v, %+v", v["who"], v["level"], a.menu)
+	}
+	a.mu.Lock()
+	a.played("One")
+	a.mu.Unlock()
+	ask()
 	a.set.BuildDir = t.TempDir() // no build: the row is there as well
 	a.menuKey("esc")
 	if a.hotkey(hotkeyGlanceID); !a.menu.None || row() != "add" {
