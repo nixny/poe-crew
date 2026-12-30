@@ -15,6 +15,8 @@ function keyWord(p, lang) {
 // keyOf is the key of a pressed button or key as the app keeps it, without its modifiers; "" if it cannot be one.
 function keyOf(e) {
   if (e.type === 'mousedown') return e.button === 1 ? 'Mouse3' : e.button > 2 ? 'Mouse' + (e.button + 1) : '';
+  // Windows knows a letter by what stands on the key, a Mac by its place (on a German keyboard Y and Z are the other way round).
+  if (!/^Mac/.test(navigator.platform) && (e.keyCode >= 48 && e.keyCode <= 57 || e.keyCode >= 65 && e.keyCode <= 90)) return String.fromCharCode(e.keyCode);
   const c = (e.code || '').replace('Numpad', 'Num'), m = /^(Key|Digit)(.)$/.exec(c);
   if (m) return m[2];
   // Without Num Lock (on Windows also with Shift) the number pad is the other keys: what it sends counts.

@@ -9,7 +9,8 @@ package main
 //     list for a league and looks the item up itself, so nobody is told what was copied.
 //     (Its picture is another matter: the first time it comes from GitHub, buildart.go.)
 //   - How a price moved in the last days: trend.go.
-//   - Anything else depends on its modifiers: for that there is the official trade site, opened in the browser.
+//   - Anything else depends on its modifiers: for that there is the official trade site, opened in the browser. For a
+//     unique item the link holds the search for its offers (tradeURL); the app itself asks the site nothing.
 
 import (
 	"encoding/json"
@@ -140,11 +141,13 @@ type itemAnswer struct {
 	At     int64   `json:"at,omitempty"`   // when it was checked
 	Old    bool    `json:"old,omitempty"`  // the newest prices could not be had: these are from hours or days ago
 
-	Trend *priceTrend `json:"trend,omitempty"` // the last days (trend.go)
-	Craft bool        `json:"craft,omitempty"` // the crafting helper can take it on
-	text  string      // as it was copied, for that
-	of    trendOf
-	n     *gameName // which one it is, if that is certain
+	Trend  *priceTrend `json:"trend,omitempty"`  // the last days (trend.go)
+	Offers bool        `json:"offers,omitempty"` // the trade site can be opened with the search for it
+	sold   [2]string   // that search: its English name and base type
+	Craft  bool        `json:"craft,omitempty"`  // the crafting helper can take it on
+	text   string      // as it was copied, for that
+	of     trendOf
+	n      *gameName // which one it is, if that is certain
 }
 
 // in is the answer with the item's name in a language: another one may be chosen than the game's
@@ -318,6 +321,7 @@ func (a *app) priceItem(it *gameItem, now time.Time) *itemAnswer {
 					out.n = n
 				}
 				out.of = trendOf{unique: true, kind: p.Kind, key: uniqueKey(n.En, p.Base)}
+				out.sold, out.Offers = [2]string{n.En, p.Base}, p.Base != ""
 				break
 			}
 		}
@@ -461,15 +465,16 @@ func (a *app) handleItemCheck(w http.ResponseWriter, r *http.Request) any {
 	})}
 }
 
-// handleItemTrade opens the official trade site, for the league of the answer on the page. It fetches nothing for that.
+// handleItemTrade opens the official trade site, for the league of the answer on the page and with the search for its
+// offers. It fetches nothing for that.
 func (a *app) handleItemTrade(w http.ResponseWriter, r *http.Request) any {
-	league := ""
+	league, sold := "", [2]string{}
 	a.tools.item.mu.Lock()
 	if x := a.tools.item.last; x != nil {
-		league = x.League
+		league, sold = x.League, x.sold
 	}
 	a.tools.item.mu.Unlock()
-	openBrowser(tradeURL(league))
+	openBrowser(tradeURL(league, sold))
 	return map[string]bool{"ok": true}
 }
 
@@ -493,10 +498,20 @@ func (a *app) handleItemCraft(w http.ResponseWriter, r *http.Request) any {
 	return map[string]bool{"ok": true}
 }
 
-func tradeURL(league string) string {
+// tradeURL is the trade site's page of a league; sold is a unique item's English name and base type: the page then opens
+// with what can be bought of it at once, the cheapest first. Path of Building links to the site in the same way.
+func tradeURL(league string, sold [2]string) string {
 	u := "https://www.pathofexile.com/trade2/search/poe2"
-	if league != "" {
-		u += "/" + url.PathEscape(league)
+	if league == "" {
+		return u
 	}
-	return u
+	u += "/" + url.PathEscape(league)
+	if sold[0] == "" || sold[1] == "" {
+		return u
+	}
+	q, _ := json.Marshal(map[string]any{
+		"query": map[string]any{"status": map[string]string{"option": "securable"}, "name": sold[0], "type": sold[1]},
+		"sort":  map[string]string{"price": "asc"},
+	})
+	return u + "?q=" + strings.ReplaceAll(url.QueryEscape(string(q)), "+", "%20")
 }

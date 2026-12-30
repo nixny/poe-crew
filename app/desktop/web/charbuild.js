@@ -32,6 +32,17 @@ function buildFold(name) {
   drawBuilds();
 }
 
+// buildGone takes a character's build away without another one in its place (nixny, 30.12.); the file stays in the folder
+// and is offered again.
+async function buildGone(name) {
+  const r = await api('POST', '/api/builds/for', { char: name, file: '' });
+  if (r.error) return msg(errText(r.error), true);
+  B.open = null;
+  await loadBuilds(true);
+  drawBuilds();
+  msg(t(name ? 'builds.removed_for' : 'builds.removed', { name }));
+}
+
 // openBuild shows what is in a character's build, in its window.
 const openBuild = (name) => opened(api('POST', '/api/tools/open', { tool: 'builds', char: name }));
 
@@ -95,19 +106,20 @@ function buildFill(name) {
   const g = groupOf(d.shown[name] || ''), open = B.open === name;
   const had = document.activeElement, key = (el) => el.id || el.getAttribute('data-k') || el.textContent, was = had && box.contains(had) ? key(had) : '', at = was && had.tagName === 'INPUT' && had.type === 'text' ? [had.selectionStart, had.selectionEnd] : null;
   const said = (label) => t(label) + (name ? ': ' + name : '');
-  // With a build "open" is the button and another one a link beside it; without one there is only the way to add it.
-  const other = open ? 'ui.close' : g ? 'wiz.addon_other' : 'builds.add';
-  const change = h('button', { type: 'button', 'data-k': 'mehr', class: g && !open ? 'lnk' : 'btn ter', 'aria-expanded': String(open), 'aria-label': said(other), onclick: () => buildFold(name) }, g && !open ? '' : ic(open ? 'x' : 'upload', 's'), t(other));
+  // One button (nixny, 30.12.): it folds out everything there is to do with the build.
+  const what = open ? 'ui.close' : g ? 'profile.build_view' : 'builds.add';
+  const fold = h('button', { type: 'button', 'data-k': 'mehr', class: 'btn ter', 'aria-expanded': String(open), 'aria-label': said(what), onclick: () => buildFold(name) }, ic(open ? 'x' : g ? 'plan' : 'upload', 's'), t(what));
   const lost = !g && d.builds.length && d.builds.every((b) => b.broken);
   box.className = 'chb addon' + (open ? ' auf' : '');
   box.replaceChildren(...[h('div', { class: 'chbk' }, h('span', { class: 'mk' }, ic('plan', 's')),
-    h('div', {}, h('small', {}, t('profile.build_game')), h('b', {}, g ? groupName(g) : t('profile.build_none')), g && groupInfo(g) ? h('small', {}, groupInfo(g)) : ''), change,
-    g && !open ? h('button', { type: 'button', 'data-k': 'bau', class: 'btn ter', 'aria-label': said('profile.build_view'), onclick: () => openBuild(name) }, ic('plan', 's'), t('profile.build_view')) : ''),
+    h('div', {}, h('small', {}, t('profile.build_game')), h('b', {}, g ? groupName(g) : t('profile.build_none')), g && groupInfo(g) ? h('small', {}, groupInfo(g)) : ''), fold),
   open ? h('div', { class: 'chbn' }, lost ? h('p', { class: 'hlp warnt' }, ic('warn', 's'), t('builds.bad_text')) : '',
+    g ? h('div', { class: 'tbar' }, h('button', { type: 'button', 'data-k': 'bau', class: 'btn ter', 'aria-label': said('builds.look'), onclick: () => openBuild(name) }, ic('auge', 's'), t('builds.look')),
+      h('button', { type: 'button', 'data-k': 'weg', class: 'btn ter dangerbtn', 'aria-label': said('builds.remove'), onclick: () => buildGone(name) }, ic('papierkorb', 's'), t('builds.remove'))) : '',
     buildAdd('', { code: () => B.code, typed: (v) => { B.code = v; }, take: (what) => buildTake(name, what), lying: buildGood().filter((x) => !g || x.list[0].b.file !== g.list[0].b.file), pick: (f) => buildSet(name, f) }),
     buildKinds(h, ic, BUILD_SITES.map(([id, site], i) => [i ? ', ' : '', h('button', { type: 'button', class: 'lnk', onclick: () => api('POST', '/api/builds/site', { site: id }) }, site)]).concat(' ' + t('builds.k_ninja'))), buildDir(d)) : ''].filter(Boolean));
   const now = was && [...box.querySelectorAll('button,input,select')].find((el) => key(el) === was);
-  if (!now) return;
+  if (!now) return was ? fold.focus({ preventScroll: true }) : undefined; // what was pressed is gone with the panel
   now.focus({ preventScroll: true });
   if (at && at[0] !== null) now.setSelectionRange(...at);
 }

@@ -187,8 +187,9 @@ func TestBuildPerCharacter(t *testing.T) {
 	if a.ownerLevel("Frost.build") != 87 || a.ownerLevel("Act 1 - Swords.build") != 0 {
 		t.Error("the window's level is not the owner's")
 	}
-	if give("HammerOne", ""); len(a.set.BuildOf) != 0 {
-		t.Errorf("not taken back: %v", a.set.BuildOf)
+	// Taken away: none, also none that would fit, and it does not turn up at the other one.
+	if give("HammerOne", ""); a.buildShown()["HammerOne"] != "" || a.buildShown()["FrostOne"] != "" {
+		t.Errorf("not taken away: %v", a.buildShown())
 	}
 
 	// Added: to the character of its class, one of no class to nobody.
@@ -512,5 +513,105 @@ func TestTwoCharactersP2P(t *testing.T) {
 		if who, all := a.whoPlays(); who.Name != step.who || len(all) != 3 || a.statusLines()[0] != step.discord {
 			t.Errorf("%q: %+v plays, Discord shows %q; want %s, %q", step.line, who, a.statusLines()[0], step.who, step.discord)
 		}
+	}
+}
+
+// A build taken away stays away, with one character and with none; the file is still there and can be taken again.
+func TestBuildTakenAway(t *testing.T) {
+	a := testApp(t)
+	a.set.BuildDir = t.TempDir()
+	os.WriteFile(filepath.Join(a.set.BuildDir, "Any.build"), []byte(`{"name":"Any","passives":["p1"]}`), 0o600)
+	give := func(char, file string) {
+		t.Helper()
+		b, _ := json.Marshal(map[string]string{"char": char, "file": file})
+		if _, ok := a.handleBuildFor(nil, httptest.NewRequest("POST", "/", strings.NewReader(string(b)))).(map[string]bool); !ok {
+			t.Fatalf("%q: %q refused", char, file)
+		}
+	}
+	shows := func(what, char, file string) {
+		t.Helper()
+		if s := a.buildShown(); s[char] != file {
+			t.Errorf("%s: %v", what, s)
+		}
+	}
+	shows("no character", "", "Any.build")
+	give("", "")
+	shows("taken away", "", "")
+	if v := a.glanceBuild(0, 0).(map[string]any); v["name"] != "" || v["other"] != false {
+		t.Errorf("the overview without a character: %v", v)
+	}
+	one := func() { a.handleBuild(nil, httptest.NewRequest("GET", "/api/builds/one?file=Any.build", nil)) }
+	one()
+	shows("taken again", "", "Any.build")
+	give("", "")
+	json.Unmarshal([]byte(`{"crew":{"id":"c"},"characters":[{"id":"1","name":"One","class":"Titan","main":true}]}`), &a.me)
+	a.renamedChars(map[string]string{"1": "one"})
+	shows("the first character", "One", "")
+	give("One", "Any.build")
+	shows("given", "One", "Any.build")
+	give("One", "")
+	shows("taken from it", "One", "")
+	a.renamedChars(map[string]string{"1": "two"})
+	json.Unmarshal([]byte(`{"characters":[{"id":"1","name":"Two","class":"Titan","main":true}]}`), &a.me)
+	shows("under another name", "Two", "")
+	if _, err := os.Stat(filepath.Join(a.set.BuildDir, "Any.build")); err != nil {
+		t.Error("the file is gone")
+	}
+	// The profile is out of reach: it does not come back either.
+	me := a.me
+	a.me, a.set.LastChar = nil, &core.CharSeen{Name: "Two", Class: "Titan", Level: 9}
+	shows("without the profile", "", "")
+	for _, last := range []*core.CharSeen{a.set.LastChar, {Name: "Stranger", Class: "Lich", Level: 3}, nil} {
+		if a.set.LastChar = last; a.buildShown()[""] != "" {
+			t.Errorf("without the profile, %v: %v", last, a.buildShown())
+		}
+	}
+	a.me = me
+	one()
+	shows("taken again", "Two", "Any.build")
+
+	// Of several: what is taken from one turns up at nobody else, and nobody else loses theirs, not even one whose file
+	// cannot be read just then.
+	other := filepath.Join(a.set.BuildDir, "Other.build")
+	os.WriteFile(other, []byte(`{"name":"Other","passives":["p1"]}`), 0o600)
+	json.Unmarshal([]byte(`{"characters":[{"id":"1","name":"Two","class":"Titan","main":true},{"id":"2","name":"Ice","class":"Stormweaver"},{"id":"3","name":"Bow","class":"Deadeye"}]}`), &a.me)
+	give("Two", "Any.build")
+	give("Ice", "Other.build")
+	os.Rename(other, other+"x")
+	give("Two", "")
+	shows("whose file is away", "Ice", "")
+	os.Rename(other+"x", other)
+	shows("whose file was away", "Ice", "Other.build")
+	shows("without one", "Bow", "")
+	give("Ice", "Any.build")
+	shows("another's change", "Bow", "")
+	shows("another's change", "Two", "")
+
+	// A package for one of them: who had theirs taken away does not get one with it.
+	b := `{"files":["Frost.build","Hammer.build"],"char":"Two","chosen":true}`
+	for _, f := range [][2]string{{"Hammer", "Warrior1"}, {"Frost", "Sorceress1"}} {
+		os.WriteFile(filepath.Join(a.set.BuildDir, f[0]+".build"), []byte(`{"name":"`+f[0]+`","ascendancy":"`+f[1]+`","passives":["p1"]}`), 0o600)
+	}
+	give("Ice", "")
+	a.handleBuildGive(nil, httptest.NewRequest("POST", "/", strings.NewReader(b)))
+	shows("a package", "Two", "Hammer.build")
+	shows("a package for another", "Ice", "")
+}
+
+// Two characters that show the same build, given to neither by name, both keep it when a third gets one of its own.
+func TestBuildKeptByBoth(t *testing.T) {
+	a := testApp(t)
+	a.set.BuildDir = t.TempDir()
+	for _, f := range [][2]string{{"Hammer", "Warrior1"}, {"Swords", "Warrior1"}, {"Zap", "Sorceress1"}} {
+		os.WriteFile(filepath.Join(a.set.BuildDir, f[0]+".build"), []byte(`{"name":"`+f[0]+`","ascendancy":"`+f[1]+`","passives":["p1"]}`), 0o600)
+	}
+	json.Unmarshal([]byte(`{"crew":{"id":"c"},"characters":[{"name":"One","class":"Titan","main":true},{"name":"Two","class":"Titan"},{"name":"Ice","class":"Stormweaver"}]}`), &a.me)
+	was := a.buildShown()
+	if was["One"] == "" || was["One"] != was["Two"] {
+		t.Fatalf("both are to show the same one: %v", was)
+	}
+	a.keepShown("Ice", "Zap.build")
+	if now := a.buildShown(); now["One"] != was["One"] || now["Two"] != was["Two"] {
+		t.Errorf("shown before %v, then %v", was, now)
 	}
 }

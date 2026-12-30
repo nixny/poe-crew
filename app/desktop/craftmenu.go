@@ -97,7 +97,7 @@ func (a *app) craftMenuKey(key string) bool {
 		}
 		st.mu.Unlock()
 		if goals {
-			go openBrowser(tradeURL(a.craftLeague()))
+			go openBrowser(tradeURL(a.craftLeague(), [2]string{}))
 		} else {
 			go a.openTool("craft")
 		}
@@ -217,7 +217,7 @@ func (a *app) handleCraftOver(w http.ResponseWriter, r *http.Request) any {
 
 // handleCraftTrade opens the official trade site from the window, as Enter does in the game.
 func (a *app) handleCraftTrade(w http.ResponseWriter, r *http.Request) any {
-	go openBrowser(tradeURL(a.craftLeague()))
+	go openBrowser(tradeURL(a.craftLeague(), [2]string{}))
 	return map[string]bool{"ok": true}
 }
 

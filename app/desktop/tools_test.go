@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -179,7 +180,7 @@ func TestItemWorth(t *testing.T) {
 		if r.URL.Path != "/scout/poe2/Leagues/Main/Items" {
 			t.Errorf("asked %s", r.URL.Path)
 		}
-		io.WriteString(w, `[{"Name":"Headhunter","BaseItemTypeId":null,"CurrentPrice":12000},{"Name":"Astramentis","BaseItemTypeId":null,"CurrentPrice":0},{"Name":"Grand Spectrum","Type":"Ruby","CurrentPrice":2000},{"Name":"Atziri's Disdain","Type":"Gold Circlet","CurrentPrice":1},{"Name":"Atziri's Contempt","Type":"Coiled Spear","CurrentPrice":10},{"Name":null,"BaseItemTypeId":3,"CurrentPrice":5}]`)
+		io.WriteString(w, `[{"Name":"Headhunter","Type":"Heavy Belt","BaseItemTypeId":null,"CurrentPrice":12000},{"Name":"Astramentis","BaseItemTypeId":null,"CurrentPrice":0},{"Name":"Grand Spectrum","Type":"Ruby","CurrentPrice":2000},{"Name":"Atziri's Disdain","Type":"Gold Circlet","CurrentPrice":1},{"Name":"Atziri's Contempt","Type":"Coiled Spear","CurrentPrice":10},{"Name":null,"BaseItemTypeId":3,"CurrentPrice":5}]`)
 	})
 	a := testApp(t)
 	names := gameNames().unique["headhunter"]
@@ -224,8 +225,33 @@ func TestItemWorth(t *testing.T) {
 			t.Errorf("during an outage: %+v", x)
 		}
 	}
-	if u := tradeURL("A B/C"); u != "https://www.pathofexile.com/trade2/search/poe2/A%20B%2FC" {
+	if u := tradeURL("A B/C", [2]string{}); u != "https://www.pathofexile.com/trade2/search/poe2/A%20B%2FC" {
 		t.Error(u)
+	}
+	// The trade site opens with the search for a unique item's offers, by its English names whatever the text's language.
+	was, opened := openBrowser, ""
+	openBrowser = func(u string) error { opened = u; return nil }
+	defer func() { openBrowser = was }()
+	for _, c := range []struct{ text, name, base string }{
+		{"Seltenheit: Einzigartig\nKopfjäger\nSchwerer Gürtel\n--------\n", "Headhunter", "Heavy Belt"},
+		{"Seltenheit: Einzigartig\nGroßes Spektrum\nRubin\n--------\n", "Grand Spectrum", "Ruby"},
+		{"Rarity: Unique\nAstramentis\nStellar Amulet\n--------\n", "", ""},
+		{"Rarity: Rare\nDoom Loop\nRuby Ring\n--------\n", "", ""},
+	} {
+		x := a.checkText(c.text)
+		a.handleItemTrade(nil, nil)
+		u, err := url.Parse(opened)
+		if err != nil || strings.ContainsAny(opened, " +\"&") || !strings.HasPrefix(opened, tradeURL(x.League, [2]string{})) {
+			t.Fatalf("%s: %v", opened, err)
+		}
+		var q struct {
+			Query struct{ Name, Type string }
+			Sort  struct{ Price string }
+		}
+		json.Unmarshal([]byte(u.Query().Get("q")), &q)
+		if q.Query.Name != c.name || q.Query.Type != c.base || x.Offers != (c.name != "") || x.Offers != (q.Sort.Price == "asc") {
+			t.Errorf("%.50q: %s", c.text, opened)
+		}
 	}
 }
 

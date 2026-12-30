@@ -17,6 +17,7 @@ import (
 	"errors"
 	"io"
 	"log"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -475,6 +476,16 @@ func (a *app) handleBuild(w http.ResponseWriter, r *http.Request) any {
 			a.menu.Page = [6]int{}
 		}
 		a.set.BuildOpen = last
+		a.save()
+	}
+	if !peek && !fits && a.set.BuildOf != nil { // chosen for nobody yet: suggested again, also where one was taken away (noBuild)
+		a.set.BuildOf = maps.Clone(a.set.BuildOf)
+		if delete(a.set.BuildOf, noGuess); len(all) == 0 {
+			delete(a.set.BuildOf, "")
+			if last := a.set.LastChar; last != nil && a.set.BuildOf[strings.ToLower(last.Name)] == noBuild {
+				delete(a.set.BuildOf, strings.ToLower(last.Name))
+			}
+		}
 		a.save()
 	}
 	a.mu.Unlock()

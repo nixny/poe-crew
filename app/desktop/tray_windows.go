@@ -205,6 +205,9 @@ var menuKeyCodes = []uintptr{0x26, 0x28, 0x25, 0x27, 0x0D, 0x1B}
 // menuKeys takes the arrow keys, Enter and Esc while the menu is open and gives them back when it closes. Runs on
 // the tray's thread, which owns the window the keys are registered for.
 func menuKeys(hwnd uintptr, on bool) {
+	if menuHeld.Swap(on) && !on {
+		menuLet.Store(time.Now().UnixMilli())
+	}
 	for i, vk := range menuKeyCodes {
 		id := uintptr(menuKeyBase + i)
 		if on {
@@ -240,51 +243,36 @@ var winKeyCodes = map[string]uintptr{"Insert": 0x2D, "Delete": 0x2E, "Home": 0x2
 	"Num0": 0x60, "Num1": 0x61, "Num2": 0x62, "Num3": 0x63, "Num4": 0x64, "Num5": 0x65, "Num6": 0x66, "Num7": 0x67, "Num8": 0x68, "Num9": 0x69,
 	"NumAdd": 0x6B, "NumSubtract": 0x6D, "NumMultiply": 0x6A, "NumDivide": 0x6F, "NumDecimal": 0x6E}
 
-// Windows has no hotkeys for the mouse. A hook would sit in the way of every movement in the game, so the app only looks
-// whether the chosen button is down, and only while one is chosen. The game gets the button as well. In
-// other programs it stays what it is there ("back" in a browser): it counts only while the game is in front, or on the
-// assistant's page that tries the keys out.
-type mouseKey struct {
-	id, mods, vk uintptr
-	down         bool
-}
-
+// Windows has no hotkeys for the mouse, and one for a letter would take it from every program. A hook would sit in the way
+// of every movement in the game, so the app only looks whether the chosen key is down, and only while there is one
+// (keywatch.go).
 var (
 	pGetAsyncKeyState = user32.NewProc("GetAsyncKeyState")
-	mouseRun          atomic.Int64 // the run of watchMouse that counts
+	watchRun          atomic.Int64 // the run of watchKeys that counts
+	menuHeld          atomic.Bool  // the menu holds Enter and Esc
+	menuLet           atomic.Int64 // when it gave them back (UnixMilli)
 )
 
-func (a *app) mouseCounts() bool {
-	a.mu.Lock()
-	try := a.trying()
-	a.mu.Unlock()
-	focused, _ := core.GameFocused()
-	return try || focused
-}
-
-func watchMouse(a *app, hwnd uintptr, run int64, keys []mouseKey) {
-	state := func(vk, bits uintptr) bool { r, _, _ := pGetAsyncKeyState.Call(vk); return r&bits != 0 }
-	pressed := func(vk uintptr) bool { return state(vk, 0x8001) } // is down, or was since the last look
-	for i := range keys {
-		keys[i].down = pressed(keys[i].vk) // the press that chose it does not count
-	}
-	for ; mouseRun.Load() == run; time.Sleep(20 * time.Millisecond) {
-		for i := range keys {
-			k := &keys[i]
-			was := k.down
-			if k.down = pressed(k.vk); !k.down || was {
-				continue
-			}
-			mods := uintptr(0)
+func watchKeys(a *app, hwnd uintptr, run int64, keys []watchedKey) {
+	down := func(vk, bits uintptr) bool { r, _, _ := pGetAsyncKeyState.Call(vk); return r&bits != 0 }
+	w := &keyWatch{keys: keys, enter: watchedKey{code: 0x0D}, esc: watchedKey{code: 0x1B}, alt: 0x0001,
+		pressed: func(vk uintptr) bool { return down(vk, 0x8001) },
+		held: func() (mods uintptr) {
 			for _, m := range [][2]uintptr{{0x12, 0x0001}, {0x11, 0x0002}, {0x10, modShift}} { // VK_MENU, VK_CONTROL, VK_SHIFT
-				if state(m[0], 0x8000) {
+				if down(m[0], 0x8000) {
 					mods |= m[1]
 				}
 			}
-			if mods == k.mods && a.mouseCounts() {
-				pPostMessageW.Call(hwnd, wmHotkey, k.id, 0)
-			}
-		}
+			return mods
+		},
+		inGame: func() bool { focused, _ := core.GameFocused(); return focused },
+		trying: func(plain bool) bool { a.mu.Lock(); defer a.mu.Unlock(); return a.trying() && !(plain && a.tryAway) },
+		menu:   func() bool { return menuHeld.Load() || time.Now().UnixMilli()-menuLet.Load() < 300 },
+		press:  func(id uintptr) { pPostMessageW.Call(hwnd, wmHotkey, id, 0) },
+	}
+	w.start()
+	for watchRun.Load() == run {
+		time.Sleep(w.look(time.Now()))
 	}
 }
 
@@ -318,7 +306,7 @@ func registerHotkeys(a *app, hwnd uintptr) {
 	if menu {             // opened by a button of the app (handleOverlayTest)
 		menuKeys(hwnd, true)
 	}
-	var mouse []mouseKey
+	var watched []watchedKey
 	for i, name := range hotkeyNames {
 		id := uintptr(hotkeyShowID + i)
 		pUnregisterHotKey.Call(hwnd, id)
@@ -327,8 +315,8 @@ func registerHotkeys(a *app, hwnd uintptr) {
 			continue
 		}
 		mods, vk := winKey(k)
-		if k.mouse() {
-			mouse = append(mouse, mouseKey{id: id, mods: mods, vk: vk})
+		if k.mouse() || k.plain() {
+			watched = append(watched, watchedKey{id: id, mods: mods, code: vk, plain: k.plain()})
 			continue
 		}
 		if r, _, err := pRegisterHotKey.Call(hwnd, id, mods|modNoRepeat, vk); r == 0 {
@@ -341,8 +329,8 @@ func registerHotkeys(a *app, hwnd uintptr) {
 		mods, vk := winKey(k)
 		pRegisterHotKey.Call(hwnd, craftTooID, mods|modNoRepeat, vk) // silent: an extra
 	}
-	if run := mouseRun.Add(1); len(mouse) > 0 {
-		go watchMouse(a, hwnd, run, mouse)
+	if run := watchRun.Add(1); len(watched) > 0 {
+		go watchKeys(a, hwnd, run, watched)
 	}
 }
 

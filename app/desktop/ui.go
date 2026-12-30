@@ -95,6 +95,7 @@ type app struct {
 	glanceKeys glanceSteps       // what Enter goes through in the overview (glance.go)
 	menuUsed   menuUse           // the overlay's keys tried out in the assistant (windows.go)
 	tryUntil   time.Time         // until then they are only tried out
+	tryAway    bool              // the player is in another program meanwhile, perhaps writing (keywatch.go)
 	keysFree   bool              // the player chooses a key: the app holds none (hotkeys.go)
 	keysBack   *time.Timer       // when it takes them again without a word from the page
 	keysTold   []string          // keys another program has: said already

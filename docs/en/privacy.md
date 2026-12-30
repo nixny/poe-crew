@@ -2,7 +2,7 @@
 
 Which data Crew processes, where it goes and how you delete it. The same text is in the app.
 
-As of 29 December 2026
+As of 30 December 2026
 
 ## In short
 
@@ -66,8 +66,9 @@ profile pictures, sync, reporting a problem), Giphy (GIFs) and GitHub (updates).
 
 If you use the tools, Grinding Gear Games (exchange prices) and poe2scout.com (prices of unique items, price history)
 are added. They are not told which item you check; poe2scout.com learns only the league and its kind, armour for
-example. The pictures in the tools and in the overview come from GitHub, which sees which pictures are loaded, so also
-that of an item you check or look up.
+example. If you click “See the offers”, your browser searches for it on Grinding Gear Games' trade site. The pictures
+in the tools and in the overview come from GitHub, which sees which pictures are loaded, so also that of an item you
+check or look up.
 
 YouTube is added only if you play the trailer. These providers may process data outside the EU too.
 
