@@ -2000,6 +2000,7 @@
   "craft.find_mod": "Eigenschaft suchen: Leben, Tempo, Feuer …",
   "craft.filter": "Eigenschaften filtern",
   "craft.tiers": "{n} Ränge",
+  "craft.tiers#one": "1 Rang",
   "craft.from_bone": "Seelenbrunnen",
   "craft.from_essence": "nur durch Essenz",
   "craft.why_level": "Erst ab Gegenstandsstufe {n}, deiner hat {is}",

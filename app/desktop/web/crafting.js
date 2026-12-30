@@ -99,7 +99,7 @@ function craftPin(d) {
   if (d.demo) return h('p', { class: 'crmerk crbsp' }, ic('nadel'), h('span', {}, t('craft.pin_demo')));
   const off = craftPinOff(d), say = !d.pin ? (d.goals.length ? 'craft.pin_text' : 'craft.pin_goals') : !d.goals.length ? 'craft.pinned_goals' : d.auto || !d.key ? 'craft.pinned_text' : 'craft.pinned_key';
   return h('section', { class: 'card crmsg crpin' + (d.pin ? ' an' : '') }, ic('nadel'), h('div', {}, h('b', {}, t(d.pin ? 'craft.pinned' : 'craft.pin_ask', { name: craftCalled(d.item) })), h('span', {}, t(say, { key: keyLabel(d.key) })), off ? h('span', { class: 'warnt' }, ic('warn', 's'), t(off)) : ''),
-    h('button', { type: 'button', class: 'btn ' + (d.pin || !d.goals.length || K.step === 1 && d.last ? 'sec' : 'pri'), 'data-k': 'pin', onclick: () => setCraft({ pin: !d.pin }) }, ic('nadel', 's'), t(d.pin ? 'craft.pin_off' : 'craft.pin'))); // choosing a goal and taking an item come first
+    h('button', { type: 'button', class: 'btn ' + (d.pin || !d.goals.length || K.step === 1 && d.last ? 'ter' : 'pri'), 'data-k': 'pin', onclick: () => setCraft({ pin: !d.pin }) }, ic('nadel', 's'), t(d.pin ? 'craft.pin_off' : 'craft.pin'))); // choosing a goal and taking an item come first
 }
 
 function takeBase(base) {

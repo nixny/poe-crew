@@ -2000,6 +2000,7 @@
   "craft.find_mod": "Find a modifier: life, speed, fire …",
   "craft.filter": "Filter modifiers",
   "craft.tiers": "{n} tiers",
+  "craft.tiers#one": "1 tier",
   "craft.from_bone": "Well of Souls",
   "craft.from_essence": "essence only",
   "craft.why_level": "Only from item level {n}, yours has {is}",
