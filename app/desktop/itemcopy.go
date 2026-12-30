@@ -220,7 +220,7 @@ func (a *app) craftFollows(now time.Time) bool {
 		base = st.item.Base
 	}
 	st.mu.Unlock()
-	return base != nil && len(craftGoals(a.planNow(base), base)) > 0
+	return base != nil && (a.craftPinned() || len(craftGoals(a.planNow(base), base)) > 0)
 }
 
 // craftSame: the item that is crafted was copied once more, with its card or the plan still there. That is no click that changed

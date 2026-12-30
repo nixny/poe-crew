@@ -34,7 +34,7 @@ Each of you installs only the app. You do not need a server.
    in the notification area and rests while the game is not running.
 
 Keys in the game: `Shift+F8` overlay, `Shift+F9` sound, `Shift+F10` menu, `Shift+F6` your build.
-Copy an item with `Ctrl+C`, and the item card opens in the overlay: its worth, its modifiers and the way to the trade site. Crafting starts in the app and can be pinned to the overlay. All keys can be changed in the app.
+Copy an item with `Ctrl+C`, and the item card opens in the overlay: its worth, its modifiers and the way on, to crafting or to the trade site. Crafting can be pinned to the overlay. All keys can be changed in the app.
 
 ### Mac
 

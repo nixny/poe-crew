@@ -77,16 +77,16 @@ You can close the app's window. The app keeps running in the notification area a
 | Shift+F9 | sound off and on |
 | Shift+F10 | menu: volume, size, corner, dashboard |
 | Shift+F6 | overview: gear, skills and passive tree of your build |
-| Ctrl+C over an item | copies it (the game does that), and the item card opens in the overlay: its worth, its modifiers and the way to the trade site |
+| Ctrl+C over an item | copies it (the game does that), and the item card opens in the overlay: its worth, its modifiers and the way on, to crafting or to the trade site |
 
-On the card Enter opens the trade site, Esc closes it. These keys belong to it only for a moment, at most until you
-click into the game; copying the item again brings them back. Crafting starts in the app, under "Tools": choose what
-you want on the item there, and with "Pin to the overlay" you have it with you in the game. The card then says what
-your last click brought, what to do next, how the odds stand and what is missing; Enter opens the full plan. It stays
-until you unpin it or take something else in the window; after a restart of Crew, pin it again. For that time, Esc in
-the game closes the card first, and copying brings it back. If it should not open when you copy, switch off "Item card
-when copying" in the app under "Tools". If you would rather have the card on a key of its own, set one there under
-"Advanced"; it works only while the game is in front.
+On the card ↑ ↓ choose Crafting or Trade, Enter opens it, Esc closes the card. These keys belong to it only for a
+moment, at most until you click into the game; copying the item again brings them back. Crafting opens the window that
+is also in the app under "Tools": choose what you want on the item there, and with "Pin to the overlay" you have it
+with you in the game. The card then says what your last click brought, what to do next, how the odds stand and what is
+missing; Enter opens the full plan. It stays until you unpin it or take something else in the window; after a restart
+of Crew, pin it again. For that time, Esc in the game closes the card first, and copying brings it back. If it should
+not open when you copy, switch off "Item card when copying" in the app under "Tools". If you would rather have the
+card on a key of its own, set one there under "Advanced"; it works only while the game is in front.
 
 You can set other keys in the app under "Overlay & sounds", those of the tools under "Tools".
 
@@ -157,9 +157,9 @@ in the **menu bar** at the top: it keeps running there when you close the window
 | ⌘⌥M | sound off and on |
 | ⌘⌥P | menu: volume, size, corner, dashboard |
 | ⌃⌥B | overview: gear, skills and passive tree of your build |
-| copy an item | the item card opens in the overlay: its worth, its modifiers and the way to the trade site |
+| copy an item | the item card opens in the overlay: its worth, its modifiers and the way on, to crafting or to the trade site |
 
-On the card Enter opens the trade site, Esc closes it.
+On the card ↑ ↓ choose, Enter opens what is chosen, Esc closes the card.
 
 ⌥ is the Option key. Shift+F8, F9 and F10 work as well, as long as you have not chosen keys of your own.
 

@@ -2,8 +2,9 @@
 // the game brings its item here as well; pinned, the card in the overlay follows what is chosen here.
 'use strict';
 
-// One step at a time: which item, what is wanted on it, the plan. Where goals are known already, the plan is what opens.
-const K = { d: null, step: 0, choices: [], of: '', find: '', kind: '', side: '', base: '', bases: null, asked: 0, soon: 0, limit: null, undo: null, before: 0, sect: '', sub: '', ways: false, price: null, level: null, down: false, later: false };
+// One step at a time: which item, what is wanted on it, the plan. An item that is taken is asked about first, also where goals are
+// known from before (nixny, 30.12.: "überspringt reiter 2").
+const K = { d: null, step: 0, choices: [], of: '', find: '', kind: '', side: '', base: '', bases: null, asked: 0, soon: 0, limit: null, undo: null, before: 0, sect: '', sub: '', price: null, level: null, down: false, later: false };
 // Filters by what a modifier is about, by the tags of the game's files.
 const CRAFT_TAGS = { damage: ['damage'], speed: ['speed'], critical: ['critical'], life: ['life'], mana: ['mana'], resist: ['resistance'], defence: ['defences', 'armour', 'evasion', 'energy_shield'],
   attribute: ['attribute'], fire: ['fire'], cold: ['cold'], lightning: ['lightning'], chaos: ['chaos'], physical: ['physical'], caster: ['caster'], minion: ['minion'] };
@@ -31,9 +32,8 @@ async function craftGot(d, anew) {
     K.undo = null;
     K.before = 0;
     K.sect = K.sub = '';
-    K.ways = false;
   }
-  if (other || K.took) K.step = !d.item ? 1 : d.goals.length ? 3 : 2; // chosen: on to what is asked next, there is no button for it
+  if (other || K.took) K.step = !d.item ? 1 : d.demo ? 3 : 2; // chosen: on to what is asked next, there is no button for it; the example shows its plan
   K.took = false;
   if (craftStart) {
     K.step = 1;
@@ -66,15 +66,15 @@ async function setCraft(change) {
 const craftIDs = () => K.d.goals.map((g) => g.id);
 
 // craftPin puts the card of this item into the overlay, or takes it out (nixny, 30.12.): the crafting is to be seen in the game only
-// where the player has asked for it here.
-const craftPinButton = (d) => h('button', { type: 'button', class: 'btn ' + (d.pin ? 'ter' : 'pri'), 'data-k': 'pin', onclick: () => setCraft({ pin: !d.pin }) }, d.pin ? '' : ic('nadel', 's'), t(d.pin ? 'craft.pin_off' : 'craft.pin'));
-const craftPins = (d) => !CRAFT_OVER && !d.demo && !!d.item && d.goals.length > 0;
+// where the player has asked for it here. It has one place in all three steps, for he did not find it in the last one alone.
 // craftPinOff is why the pinned card is not to be seen in the game, or does not go on there.
 const craftPinOff = (d) => (!d.overlay ? 'item.over_off' : !d.auto && !d.key ? 'item.card_off' : '');
 function craftPin(d) {
-  if (!craftPins(d)) return '';
-  const off = craftPinOff(d);
-  return h('section', { class: 'card crmsg crpin' + (d.pin ? ' an' : '') }, ic('nadel'), h('div', {}, h('b', {}, t(d.pin ? 'craft.pinned' : 'craft.pin_ask')), h('span', {}, t(!d.pin ? 'craft.pin_text' : d.auto || !d.key ? 'craft.pinned_text' : 'craft.pinned_key', { key: keyLabel(d.key) })), off ? h('span', { class: 'warnt' }, ic('warn', 's'), t(off)) : ''), craftPinButton(d));
+  if (!d.item) return '';
+  if (d.demo) return h('p', { class: 'crmerk crbsp' }, ic('nadel'), h('span', {}, t('craft.pin_demo')));
+  const off = craftPinOff(d), say = !d.pin ? 'craft.pin_text' : !d.goals.length ? 'craft.pinned_goals' : d.auto || !d.key ? 'craft.pinned_text' : 'craft.pinned_key';
+  return h('section', { class: 'card crmsg crpin' + (d.pin ? ' an' : '') }, ic('nadel'), h('div', {}, h('b', {}, t(d.pin ? 'craft.pinned' : 'craft.pin_ask', { name: d.item.name || d.item.kind })), h('span', {}, t(say, { key: keyLabel(d.key) })), off ? h('span', { class: 'warnt' }, ic('warn', 's'), t(off)) : ''),
+    h('button', { type: 'button', class: 'btn ' + (d.pin || K.step === 1 && d.last ? 'ter' : 'pri'), 'data-k': 'pin', onclick: () => setCraft({ pin: !d.pin }) }, d.pin ? '' : ic('nadel', 's'), t(d.pin ? 'craft.pin_off' : 'craft.pin'))); // beside an item to be taken that comes first
 }
 
 function takeBase(base) {
@@ -216,8 +216,7 @@ function craftPriceBar(d) {
   const cost = w && craftColumn(w.mean[1], x.div, S.lang), undo = K.undo && h('button', { class: 'btn ter', 'data-k': 'undo', onclick: () => { const back = K.undo; setGoals(back); } }, t('craft.undo'));
   const say = !n ? h('span', {}, t('craft.want_none')) : d.done ? h('span', {}, t('craft.want_done')) : d.err && d.err !== 'goals' ? h('span', { class: 'warnt' }, ic('warn'), t('craft.e_' + d.err) + '. ' + t('craft.e_' + d.err + '_text'))
     : w ? h('span', { class: stale ? 'crbusy' : null }, h('b', {}, t('craft.about', { cost: cost(w.mean[1]) }) + ', ' + t('craft.n_clicks', { n: craftCount(w.steps, S.lang) })), h('small', {}, [t(w.works < 0.995 ? 'craft.sum_hit' : 'craft.sum_goals', { n, odds: craftOdds(w.works) }), !stale && K.before > 0 && cost(K.before) !== cost(w.mean[1]) && t('craft.was', { cost: cost(K.before) })].filter(Boolean).join(' · '))) : h('span', {}, t('craft.wait'));
-  if (d.pin && craftPins(d) && craftPinOff(d) && w && !d.err) say.append(h('small', { class: 'warnt' }, ic('warn', 's'), t(craftPinOff(d))));
-  return h('div', { class: 'card crprice', role: 'status' }, say, d.err && d.err !== 'goals' && d.err !== 'prices' ? undo || '' : craftPins(d) ? craftPinButton(d) : '');
+  return h('div', { class: 'card crprice', role: 'status' }, say, d.err && d.err !== 'goals' && d.err !== 'prices' ? undo || '' : '');
 }
 
 // ── 3: the plan ──
@@ -334,14 +333,13 @@ function craftPlanPage(d) {
   }
   const cost = craftColumn(w.mean[1], d.div, lang); // one unit for all that this way costs
   const num = (label, big, small) => h('div', {}, h('small', { class: 'crl' }, t(label)), h('strong', {}, big), h('small', {}, small));
-  const short = CRAFT_OVER && d.ways.length > 1; // over the game there is less room: the ways say it all themselves
-  const top = h('section', { class: 'card crkopfz' }, short ? '' : h('div', { class: 'crz' }, h('div', { class: 'crname' }, h('b', {}, t('craft.w_' + w.kind)), h('small', {}, t('craft.hint_' + w.kind))),
-            d.ways.length > 1 ? h('button', { type: 'button', class: 'btn ter', 'data-k': 'ways', 'aria-expanded': String(!!K.ways), onclick: () => { K.ways = !K.ways; drawCrafting(); } }, t('craft.other_way')) : ''),
-    short ? '' : h('div', { class: 'crzahl' }, num('craft.cost', cost(w.mean[1]), t(d.ticks ? 'craft.n_cost_copy' : 'craft.n_cost')), num('craft.clicks', craftCount(w.steps, lang), t('craft.n_clicks2')),
+  const many = d.ways.length > 1; // all of them are there, and they say it all themselves (nixny, 30.12.: "alle wege immer anzeigen")
+  const top = h('section', { class: 'card crkopfz' }, many && CRAFT_OVER ? '' : h('div', { class: 'crz' }, h('div', { class: 'crname' }, h('b', {}, t(many ? 'craft.ways_ask' : 'craft.w_' + w.kind)), h('small', {}, t(many ? (d.ticks ? 'craft.ways_copy' : 'craft.ways_now') : 'craft.hint_' + w.kind)))),
+    many ? h('div', { class: 'crpick', role: 'group', 'aria-label': t('craft.ways') }, d.ways.map((x) => h('button', { type: 'button', 'data-k': 'way ' + x.kind, 'aria-pressed': String(x === w), onclick: () => { K.sect = ''; setCraft({ way: x.kind }); } },
+      h('b', {}, t('craft.way_' + x.kind)), h('strong', {}, cost(x.mean[1])), h('small', {}, x.works < 0.995 ? h('b', {}, t('craft.hit', { odds: craftOdds(x.works) })) : t('craft.n_clicks', { n: craftCount(x.steps, lang) })), h('small', {}, t('craft.hint_' + x.kind)))))
+      : h('div', { class: 'crzahl' }, num('craft.cost', cost(w.mean[1]), t(d.ticks ? 'craft.n_cost_copy' : 'craft.n_cost')), num('craft.clicks', craftCount(w.steps, lang), t('craft.n_clicks2')),
       w.works < 0.995 ? num('craft.l_odds', craftOdds(w.works), t('craft.n_works')) : d.limit > 0 && w.within !== undefined ? num('craft.l_odds', craftOdds(w.within), t('craft.n_within', { cost: cost(Math.max(0, d.limit - d.spent), true) })) : ''),
-    h('p', { class: short ? 'crsay0' : 'crsay0 crglueck' }, short && w.works >= 0.995 && d.limit > 0 && w.within !== undefined ? t('craft.with_rest', { cost: cost(Math.max(0, d.limit - d.spent), true), odds: craftOdds(w.within) }) + ' ' : '', w.works < 0.995 ? t('craft.once', { odds: craftOdds(w.works) }) : t('craft.top_luck', { half: cost(w.half), bad: cost(w.bad) })),
-    K.ways || short ? h('div', { class: 'crpick', role: 'group', 'aria-label': t('craft.ways') }, d.ways.map((x) => h('button', { type: 'button', 'data-k': 'way ' + x.kind, 'aria-pressed': String(x === w), onclick: () => { const all = document.querySelector('[data-k=ways]'); if (all) all.focus({ preventScroll: true }); K.ways = false; K.sect = ''; setCraft({ way: x.kind }); } },
-      h('b', {}, t('craft.way_' + x.kind)), h('strong', {}, cost(x.mean[1])), h('small', {}, x.works < 0.995 ? h('b', {}, t('craft.hit', { odds: craftOdds(x.works) })) : t('craft.n_clicks', { n: craftCount(x.steps, lang) })), h('small', {}, t('craft.hint_' + x.kind))))) : '');
+    h('p', { class: many && CRAFT_OVER ? 'crsay0' : 'crsay0 crglueck' }, many && w.works >= 0.995 && d.limit > 0 && w.within !== undefined ? t('craft.with_rest', { cost: cost(Math.max(0, d.limit - d.spent), true), odds: craftOdds(w.within) }) + ' ' : '', w.works < 0.995 ? t('craft.once', { odds: craftOdds(w.works) }) : t('craft.top_luck', { half: cost(w.half), bad: cost(w.bad) })));
   const unsafe = d.way === 'safe' && w.kind !== 'safe' && d.goals.some((g) => g.have !== undefined) ? say('warn', 'no_safe') : '';
   const click = (w.path[d.ticks || 0] || { price: 0 }).price; // of the step that is next
   const over = click && d.limit > 0 && d.spent + click > d.limit ? h('section', { class: 'card crmsg crover' }, ic('warn'), h('div', {}, h('b', {}, t('craft.over')), h('span', {}, craftTooMuch(click, d.spent, d.limit, cost, d.div, lang))), h('button', { class: 'btn ter', 'data-k': 'limit', onclick: () => { K.sect = 'budget'; drawCrafting(); document.getElementById('crlimit').focus(); } }, t('craft.change_limit'))) : '';
@@ -404,8 +402,8 @@ function drawCrafting() {
   if (!d) return draw(head(t('craft.lead')));
   const list = document.getElementById('crmods'), top = list ? list.scrollTop : 0;
   const sample = h('button', { class: 'btn ter', onclick: () => { K.step = 3; setCraft({ demo: true }); } }, t('item.try'));
-  const page = K.step === 1 || !d.item ? craftItemPage(d) : K.step === 2 ? craftGoalPage(d) : [craftPin(d), h('div', { class: 'crplan' + (d.wait ? ' crbusy' : ''), 'aria-busy': d.wait ? 'true' : null }, craftPlanPage(d))];
-  draw(head(d.demo ? t('craft.demo') : t('craft.lead'), false, (d.auto || key) && d.item && K.step < 3 ? h('div', { class: 'tasten' }, h('kbd', {}, d.auto ? t('item.copy_key') : key), t(d.auto ? 'craft.copy_over' : 'craft.key_over')) : '', d.demo ? '' : sample), craftSteps(d), ...page,
+  const page = K.step === 1 || !d.item ? craftItemPage(d) : K.step === 2 ? craftGoalPage(d) : [h('div', { class: 'crplan' + (d.wait ? ' crbusy' : ''), 'aria-busy': d.wait ? 'true' : null }, craftPlanPage(d))];
+  draw(head(d.demo ? t('craft.demo') : t('craft.lead'), false, (d.auto || key) && d.item && K.step < 3 ? h('div', { class: 'tasten' }, h('kbd', {}, d.auto ? t('item.copy_key') : key), t(d.auto ? 'craft.copy_over' : 'craft.key_over')) : '', d.demo ? '' : sample), craftSteps(d), craftPin(d), ...page,
     d.item ? h('p', { class: 'fuss' }, t(d.auto ? 'item.once_auto' : key ? 'item.once' : 'item.once_none') + ' ' + t('tools.ggg')) : foot());
   const now = document.getElementById('crmods');
   if (now) now.scrollTop = top;

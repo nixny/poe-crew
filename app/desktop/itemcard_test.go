@@ -40,8 +40,8 @@ func aWindow(t *testing.T, a *app, kind string) {
 	a.tools.wins[kind] = c
 }
 
-// cardKeys are what a card holds that Enter opens something from.
-var cardKeys = []string{"enter", "esc"}
+// cardKeys are what a card holds with one way on, wayKeys one with two to choose from.
+var cardKeys, wayKeys = []string{"enter", "esc"}, []string{"enter", "up", "down", "esc"}
 
 // cardTest is an app with the card's window there, the game in front, and a file as the clipboard.
 func cardTest(t *testing.T) (a *app, copies func(string)) {
@@ -157,15 +157,23 @@ func TestCopyShowsCard(t *testing.T) {
 		t.Error("the keys are taken before there is a card to see")
 	}
 	c := nextCard(t, a)
-	if c["pick"] != pickTrade || c["keys"] != true || c["craft"] != nil {
+	if c["pick"] != pickCraft || !slices.Equal(c["picks"].([]string), []string{pickCraft, pickTrade}) || c["keys"] != true || c["craft"] != nil {
 		t.Fatalf("the card: %v", c)
 	}
 	item := c["item"].(map[string]any)
 	if item["free"] != [2]int{1, 2} || len(item["lines"].([]craftLine)) != 3 || c["price"].(*itemAnswer).How != "rare" {
 		t.Errorf("what is on it: %v", c)
 	}
-	if got := a.heldKeys(); !slices.Equal(got, cardKeys) {
+	if got := a.heldKeys(); !slices.Equal(got, wayKeys) {
 		t.Fatalf("the card holds %v", got)
+	}
+	for i, want := range []string{pickTrade, pickTrade, pickCraft, pickCraft, pickTrade} { // it stops at the ends
+		if !a.menuKey([]string{"down", "down", "up", "up", "down"}[i]) {
+			t.Fatal("an arrow takes the card its keys")
+		}
+		if got := a.cardView(time.Now())["pick"]; got != want {
+			t.Errorf("arrow %d: %v, want %v", i, got, want)
+		}
 	}
 	if a.tools.craft.item != nil {
 		t.Error("only looked at, and the crafting helper has it already")
@@ -192,7 +200,7 @@ func TestCopyShowsCard(t *testing.T) {
 	// Corrupted, it takes no click any more.
 	copies(strings.TrimSpace(bootsText(t)) + "\n--------\nCorrupted\n")
 	a.copyNow()
-	if c := nextCard(t, a); c["pick"] != pickTrade || c["item"].(map[string]any)["stuck"] == "" {
+	if c := nextCard(t, a); len(c["picks"].([]string)) != 1 || c["pick"] != pickTrade || c["item"].(map[string]any)["stuck"] == "" || !slices.Equal(a.heldKeys(), cardKeys) {
 		t.Errorf("corrupted: %v", c)
 	}
 	// The prices of unique items are out of reach: the trade site is the way to one.
@@ -233,11 +241,30 @@ func TestCardPinned(t *testing.T) {
 	if st.item == nil || st.item.Base.En != "Sekhema Sandals" || window()["last"] != nil {
 		t.Fatal("the window does not take the item copied last")
 	}
-	if setCraft(t, a, `{"pin":true}`); st.pin {
-		t.Error("pinned with nothing wanted on it")
+	// Pinned before anything is wanted on it: what is on it, and Enter goes to the window.
+	fronts, front := make(chan string, 9), toolFront
+	toolFront = func(kind string) { fronts <- kind }
+	defer func() { toolFront = front }()
+	aWindow(t, a, "craft")
+	setCraft(t, a, `{"pin":true}`)
+	copies(bootsText(t)) // the very same: its card is there already and gets its keys
+	item.mu.Lock()
+	item.lastAt = time.Time{}
+	item.mu.Unlock()
+	a.copyNow()
+	if c := a.cardView(time.Now()); !pinned(c) || c["pick"] != pickCraft || !slices.Equal(a.heldKeys(), cardKeys) || c["craft"].(map[string]any)["err"] != "goals" {
+		t.Fatalf("pinned without a goal: %v, keys %v", c, a.heldKeys())
 	}
+	if c := again(bootsText(t, coldText)); !pinned(c) || st.news == nil || len(st.news.Gained) != 1 {
+		t.Errorf("without a goal it does not follow the clicks: %v", c)
+	}
+	went := st.goOn
+	if a.menuKey("enter"); <-fronts != toolKind+"craft" || st.goOn == went || st.plan || !st.pin {
+		t.Error("without a goal Enter does not go to the window")
+	}
+	setCraft(t, a, `{"pin":false}`)
 	setCraft(t, a, `{"goals":["FireResist5","ColdResist5","LightningResist5"]}`)
-	if c := again(bootsText(t)); pinned(c) || c["pick"] != pickTrade {
+	if c := again(bootsText(t)); pinned(c) || c["pick"] != pickCraft || len(c["picks"].([]string)) != 2 {
 		t.Fatalf("not pinned, and it is in the overlay: %v", c)
 	}
 	was := st.item
@@ -264,7 +291,7 @@ func TestCardPinned(t *testing.T) {
 	}
 
 	// Another item: its own card, and then the pinned one is there again.
-	if c := again(ringText); pinned(c) || c["pick"] != pickTrade {
+	if c := again(ringText); pinned(c) || c["pick"] != pickCraft || !slices.Equal(a.heldKeys(), wayKeys) {
 		t.Fatalf("another item: %v", c)
 	}
 	if a.menuKey("esc"); !pinned(a.cardView(time.Now())) {
@@ -272,6 +299,7 @@ func TestCardPinned(t *testing.T) {
 	}
 	again(ringText)
 	opened := opens(t)
+	a.menuKey("down")
 	a.menuKey("enter")
 	<-opened
 	if !pinned(a.cardView(time.Now())) {
@@ -304,8 +332,8 @@ func TestCardPinned(t *testing.T) {
 		t.Error("looked at from the plan, and the pinned card is gone")
 	}
 
-	// Without goals, unpinned or with another item in the window it is gone, also from under another card.
-	for why, gone := range map[string]string{"nothing is wanted": `{"goals":[]}`, "unpinned": `{"pin":false}`, "another item": `{"base":"Sapphire Ring","level":80}`, "the example": `{"demo":true}`} {
+	// Unpinned or with another item in the window it is gone, also from under another card.
+	for why, gone := range map[string]string{"unpinned": `{"pin":false}`, "another item": `{"base":"Sapphire Ring","level":80}`, "the example": `{"demo":true}`} {
 		setCraft(t, a, `{"base":"Sekhema Sandals","level":82}`)
 		setCraft(t, a, `{"goals":["FireResist5","ColdResist5"],"pin":true}`)
 		if a.itemDone(); !st.pin {
@@ -391,7 +419,7 @@ func TestPinnedCardIsThere(t *testing.T) {
 	x := a.checkText(other)
 	setCraft(t, a, `{"pin":false}`)
 	a.cardPut(itemCard{n: item.seq.Load(), asked: time.Now(), crafts: true, due: true, f: f, x: x}, item.seq.Load())
-	if c := a.cardView(time.Now()); seq == 0 || c == nil || c["craft"] != nil || c["pick"] != pickTrade {
+	if c := a.cardView(time.Now()); seq == 0 || c == nil || c["craft"] != nil || len(c["picks"].([]string)) != 2 {
 		t.Errorf("unpinned meanwhile: %v", c)
 	}
 	setCraft(t, a, `{"pin":true}`)
@@ -508,10 +536,10 @@ func TestCardGivesKeysBack(t *testing.T) {
 	press := time.Time{}
 	lastEnter, enterLead = func() (time.Time, bool) { t := press; press = time.Time{}; return t, !t.IsZero() }, 0
 	st.enterAt.Store(0)
-	if c := card(); c["keys"] != true || !slices.Equal(a.heldKeys(), []string{"esc"}) {
+	if c := card(); c["keys"] != true || !slices.Equal(a.heldKeys(), []string{"up", "down", "esc"}) {
 		t.Errorf("the card that has just appeared has %v, not all but Enter", a.heldKeys())
 	}
-	if a.itemKeys(time.Now().Add(itemGrace + time.Millisecond)); !slices.Equal(a.heldKeys(), cardKeys) {
+	if a.itemKeys(time.Now().Add(itemGrace + time.Millisecond)); !slices.Equal(a.heldKeys(), wayKeys) {
 		t.Errorf("and later it has %v", a.heldKeys())
 	}
 	card()
@@ -601,7 +629,7 @@ func TestClickGivesKeysBack(t *testing.T) {
 	a.copyNow()
 	nextCard(t, a)
 	w := copyWatch{at: copyCount()}
-	if a.lookCopy(&w); !slices.Equal(a.heldKeys(), cardKeys) {
+	if a.lookCopy(&w); !slices.Equal(a.heldKeys(), wayKeys) {
 		t.Fatalf("clicked before the copy: the card has %v", a.heldKeys())
 	}
 	click = time.Now()
@@ -611,7 +639,7 @@ func TestClickGivesKeysBack(t *testing.T) {
 	time.Sleep(time.Millisecond)
 	copies(ringText)
 	a.copyNow()
-	if a.itemKeys(time.Now()); !slices.Equal(a.heldKeys(), cardKeys) {
+	if a.itemKeys(time.Now()); !slices.Equal(a.heldKeys(), wayKeys) {
 		t.Errorf("copied once more: the card has %v", a.heldKeys())
 	}
 }
@@ -866,9 +894,17 @@ func TestCardKeys(t *testing.T) {
 	// The item key: worth first, and the crafting key goes on from there.
 	copies(ringText)
 	a.cardKey("")
-	if c := nextCard(t, a); c["pick"] != pickTrade {
+	if c := nextCard(t, a); c["pick"] != pickCraft || st.item.Base.En == "Sapphire Ring" {
 		t.Errorf("the item key: %v", c["pick"])
 	}
+	went := st.goOn
+	if a.menuKey("enter"); st.item.Base.En != "Sapphire Ring" || st.news != nil || st.goOn == went || a.itemHas() {
+		t.Error("Enter on Crafting does not hand the item to the window")
+	}
+	window()
+	copies(ringText + "\n")
+	a.cardKey("")
+	nextCard(t, a)
 	a.cardKey(pickCraft)
 	if window(); st.item.Base.En != "Sapphire Ring" || st.pin || a.itemHas() {
 		t.Error("the crafting key on the card does not hand its item to the window")
@@ -957,11 +993,21 @@ func TestCardTry(t *testing.T) {
 	a, _ := cardTest(t)
 	a.tools.craft.front.Store(false)
 	a.cardTry()
-	if c := nextCard(t, a); c["pick"] != pickTrade || c["keys"] != true {
+	if c := nextCard(t, a); c["pick"] != pickCraft || c["keys"] != true {
 		t.Fatalf("the example: %v", c)
 	}
 	if a.cardTry(); a.cardView(time.Now()) != nil || a.keysHeld() {
 		t.Error("asked for again it stays")
+	}
+	// Enter on its Crafting shows the window, but the example does not become the player's item.
+	aWindow(t, a, "craft")
+	fronts, front := make(chan string, 9), toolFront
+	toolFront = func(kind string) { fronts <- kind }
+	defer func() { toolFront = front }()
+	a.cardTry()
+	nextCard(t, a)
+	if a.menuKey("enter"); <-fronts != toolKind+"craft" || a.tools.craft.item != nil || a.itemHas() {
+		t.Error("the example is taken for an item of the player's")
 	}
 	a.cardTry()
 	nextCard(t, a)
@@ -1233,7 +1279,7 @@ func TestCardBesideGlance(t *testing.T) {
 	a.menu = overlayMenu{Open: true, Glance: true}
 	copies(ringText)
 	a.copyNow()
-	if nextCard(t, a); !a.menu.Open || !a.menu.Rest || !slices.Equal(a.heldKeys(), cardKeys) {
+	if nextCard(t, a); !a.menu.Open || !a.menu.Rest || !slices.Equal(a.heldKeys(), wayKeys) {
 		t.Fatalf("copied with the overview open: %+v, keys %v", a.menu, a.heldKeys())
 	}
 	if a.menuKey("esc"); !a.menu.Open || a.menu.Rest || a.itemShown(time.Now()) || !slices.Equal(a.heldKeys(), menuKeyNames) {
@@ -1320,6 +1366,7 @@ func TestCraftCardAround(t *testing.T) {
 	again(ringText)
 	nextCard(t, a)
 	opened := opens(t)
+	a.menuKey("down")
 	a.menuKey("enter")
 	<-opened
 	only("the browser is opened", "esc")

@@ -171,6 +171,7 @@ type itemState struct {
 	busy    atomic.Bool  // a key is being answered
 	named   atomic.Bool  // it names its keys
 	held    atomic.Bool  // and has them
+	choice  atomic.Bool  // there is more than one way on: ↑ ↓ are among them
 	modsAt  atomic.Int64 // when Ctrl or Shift was seen last
 	clickAt atomic.Int64 // when a mouse button was pressed last
 	ownAt   atomic.Int64 // when Crew got one of the menu keys last

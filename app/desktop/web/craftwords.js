@@ -64,7 +64,7 @@ const craftTitle = (x) => (x.do === 'new' || x.names.length < 2 ? craftStepName(
 // craftDoes says what the step does to the item.
 const craftDoes = (x) => t('craft.do_' + x.do + (x.do === 'exalt' && (x.omens || []).includes('two') ? '2' : ''));
 // craftWay is the way the player follows: the chosen one, else the recommended one.
-const craftWay = (d) => (d.ways || []).find((x) => x.kind === d.way) || (d.ways || [])[0];
+const craftWay = (d) => { const find = (kind) => (d.ways || []).find((x) => x.kind === kind); return find(d.way) || find('cheap') || (d.ways || [])[0]; }; // as the app does (craftChosen)
 // craftNews says what the last click did, the first thing one wants to know: [kind, title, text]. null: there is nothing to say.
 function craftNews(c) {
   const n = c.news;

@@ -36,7 +36,7 @@ Jeder von euch installiert nur die App. Einen Server braucht ihr nicht.
    App sitzt unten rechts im Infobereich und ruht, solange das Spiel nicht läuft.
 
 Tasten im Spiel: `Shift+F8` Overlay, `Shift+F9` Ton, `Shift+F10` Menü, `Shift+F6` dein Build.
-Kopierst du einen Gegenstand mit `Strg+C`, geht im Overlay die Wertkarte auf: Wert, Eigenschaften und der Weg zur Handelsseite. Crafting fängt in der App an und lässt sich ins Overlay anpinnen. Alle Tasten lassen sich in der App ändern.
+Kopierst du einen Gegenstand mit `Strg+C`, geht im Overlay die Wertkarte auf: Wert, Eigenschaften und der Weg weiter, zum Crafting oder zur Handelsseite. Crafting lässt sich ins Overlay anpinnen. Alle Tasten lassen sich in der App ändern.
 
 ### Mac
 

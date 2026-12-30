@@ -1016,8 +1016,10 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       eq(now(), 'step 3', 'the plan');
       d = { ...known, item: { ...item, base: 'Ring', kind: 'Ring', lines: known.item.lines }, news: { gained: [0] }, way: 'safe' };
       await win.poll();
-      await until(() => look().includes(T('craft.news_hit')), 'another item with goals: straight to the plan, what happened first');
-      eq(now(), 'step 3', 'the plan is what opens');
+      await until(() => now() === 'step 2', 'another item: what is wanted on it comes first, also with goals from before');
+      ok(b('pin') && !look().includes(T('craft.news_hit')), 'and it can be pinned there');
+      await b('step 3').click();
+      ok(look().includes(T('craft.news_hit')), 'the plan says what happened');
       ok(look().includes(T('craft.b_new')) && look().includes(T('craft.fresh')), 'and if it fails: the way with a new one');
       d = { ...d, ways: [way('best')] };
       await win.poll();
@@ -1088,7 +1090,7 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       await win.poll();
       await until(() => look().includes(T('craft.news_hit') + '+25 to Rage'), 'the news of the new line');
       ok(look().includes(T('craft.cost')), 'the plan stays meanwhile');
-      // The overlay has it only once the player pins it here; the example cannot be pinned, and nothing without a goal.
+      // The overlay has it only once the player pins it here; the example cannot be pinned.
       d = { ...known, auto: true };
       await win.poll();
       b('step 3').click();
@@ -1098,7 +1100,7 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       await wait(50); // its answer
       d = { ...d, pin: true };
       await win.poll();
-      await until(() => look().includes(T('craft.pinned')) && b('pin').textContent.includes(T('craft.pin_off')), 'says that it is, and how it goes');
+      await until(() => look().includes(T('craft.pinned', { name: 'Sol Trail' })) && b('pin').textContent.includes(T('craft.pin_off')), 'says that it is, and how it goes');
       b('pin').click();
       await until(() => sent().pin === false, 'unpinned');
       await wait(50);
@@ -1108,11 +1110,33 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       d = { ...d, overlay: false };
       await win.poll();
       await until(() => look().includes(T('item.over_off')), 'pinned, but the overlay is off');
-      for (const more of [{ demo: true }, { goals: [], err: 'goals', ways: undefined }]) {
-        d = { ...known, ...more };
-        await win.poll();
-        await until(() => !b('pin'), 'nothing to pin: ' + JSON.stringify(more));
+      // It has one place in all three steps, also with nothing wanted yet. The example says that only the player's own can be pinned.
+      d = { ...known, goals: [], err: 'goals', ways: undefined, auto: true, pin: true };
+      await win.poll();
+      await until(() => now() === 'step 2' && b('pin') && look().includes(T('craft.pinned_goals')), 'pinned without a goal');
+      d = { ...known, auto: true };
+      await win.poll();
+      for (const n of [1, 2, 3]) {
+        b('step ' + n).click();
+        const bar = doc.body.querySelectorAll('.crpin').filter((x) => x.contains(b('pin')));
+        eq([bar.length, all().filter((x) => x.getAttribute('data-k') === 'pin').length], [1, 1], 'pinning in step ' + n);
       }
+      // All ways are there, the cheap one chosen until the player chooses.
+      d = { ...known, auto: true, way: '', ways: [way('best'), way('cheap'), way('fast')] };
+      await win.poll();
+      const ways = () => all().filter((x) => /^way /.test(x.getAttribute('data-k') || '')), chosen = () => ways().filter((x) => x.getAttribute('aria-pressed') === 'true').map((x) => x.getAttribute('data-k'));
+      await until(() => ways().length === 3, 'nothing to unfold');
+      eq(chosen(), ['way cheap'], 'cheap, unless told otherwise');
+      ok(look().includes(T('craft.ways_now')), 'and that it is estimated');
+      b('way fast').click();
+      await until(() => sent().way === 'fast', 'another one');
+      await wait(50);
+      d = { ...d, way: 'best' };
+      await win.poll();
+      await until(() => chosen()[0] === 'way best', 'what was chosen stays');
+      d = { ...known, demo: true };
+      await win.poll();
+      await until(() => !b('pin') && look().includes(T('craft.pin_demo')), 'the example cannot be pinned, and says what can');
       d = { ...known, last: { name: 'Doom Loop', base: 'Ring', rarity: 'rare' } };
       await win.poll();
       b('step 1').click();
@@ -1148,30 +1172,35 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       await until(() => +doc.documentElement.style['--z'] === 0.85, 'small cards do not make the plan too small to read: ' + doc.documentElement.style['--z']);
       eq(doc.body.querySelectorAll('details').filter((x) => x.getAttribute('data-row') === 'sect' && x.open).length, 1, 'one at a time');
     },
-    'item card: its worth, what it rolled, what is free, and the way to the trade site; pinned, what to do now': () => {
+    'item card: its worth, what it rolled, what is free, and the two ways on; pinned, what to do now': () => {
       const asked = [], doc2 = { ...doc, documentElement: { hasAttribute: () => true } };
       const box = vm.createContext({ document: Object.assign(Object.create(doc), { documentElement: doc2.documentElement }), window: { addEventListener() {}, innerHeight: 900 }, location: { hash: '' }, setTimeout, clearTimeout });
       vm.runInContext(file('worth.js') + file('craftwords.js') + file('card.js') + ';langNow = "en"; this.words = (d) => { dict = fallback = d; }; this.card = itemCard; this.sound = cardSound; this.S = S; this.CC = CC;', box);
       box.words(new Proxy({}, { get: (_, k) => (typeof k === 'string' ? T(k) : undefined) }));
       const text = (c, old) => box.card(c, old).map((n) => n.textContent).join(' '), has = (s, ...l) => l.forEach((k) => ok(s.includes(k), k + ' in: ' + s)), not = (s, ...l) => l.forEach((k) => ok(!s.includes(k), k + ' is in: ' + s));
       const item = { base: 'Boots', kind: 'Boots', name: 'Sol Trail', level: 82, rarity: 2, slots: [3, 3], free: [1, 2], lines: [{ text: '+38% to Fire', tier: 2, suffix: true }, { text: '+25 to Life', tier: 5 }, { text: 'Rage' }] };
-      const rare = { n: 1, price: { how: 'rare', name: 'Sol Trail', league: 'Test' }, pick: 'trade', keys: true, esc: true, item };
+      const rare = { n: 1, price: { how: 'rare', name: 'Sol Trail', league: 'Test' }, picks: ['craft', 'trade'], pick: 'craft', keys: true, esc: true, item };
       let s = text(rare);
-      has(s, 'Sol Trail', 'Boots', T('overlay.price.rare'), T('craft.tier_best', { n: 2 }), T('card.prefixes') + T('card.free', { n: 1 }), T('card.suffixes') + T('card.free', { n: 2 }), T('card.trade') + T('card.search', { what: 'Boots, ' + T('craft.rarity2').toLowerCase() }) + 'Enter', T('craft.level_short', { n: 82 }).replace(' ', '\u00a0'), 'Esc' + T('card.k_close'));
+      has(s, 'Sol Trail', 'Boots', T('overlay.price.rare'), T('craft.tier_best', { n: 2 }), T('card.prefixes') + T('card.free', { n: 1 }), T('card.suffixes') + T('card.free', { n: 2 }), T('card.craft') + T('card.goals') + 'Enter' + T('card.trade') + T('card.search', { what: 'Boots, ' + T('craft.rarity2').toLowerCase() }) + '↓', T('craft.level_short', { n: 82 }).replace(' ', '\u00a0'), 'Esc' + T('card.k_close'));
       ok(s.indexOf('Life') < s.indexOf('Fire'), 'prefixes first: ' + s);
-      not(s, '↓', '↑', T('tools.craft'));
-      not(text({ ...rare, keys: false, esc: false }), 'Enter', 'Esc');
+      not(s, '↑');
+      s = text({ ...rare, pick: 'trade' });
+      has(s, T('card.goals') + '↑', T('craft.rarity2').toLowerCase() + 'Enter');
+      not(text({ ...rare, keys: false, esc: false }), 'Enter', 'Esc', '↓');
+      const sold = { ...rare, picks: ['trade'], pick: 'trade' }; // no click helps it any more
+      s = text(sold);
+      has(s, T('card.trade')); not(s, T('card.craft'), '↑', '↓');
       s = text({ ...rare, keys: false }); // one that stays while the game has the keys
       ok(s.endsWith(T('card.back', { key: T('item.copy_key') }) + 'Esc' + T('card.k_close')) && !s.includes(T('card.trade') + 'Enter'), 'how the keys come back: ' + s);
       has(text({ ...rare, item: { ...item, free: [0, 0] } }), T('card.prefixes') + T('card.full'));
       not(text({ ...rare, item: { ...item, stuck: true } }), T('card.free', { n: 1 }));
-      has(text({ ...rare, item: undefined, why: 'short' }), T('craft.note_short'), T('card.open'));
+      has(text({ ...sold, item: undefined, why: 'short' }), T('craft.note_short'), T('card.open'));
       has(text({ ...rare, price: { how: 'offline', name: 'Sol Trail' } }), T('overlay.price.offline'), T('card.open'));
       has(text({ ...rare, item: undefined, price: { how: 'rare', name: 'Waystone', white: true } }), T('card.white'));
       s = text({ ...rare, price: { ...rare.price, white: true }, item: { ...item, name: '', rarity: 0, lines: [], free: [3, 3] } });
-      has(s, T('card.white'), T('card.free_rare', { n: 3 }), T('craft.rarity0').toLowerCase() + ', ' + T('card.search_level', { n: 82 }) + 'Enter');
+      has(s, T('card.white'), T('card.free_rare', { n: 3 }), T('craft.rarity0').toLowerCase() + ', ' + T('card.search_level', { n: 82 }) + '↓');
       not(s, T('overlay.price.rare'));
-      s = text({ n: 2, price: { how: 'unique', rarity: 'unique', name: 'Belt', ex: 5, offers: true, league: 'Test' }, pick: 'trade', keys: true });
+      s = text({ n: 2, price: { how: 'unique', rarity: 'unique', name: 'Belt', ex: 5, offers: true, league: 'Test' }, picks: ['trade'], pick: 'trade', keys: true });
       has(s, 'Belt', '5 Ex', T('card.average'), T('card.trade') + T('card.offers') + 'Enter');
       s = text({ n: 3, price: { how: 'exchange', name: 'Orb', ex: 2, stack: 3 }, pick: '', keys: false });
       has(s, 'Orb ×3', '6 Ex');
@@ -1181,7 +1210,7 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       const step = { do: 'exalt', names: ['Orb', 'Omen A'], omens: ['two'], price: 2 }, path = (x) => [{ ...step, hit: 0.13, gets: [1], wins: 1, have: 2, again: true, ...x }];
       const way = (kind, more) => ({ kind, next: step, lose: 0, mean: [40, 50, 60], hit: [0.05, 0.11, 0.2], works: 1, path: path(), ...more });
       const c = { item: { ...item, lines: [{ text: '+25 to Life', goal: true, tier: 5 }] }, goals: [{ text: '+(20-30) to Life', have: 0 }, { text: '+(20-30) to Fire' }], ways: [way('best'), way('cheap')], way: 'cheap', limit: 100, spent: 5, div: 300 };
-      const guide = (more) => ({ ...rare, pick: 'craft', item: undefined, craft: { ...c, ...more } }), craft = (more, old) => text(guide(more), old);
+      const guide = (more) => ({ ...rare, picks: ['craft'], pick: 'craft', item: undefined, craft: { ...c, ...more } }), craft = (more, old) => text(guide(more), old);
       const say = (k, name) => T(k, { name }), order = (s, ...l) => ok(l.every((k, i) => s.includes(k) && (!i || s.indexOf(l[i - 1]) < s.indexOf(k))), l.join(' < ') + ' in: ' + s);
       s = craft();
       order(s, 'Sol Trail', T('craft.now') + 'Orb', say('card.s_omen', 'Omen A'), say('card.s_use', 'Orb'), T('card.s_copy', { key: T('item.copy_key') }), T('card.l_odds') + T('card.nth', { n: 8 }), T('card.l_left') + T('craft.about', { cost: '50\u00a0Ex' }), T('craft.spent') + '5\u00a0Ex', '+25 to Life', T('craft.least') + '+20 to Fire' + T('card.missing'), 'Enter ' + T('card.k_plan'), 'Esc' + T('card.k_close'));
@@ -1234,6 +1263,8 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       has(craft({ news: { same: true }, tries: 3 }), T('craft.news_same') + ' ' + T('card.tries', { n: 3 }));
       not(craft({ limit: 0, spent: 5 }), T('craft.spent')); has(craft({ limit: 100, spent: 5 }), T('craft.spent') + '5\u00a0Ex');
       const shines = (more) => box.card(guide(more)).some((n) => n.classList.contains('crkd') && !n.classList.contains('ruhig'));
+      s = craft({ goals: [], ways: null, err: 'goals', item: { ...c.item, lines: item.lines }, news: { gained: [1] }, tries: 0 }); // pinned before anything is wanted
+      order(s, T('craft.s2_none'), T('craft.news_new'), T('card.goals_none'), T('card.goals_text'), T('card.prefixes') + T('card.free', { n: 1 }), 'Enter ' + T('card.k_goals')); not(s, T('card.k_plan'));
       eq([shines({}), shines({ ways: null, err: 'stuck' }), shines({ ways: null, err: 'noway' }), shines({ ways: null, err: 'hidden' })], [true, false, false, true], 'only what there is to do shines');
       const kind = (k, lines) => craft({ item: { ...c.item, lines }, ways: [way('cheap', { next: { ...step, do: k, names: [k] } })] }), one = [...c.item.lines], two = [...one, { text: 'Rage' }];
       kind('exalt', one);
@@ -1247,6 +1278,8 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       shut++;
       for (const x of [null, null, { ...rare, n: 4, fresh: true, craft: { ...c, done: true } }, null, { ...rare, n: 4 }, { ...rare, pick: '', fresh: true }, rare]) at(x);
       eq(heard.join(' '), 'main back ok main', 'heard like the menus, and silent when it goes by itself');
+      at({ ...rare, pick: 'trade' });
+      eq(heard.pop(), 'step', 'another way on is heard');
     },
     'builds: two pictures are asked for at a time, and what is opened last comes first': async () => {
       const src = file('art.js'), asked = [], open = [], box = vm.createContext({});

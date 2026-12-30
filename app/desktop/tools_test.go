@@ -1642,7 +1642,7 @@ func TestOverlayTriedOutByButton(t *testing.T) {
 	if try(`{"kind":"item"}`); a.menu.Open || told != 3 {
 		t.Errorf("the menu lies over the card: %+v, told %d times", a.menu, told)
 	}
-	if c := &a.tools.item.card; !c.due || !c.try || c.pick != pickTrade {
+	if c := &a.tools.item.card; !c.due || !c.try || c.pick != pickCraft {
 		t.Errorf("the example: %+v", c)
 	}
 }

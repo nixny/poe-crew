@@ -324,11 +324,13 @@ func (a *app) craftPressed(f *craft.Found, text string) {
 	}
 }
 
-// craftChosen is the way the player follows: the one chosen in the window, else the recommended one.
+// craftChosen is the way the player follows: the one chosen in the window, else the cheap one (nixny, 30.12.: "würde immer
+// günstig standard auswählen"). Where none is worth calling that, the first is the cheapest that anybody would go. The page
+// does the same (craftWay in craftwords.js).
 func craftChosen(ways []*craft.Way, kind string) *craft.Way {
-	for _, w := range ways {
-		if w.Kind == kind {
-			return w
+	for _, k := range []string{kind, "cheap"} {
+		if i := slices.IndexFunc(ways, func(w *craft.Way) bool { return w.Kind == k }); i >= 0 {
+			return ways[i]
 		}
 	}
 	if len(ways) == 0 {
@@ -1007,12 +1009,10 @@ func (a *app) handleCraftSet(w http.ResponseWriter, r *http.Request) any {
 		st.mu.Unlock()
 		a.craftAsk()
 	}
-	some := len(craftGoals(plan, f.Base)) > 0
 	st.mu.Lock()
 	if in.Pin != nil {
 		st.pin, st.away = *in.Pin && st.demo == nil, false
 	}
-	st.pin = st.pin && some // nothing is wanted: nothing to say in the overlay
 	st.mu.Unlock()
 	a.cardFollows()
 	a.bump()

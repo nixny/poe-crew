@@ -85,8 +85,8 @@ func (a *app) planLeave() {
 
 var menuKeyNames = []string{"up", "down", "left", "right", "enter", "esc"}
 
-// heldKeys are the menu keys the app holds now: all of them while one of the two menus is open or the plan has them, Enter
-// and Esc for the card of a copied item, and Esc alone for what only waits to be closed. a.mu is held.
+// heldKeys are the menu keys the app holds now: all of them while one of the two menus is open or the plan has them, up to
+// four for the card of a copied item, and Esc alone for what only waits to be closed. a.mu is held.
 func (a *app) heldKeys() []string {
 	st := &a.tools.craft
 	if a.menu.Open && !a.menu.Rest && !a.menu.away || st.held.Load() {
@@ -95,6 +95,9 @@ func (a *app) heldKeys() []string {
 	it, keys := &a.tools.item, []string(nil)
 	if it.held.Load() { // only Enter waits (itemGrace): it could have been meant for the chat
 		keys = append(keys, "enter")
+	}
+	if it.named.Load() && it.choice.Load() {
+		keys = append(keys, "up", "down")
 	}
 	if it.esc.Load() || st.esc.Load() || a.menu.Open && st.front.Load() && !a.keysFree {
 		keys = append(keys, "esc")

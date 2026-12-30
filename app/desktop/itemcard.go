@@ -1,16 +1,17 @@
 package main
 
-// The card of a copied item: what it is worth, what it rolled and what is free on it. Enter opens the trade site, Esc closes it,
-// and by itself it goes too.
+// The card of a copied item: what it is worth, what it rolled and what is free on it, and below that the two ways on, one under
+// the other: Crafting, which is chosen, and the trade site (nixny, 30.12., 20:29). ↑ ↓ choose, Enter opens, Esc closes the card,
+// and by itself it goes too. What takes no click, an orb, a unique or a corrupted item, has the trade site alone.
 //
-// Crafting begins in its window alone. What is wanted is said there, and only when the player pins it the overlay has the
+// Crafting opens its window. What is wanted is said there, and only when the player pins it the overlay has the
 // crafting card as well (nixny, 30.12.: "auf anpinnen drücken, und dann kann man kontrollieren was fehlt, was man hat und was
 // die chancen und stats sagen"): what the last click brought, what to do now, which goals are on, and the odds. Copying the
 // item goes on with it, Enter opens the full plan over the game (craftmenu.go). It stays until it is unpinned; Esc closes it until
 // the item is copied again. Over another program it is hidden, and it is back with the game, also after another item was looked at.
 //
-// Enter is Crew's only for a moment after a copy or a key (cardLook), and a click into the game or the chat takes it back at
-// once: only copying again, or a key of the player's, brings it back. Esc is the card's as long as the pinned one can be seen.
+// ↑ ↓ and Enter are Crew's only for a moment after a copy or a key (cardLook), and a click into the game or the chat takes them
+// back at once: only copying again, or a key of the player's, brings them back. Esc is the card's as long as the pinned one can be seen.
 // Enter opens the game's chat as well: a card that found it pressed since the copy names no keys and has none, one that has
 // just appeared leaves it to the game for a moment (itemGrace), and a chat opened while it is there takes it back (lookEnter).
 //
@@ -23,6 +24,7 @@ import (
 	"net/http"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -57,7 +59,8 @@ type itemCard struct {
 	x      *itemAnswer
 	f      *craft.Found // nil: nothing the crafting helper knows
 	why    string       // and that is worth a word: its tiers are missing ("short"), or it is not identified ("unknown")
-	pick   string       // what Enter opens: the trade site, the plan, or nothing (cardWay)
+	picks  []string     // the ways on, in their order (cardWays)
+	pick   string       // the chosen one, which Enter opens: the trade site, crafting, or nothing
 	crafts bool         // the pinned one: it says what to do now, and it stays
 	try    bool         // the example from the settings: there without the game
 	quiet  bool         // it has no keys
@@ -84,7 +87,7 @@ func (c *itemCard) hold(now time.Time) {
 	}
 }
 
-// mine: this press was the player's copying once more. On a Mac nobody can tell it from Enter
+// mine: this press was the player's copying once more, or an arrow the card has. On a Mac nobody can tell it from Enter
 // (lastEnter), so what was pressed until now is no reason to leave the keys to the chat.
 func (c *itemCard) mine(now time.Time) { c.asked, c.chat = now, false }
 
@@ -123,10 +126,18 @@ func (a *app) itemAsk(text string, n int64, asked time.Time, pick string, again 
 	}()
 }
 
-// craftGive hands an item to the window "Crafting" and opens it: what is wanted on it is said there.
+// craftGive hands an item to the window "Crafting" and opens it: what is wanted on it is said there. The one that is crafted
+// already goes on with its last click, any other one is new.
 func (a *app) craftGive(f *craft.Found, text string, now time.Time) {
-	if !a.craftKept(text, now) {
+	switch {
+	case a.craftKept(text, now):
+	case a.craftGoesOn(f, now):
 		a.craftPressed(f, text)
+	default:
+		a.craftTake(f, text, nil)
+		a.craftKept(text, now)
+		a.craftFresh(f)
+		a.craftAsk()
 	}
 	a.itemDone()
 	a.cardFollows()
@@ -134,15 +145,27 @@ func (a *app) craftGive(f *craft.Found, text string, now time.Time) {
 	go a.openTool("craft")
 }
 
-// cardWay is what Enter opens. Where nothing is left to click, it is about what the item brings.
-func (a *app) cardWay(card itemCard) string {
-	if card.crafts && card.f.Stuck == "" && !craftDone(card.f, craftGoals(a.planNow(card.f.Base), card.f.Base)) {
-		return pickCraft
+// cardWays are the ways on from the card, the chosen one first. The pinned one has a single one: its plan, and where nothing is
+// left to click, what the item brings.
+func (a *app) cardWays(card itemCard) (picks []string) {
+	if card.crafts {
+		if card.f.Stuck == "" && !craftDone(card.f, craftGoals(a.planNow(card.f.Base), card.f.Base)) {
+			return []string{pickCraft}
+		}
+	} else if card.f != nil && card.x.Craft && card.f.Stuck == "" { // a corrupted one takes no click any more
+		picks = append(picks, pickCraft)
 	}
 	if card.x.tradeable() {
-		return pickTrade
+		picks = append(picks, pickTrade)
 	}
-	return ""
+	return picks
+}
+
+// choose has the card take its ways, the first one chosen.
+func (c *itemCard) choose(picks []string) {
+	if c.picks, c.pick = picks, ""; len(picks) > 0 {
+		c.pick = picks[0]
+	}
 }
 
 // cardPut puts a card on its way to its page, unless seq has gone on.
@@ -153,7 +176,7 @@ func (a *app) cardPut(card itemCard, n int64) {
 		card.crafts = c.pin && c.text == card.x.text
 		c.mu.Unlock()
 	}
-	card.pick = a.cardWay(card)
+	card.choose(a.cardWays(card))
 	st.mu.Lock()
 	if st.seq.Load() != n {
 		st.mu.Unlock()
@@ -192,7 +215,7 @@ func (a *app) pinBack() {
 	}
 	card := itemCard{f: f, crafts: true, asked: now, chat: true, told: true, until: now.Add(cardLook)}
 	card.x = &itemAnswer{Craft: text != "", text: text, League: a.craftLeague(), sold: soldLike(f)}
-	card.pick = a.cardWay(card)
+	card.choose(a.cardWays(card))
 	st.mu.Lock()
 	if st.card.stays() || st.under.stays() {
 		st.mu.Unlock()
@@ -224,8 +247,8 @@ func (x *itemAnswer) trade() string {
 
 // ── The keys ──
 
-// The card has Enter and Esc of the menu keys (heldKeys); the arrows stay the game's. Esc closes the card and nothing else
-// (nixny, 30.12.).
+// The card has ↑ ↓ (where there is something to choose), Enter and Esc of the menu keys (heldKeys); ← → stay the game's.
+// Esc closes the card and nothing else (nixny, 30.12.).
 
 // itemKeys takes the keys for the card or gives them back, as things are now, and takes the card away once its time is
 // over or the game is no longer in front; one that stays is only hidden.
@@ -272,7 +295,8 @@ func (a *app) itemKeys(now time.Time) {
 	named := seen && card.there(now) && !card.quiet && !card.chat && !choosing && now.Before(card.until)
 	esc := named || seen && card.there(now) && card.stays() && !menu && !choosing
 	on := named && !wait && !now.Before(card.from)
-	news, changed, was := st.named.Swap(named) != named, st.held.Swap(on) != on, st.esc.Swap(esc)
+	news, changed, two, was := st.named.Swap(named) != named, st.held.Swap(on) != on, len(card.picks) > 1, st.esc.Swap(esc)
+	changed = st.choice.Swap(two) != two || changed
 	changed = was != esc || changed
 	st.mu.Unlock()
 	if back {
@@ -383,6 +407,23 @@ func (a *app) itemHas() bool {
 	return !st.card.due && !st.card.until.IsZero()
 }
 
+// cardPick goes to the next way on. It stops at the ends: copy, down and Enter is the same way every time.
+func (a *app) cardPick(key string) {
+	st, now := &a.tools.item, time.Now()
+	st.mu.Lock()
+	if card := &st.card; card.there(now) && len(card.picks) > 0 {
+		i := slices.Index(card.picks, card.pick) + 1
+		if key == "up" {
+			i -= 2
+		}
+		card.pick = card.picks[max(0, min(i, len(card.picks)-1))]
+		card.mine(now)
+		card.hold(now)
+	}
+	st.mu.Unlock()
+	a.bump()
+}
+
 // cardMenuKey is a key while the card has them. It returns whether it keeps them.
 func (a *app) cardMenuKey(key string) bool {
 	st, now := &a.tools.item, time.Now()
@@ -391,6 +432,8 @@ func (a *app) cardMenuKey(key string) bool {
 	st.mu.Unlock()
 	switch {
 	case !card.there(now):
+	case key == "up" || key == "down":
+		a.cardPick(key)
 	case key == "enter":
 		a.cardOpen(card)
 	default:
@@ -402,7 +445,7 @@ func (a *app) cardMenuKey(key string) bool {
 	return a.keysHeld()
 }
 
-// cardOpen is Enter: the trade site, or from the pinned card the plan over the game.
+// cardOpen is Enter: the trade site, the window "Crafting" at what is wanted, or from the pinned card the plan over the game.
 func (a *app) cardOpen(card itemCard) {
 	if front, known := core.GameFocused(); known && !front && !card.try { // the player has left the game a moment ago
 		a.craftFrontNow(false, true)
@@ -417,8 +460,18 @@ func (a *app) cardOpen(card itemCard) {
 		go openBrowser(card.x.trade())
 	case pickCraft:
 		a.tools.item.shut.Add(1)
-		a.itemDone() // the plan takes its place
-		a.planShow()
+		switch {
+		case card.try: // the example is not the player's item: the window stays at theirs
+			a.itemDone()
+			a.pinBack()
+			go a.openTool("craft")
+		case !card.crafts || len(craftGoals(a.planNow(card.f.Base), card.f.Base)) == 0:
+			a.cardLeave()
+			a.craftGive(card.f, card.x.text, time.Now())
+		default:
+			a.itemDone() // the plan takes its place
+			a.planShow()
+		}
 	}
 }
 
@@ -525,10 +578,10 @@ func (a *app) cardView(now time.Time) map[string]any {
 	card := st.card
 	st.mu.Unlock()
 	if card.crafts { // goals may have come or gone since the last look
-		way := a.cardWay(card)
+		ways := a.cardWays(card)
 		st.mu.Lock()
 		if st.card.crafts && st.card.f == card.f {
-			st.card.pick = way
+			st.card.choose(ways)
 		}
 		st.mu.Unlock()
 	}
@@ -541,7 +594,7 @@ func (a *app) cardView(now time.Time) map[string]any {
 	if !card.there(now) {
 		return nil
 	}
-	out := map[string]any{"n": card.n, "price": card.x.in(a.itemLang()), "pick": card.pick, "keys": named, "esc": esc, "why": card.why, "fresh": !card.told, "copies": a.copyCards(), "key": a.cardHasKey()}
+	out := map[string]any{"n": card.n, "price": card.x.in(a.itemLang()), "picks": card.picks, "pick": card.pick, "keys": named, "esc": esc, "why": card.why, "fresh": !card.told, "copies": a.copyCards(), "key": a.cardHasKey()}
 	if card.crafts {
 		out["craft"] = a.craftView(false)
 	} else if card.f != nil {

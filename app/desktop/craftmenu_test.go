@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"poecrew/app/craft"
 )
 
 // The plan has the menus' keys as long as it is open, and nobody has them while another program is in front.
@@ -129,5 +131,32 @@ func TestItemToCraft(t *testing.T) {
 	}
 	if d := a.handleItemCraft(httptest.NewRecorder(), httptest.NewRequest("POST", "/api/item/craft", nil)); d.(map[string]string)["error"] == "" {
 		t.Errorf("an orb was taken: %v", d)
+	}
+}
+
+// Without a choice the cheap way is followed (nixny, 30.12.), also with plans from before; what was chosen stays, "best" too.
+func TestCheapWayFirst(t *testing.T) {
+	ways := func(kinds ...string) (out []*craft.Way) {
+		for _, k := range kinds {
+			out = append(out, &craft.Way{Kind: k})
+		}
+		return out
+	}
+	for _, c := range []struct {
+		ways         []*craft.Way
+		chosen, want string
+	}{
+		{ways("best", "on", "cheap", "fast"), "", "cheap"},
+		{ways("best", "cheap", "fast"), "best", "best"},
+		{ways("best", "cheap", "fast"), "fast", "fast"},
+		{ways("best", "cheap"), "safe", "cheap"}, // not to be had any more
+		{ways("best", "fast"), "", "best"},       // none is worth calling cheap
+	} {
+		if got := craftChosen(c.ways, c.chosen); got.Kind != c.want {
+			t.Errorf("chosen %q: %q, want %q", c.chosen, got.Kind, c.want)
+		}
+	}
+	if craftChosen(nil, "") != nil {
+		t.Error("a way out of nothing")
 	}
 }
