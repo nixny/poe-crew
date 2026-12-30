@@ -514,3 +514,21 @@ func TestTwoCharactersP2P(t *testing.T) {
 		}
 	}
 }
+
+// Two characters that show the same build, given to neither by name, both keep it when a third gets one of its own.
+func TestBuildKeptByBoth(t *testing.T) {
+	a := testApp(t)
+	a.set.BuildDir = t.TempDir()
+	for _, f := range [][2]string{{"Hammer", "Warrior1"}, {"Swords", "Warrior1"}, {"Zap", "Sorceress1"}} {
+		os.WriteFile(filepath.Join(a.set.BuildDir, f[0]+".build"), []byte(`{"name":"`+f[0]+`","ascendancy":"`+f[1]+`","passives":["p1"]}`), 0o600)
+	}
+	json.Unmarshal([]byte(`{"crew":{"id":"c"},"characters":[{"name":"One","class":"Titan","main":true},{"name":"Two","class":"Titan"},{"name":"Ice","class":"Stormweaver"}]}`), &a.me)
+	was := a.buildShown()
+	if was["One"] == "" || was["One"] != was["Two"] {
+		t.Fatalf("both are to show the same one: %v", was)
+	}
+	a.keepShown("Ice", "Zap.build")
+	if now := a.buildShown(); now["One"] != was["One"] || now["Two"] != was["Two"] {
+		t.Errorf("shown before %v, then %v", was, now)
+	}
+}

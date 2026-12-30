@@ -454,16 +454,19 @@ func (a *app) handleBuildGive(w http.ResponseWriter, r *http.Request) any {
 // them would change with the next build somebody else gets. What that one gets now (files) is theirs alone.
 func (a *app) keepShown(but string, files ...string) {
 	rows, _ := a.buildRows()
-	set, all := buildsOf(rows), a.ownChars()
-	for _, c := range all {
+	set, all, keep := buildsOf(rows), a.ownChars(), map[string]string{}
+	for _, c := range all { // all are looked at before one gets theirs: two can show the same
 		if strings.EqualFold(c.Name, but) || a.hasOwnBuild(c.Name) {
 			continue
 		}
 		if file, _ := a.buildOf(c, all); file != "" && !slices.ContainsFunc(files, func(f string) bool { return set.same(f, file) }) {
-			a.mu.Lock()
-			a.giveBuild(c.Name, file)
-			a.mu.Unlock()
+			keep[c.Name] = file
 		}
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for name, file := range keep {
+		a.giveBuild(name, file)
 	}
 }
 

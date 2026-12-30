@@ -3577,7 +3577,7 @@ async function loadProfile(st, quiet) { // quiet: nobody asked, so what was type
   S.profLoading = true;
   const words = async (c) => { try { const r = await fetch('lang/titles/' + c + '.json'); return r.ok ? await r.json() : {}; } catch (e) { return {}; } };
   const [me, info, crew, cat, tw, twEn, log] = await Promise.all([crewApi('GET', '/api/v2/me'), crewApi('GET', '/api/v2/info'), crewApi('GET', '/api/v2/crew'),
-    crewApi('GET', '/api/v2/titles'), words(S.lang), S.lang === 'en' ? {} : words('en'), api('GET', '/api/log/characters')]);
+    crewApi('GET', '/api/v2/titles'), words(S.lang), S.lang === 'en' ? {} : words('en'), api('GET', '/api/log/characters'), B.list ? null : loadBuilds(true)]);
   S.profLoading = false;
   if (S.owner !== own) { if (S.ap === 'prof') refresh(true); return; } // of the account before
   if (quiet && (!me.ok || (S.prof || {}).dirty)) return;

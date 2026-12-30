@@ -475,6 +475,11 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       eq([run('B.open'), jumps[1]], ['FrostOne', 'bau-FrostOne'], 'but whoever was asked for');
       await run('goBuilds()');
       eq([run('B.open'), jumps[2]], ['HammerOne', 'bau-HammerOne'], 'from the app: the main one');
+      // The jump of a message to the profile waits for the builds: their parts would push the place away afterwards.
+      run("S.ap = 'ueb'; S.prof = null; B.list = null; showPart = (id) => jumped([id, !!B.list])");
+      run("S.jump = 'prof-found'; S.ap = 'prof'; refresh()");
+      await until(() => jumps.length > 3, 'the jump');
+      eq(jumps[3], ['prof-found', true], 'only when the builds are there');
       run('showPart = showWas');
       // Under another name it is the same part.
       run("S.prof.chars.find((c) => c.name === 'HammerOne').name = 'AnvilOne'");
