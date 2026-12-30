@@ -160,6 +160,8 @@ func Read(text string) (*Found, error) {
 		}
 	}
 	switch {
+	case len(mods) > 12: // twice as many as an item has: several items in one text, and working that out would not end
+		return nil, ErrNoItem
 	case hidden:
 		return nil, ErrUnknown
 	case f.Level == 0:

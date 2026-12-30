@@ -967,6 +967,7 @@ function menuSound(m, v) {
   if (kind && window.crewKlick) crewKlick.play(kind);
 }
 function drawMenu(m) {
+  drawMenu.m = m;
   menuSound(m, m.look || look);
   let box = document.getElementById('omenu');
   const s = stack();

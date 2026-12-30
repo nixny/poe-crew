@@ -425,6 +425,9 @@ func (a *app) menuKey(key string) bool {
 		a.itemEnter()
 		return false
 	}
+	if !menu { // pressed as the keys were given back: there is nothing it could mean
+		return false
+	}
 	a.mu.Lock()
 	a.menuPress++
 	m, set := &a.menu, a.set
@@ -992,9 +995,13 @@ func (a *app) handleOverlayEvents(w http.ResponseWriter, r *http.Request) any {
 		a.menuOver()
 		menu = overlayMenu{}
 	}
+	craft := a.craftCard(time.Now())
+	if hidden { // it does not lie in the stack that is hidden, and has no keys now
+		craft = nil
+	}
 	return map[string]any{"events": events, "last": after, "seen": seen, "enter": a.tools.item.held.Load(), "lang": lang, "corner": corner, "size": size,
 		"opacity": opacity, "volume": volume, "muted": muted, "ui_sound": clicks, "hidden": hidden, "menu": menu, "keys": keys,
-		"copies": a.copyCards(), "net": a.overlayNet(time.Now()), "craft": a.craftCard(time.Now())}
+		"copies": a.copyCards(), "net": a.overlayNet(time.Now()), "craft": craft}
 }
 
 // cardsNow says whether the crew's cards are shown now: while the game runs, or always for someone who only watches

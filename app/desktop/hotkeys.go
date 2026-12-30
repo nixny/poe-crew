@@ -216,10 +216,11 @@ func (a *app) hotkeysHeld() map[string]string {
 }
 
 // craftToo is the crafting key with Ctrl (on a Mac ⌘ as well): it follows right after the copying, whose key may still be
-// down. Only where nothing else is on that key. A mouse button has none.
+// down. Only where nothing else is on that key. A mouse button has none, nor has a letter alone, or C would take Ctrl+C from
+// the game; and on Windows Ctrl+Alt is AltGr, which writes the @.
 func craftToo(keys map[string]string) (out []hotkey) {
 	k, err := parseHotkey(keys["craft"])
-	if err != nil || k.mouse() || k.Ctrl || k.Cmd {
+	if err != nil || k.mouse() || k.plain() || k.Ctrl || k.Cmd || k.Alt && runtime.GOOS != "darwin" {
 		return nil
 	}
 	ctrl, cmd := k, k

@@ -140,6 +140,26 @@ func TestCraftMenuKeys(t *testing.T) {
 		t.Error("esc closes the card")
 	}
 
+	// A note in the card's place names no keys, so Enter is the game's; and a hidden overlay hides the card too.
+	a.craftPressed(bootsText(t), true)
+	if a.craftKeys(time.Now()); !a.keysHeld() {
+		t.Fatal("the card has no keys")
+	}
+	a.craftPressed(strings.Replace(bootsText(t), "Rarity: Rare", "Rarity: Unique", 1), true)
+	if a.craftKeys(time.Now()); a.craftCard(time.Now())["note"] == nil || a.keysHeld() {
+		t.Error("the note takes the game's keys")
+	}
+	a.craftPressed(bootsText(t), true)
+	a.set.OverlayHidden = true
+	if _, c, _ := a.page(0); c != nil {
+		t.Error("the crafting card stays in a hidden overlay")
+	}
+	a.set.OverlayHidden = false
+	if _, c, _ := a.page(0); c == nil {
+		t.Error("no crafting card")
+	}
+	a.craftClose()
+
 	// One of the menus opens: the card makes room, and the keys are the menu's.
 	a.craftPressed(bootsText(t), true)
 	a.craftKeys(time.Now())

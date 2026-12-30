@@ -19,11 +19,13 @@ function glanceOf(what) {
     glanceAsk('glance?what=' + what + want).then((r) => r.json()).catch(() => ({ error: 'app.unreachable' })).then((d) => {
       G.at[what] = Date.now(); G.busy[what] = false;
       if (want) G.got = want;
-      if (JSON.stringify(d) !== JSON.stringify(G.data[what])) { if (what === 'build' && treeWant(d) !== treeWant(G.data.build)) delete G.data.tree; G.data[what] = d; G.v++; G.n[what] = G.v; if (what === 'item') G.at.head = 0; }
+      if (JSON.stringify(d) !== JSON.stringify(G.data[what])) { if (what === 'build' && treeWant(d) !== treeWant(G.data.build)) delete G.data.tree; G.data[what] = d; G.v++; G.n[what] = G.v; if (what === 'item') G.at.head = 0; glanceAnew(); }
     });
   }
   return G.data[what] || null;
 }
+// glanceAnew draws what has just come: in the game the next answer to the page waits while nothing changes in the app.
+const glanceAnew = () => { if (drawMenu.m && drawMenu.m.glance && document.getElementById('omenu')) drawMenu(drawMenu.m); };
 const treeWant = (b) => (b ? (b.items || '') + ' ' + (b.asc || '') : ''); // the tree of a class, with its names in the game's language
 function glanceOver() { G.data = {}; G.at = {}; G.box = null; for (const p in G.pics) if (G.pics[p].none) delete G.pics[p]; } // the menu is closed: the next time it shows what is so then
 
@@ -235,7 +237,7 @@ function glanceNeedTree(b) {
   G.busy.tree = true;
   const need = window.paintTree ? Promise.resolve() : new Promise((done, fail) => { const s = el('script'); s.src = 'buildtree.js'; s.onload = done; s.onerror = fail; document.head.append(s); });
   need.then(() => glanceAsk('builds/tree?asc=' + encodeURIComponent(b.asc || ''))).then((r) => r.json())
-    .then((x) => { x.at = new Map(x.nodes.map((n, i) => [n[0], i])); if (treeWant(b) === treeWant(G.data.build)) G.data.tree = x; G.n.build = ++G.v; }).catch(() => {}).then(() => { G.busy.tree = false; });
+    .then((x) => { x.at = new Map(x.nodes.map((n, i) => [n[0], i])); if (treeWant(b) === treeWant(G.data.build)) G.data.tree = x; G.n.build = ++G.v; glanceAnew(); }).catch(() => {}).then(() => { G.busy.tree = false; });
 }
 
 // ── The item checked last ──

@@ -64,6 +64,10 @@ func TestOverlayMenu(t *testing.T) {
 	if a.menuKey("esc") || a.menu.Open {
 		t.Fatal("Esc did not close")
 	}
+	a.menuKey("left") // still on its way when the menu closed
+	if _, _, _, volume := a.set.OverlayLook(); volume != 70 {
+		t.Errorf("a key without a menu changes the volume to %d", volume)
+	}
 }
 
 // On the assistant's page about them the three keys only show that they work: they count, a card says what they do, and

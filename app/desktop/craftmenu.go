@@ -39,7 +39,8 @@ func (a *app) craftKeys(now time.Time) {
 	if st.plan && (!on || !front || st.try && now.Sub(st.at) >= liveAfterShow) {
 		st.plan = false
 	}
-	on = on && front && st.shown(now) && (st.plan || now.Before(st.until)) && (runtime.GOOS != "windows" || webView2Version() != "") // without it there is no card to see
+	noted := !st.plan && st.note != "" && now.Sub(st.noteAt) < craftNoted                                                                      // a note is in the card's place and names no keys
+	on = on && !noted && front && st.shown(now) && (st.plan || now.Before(st.until)) && (runtime.GOOS != "windows" || webView2Version() != "") // without it there is no card to see
 	plan := st.plan
 	st.mu.Unlock()
 	on = on && (plan || !a.itemShown(now)) // the value's card is in its place

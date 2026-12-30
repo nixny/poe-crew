@@ -98,6 +98,12 @@ func TestCraftKeyWithCtrl(t *testing.T) {
 			t.Errorf("on a Mac: %v", got)
 		}
 	}
+	if got := names(map[string]string{"craft": "C"}); len(got) != 0 { // the game's own copying
+		t.Errorf("C alone: %v", got)
+	}
+	if got := names(map[string]string{"craft": "Alt+Q"}); runtime.GOOS != "darwin" && len(got) != 0 { // AltGr+Q is @
+		t.Errorf("Alt+Q: %v", got)
+	}
 	if got := names(map[string]string{"craft": "F3"}); !slices.Equal(got, want) {
 		t.Errorf("F3: %v", got)
 	}

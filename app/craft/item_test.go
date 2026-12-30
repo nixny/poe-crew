@@ -184,6 +184,7 @@ func TestReadTraps(t *testing.T) {
 		{item("Belts", "Rare", "X Y\nHeavy Belt", "{ Crafted Suffix Modifier \"of Blood\" }\nLegacy of Ruby Flask"), "Heavy Belt", "?+", nil},
 		{item("Rings", "Rare", "X Y\nSapphire Ring", "{ Prefix Modifier \"Stout\" (Tier: 4) }\n"+strings.Repeat("1(", 1<<20)), "", "", ErrNoItem},
 		{item("Rings", "Rare", "X Y\nSapphire Ring", "{ Prefix Modifier \"Stout\" (Tier: 4) }\n"+strings.Repeat("1(", 7<<10)), "Sapphire Ring", "IncreasedLife5", nil}, // at once
+		{item("Rings", "Rare", "X Y\nSapphire Ring", strings.Repeat("{ Prefix Modifier \"Stout\" (Tier: 4) }\n+80 to maximum Life\n", 15)), "", "", ErrNoItem},         // several items in one text
 	} {
 		f, err := Read(c.text)
 		switch name := strings.Split(c.text, "\n")[2]; {
