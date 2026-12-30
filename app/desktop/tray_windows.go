@@ -249,6 +249,7 @@ var winKeyCodes = map[string]uintptr{"Insert": 0x2D, "Delete": 0x2E, "Home": 0x2
 var (
 	pGetAsyncKeyState = user32.NewProc("GetAsyncKeyState")
 	watchRun          atomic.Int64 // the run of watchKeys that counts
+	watchChat         atomic.Int64 // since when the chat is open (UnixMilli, 0: closed): the keys are taken anew whenever the game comes to the front (craftkey.go)
 	menuHeld          atomic.Bool  // the menu holds Enter and Esc
 	menuLet           atomic.Int64 // when it gave them back (UnixMilli)
 )
@@ -258,7 +259,7 @@ func watchKeys(a *app, hwnd uintptr, run int64, keys []watchedKey) {
 	w := &keyWatch{keys: keys, enter: watchedKey{code: 0x0D}, esc: watchedKey{code: 0x1B}, alt: 0x0001,
 		pressed: func(vk uintptr) bool { return down(vk, 0x8001) },
 		held: func() (mods uintptr) {
-			for _, m := range [][2]uintptr{{0x12, 0x0001}, {0x11, 0x0002}, {0x10, modShift}} { // VK_MENU, VK_CONTROL, VK_SHIFT
+			for _, m := range [][2]uintptr{{0x12, 0x0001}, {0x11, 0x0002}, {0x10, modShift}, {0x5B, 0x0008}, {0x5C, 0x0008}} { // VK_MENU, VK_CONTROL, VK_SHIFT; the Windows keys: Win+G is not G
 				if down(m[0], 0x8000) {
 					mods |= m[1]
 				}
@@ -270,9 +271,17 @@ func watchKeys(a *app, hwnd uintptr, run int64, keys []watchedKey) {
 		menu:   func() bool { return menuHeld.Load() || time.Now().UnixMilli()-menuLet.Load() < 300 },
 		press:  func(id uintptr) { pPostMessageW.Call(hwnd, wmHotkey, id, 0) },
 	}
+	if t := watchChat.Load(); t != 0 {
+		w.chat = time.UnixMilli(t)
+	}
 	w.start()
 	for watchRun.Load() == run {
-		time.Sleep(w.look(time.Now()))
+		wait, t := w.look(time.Now()), int64(0)
+		if !w.chat.IsZero() {
+			t = w.chat.UnixMilli()
+		}
+		watchChat.Store(t)
+		time.Sleep(wait)
 	}
 }
 
