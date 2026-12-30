@@ -213,6 +213,7 @@ func TestCardChooses(t *testing.T) {
 	st := &a.tools.craft
 	show := func() map[string]any {
 		t.Helper()
+		a.itemDone()
 		copies(bootsText(t))
 		a.tools.item.mu.Lock()
 		a.tools.item.lastAt = time.Time{} // not the echo of the one before
@@ -242,8 +243,8 @@ func TestCardChooses(t *testing.T) {
 	toolFront = func(kind string) { opened <- kind }
 	defer func() { toolFront = front }()
 	a.menuKey("down")
-	if a.menuKey("enter"); st.plan || a.keysHeld() || a.cardView(time.Now()) != nil {
-		t.Error("a plan without a goal")
+	if a.menuKey("enter"); st.plan || !slices.Equal(a.heldKeys(), []string{"esc"}) || a.cardView(time.Now()) == nil {
+		t.Error("a plan without a goal, or the card is gone")
 	}
 	select { // at once, with nothing in between (nixny, 30.12.: "einfach nur ein weiterer zwischenschritt")
 	case kind := <-opened:
@@ -442,8 +443,8 @@ func TestChatTakesKeysBack(t *testing.T) {
 		t.Fatal("the plan has no keys")
 	}
 	press = true
-	if a.lookCopy(&w); a.keysHeld() {
-		t.Error("the chat is open, and the plan has its Enter")
+	if a.lookCopy(&w); !slices.Equal(a.heldKeys(), []string{"esc"}) || !a.tools.craft.plan {
+		t.Error("the chat is open, and the plan has its Enter, or is gone")
 	}
 }
 
@@ -511,8 +512,8 @@ func TestNoReplyToWhisper(t *testing.T) {
 		t.Error("copying the item closes the plan it is to go on with")
 	}
 	mods, pressed = true, time.Now()
-	if looks(150 * time.Millisecond); planOpen() || a.keysHeld() {
-		t.Error("the chat is open, and the plan has its Enter")
+	if looks(150 * time.Millisecond); !planOpen() || !slices.Equal(a.heldKeys(), []string{"esc"}) {
+		t.Error("the chat is open, and the plan has its Enter, or is gone")
 	}
 
 	for _, key := range []string{"down", "enter"} {
@@ -564,7 +565,7 @@ func TestCardNeverComesBack(t *testing.T) {
 	copies(ringText)
 	a.copyNow()
 	nextCard(t, a)
-	for _, later := range []time.Duration{cardLook + time.Second, cardLook + 5*time.Second, cardCraft - time.Second} {
+	for _, later := range []time.Duration{cardLook + time.Second, cardLook + 5*time.Second, time.Hour} {
 		if a.itemKeys(time.Now().Add(later)); a.keysHeld() || a.cardView(time.Now()) != nil {
 			t.Fatalf("after %v a card is there again", later)
 		}
@@ -792,8 +793,8 @@ func TestCopyGoesOnCrafting(t *testing.T) {
 	if v, _ := c["craft"].(map[string]any); c["pick"] != pickCraft || v == nil || v["news"].(*craftNews) == nil || st.item == nil {
 		t.Fatalf("copying does not bring the next step: %v", c)
 	}
-	if a.itemKeys(time.Now().Add(cardLook + time.Second)); !a.keysHeld() {
-		t.Error("the card goes while the click is done")
+	if a.itemKeys(time.Now().Add(time.Hour)); !a.itemShown(time.Now().Add(time.Hour)) || !slices.Equal(a.heldKeys(), []string{"esc"}) {
+		t.Errorf("the card goes while the click is done, or keeps the game's keys: %v", a.heldKeys())
 	}
 }
 
@@ -815,32 +816,16 @@ func TestCardTry(t *testing.T) {
 	}
 }
 
-// Beside the game's box about the item, on the side with more room, and never off the screen.
-func TestCardPlace(t *testing.T) {
-	for _, c := range []struct {
-		mx, my, left, top, right, bottom, high, w, x int
-		y                                            float64
-	}{
-		{1500, 540, 0, 0, 1920, 1080, 1080, 418, 856, 0.5},     // the inventory: left of the box
-		{300, 270, 0, 0, 1920, 1080, 1080, 418, 526, 0.25},     // the stash: right of it
-		{1900, 0, 0, 0, 1920, 1080, 1080, 418, 1050, 0},        // at the edge the box has moved inwards, and the card with it
-		{-1000, 400, -1920, 0, 0, 1080, 1080, 418, -774, 0.37}, // a second screen on the left
-		{1500, 540, 0, 0, 1920, 1040, 1080, 418, 856, 0.52},    // with the taskbar the game is as high as the screen all the same
-		{500, 2000, 0, 0, 1000, 1000, 1000, 900, 100, 1},       // too narrow for both: on the screen all the same
-	} {
-		x, y := cardPlace(c.mx, c.my, c.left, c.top, c.right, c.bottom, c.high, c.w)
-		if x != c.x || y < c.y-0.01 || y > c.y+0.01 {
-			t.Errorf("mouse at %d, %d: %d, %.2f, want %d, %.2f", c.mx, c.my, x, y, c.x, c.y)
-		}
-	}
-	for word, want := range map[string]int{"place 396": 396, "place 99999": 1200, "place -4": 0, "place x": 0, "open": 0, "": 0} {
-		if got := cardWidth(word); got != want {
-			t.Errorf("%q: %d", word, got)
+// The card's window has the overlay's place and the column beside it; in the middle it has to be as wide on both sides.
+func TestCardColumns(t *testing.T) {
+	for corner, want := range map[string]int{"tr": 2, "bl": 2, "tc": 3, "bc": 3, "": 2} {
+		if got := cardColumns(corner); got != want {
+			t.Errorf("%q: %d", corner, got)
 		}
 	}
 }
 
-// Only those two words of a page are heard, and the window that lies over the game counts as the overlay.
+// The windows that lie over the game count as the overlay.
 func TestOverlayKinds(t *testing.T) {
 	for kind, want := range map[string]bool{"overlay": true, planKind: true, cardKind: true, "craft": false, "app": false, "dash": false} {
 		if overlayKind(kind) != want {
@@ -858,11 +843,10 @@ func TestCardWithoutChoice(t *testing.T) {
 	}{
 		{itemCard{}, cardNote},
 		{itemCard{picks: []string{pickTrade}}, cardLook},
-		{itemCard{picks: []string{pickTrade, pickCraft}, crafts: true}, cardCraft},
 		{itemCard{picks: []string{pickTrade, pickCraft}, crafts: true, try: true}, cardLook},
 	} {
-		if x.card.hold(now); x.card.until.Sub(now) != x.want {
-			t.Errorf("%+v stays %v", x.card, x.card.until.Sub(now))
+		if x.card.hold(now); !x.card.there(now.Add(x.want-time.Millisecond)) || x.card.there(now.Add(x.want)) {
+			t.Errorf("%+v does not stay %v", x.card, x.want)
 		}
 	}
 }
@@ -922,5 +906,207 @@ func TestCopyEchoEnds(t *testing.T) {
 	}
 	if !slices.Equal(got, []bool{false, true, false, true}) {
 		t.Error(got)
+	}
+}
+
+// The card of the item that is crafted stays until Esc or until something else is copied (nixny, 30.12.). Away from the game it
+// is hidden; it comes back without the game's keys, and copying again brings them.
+func TestCraftCardStays(t *testing.T) {
+	a, copies := cardTest(t)
+	click := time.Time{}
+	lastClick = func() time.Time { return click }
+	craft := &a.tools.craft
+	again := func(text string) {
+		t.Helper()
+		time.Sleep(time.Millisecond)
+		copies(text)
+		a.tools.item.mu.Lock()
+		a.tools.item.lastAt = time.Time{} // not the echo of the one before
+		a.tools.item.mu.Unlock()
+		a.copyNow()
+	}
+	a.pressed(t, bootsText(t))
+	setCraft(t, a, `{"goals":["FireResist5","ColdResist5","LightningResist5"]}`)
+	again(bootsText(t, coldText))
+	nextCard(t, a)
+	news := craft.news
+	esc := func(why string) {
+		t.Helper()
+		a.itemKeys(time.Now())
+		if c := a.cardView(time.Now()); c == nil || c["keys"] != false || c["esc"] != true || !slices.Equal(a.heldKeys(), []string{"esc"}) {
+			t.Fatalf("%s: %v, keys %v", why, c != nil, a.heldKeys())
+		}
+	}
+	back := func(why string) {
+		t.Helper()
+		again(bootsText(t, coldText))
+		if c := a.cardView(time.Now()); c == nil || c["keys"] != true || !slices.Equal(a.heldKeys(), cardKeys) || craft.news != news {
+			t.Fatalf("%s, copied again: %v, keys %v", why, c != nil, a.heldKeys())
+		}
+	}
+	click = time.Now()
+	a.lookEnter()
+	esc("a click into the game")
+	back("a click into the game")
+	craft.front.Store(false)
+	if a.itemKeys(time.Now()); a.keysHeld() || a.cardView(time.Now()) != nil {
+		t.Fatal("card or keys stay over another program")
+	}
+	escSeen = func() bool { return true } // Esc there is not about the card
+	w := copyWatch{at: copyCount()}
+	core.GameFocused = func() (bool, bool) { return false, true }
+	a.lookCopy(&w)
+	escSeen = func() bool { return false }
+	core.GameFocused = func() (bool, bool) { return craft.front.Load(), true }
+	craft.front.Store(true)
+	esc("back in the game")
+	back("back in the game")
+	a.set.OverlayHidden = true
+	if a.itemKeys(time.Now()); a.keysHeld() || a.cardView(time.Now()) != nil {
+		t.Fatal("the card stays in a hidden overlay")
+	}
+	a.set.OverlayHidden = false
+	esc("the overlay is shown again")
+	back("the overlay is shown again")
+	a.menuKey("up")
+	opened := opens(t)
+	a.menuKey("enter")
+	<-opened
+	esc("the trade site was opened")
+	if a.menuKey("esc") || a.keysHeld() || a.cardView(time.Now()) != nil {
+		t.Error("Esc does not close the card")
+	}
+	if a.itemKeys(time.Now()); a.cardView(time.Now()) != nil {
+		t.Error("closed, and it comes back")
+	}
+
+	// The price of an orb is looked up meanwhile: the card is back after that. Another item takes its place for good.
+	again(bootsText(t))
+	n := nextCard(t, a)["n"]
+	again(orbText)
+	if c := nextCard(t, a); c["pick"] != "" {
+		t.Errorf("an orb: %v", c)
+	}
+	later := time.Now().Add(cardNote + time.Second)
+	if a.itemKeys(later); a.keysHeld() && !slices.Equal(a.heldKeys(), []string{"esc"}) {
+		t.Errorf("after the orb: %v", a.heldKeys())
+	}
+	if c := a.cardView(later); c == nil || c["n"] != n || c["keys"] != false {
+		t.Fatalf("the price of an orb takes the card away: %v", c)
+	}
+	again(orbText)
+	nextCard(t, a)
+	if a.itemDone(); a.cardView(time.Now()) != nil {
+		t.Error("closed, and one comes from below")
+	}
+	again(bootsText(t))
+	nextCard(t, a)
+	again(ringText)
+	nextCard(t, a)
+	if a.itemKeys(time.Now().Add(cardLook + time.Second)); a.cardView(time.Now()) != nil || a.keysHeld() {
+		t.Error("a card from before comes back")
+	}
+}
+
+// The plan stays as well, and is back with the game.
+func TestPlanStays(t *testing.T) {
+	a, copies := cardTest(t)
+	st, opened := &a.tools.craft, opens(t)
+	a.pressed(t, bootsText(t))
+	setCraft(t, a, `{"goals":["FireResist5","ColdResist5"]}`)
+	aWindow(t, a, planKind)
+	a.planShow(false)
+	a.handleCraftOver(nil, httptest.NewRequest("GET", "/api/craft/over?rows=3", nil))
+	esc := func(why string) {
+		t.Helper()
+		if a.planKeys(time.Now()); !st.plan || !slices.Equal(a.heldKeys(), []string{"esc"}) {
+			t.Fatalf("%s: open %v, keys %v", why, st.plan, a.heldKeys())
+		}
+	}
+	back := func(why string) {
+		t.Helper()
+		time.Sleep(time.Millisecond)
+		copies(bootsText(t))
+		a.tools.item.mu.Lock()
+		a.tools.item.lastAt = time.Time{}
+		a.tools.item.mu.Unlock()
+		if a.copyNow(); !st.plan || !slices.Equal(a.heldKeys(), menuKeyNames) {
+			t.Fatalf("%s, copied again: open %v, keys %v", why, st.plan, a.heldKeys())
+		}
+	}
+	a.menuKey("enter")
+	<-opened
+	esc("the trade site was opened")
+	st.front.Store(false)
+	if a.planKeys(time.Now()); !st.plan || a.keysHeld() || a.windowRuns(planKind) {
+		t.Fatal("the plan is to be seen over another program, or is closed")
+	}
+	aWindow(t, a, planKind)
+	st.front.Store(true)
+	esc("back in the game")
+	back("back in the game")
+	a.tools.item.clickAt.Store(time.Now().UnixNano())
+	esc("a click into the game")
+	copies(orbText)
+	a.copyNow()
+	if nextCard(t, a); !st.plan {
+		t.Error("the price of an orb closes the plan")
+	}
+	if a.menuKey("esc"); st.plan || a.keysHeld() {
+		t.Error("Esc does not close the plan")
+	}
+}
+
+// The overview of the build and the item's card can both be open (nixny, 30.12.): what was asked for last has the keys.
+func TestCardBesideGlance(t *testing.T) {
+	a, copies := cardTest(t)
+	a.menu = overlayMenu{Open: true, Glance: true}
+	copies(ringText)
+	a.copyNow()
+	if nextCard(t, a); !a.menu.Open || !a.menu.Rest || !slices.Equal(a.heldKeys(), cardKeys) {
+		t.Fatalf("copied with the overview open: %+v, keys %v", a.menu, a.heldKeys())
+	}
+	if a.menuKey("esc"); !a.menu.Open || a.menu.Rest || a.itemShown(time.Now()) || !slices.Equal(a.heldKeys(), menuKeyNames) {
+		t.Fatalf("Esc closes the card first, and the overview has the keys: %+v, %v", a.menu, a.heldKeys())
+	}
+	copies(ringText + "\n")
+	a.copyNow()
+	nextCard(t, a)
+	a.menu.Rest = false // its key pressed again
+	if a.cardsRest(); !a.itemShown(time.Now()) || !slices.Equal(a.heldKeys(), menuKeyNames) || a.cardView(time.Now())["keys"] != false {
+		t.Error("the overview has its keys back, and the card stays beside it")
+	}
+	a.menuMakesRoom()
+	a.itemKeys(time.Now())
+	if got := a.heldKeys(); !slices.Equal(got, []string{"esc"}) {
+		t.Errorf("both only stand there: %v", got)
+	}
+	a.itemDone()
+	if a.menuKey("esc"); a.menu.Open || a.keysHeld() {
+		t.Error("Esc does not close the overview that only stood there")
+	}
+	a.menu = overlayMenu{Open: true}
+	copies(ringText)
+	a.copyNow()
+	if nextCard(t, a); a.menu.Open {
+		t.Error("the settings stay open beside the card")
+	}
+}
+
+// The crew's cards make room for the card, as long as it is there.
+func TestCardHigh(t *testing.T) {
+	a, copies := cardTest(t)
+	ask := func(high string) {
+		a.handleItemCard(httptest.NewRecorder(), httptest.NewRequest("GET", "/api/item/card?high="+high, nil))
+	}
+	copies(ringText)
+	a.copyNow()
+	nextCard(t, a)
+	before := a.changes.Load()
+	if ask("320"); a.cardHigh() != 320 || a.changes.Load() == before {
+		t.Errorf("%d", a.cardHigh())
+	}
+	if a.itemDone(); a.cardHigh() != 0 {
+		t.Error("the card is gone, and its room is kept")
 	}
 }

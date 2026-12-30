@@ -78,7 +78,7 @@ Das Fenster der App kannst du schließen. Sie läuft unten rechts im Infobereich
 | Shift+F9 | Ton aus und an |
 | Shift+F10 | Menü: Lautstärke, Größe, Ecke, Dashboard |
 | Shift+F6 | Überblick: Ausrüstung, Fertigkeiten und Passivbaum deines Builds |
-| Strg+C über einem Gegenstand | kopiert ihn (das macht das Spiel), und neben der Maus geht die Wertkarte auf: Wert, Eigenschaften und der Weg zu Handel oder Crafting |
+| Strg+C über einem Gegenstand | kopiert ihn (das macht das Spiel), und im Overlay geht die Wertkarte auf: Wert, Eigenschaften und der Weg zu Handel oder Crafting |
 
 Auf der Wertkarte wählst du mit ↑ ↓ „Handel“ oder „Crafting“, Enter öffnet es, Esc schließt die Karte. Nur solange sie
 da ist, gehören diese Tasten ihr statt dem Spiel. Soll sie beim Kopieren nicht aufgehen, schalte in der App unter
@@ -169,7 +169,7 @@ oben in der **Menüleiste**: Dort läuft es weiter, wenn du das Fenster schließ
 | ⌘⌥M | Ton aus und an |
 | ⌘⌥P | Menü: Lautstärke, Größe, Ecke, Dashboard |
 | ⌃⌥B | Überblick: Ausrüstung, Fertigkeiten und Passivbaum deines Builds |
-| Gegenstand kopieren | neben der Maus geht die Wertkarte auf: Wert, Eigenschaften und der Weg zu Handel oder Crafting |
+| Gegenstand kopieren | im Overlay geht die Wertkarte auf: Wert, Eigenschaften und der Weg zu Handel oder Crafting |
 
 Auf der Karte wählen ↑ ↓, Enter öffnet, Esc schließt sie.
 

@@ -298,6 +298,8 @@ function charRow(m, i) {
 
 // drawNone: there is no build to show. What is missing and which ones work stands first, then the way to add one; the
 // item checked last needs no build (nixny, 29.12.).
+// restLine: a card beside it has the keys (windows.go menuMakesRoom), and this one says how they come back.
+const restLine = () => el('div', 'omf', t('overlay.menu.rest', { key: ovKey('glance') }));
 const GLANCE_NONE = ['char', 'add', 'item']; // the rows then (windows.go glanceNone)
 function drawNone(box, m) {
   const build = glanceOf('build') || {}, item = (glanceOf('head') || {}).item, bad = build.broken > 0;
@@ -314,7 +316,7 @@ function drawNone(box, m) {
   const title = el('div', 'omh qtop');
   title.append(el('span', '', t('glance.title')));
   G.box = null;
-  box.replaceChildren(title, ...rows.shift(), say, ...rows.flat(), el('div', 'omf', t('overlay.menu.' + (m.row === 0 ? 'keys_char' : m.row === 1 ? 'keys_none' : open ? 'keys_shut' : 'keys_open'))));
+  box.replaceChildren(title, ...rows.shift(), say, ...rows.flat(), m.rest ? restLine() : el('div', 'omf', t('overlay.menu.' + (m.row === 0 ? 'keys_char' : m.row === 1 ? 'keys_none' : open ? 'keys_shut' : 'keys_open'))));
 }
 
 // drawGlance draws the card into the menu's box (overlay.js drawMenu). What is folded out stays the same element while
@@ -342,7 +344,7 @@ function drawGlance(box, m) {
   const next = { gear: sets && 'set', skills: build.skill_steps && 'level', tree: build.acts > 1 && 'act' }[on]; // what Enter goes on to in the open row
   const help = on === 'char' ? 'keys_char' : on === 'level' ? (build.steps ? 'keys_row' : 'keys_row1') : open !== on ? (fold && fold.many ? 'keys_open_turn' : 'keys_open') : next ? (fold.many ? 'keys_' : 'keys1_') + next : fold.many ? 'keys_pages' : 'keys_shut';
   title.append(el('span', '', t('glance.title')), el('small', 'qwer', m.chars > 1 ? '' : head.char || '')); // several: they have a row
-  box.replaceChildren(title, el('p', 'qname', build.name ? partName(build.name) : '\u00a0'), ...rows.flat(), m.guide ? menuGuide(['pick', 'turn', 'next', 'close']) : el('div', 'omf', t('overlay.menu.' + help)));
+  box.replaceChildren(title, el('p', 'qname', build.name ? partName(build.name) : '\u00a0'), ...rows.flat(), m.rest ? restLine() : m.guide ? menuGuide(['pick', 'turn', 'next', 'close']) : el('div', 'omf', t('overlay.menu.' + help)));
   if (!fold) return;
   if (fold.turn) fold.turn(glancePage(fold, open, m, build));
   glanceFit(fold); // also when it stayed the same: a row above may have grown by a line

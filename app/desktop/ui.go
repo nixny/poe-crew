@@ -864,8 +864,7 @@ func (a *app) handleSettings(w http.ResponseWriter, r *http.Request) any {
 	}
 	if in.OverlayStyle != nil && *in.OverlayStyle >= 1 && *in.OverlayStyle <= 3 && *in.OverlayStyle != a.set.OverlayStyle {
 		a.set.OverlayStyle = *in.OverlayStyle
-		go a.stopOverlay()        // the watchdog restarts it with the new variant
-		go a.windowStop(cardKind) // and this one comes with the next card
+		go a.overlayAnew() // the watchdog restarts it with the new variant
 	}
 	// Overlay look: the page follows at once; a new side or size moves the window (the watchdog restarts it).
 	oldCorner, oldSize, _, _ := a.set.OverlayLook()
@@ -934,7 +933,7 @@ func (a *app) handleSettings(w http.ResponseWriter, r *http.Request) any {
 		a.set.SetSoundWhose(k, whose)
 	}
 	if newCorner, newSize, _, _ := a.set.OverlayLook(); newCorner[1] != oldCorner[1] || newSize != oldSize {
-		go a.stopOverlay()
+		go a.overlayAnew()
 	}
 	if in.UpdateMode != nil && (*in.UpdateMode == "auto" || *in.UpdateMode == "notify") {
 		if u := a.update; u != nil && *in.UpdateMode == "auto" && a.set.UpdateMode != "auto" {

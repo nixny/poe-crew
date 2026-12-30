@@ -665,7 +665,7 @@ function place(e, force) {
   if (!force && live.length >= MAX_CARDS) return null;
   const card = buildCard(e, !force);
   s.appendChild(card);
-  if (!force && live.length && s.getBoundingClientRect().height > window.innerHeight * 0.85) { card.remove(); return null; }
+  if (!force && live.length && s.getBoundingClientRect().height > (window.innerHeight - taken) * 0.85) { card.remove(); return null; }
   live.forEach((c) => c.classList.add('dim'));
   if (force) {
     const all = [...s.querySelectorAll('.oc2:not(.out):not(.fest)')];
@@ -680,7 +680,7 @@ function place(e, force) {
 function fit(s, newest) {
   for (;;) {
     const live = [...s.querySelectorAll('.oc2:not(.fest)')].filter((c) => c !== newest);
-    if (!live.length || s.getBoundingClientRect().height <= window.innerHeight - 32) return;
+    if (!live.length || s.getBoundingClientRect().height <= window.innerHeight - taken - 32) return;
     clearTimeout(live[0]._timer);
     live[0].remove();
   }
@@ -899,6 +899,16 @@ function applyLook(d) {
   drawMenu(d.menu || {});
 }
 
+// room moves the crew's cards beside the card of a copied item, which stands at the edge of the same column (itemcard.go).
+let taken = 0;
+function room(high) {
+  if (high === taken) return;
+  taken = high;
+  const s = stack(), px = high ? high / (look.size / 100) + 'px' : '';
+  s.style.marginTop = corner[0] === 't' ? px : '';
+  s.style.marginBottom = corner[0] === 'b' ? px : '';
+}
+
 // drawMenu shows the overlay menu (Shift+F10) over the stack: ↑↓ choose a row, ←→ change it, Enter, Esc closes. With
 // m.glance it is the other card instead (Shift+F6): rows that fold out to a quick look, one at a time (glance.js).
 const MENU_ROWS = ['volume', 'size', 'opacity', 'sounds', 'corner', 'defaults', 'dashboard', 'app'];
@@ -976,8 +986,10 @@ async function poll() {
     const r = await fetch('/api/overlay/events?wait=' + seen + '&after=' + lastID, { headers: { 'X-PoeCrew-UI': SECRET } });
     const d = await r.json();
     if (d.lang !== undefined && langFor(d.lang) !== langNow) await loadLang(langFor(d.lang)); // follows a change in the app
+    if (d.corner !== corner || d.size !== look.size) room(0);
     applyLook(d);
-      showNet(d.net || '');
+    room(d.card || 0);
+    showNet(d.net || '');
     for (const e of order(d.events || [])) {
       lastID = Math.max(lastID, e.id);
       if (e.kind === 'example') showExample(e.example);

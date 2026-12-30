@@ -1,4 +1,4 @@
-/* Die Karte eines kopierten Gegenstands neben der Maus (card.html, card.js), Entwurf von Design (30.12.): Amethyst wie alle
+/* Die Karte eines kopierten Gegenstands am Platz des Overlays (card.html, card.js), Entwurf von Design (30.12.): Amethyst wie alle
    Erweiterungen, Schriften und Grundfarben aus overlay.css. Kein Blur, kein color-mix(), nichts bewegt sich.
    386 px breit wie die Menüs, bei kleinem Overlay schmaler bis 280 px; die Schrift bleibt gleich groß. */
 #karte{position:absolute;box-sizing:border-box;padding:14px 14px 10px;border-radius:12px;border:1px solid #513A90;background:linear-gradient(160deg,rgba(44,24,92,.98),rgba(12,6,28,.98) 70%);

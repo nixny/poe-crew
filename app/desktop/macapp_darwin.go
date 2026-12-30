@@ -483,15 +483,6 @@ func goMacHotkey(id C.int) {
 	}
 }
 
-//export goMacCardWidth
-func goMacCardWidth(word *C.char) C.int { return C.int(cardWidth(C.GoString(word))) }
-
-//export goMacCardPlace
-func goMacCardPlace(mx, my, left, top, right, bottom, high, w C.int, x *C.int, y *C.double) {
-	cx, cy := cardPlace(int(mx), int(my), int(left), int(top), int(right), int(bottom), int(high), int(w))
-	*x, *y = C.int(cx), C.double(cy)
-}
-
 // macUninstall (uninstallApp) puts the app bundle and the app's data folder in the Trash (the player can still get them
 // back from there) and deletes for good what is left of the app elsewhere: the versions an update set aside next to it
 // and what macOS keeps for it in the library (nixny, 25.12.: "das diese mit weg sind"). The bundle is derived from the

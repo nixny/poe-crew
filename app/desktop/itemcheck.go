@@ -174,6 +174,8 @@ type itemState struct {
 	clickAt atomic.Int64 // when a mouse button was pressed last
 	ownAt   atomic.Int64 // when Crew got one of the menu keys last
 	choice  atomic.Bool  // there is something to choose: it has the arrows too
+	esc     atomic.Bool  // Esc is the card's: as long as it names its keys, and one that stays as long as it can be seen
+	high    atomic.Int64 // how much of the overlay's column it takes (cardHigh)
 	pages   atomic.Int64 // questions of the card's page that wait for an answer: its window runs
 	shut    atomic.Int64 // goes up when a key of the player's took a card away
 	seq     atomic.Int64 // goes up with every item a card was asked for, and when a card is taken away
@@ -188,6 +190,7 @@ type itemState struct {
 	lastText string
 	lastAt   time.Time
 	card     itemCard
+	under    itemCard // one that stays, while the price of an orb is looked at
 
 	mu   sync.Mutex
 	last *itemAnswer
@@ -510,6 +513,7 @@ func (a *app) handleItemCraft(w http.ResponseWriter, r *http.Request) any {
 	a.tools.craft.mu.Lock()
 	a.tools.craft.with = time.Now()
 	a.tools.craft.mu.Unlock()
+	a.craftGoOn()
 	a.craftAsk()
 	a.bump()
 	a.openTool("craft")

@@ -45,8 +45,6 @@ var (
 	pSetWindowPos               = user32.NewProc("SetWindowPos")
 	pGetWindowRect              = user32.NewProc("GetWindowRect")
 	pSystemParametersInfoW      = user32.NewProc("SystemParametersInfoW")
-	pMonitorFromPoint           = user32.NewProc("MonitorFromPoint")
-	pGetMonitorInfoW            = user32.NewProc("GetMonitorInfoW")
 	pSetProcessDpiAwarenessCtx  = user32.NewProc("SetProcessDpiAwarenessContext") // Windows 10 1703 and later
 	pSetProcessDPIAware         = user32.NewProc("SetProcessDPIAware")
 	pGetDpiForSystem            = user32.NewProc("GetDpiForSystem") // Windows 10 1607 and later
@@ -245,7 +243,7 @@ func runWebWindow(kind, url, dataDir string) error {
 	}
 	if over {
 		if exStyle, style = overlayStyles(); kind == cardKind {
-			exStyle |= wsExLayered // it stands in the middle of the game: clicks pass through it in every variant
+			exStyle |= wsExLayered // it stays there while the game is played: clicks pass through it in every variant
 		}
 		// A column along the chosen side, as high as the screen above the taskbar: the cards stack at its top or
 		// bottom (overlay.css). Wider with the size setting. Click-through, so its empty part never gets in the way.
@@ -253,7 +251,9 @@ func runWebWindow(kind, url, dataDir string) error {
 		if err != nil || size == 0 {
 			size = 100
 		}
-		size = min(max(size, 50), 200)
+		if size = min(max(size, 50), 200); kind == cardKind {
+			size = max(size, cardLeast)
+		}
 		screenW, _, _ := pGetSystemMetrics.Call(smCxScreen)
 		left, top, right, bottom := uintptr(0), uintptr(0), screenW, uintptr(px(1080))
 		var wa winRect
@@ -262,7 +262,11 @@ func runWebWindow(kind, url, dataDir string) error {
 		}
 		w, h = px(uintptr(420*size/100+16)), bottom-top
 		y = top
-		switch c := os.Getenv("POECREW_OVERLAY_CORNER"); {
+		c := os.Getenv("POECREW_OVERLAY_CORNER")
+		if kind == cardKind {
+			w = min(w*uintptr(cardColumns(c)), right-left)
+		}
+		switch {
 		case kind == planKind: // wide, in the middle (craftmenu.go)
 			screenH, _, _ := pGetSystemMetrics.Call(smCyScreen) // the game's panels go by the whole screen, not by what the taskbar leaves
 			w = uintptr(planWidth(int(screenW), int(screenH), size, float64(px(1000))/1000))
@@ -320,9 +324,6 @@ func runWebWindow(kind, url, dataDir string) error {
 
 	chromium := edge.NewChromium()
 	chromium.DataPath = dataDir
-	if kind == cardKind {
-		chromium.MessageCallback = func(word string) { placeCard(hwnd, chromium, cardWidth(word)) }
-	}
 	activeChromium = chromium
 	if !chromium.Embed(hwnd) {
 		return errors.New("WebView2 could not be started")
@@ -359,31 +360,6 @@ func runWebWindow(kind, url, dataDir string) error {
 		pTranslateMessage.Call(uintptr(unsafe.Pointer(&m)))
 		pDispatchMessageW.Call(uintptr(unsafe.Pointer(&m)))
 	}
-}
-
-// placeCard puts the card's window beside the mouse, on the screen the mouse is on, and tells its page how far down that is.
-// The mouse is looked at once for that. w: the page's width, 0 = nothing was asked.
-func placeCard(hwnd uintptr, page *edge.Chromium, w int) {
-	var pt struct{ x, y int32 }
-	if r, _, _ := pGetCursorPos.Call(uintptr(unsafe.Pointer(&pt))); w <= 0 || r == 0 {
-		return
-	}
-	mi := struct {
-		size          uint32
-		monitor, work winRect
-		flags         uint32
-	}{size: 40}
-	mon, _, _ := pMonitorFromPoint.Call(*(*uintptr)(unsafe.Pointer(&pt)), 2) // MONITOR_DEFAULTTONEAREST; a POINT goes by value
-	if r, _, _ := pGetMonitorInfoW.Call(mon, uintptr(unsafe.Pointer(&mi))); r == 0 {
-		return
-	}
-	wa, y := mi.work, 0.0
-	for range 2 { // on a screen with another scale Windows tells the window so in between, and wndProc makes it another size
-		wide, x := min(w*int(curDPI)/96, int(wa.right-wa.left)), 0
-		x, y = cardPlace(int(pt.x), int(pt.y), int(wa.left), int(wa.top), int(wa.right), int(wa.bottom), int(mi.monitor.bottom-mi.monitor.top), wide)
-		pSetWindowPos.Call(hwnd, 0, uintptr(x), uintptr(wa.top), uintptr(wide), uintptr(wa.bottom-wa.top), swpNoZOrderNoAct)
-	}
-	page.Eval(fmt.Sprintf("cardAt(%.4f)", y))
 }
 
 // overlayStyles returns the window styles of the chosen overlay variant (POECREW_OVERLAY_STYLE; without a choice 3).

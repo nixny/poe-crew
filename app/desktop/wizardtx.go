@@ -238,13 +238,10 @@ func (a *app) lookChanged(before core.Settings) {
 	if !maps.Equal(before.Hotkeys, a.set.Hotkeys) {
 		go hotkeysChanged(a)
 	}
-	if before.OverlayStyle != a.set.OverlayStyle {
-		go a.windowStop(cardKind)
-	}
 	c0, s0, _, _ := before.OverlayLook()
 	c1, s1, _, _ := a.set.OverlayLook()
 	if c0[1] != c1[1] || s0 != s1 || before.OverlayStyle != a.set.OverlayStyle || !a.set.Overlay {
-		go a.stopOverlay()
+		go a.overlayAnew()
 	}
 }
 

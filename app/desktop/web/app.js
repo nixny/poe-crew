@@ -3939,9 +3939,11 @@ function apTools(st) {
     h('div', { class: 'seg', role: 'group', 'aria-label': t('tools.names') }, ...[['en', 'English'], ['de', 'Deutsch']].map(([v, txt]) =>
       h('button', { type: 'button', 'data-k': 'names ' + v, 'aria-pressed': String(st.items === v), onclick: () => setSetting({ item_lang: v }) }, ic('check', 's'), txt)))));
   return [h('h2', {}, t('ap.tools')), h('p', { class: 'lead' }, t('tools.lead')),
-    h('div', { class: 'cards2 addon' }, tool('prices', 'muenzen'), tool('item', 'suche', { key: keyName('item'), auto, over }),
+    // In nixny's order (30.12.): crafting, build, check an item, exchange, Discord.
+    h('div', { class: 'cards2 addon' }, tool('craft', 'amboss', { key: keyName('craft'), auto, over }),
       // A build stands at its character in the profile. Who has none there (no crew, no character yet) has it here.
-      buildAtChar(st) || !B.list ? tool('builds', 'plan') : h('section', { class: 'card wide' }, buildPart('')), tool('craft', 'amboss', { key: keyName('craft'), auto, over }),
+      buildAtChar(st) || !B.list ? tool('builds', 'plan') : h('section', { class: 'card wide' }, buildPart('')),
+      tool('item', 'suche', { key: keyName('item'), auto, over }), tool('prices', 'muenzen'),
       h('section', { class: 'card' }, h('p', { class: 'ch' }, ic('chat', 's'), t('tools.status')),
         tgl([h('b', {}, t('tools.status_on')), h('small', {}, t('tools.status_hint'))], st.discord_status, async (on) => { await setSetting({ discord_status: on }); loadDcStatus(); }),
         // Always there, also while it is off: the card does not grow with the switch and nothing moves (nixny, 29.12.).

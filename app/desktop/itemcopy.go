@@ -9,6 +9,7 @@ package main
 // The card itself and its keys: itemcard.go.
 
 import (
+	"slices"
 	"time"
 
 	"poecrew/app/core"
@@ -42,7 +43,7 @@ func (w *copyWatch) look(n int64, front func() bool) bool {
 func (a *app) lookCopy(w *copyWatch) {
 	st := &a.tools.item
 	a.lookEnter()
-	if escSeen() && !st.named.Load() { // the game had it: what was copied is closed, and its card would only come late
+	if escSeen() && a.escWasGames() { // what was copied is closed, and its card would only come late
 		a.itemDone()
 	}
 	if st.named.Load() || a.tools.craft.held.Load() { // what they hold is missed in another program at once
@@ -61,6 +62,17 @@ func (a *app) lookCopy(w *copyWatch) {
 		defer st.reading.Store(false)
 		a.copied(n, when)
 	}(w.at, w.when)
+}
+
+// escWasGames tells whether an Esc just pressed went to the game: Crew has none of its own, and had none a moment ago.
+func (a *app) escWasGames() bool {
+	st := &a.tools.item
+	if !a.tools.craft.front.Load() || time.Now().UnixNano()-st.ownAt.Load() < int64(300*time.Millisecond) {
+		return false
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return !slices.Contains(a.heldKeys(), "esc")
 }
 
 // lastEnter is when Enter was pressed last, if that was since it was asked last (tray_windows.go; on a Mac any key,
@@ -113,7 +125,7 @@ func (a *app) lookEnter() {
 	}
 	st.mu.Unlock()
 	if chat {
-		a.planShut()
+		a.planLeave()
 	}
 }
 
@@ -152,19 +164,18 @@ func (a *app) copied(n int64, now time.Time) {
 			st.card.mine(now)
 		}
 		st.mu.Unlock()
+		a.craftSame(text, now)
 		return
 	}
 	if !isItem(text) || !st.seq.CompareAndSwap(seq, seq+1) {
 		return
 	}
 	st.copied.Store(n)
-	a.mu.Lock()
-	menu := a.menu.Open
-	a.mu.Unlock()
-	if menu {
-		a.menuOver() // only one of them is open
-	}
+	a.menuMakesRoom()
 	a.craftFrontNow(true, true) // seen a moment ago; the slow look may not know yet, and would take the card away again
+	if a.craftSame(text, now) {
+		return
+	}
 	a.itemAsk(text, seq+1, now, "", false)
 }
 
@@ -198,7 +209,7 @@ const craftWith = 15 * time.Minute
 
 // craftFollows tells whether the player is at the item of the crafting helper: then the card of the same one goes on with it.
 func (a *app) craftFollows(now time.Time) bool {
-	window := a.windowRuns("craft")
+	window := a.windowRuns("craft") || a.craftStays()
 	st := &a.tools.craft
 	st.mu.Lock()
 	base, on := (*craft.Base)(nil), !st.with.IsZero() && (window || now.Sub(st.with) < craftWith) && st.demo == nil
@@ -207,6 +218,34 @@ func (a *app) craftFollows(now time.Time) bool {
 	}
 	st.mu.Unlock()
 	return base != nil && len(craftGoals(a.planNow(base), base)) > 0
+}
+
+// craftSame: the item that is crafted was copied once more, with its card or the plan still there. That is no click that changed
+// nothing: the player wants the keys back.
+func (a *app) craftSame(text string, now time.Time) bool {
+	st := &a.tools.craft
+	st.mu.Lock()
+	same, plan := st.item != nil && st.text == text, st.plan
+	st.mu.Unlock()
+	if !same || !plan && !a.cardBack(text, now) {
+		return false
+	}
+	a.craftKept(text, now)
+	if plan {
+		a.planMine(now)
+	}
+	return true
+}
+
+// craftStays: its card is there or hidden, or the plan is open. However long that is, the player is still at the item.
+func (a *app) craftStays() bool {
+	it, st := &a.tools.item, &a.tools.craft
+	it.mu.Lock()
+	card := it.under.stays() || !it.card.until.IsZero() && it.card.stays()
+	it.mu.Unlock()
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return card || st.plan
 }
 
 // craftKept tells whether the crafting helper is at this very copy already, and notes that the player still is.

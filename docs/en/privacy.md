@@ -24,8 +24,8 @@ crew.
 
 The app reads the clipboard only when something is copied while the game is in front, when you press the key for the
 copied item or for the crafting helper, or when you click “Paste”. If it is no item, it is forgotten at once. You can
-switch the item card for copying off. To open it beside the mouse, the app looks once where the mouse is, and does not
-store that. The item's text stays on your computer. If you switch on the status in Discord, everyone who can see your
+switch the item card for copying off.
+The item's text stays on your computer. If you switch on the status in Discord, everyone who can see your
 Discord profile sees class, level, area and how long you have been playing while the game runs.
 
 The app asks the system whether single keys were pressed, for example Enter, Esc, Ctrl, Shift, the mouse buttons and

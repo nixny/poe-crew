@@ -35,6 +35,7 @@ type craftState struct {
 	front atomic.Bool // the game is in front (craftkey.go)
 	calc  sync.Mutex  // one working out at a time
 	held  atomic.Bool // the plan over the game has the menu keys (craftmenu.go)
+	esc   atomic.Bool // and Esc, as long as it can be seen
 
 	mu    sync.Mutex
 	n     int64 // goes up with every question: the answer to an older one is dropped
@@ -48,10 +49,13 @@ type craftState struct {
 	tries int          // how often in a row, without a goal
 	kept  []*craft.Way // the ways the card still shows while the next ones are worked out
 
-	plan      bool      // the full plan is open over the game
+	goOn int // goes up when the window is to go to what is asked next (craftGoOn)
+
+	plan      bool      // the full plan is open over the game; over another program it is hidden
 	shown     bool      // and its page is there: until then nothing is to be seen
 	try       bool      // for the example: without the game
-	at        time.Time // the last key on it
+	chat      bool      // its keys are the game's until the item is copied again
+	at        time.Time // the last key on it, or the last copy
 	row, rows int       // the row of it the keys are on, and how many there are
 }
 
@@ -703,9 +707,9 @@ func craftWayOf(w *craft.Way, b *craft.Base, p *craftPrices, plan core.CraftPlan
 func (a *app) craftView(all bool) map[string]any {
 	st, lang := &a.tools.craft, a.itemLang()
 	st.mu.Lock()
-	f, res, demo, news, last, tries := st.item, st.res, st.demo != nil, st.news, st.last, st.tries
+	f, res, demo, news, last, tries, goOn := st.item, st.res, st.demo != nil, st.news, st.last, st.tries, st.goOn
 	st.mu.Unlock()
-	out := map[string]any{"wait": res.Wait, "err": res.Err, "demo": demo}
+	out := map[string]any{"wait": res.Wait, "err": res.Err, "demo": demo, "go": goOn}
 	if f == nil {
 		return out
 	}
@@ -756,6 +760,16 @@ func (a *app) craftItem(f *craft.Found, goals []craft.Goal) (map[string]any, []c
 	room := f.Slots()
 	return map[string]any{"slots": room, "base": f.Base.En, "kind": baseName(f.Base, lang), "class": f.Base.Class, "name": f.Name, "level": f.Level,
 		"rarity": int(f.Rarity), "stuck": f.Stuck, "free": [2]int{pre, suf}, "lines": lines}, wants
+}
+
+// craftGoOn has a window that is open already go to what is asked next: the player comes from the item's card or the window "Check
+// an item". One opened from the app begins with the item (handleToolOpen).
+func (a *app) craftGoOn() {
+	st := &a.tools.craft
+	st.mu.Lock()
+	st.goOn++
+	st.mu.Unlock()
+	a.bump()
 }
 
 // craftRecent is a kind of item the player made plans for.

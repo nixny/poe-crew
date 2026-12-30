@@ -24,8 +24,8 @@ Crew.
 
 Die Zwischenablage liest die App nur, wenn etwas kopiert wird, während das Spiel vorne ist, wenn du die Taste für den
 kopierten Gegenstand oder für die Crafting-Hilfe drückst oder auf „Einfügen“ klickst. Ist es kein Gegenstand, vergisst
-sie es sofort. Die Wertkarte beim Kopieren kannst du abschalten. Damit sie neben der Maus aufgeht, sieht die App dabei
-einmal nach, wo die Maus steht, und speichert das nicht. Der Text des Gegenstands bleibt auf deinem Computer.
+sie es sofort. Die Wertkarte beim Kopieren kannst du abschalten.
+Der Text des Gegenstands bleibt auf deinem Computer.
 Schaltest du den Status in Discord ein, sehen alle, die dein Discord-Profil sehen können, Klasse, Level, Gebiet und
 wie lange du schon spielst, solange das Spiel läuft.
 

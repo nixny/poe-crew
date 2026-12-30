@@ -56,6 +56,7 @@ type toolState struct {
 	winMu    sync.Mutex // one opening of a tool's window at a time
 	wins     map[string]*exec.Cmd
 	cardFell time.Time   // the card's window ended right after its start (itemcard.go)
+	cardAnew bool        // it is being made again (overlayAnew)
 	prices   priceCache  // prices.go
 	uniq     uniqueCache // itemcheck.go
 	trend    trendCache  // trend.go
@@ -119,6 +120,10 @@ func (a *app) handleToolOpen(w http.ResponseWriter, r *http.Request) any {
 		a.mu.Unlock()
 		a.bump() // the window may be open already, at another character
 	}
+	if in.Tool == "craft" { // from the app it begins with the item (nixny, 30.12.: "crafting sollte immer bei 1 starten"); one that is open stays where it is
+		a.openToolAt(in.Tool, "&start=1")
+		return map[string]bool{"ok": true}
+	}
 	a.openTool(in.Tool)
 	return map[string]bool{"ok": true}
 }
@@ -156,16 +161,21 @@ func (a *app) handleBuildsAsked(w http.ResponseWriter, r *http.Request) any {
 }
 
 // toolURL is a tool's page with the page secret.
-func (a *app) toolURL(tool string) string {
-	return "http://" + a.host + "/tools.html?w=" + tool + "#" + a.secret
+func (a *app) toolURL(tool string) string { return a.toolURLAt(tool, "") }
+
+// more: what else its page is told, "&name=value".
+func (a *app) toolURLAt(tool, more string) string {
+	return "http://" + a.host + "/tools.html?w=" + tool + more + "#" + a.secret
 }
 
 var toolFront = focusWindow // a variable for the tests
 
 // openTool shows a tool's window, or brings it to the front; without a web view the browser shows it, like the
 // dashboard (showDashWindow).
-func (a *app) openTool(tool string) {
-	url, kind := a.toolURL(tool), toolKind+tool
+func (a *app) openTool(tool string) { a.openToolAt(tool, "") }
+
+func (a *app) openToolAt(tool, more string) {
+	url, kind := a.toolURLAt(tool, more), toolKind+tool
 	if webView2Version() == "" {
 		openBrowser(url)
 		return

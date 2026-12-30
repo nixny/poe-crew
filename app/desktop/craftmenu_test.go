@@ -18,9 +18,10 @@ func TestPlanKeys(t *testing.T) {
 	setCraft(t, a, `{"goals":["FireResist5","ColdResist5"]}`)
 	show := func() { t.Helper(); aWindow(t, a, planKind); a.planShow(false) }
 	show()
-	if a.planKeys(time.Now().Add(10 * time.Minute)); !st.plan || !a.keysHeld() {
-		t.Error("the plan goes while it is read")
+	if a.planKeys(time.Now().Add(10 * time.Minute)); !st.plan || strings.Join(a.heldKeys(), " ") != "esc" {
+		t.Error("the plan goes while it is read, or keeps the game's keys")
 	}
+	a.planMine(time.Now())
 	a.handleCraftOver(nil, httptest.NewRequest("GET", "/api/craft/over?rows=3", nil))
 	for range 5 {
 		a.menuKey("down")
@@ -53,8 +54,8 @@ func TestPlanKeys(t *testing.T) {
 	}
 	show()
 	st.front.Store(false)
-	if a.planKeys(time.Now()); a.keysHeld() || st.plan || a.windowRuns(planKind) {
-		t.Error("the plan stays over another program")
+	if a.planKeys(time.Now()); a.keysHeld() || !st.plan || a.windowRuns(planKind) {
+		t.Error("the plan is to be seen over another program, or is closed")
 	}
 	st.front.Store(true)
 	show()
@@ -62,7 +63,7 @@ func TestPlanKeys(t *testing.T) {
 		t.Error("the plan goes before it was there")
 	}
 	a.handleCraftOver(nil, httptest.NewRequest("GET", "/api/craft/over?rows=3", nil))
-	if held := a.menuKey("enter"); held || st.plan {
+	if held := a.menuKey("enter"); held || !st.plan {
 		t.Error("the browser is in front and the game's keys are still taken")
 	}
 	select {
@@ -78,7 +79,7 @@ func TestPlanKeys(t *testing.T) {
 	show()
 	before := handed.Load()
 	if a.cardsClose(); st.plan || a.keysHeld() || handed.Load() == before {
-		t.Error("the plan stays beside a menu, or nobody heard that the keys are free again")
+		t.Error("the plan stays without the overlay, or nobody heard that the keys are free again")
 	}
 
 	// The example from the settings, without the game: nobody goes through it, so it goes; in the game it is like any other.

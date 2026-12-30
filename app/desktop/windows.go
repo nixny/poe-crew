@@ -289,6 +289,11 @@ func (a *app) hotkey(id int) {
 			a.mu.Unlock()
 			return // the assistant's page tries out the settings
 		}
+		if a.menu.Open && a.menu.Rest && a.menu.Glance == glance { // it has given its keys to a card beside it: here they are again
+			a.menu.Rest = false
+			defer a.cardsRest()
+			break
+		}
 		// Only where its window can come: open without one, it held the arrow keys, Enter and Esc of the whole computer,
 		// also in the game's chat, and nothing on the screen said why.
 		if a.trying() && (!a.menu.Open || a.menu.Glance) { // the key works, also where no menu can come: the assistant waits for it
@@ -310,7 +315,7 @@ func (a *app) hotkey(id int) {
 			a.trySet = *a.set
 		}
 		if a.menu.Open {
-			defer a.cardsClose()
+			defer a.cardsRest()
 		}
 	default:
 		a.mu.Unlock()
@@ -349,6 +354,7 @@ var (
 
 type overlayMenu struct {
 	Open   bool           `json:"open"`
+	Rest   bool           `json:"rest,omitempty"`   // the glance is only seen: the card or the plan beside it has the keys (menuMakesRoom)
 	Glance bool           `json:"glance,omitempty"` // the glance, not the settings
 	Row    int            `json:"row"`
 	Fold   string         `json:"fold,omitempty"`  // the glance's row that is folded out
@@ -387,6 +393,39 @@ func (m *overlayMenu) unfold(last string) {
 	}
 }
 
+// menuMakesRoom: an item was copied, and its card or the plan gets the keys. The glance stays open beside it (nixny, 30.12.:
+// "was ist wenn man beide overlay gleichzeitig öffnen möchte?"), the settings go.
+func (a *app) menuMakesRoom() {
+	a.mu.Lock()
+	glance := a.menu.Open && a.menu.Glance
+	a.mu.Unlock()
+	if glance {
+		a.menuRest(true)
+	} else {
+		a.menuOver()
+	}
+}
+
+// menuRest takes the keys off an open glance or gives them back.
+func (a *app) menuRest(rest bool) {
+	a.mu.Lock()
+	news := a.menu.Open && a.menu.Rest != rest
+	if news {
+		a.menu.Rest = rest
+	}
+	a.mu.Unlock()
+	if news {
+		a.bump()
+		hotkeysChanged(a)
+	}
+}
+
+// cardsRest gives the keys of card and plan to a menu that has just opened. Both stay beside it.
+func (a *app) cardsRest() {
+	a.planKeys(time.Now())
+	a.itemKeys(time.Now())
+}
+
 // menuUse counts the overlay's keys pressed on the assistant's page about them: the app holds these keys for the whole
 // computer, so the page cannot see them itself.
 type menuUse struct {
@@ -415,15 +454,21 @@ func (a *app) handleOverlayMenu(w http.ResponseWriter, r *http.Request) any {
 // still open.
 func (a *app) menuKey(key string) bool {
 	a.mu.Lock()
-	menu := a.menu.Open
+	rests := a.menu.Open && a.menu.Rest
+	menu := a.menu.Open && !rests
 	a.mu.Unlock()
 	a.gate.seen(&a.gate.show) // used: its window stays (live.go)
-	a.tools.item.ownAt.Store(time.Now().UnixNano())
-	if !menu && a.tools.craft.held.Load() {
+	it, plan := &a.tools.item, &a.tools.craft
+	it.ownAt.Store(time.Now().UnixNano())
+	if !menu && (plan.held.Load() || key == "esc" && plan.esc.Load()) {
 		return a.planMenuKey(key)
 	}
-	if !menu && (a.tools.item.held.Load() || a.tools.item.named.Load()) {
+	if !menu && (it.held.Load() || it.named.Load() || key == "esc" && it.esc.Load()) {
 		return a.cardMenuKey(key)
+	}
+	if rests && key == "esc" { // nothing else is left to close
+		a.menuOver()
+		return false
 	}
 	if !menu { // pressed as the keys were given back: there is nothing it could mean
 		return false
@@ -448,7 +493,7 @@ func (a *app) menuKey(key string) bool {
 	stop := func(sound string) { // a new width or side: the window is made again
 		if c, s, _, _ := set.OverlayLook(); !m.try && (s != size || c[1] != corner[1]) {
 			m.Sound = sound
-			go a.stopOverlay()
+			go a.overlayAnew()
 		}
 	}
 	rows := m.rows()
@@ -989,7 +1034,7 @@ func (a *app) handleOverlayEvents(w http.ResponseWriter, r *http.Request) any {
 	}
 	return map[string]any{"events": events, "last": after, "seen": seen, "lang": lang, "corner": corner, "size": size,
 		"opacity": opacity, "volume": volume, "muted": muted, "ui_sound": clicks, "ui_volume": clickVol, "hidden": hidden, "menu": menu, "keys": keys,
-		"copies": a.copyCards(), "net": a.overlayNet(time.Now())}
+		"copies": a.copyCards(), "card": a.cardHigh(), "net": a.overlayNet(time.Now())}
 }
 
 // cardsNow says whether the crew's cards are shown now: while the game runs, or always for someone who only watches

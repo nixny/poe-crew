@@ -1094,11 +1094,13 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       box.words(new Proxy({}, { get: (_, k) => (typeof k === 'string' ? T(k) : undefined) }));
       const text = (c, old) => box.card(c, old).map((n) => n.textContent).join(' '), has = (s, ...l) => l.forEach((k) => ok(s.includes(k), k + ' in: ' + s)), not = (s, ...l) => l.forEach((k) => ok(!s.includes(k), k + ' is in: ' + s));
       const item = { base: 'Boots', kind: 'Boots', name: 'Sol Trail', level: 82, rarity: 2, slots: [3, 3], free: [1, 2], lines: [{ text: '+38% to Fire', tier: 2, suffix: true }, { text: '+25 to Life', tier: 5 }, { text: 'Rage' }] };
-      const rare = { n: 1, price: { how: 'rare', name: 'Sol Trail', league: 'Test' }, picks: ['trade', 'craft'], pick: 'trade', keys: true, item };
+      const rare = { n: 1, price: { how: 'rare', name: 'Sol Trail', league: 'Test' }, picks: ['trade', 'craft'], pick: 'trade', keys: true, esc: true, item };
       let s = text(rare);
       has(s, 'Sol Trail', 'Boots', T('overlay.price.rare'), T('craft.tier_best', { n: 2 }), T('card.prefixes') + T('card.free', { n: 1 }), T('card.suffixes') + T('card.free', { n: 2 }), T('card.trade') + T('card.search', { what: 'Boots, ' + T('craft.rarity2').toLowerCase() }) + 'Enter', T('card.craft') + T('card.no_goals') + '↓', T('craft.level_short', { n: 82 }).replace(' ', '\u00a0'), 'Esc' + T('card.k_close'));
       ok(s.indexOf('Life') < s.indexOf('Fire'), 'prefixes first: ' + s);
-      not(text({ ...rare, keys: false }), 'Enter', 'Esc', '↓');
+      not(text({ ...rare, keys: false, esc: false }), 'Enter', 'Esc', '↓');
+      s = text({ ...rare, keys: false }); // one that stays while the game has the keys
+      ok(s.endsWith(T('card.back', { key: T('item.copy_key') }) + 'Esc' + T('card.k_close')) && !s.includes(T('card.trade') + 'Enter'), 'how the keys come back: ' + s);
       has(text({ ...rare, pick: 'craft' }), T('card.trade') + T('card.search', { what: 'Boots, ' + T('craft.rarity2').toLowerCase() }) + '↑', T('card.craft') + T('card.no_goals') + 'Enter');
       has(text({ ...rare, aims: true }), T('card.craft') + T('card.click') + '↓'); // goals from before, none of them on it yet
       has(text({ ...rare, item: { ...item, free: [0, 0] } }), T('card.prefixes') + T('card.full'));
@@ -1107,7 +1109,7 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       has(text({ ...rare, price: { how: 'offline', name: 'Sol Trail' } }), T('overlay.price.offline'), T('card.open'));
       has(text({ ...rare, item: undefined, price: { how: 'rare', name: 'Waystone', white: true } }), T('card.white'));
       s = text({ ...rare, price: { ...rare.price, white: true }, item: { ...item, name: '', rarity: 0, lines: [], free: [3, 3] } });
-      has(s, T('card.white'), T('card.free', { n: 3 }), T('craft.rarity0').toLowerCase() + ', ' + T('card.search_level', { n: 82 }) + 'Enter');
+      has(s, T('card.white'), T('card.free_rare', { n: 3 }), T('craft.rarity0').toLowerCase() + ', ' + T('card.search_level', { n: 82 }) + 'Enter');
       not(s, T('overlay.price.rare'));
       s = text({ n: 2, price: { how: 'unique', name: 'Belt', ex: 5, offers: true, league: 'Test' }, picks: ['trade'], pick: 'trade', keys: true });
       has(s, 'Belt', '5 Ex', T('card.average'), T('card.trade') + T('card.offers') + 'Enter');

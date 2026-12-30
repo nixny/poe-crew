@@ -77,7 +77,7 @@ You can close the app's window. The app keeps running in the notification area a
 | Shift+F9 | sound off and on |
 | Shift+F10 | menu: volume, size, corner, dashboard |
 | Shift+F6 | overview: gear, skills and passive tree of your build |
-| Ctrl+C over an item | copies it (the game does that), and the item card opens beside the mouse: its worth, its modifiers and the way to trade or crafting |
+| Ctrl+C over an item | copies it (the game does that), and the item card opens in the overlay: its worth, its modifiers and the way to trade or crafting |
 
 On the card ↑ ↓ choose "Trade" or "Crafting", Enter opens it, Esc closes the card. Only while it is there, these keys
 belong to it instead of the game. If it should not open when you copy, switch off "Item card when copying" in the app
@@ -153,7 +153,7 @@ in the **menu bar** at the top: it keeps running there when you close the window
 | ⌘⌥M | sound off and on |
 | ⌘⌥P | menu: volume, size, corner, dashboard |
 | ⌃⌥B | overview: gear, skills and passive tree of your build |
-| copy an item | the item card opens beside the mouse: its worth, its modifiers and the way to trade or crafting |
+| copy an item | the item card opens in the overlay: its worth, its modifiers and the way to trade or crafting |
 
 On the card ↑ ↓ choose, Enter opens, Esc closes it.
 

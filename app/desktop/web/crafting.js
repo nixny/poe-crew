@@ -10,6 +10,8 @@ const CRAFT_TAGS = { damage: ['damage'], speed: ['speed'], critical: ['critical'
 const craftFold = (s) => s.toLowerCase().replace(/ä/g, 'a').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ß/g, 'ss').replace(/[^a-z0-9% ]+/g, ' ');
 // Over the game (craftmenu.go) the page shows the plan alone, used with the keys of the overlay's menus.
 const CRAFT_OVER = new URLSearchParams(location.search).get('over') === '1';
+// Opened from the app it begins with the item (tools.go), whatever was crafted last.
+let craftStart = new URLSearchParams(location.search).get('start') === '1';
 const craftClass = (c) => S.dict['craft.c.' + c] || c;
 
 async function loadCrafting() {
@@ -22,6 +24,7 @@ async function craftGot(d) {
   const same = JSON.stringify(d) === JSON.stringify(K.d);
   if (K.d && JSON.stringify((K.d.item || {}).lines) !== JSON.stringify((d.item || {}).lines)) K.before = 0; // another state of it: nothing to compare with
   const other = !K.d || (K.d.item || {}).base !== (d.item || {}).base;
+  if (K.d && K.d.go !== d.go) K.took = true; // from the item's card or from the window "Check an item"
   K.d = d;
   if (other) { // the filters were for another kind of item
     K.find = K.kind = K.side = '';
@@ -32,6 +35,8 @@ async function craftGot(d) {
   }
   if (other || K.took) K.step = !d.item ? 1 : d.goals.length ? 3 : 2; // chosen: on to what is asked next, there is no button for it
   K.took = false;
+  if (craftStart) K.step = 1;
+  craftStart = false;
   if (K.step === 3 && !d.goals.length) K.step = 2;
   if (d.ways && d.ways.length) K.last = d;
   const of = d.item ? JSON.stringify([S.items, d.item.base, d.item.level, d.item.lines.filter((l) => l.fractured), craftIDs()]) : '';
@@ -393,10 +398,10 @@ const O = { row: 0, n: -1 };
 function drawOver() {
   const d = K.d;
   if (!d || !d.item) return;
-  const key = (k, text) => h('span', {}, h('kbd', {}, k), t(text)), it = d.item;
+  const key = (k, text) => h('span', {}, h('kbd', {}, k), t(text)), it = d.item, own = O.keys !== false;
   draw(h('div', { class: 'crkopfo' }, h('b', {}, it.name || it.kind), h('small', {}, t('craft.s2_have', { n: d.goals.filter((g) => g.have !== undefined).length, of: d.goals.length }))),
     h('div', { class: 'crplan' + (d.wait ? ' crbusy' : '') }, craftPlanPage(d)),
-    h('div', { class: 'crtasten' }, key('↑ ↓', 'craft.g_part'), d.ways && d.ways.length > 1 ? key('← →', 'craft.g_way') : '', key('Enter', 'craft.g_trade'), key('Esc', 'craft.g_close')));
+    h('div', { class: 'crtasten' }, own ? key('↑ ↓', 'craft.g_part') : h('span', {}, t('craft.g_back', { key: t('item.copy_key') })), own && d.ways && d.ways.length > 1 ? key('← →', 'craft.g_way') : '', own ? key('Enter', 'craft.g_trade') : '', key('Esc', 'craft.g_close')));
   craftMark();
 }
 // The keys go through what is open now and the parts that can be opened; the one they are on is open.
@@ -434,6 +439,7 @@ async function overKeys() {
     document.documentElement.style.setProperty('zoom', z);
     document.documentElement.style.setProperty('--z', z); // heights in vh grow with the zoom
     document.getElementById('main').style.opacity = String(x.opacity / 100);
+    if (x.keys !== O.keys) { O.keys = x.keys; if (K.d) drawCrafting(); } // the game has them: the line says how they come back
     if (x.n !== O.n) { O.n = x.n; loadCrafting(); }
     if (x.row !== O.row) { O.row = x.row; craftMark(); }
   }

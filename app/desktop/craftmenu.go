@@ -15,58 +15,89 @@ import (
 
 const (
 	planKind = "plan"           // the wide overlay's window kind ("-webwin plan")
-	planTry  = 20 * time.Second // how long the example has the keys after the last one: they are missing everywhere meanwhile
+	planTry  = 20 * time.Second // how long the plan has the keys after the last one; the example, which has them everywhere, goes then
 )
 
 // overlayKind: a window that lies over the game, lets clicks through and never takes the focus.
 func overlayKind(kind string) bool { return kind == "overlay" || kind == planKind || kind == cardKind }
 
-// planKeys takes the menu keys for the plan or gives them back, as things are now.
+// planKeys takes the menu keys for the plan or gives them back, as things are now. The plan is there until Esc (nixny, 30.12.);
+// over the trade site or another program it would only be in the way, so there it is hidden. Its keys are Crew's for a while
+// after a copy or a key: a click into the game or the chat takes them back, and copying the item again brings them.
 func (a *app) planKeys(now time.Time) {
 	a.mu.Lock()
-	on := a.set.Overlay && !a.set.OverlayHidden && !a.menu.Open
+	on, menu := a.set.Overlay && !a.set.OverlayHidden, a.menu.Open && !a.menu.Rest
 	choosing := a.keysFree // a new key is being chosen in the app: it has to get them all
 	a.mu.Unlock()
-	st := &a.tools.craft
+	st, click := &a.tools.craft, a.tools.item.clickAt.Load()
 	st.mu.Lock()
 	if st.front.Load() {
 		st.try = false // from here on as in the game
 	}
-	// Over the trade site or another program it would only be in the way, and an example nobody goes through is not left lying.
-	if st.plan && (!on || !st.front.Load() && !st.try || st.try && now.Sub(st.at) >= planTry) {
-		st.plan = false
+	if st.try && now.Sub(st.at) >= planTry { // an example nobody goes through is not left lying
+		st.plan, st.try = false, false
 	}
-	on = st.plan
+	seen := st.plan && on && (st.front.Load() || st.try)
+	if !seen {
+		st.shown = false
+	}
+	if !seen || menu || !st.try && click > st.at.UnixNano() {
+		st.chat = true
+	}
+	held := seen && !st.chat && !choosing && now.Sub(st.at) < planTry
+	esc := seen && !menu && !choosing
 	st.mu.Unlock()
-	if !on {
+	if !seen {
 		a.windowStop(planKind)
+	} else if !a.windowRuns(planKind) {
+		go a.planOpen()
 	}
-	on = on && !choosing
-	if st.held.Swap(on) != on {
+	news := st.held.Swap(held) != held
+	if news = st.esc.Swap(esc) != esc || news; news {
 		a.bump()
 		hotkeysChanged(a)
 	}
 }
 
+// planMine: the item was copied again. The plan has the keys once more.
+func (a *app) planMine(now time.Time) {
+	st := &a.tools.craft
+	st.mu.Lock()
+	st.at, st.chat = now, false
+	st.mu.Unlock()
+	a.planKeys(time.Now())
+	a.bump()
+}
+
+// planLeave gives its keys to the game.
+func (a *app) planLeave() {
+	st := &a.tools.craft
+	st.mu.Lock()
+	st.chat = true
+	st.mu.Unlock()
+	a.planKeys(time.Now())
+}
+
 var menuKeyNames = []string{"up", "down", "left", "right", "enter", "esc"}
 
-// heldKeys are the menu keys the app holds now: all of them while one of the two menus or the plan is open, four for the card
-// of a copied item. a.mu is held.
+// heldKeys are the menu keys the app holds now: all of them while one of the two menus is open or the plan has them, up to four
+// for the card of a copied item, and Esc alone for what only waits to be closed. a.mu is held.
 func (a *app) heldKeys() []string {
-	if a.menu.Open || a.tools.craft.held.Load() {
+	st := &a.tools.craft
+	if a.menu.Open && !a.menu.Rest || st.held.Load() {
 		return menuKeyNames
 	}
 	it, keys := &a.tools.item, []string(nil)
-	if !it.named.Load() {
-		return nil
-	}
-	if it.choice.Load() {
+	if it.named.Load() && it.choice.Load() {
 		keys = append(keys, "up", "down")
 	}
 	if it.held.Load() { // only Enter waits (itemGrace): it could have been meant for the chat
 		keys = append(keys, "enter")
 	}
-	return append(keys, "esc")
+	if it.esc.Load() || st.esc.Load() || a.menu.Open && st.front.Load() && !a.keysFree {
+		keys = append(keys, "esc")
+	}
+	return keys
 }
 
 func (a *app) keysHeld() bool { return len(a.heldKeys()) > 0 }
@@ -75,10 +106,9 @@ func (a *app) keysHeld() bool { return len(a.heldKeys()) > 0 }
 func (a *app) planShow(try bool) {
 	st, now := &a.tools.craft, time.Now()
 	st.mu.Lock()
-	st.plan, st.shown, st.try, st.at, st.row, st.rows = true, false, try, now, 0, 0
+	st.plan, st.shown, st.try, st.chat, st.at, st.row, st.rows = true, false, try, false, now, 0, 0
 	st.mu.Unlock()
 	a.planKeys(now)
-	go a.planOpen()
 }
 
 // planShut closes it and tells whether it was open.
@@ -109,12 +139,15 @@ func (a *app) planMenuKey(key string) bool {
 		st.row = min(st.row+1, max(st.rows-1, 0))
 	case "up":
 		st.row = max(st.row-1, 0)
-	case "enter", "esc":
+	case "enter": // the browser comes to the front, and with it the keys go back
+		st.chat = true
+		st.plan = !st.try
+	case "esc":
 		st.plan = false
 	}
 	st.mu.Unlock()
 	switch key {
-	case "enter": // the browser comes to the front, and with it the keys go back
+	case "enter":
 		go openBrowser(tradeURL(a.craftLeague(), soldItem{}))
 	case "left", "right":
 		if len(ways) > 1 {
@@ -127,6 +160,9 @@ func (a *app) planMenuKey(key string) bool {
 		}
 	}
 	a.planKeys(time.Now())
+	if key == "esc" {
+		a.menuRest(false)
+	}
 	a.bump()
 	return st.held.Load()
 }
@@ -183,13 +219,14 @@ func (a *app) handleCraftOver(w http.ResponseWriter, r *http.Request) any {
 	_, size, opacity, _ := a.set.OverlayLook()
 	a.mu.Unlock()
 	st := &a.tools.craft
+	keys := st.held.Load()
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	st.shown = true
 	if rows > 0 {
 		st.rows, st.row = rows, min(st.row, rows-1)
 	}
-	return map[string]any{"n": a.changes.Load(), "row": st.row, "size": size, "opacity": opacity}
+	return map[string]any{"n": a.changes.Load(), "row": st.row, "keys": keys, "size": size, "opacity": opacity}
 }
 
 // handleCraftTrade opens the official trade site from the window, as Enter does in the game.

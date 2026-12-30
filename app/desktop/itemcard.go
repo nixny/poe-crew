@@ -1,17 +1,21 @@
 package main
 
-// The card of a copied item (nixny, 30.12.: "strg c als only shortcut", one card "nähe mouse", "mit pfeiltasten auswählen ob
-// craftingseite oder handelsseite"): what it is worth, what it rolled and what is free on it, and below that the two ways
-// on, one under the other. ↑ ↓ choose one, Enter opens it, Esc closes the card. While the player crafts that item, Crafting is chosen already
+// The card of a copied item (nixny, 30.12.: "strg c als only shortcut", "mit pfeiltasten auswählen ob craftingseite oder
+// handelsseite"): what it is worth, what it rolled and what is free on it, and below that the two ways on, one under the
+// other. ↑ ↓ choose one, Enter opens it, Esc closes the card. While the player crafts that item, Crafting is chosen already
 // and the next click stands there; Enter opens the full plan over the game (craftmenu.go).
 //
-// These four keys are Crew's only as long as the card is there, and it is there only while the game is in front. Only a new
-// copy or a key of the player's brings a card: one that is gone never comes back by itself. Enter opens the game's chat as
-// well: a card that found it pressed since the copy names no keys and has none, one that has just appeared leaves them to the
-// game for a moment (itemGrace), and a chat opened while it is there takes them back (lookEnter).
+// A card that is only read goes by itself. The one of the item that is crafted stays until Esc or until something else is
+// copied (nixny, 30.12.: "das overlay wird nicht auto geschlossen vom crafting oder? das wäre dumm"): over another program
+// it is hidden, and it is back with the game. ↑ ↓ and Enter are Crew's only for a moment after a copy or a key (cardLook), and
+// a click into the game or the chat takes them back at once: only copying again, or a key of the player's, brings them back.
+// Esc is the card's as long as such a card can be seen. Enter opens the game's chat as well: a card that found it pressed
+// since the copy names no keys and has none, one that has just appeared leaves them to the game for a moment (itemGrace),
+// and a chat opened while it is there takes them back (lookEnter).
 //
-// The card has a window of its own, a narrow column that goes beside the mouse for every new card (webwin_windows.go,
-// mac_darwin.go): the crew's cards stay in their corner, and nothing ever covers the whole game.
+// The card has a window of its own at the overlay's place (nixny, 30.12.: "nicht beim mauszeiger, sondern immer da hin wo auch
+// das overlay ansonsten ist"). It is wide enough for the card beside the overlay's column too (web/card.js): there it stands while
+// a menu is open. The crew's cards make room for it (cardHigh).
 
 import (
 	"log"
@@ -20,6 +24,7 @@ import (
 	"runtime"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"poecrew/app/core"
@@ -28,8 +33,7 @@ import (
 
 const (
 	cardKind  = "card"                 // the window's kind ("-webwin card")
-	cardLook  = 12 * time.Second       // how long the card stays after the last key
-	cardCraft = 45 * time.Second       // and at the item that is crafted: its next click is done meanwhile
+	cardLook  = 12 * time.Second       // how long the card stays after the last key; the one of the item that is crafted has its keys so long
 	cardNote  = 6 * time.Second        // and where there is nothing to choose: it is only read
 	cardLate  = 5 * time.Second        // an answer that took longer names no keys: the player is on to something else, maybe the chat
 	cardPoll  = 20 * time.Second       // how long the page's question waits for something new
@@ -49,7 +53,7 @@ const (
 
 // itemCard is the card on the screen; itemState.mu guards it.
 type itemCard struct {
-	n      int64 // which one: the page puts every new one beside the mouse
+	n      int64 // which one
 	x      *itemAnswer
 	f      *craft.Found // nil: nothing the crafting helper knows
 	why    string       // and that is worth a word: its tiers are missing ("short"), or it is not identified ("unknown")
@@ -62,16 +66,20 @@ type itemCard struct {
 	asked  time.Time    // copied, or the key pressed; also the last press that was Crew's own (mine)
 	due    bool         // on its way to its page
 	from   time.Time    // since when it can have the keys
-	until  time.Time    // how long it is there, or while it is due how long it is waited for
+	until  time.Time    // how long it is there, or while it is due how long it is waited for; one that stays has its keys so long
+	off    bool         // one that stays is hidden: the game is not in front, or the overlay is off
 }
 
-func (c *itemCard) there(now time.Time) bool { return !c.due && now.Before(c.until) }
+// stays: it does not go by itself. The example does: it has the keys everywhere.
+func (c *itemCard) stays() bool { return c.crafts && !c.try && len(c.picks) > 0 }
+
+func (c *itemCard) there(now time.Time) bool {
+	return !c.due && !c.off && !c.until.IsZero() && (c.stays() || now.Before(c.until))
+}
 
 func (c *itemCard) hold(now time.Time) {
 	if c.until = now.Add(cardLook); len(c.picks) == 0 {
 		c.until = now.Add(cardNote)
-	} else if c.crafts && !c.try { // the example has the keys everywhere: not longer than it must
-		c.until = now.Add(cardCraft)
 	}
 }
 
@@ -93,9 +101,9 @@ func (a *app) itemAsk(text string, n int64, asked time.Time, pick string, again 
 	c.mu.Unlock()
 	if plan {
 		if crafts { // the plan lies over the game and goes on with it
+			a.planMine(asked)
 			return
 		}
-		a.planShut()
 	}
 	card := itemCard{n: n, asked: asked, crafts: crafts, due: true}
 	if err == nil {
@@ -114,14 +122,7 @@ func (a *app) itemAsk(text string, n int64, asked time.Time, pick string, again 
 
 // cardPut puts a card on its way to its page, unless seq has gone on.
 func (a *app) cardPut(card itemCard, n int64) {
-	st := &a.tools.item
-	st.mu.Lock()
-	defer a.bump()
-	defer st.mu.Unlock()
-	if st.seq.Load() != n {
-		return
-	}
-	now := time.Now()
+	st, now := &a.tools.item, time.Now()
 	if card.x.tradeable() {
 		card.picks = append(card.picks, pickTrade)
 	}
@@ -134,12 +135,28 @@ func (a *app) cardPut(card itemCard, n int64) {
 	} else if len(card.picks) > 0 {
 		card.pick = card.picks[0]
 	}
+	st.mu.Lock()
+	if st.seq.Load() != n {
+		st.mu.Unlock()
+		return
+	}
 	card.quiet = card.quiet || len(card.picks) == 0 || now.Sub(card.asked) >= cardLate
 	if st.twice.After(card.asked) {
 		card.asked = st.twice
 	}
 	card.until = now.Add(cardLate) // nobody asked for it by then: there is no page
+	if st.card.stays() && !st.card.due {
+		st.under = st.card
+	}
+	if len(card.picks) > 0 {
+		st.under = itemCard{}
+	}
 	st.card = card
+	st.mu.Unlock()
+	if len(card.picks) > 0 { // the price of an orb is only looked up: the plan stays, and so does the card (itemState.under)
+		a.planShut()
+	}
+	a.bump()
 }
 
 // tradeable: worth a look at the trade site. What the exchange trades is bought there, in the game.
@@ -161,24 +178,36 @@ func (x *itemAnswer) trade() string {
 // Esc closes the card and nothing else (nixny, 30.12.).
 
 // itemKeys takes the keys for the card or gives them back, as things are now, and takes the card away once its time is
-// over or the game is no longer in front.
+// over or the game is no longer in front; one that stays is only hidden.
 func (a *app) itemKeys(now time.Time) {
 	st, c := &a.tools.item, &a.tools.craft
 	if st.named.Load() && !st.held.Load() { // the last look for Enter comes right before the keys are taken
 		a.lookEnter()
 	}
 	a.mu.Lock()
-	free := a.set.Overlay && !a.set.OverlayHidden && !a.menu.Open
-	choosing := a.keysFree // a new key is being chosen in the app: it has to get them all
+	free, menu := a.set.Overlay && !a.set.OverlayHidden, a.menu.Open && !a.menu.Rest // a menu has the keys, and the card stands beside it
+	choosing := a.keysFree                                                           // a new key is being chosen in the app: it has to get them all
 	a.mu.Unlock()
 	st.mu.Lock()
-	card, gone, wait := &st.card, false, false
+	card, gone, wait, back := &st.card, false, false, false
 	if c.front.Load() {
 		card.try = false // from here on as in the game
 	}
 	free = free && (c.front.Load() || card.try)
-	if !card.until.IsZero() && (!now.Before(card.until) || !card.due && !free) {
-		*card, gone = itemCard{}, true
+	switch {
+	case card.until.IsZero():
+	case card.due || !card.stays():
+		if !now.Before(card.until) || !card.due && !free {
+			back = !card.chat && free // read to its end: a menu that rests beside it goes on
+			*card, gone = st.under, true
+			card.chat, st.under = true, itemCard{}
+		}
+	case card.off == free: // hidden or shown again; the keys do not come back by themselves, for the chat may be open
+		card.off, gone = !free, true
+		card.chat = card.chat || card.off
+	}
+	if menu && card.there(now) {
+		card.chat = true
 	}
 	if card.there(now) && !st.held.Load() && !card.try && !card.chat && st.enterAt.Load() >= card.asked.Add(-enterLead).UnixNano() {
 		if card.chat = now.UnixNano()-st.enterAt.Load() >= int64(enterVague); !card.chat {
@@ -188,11 +217,16 @@ func (a *app) itemKeys(now time.Time) {
 	if card.there(now) && !card.try && st.clickAt.Load() > card.asked.UnixNano() {
 		card.chat = true // the player is at the game again: copying once more brings the keys back
 	}
-	named := card.there(now) && !card.quiet && !card.chat && !choosing
+	named := card.there(now) && !card.quiet && !card.chat && !choosing && now.Before(card.until)
+	esc := named || card.there(now) && card.stays() && !menu && !choosing
 	on := named && !wait && !now.Before(card.from)
 	news, changed, two := st.named.Swap(named) != named, st.held.Swap(on) != on, len(card.picks) > 1
 	changed = st.choice.Swap(two) != two || changed
+	changed = st.esc.Swap(esc) != esc || changed
 	st.mu.Unlock()
+	if back {
+		a.menuRest(false)
+	}
 	if gone || news {
 		a.bump()
 	}
@@ -207,7 +241,7 @@ func (a *app) itemDone() {
 	st.mu.Lock()
 	st.seq.Add(1)
 	was := !st.card.until.IsZero()
-	st.card = itemCard{}
+	st.card, st.under = itemCard{}, itemCard{}
 	st.mu.Unlock()
 	a.itemKeys(time.Now())
 	if was {
@@ -219,6 +253,7 @@ func (a *app) itemDone() {
 func (a *app) cardShut() {
 	a.tools.item.shut.Add(1)
 	a.itemDone()
+	a.menuRest(false)
 }
 
 // itemShown: the card is there.
@@ -283,26 +318,60 @@ func (a *app) cardMenuKey(key string) bool {
 // cardOpen opens what is chosen: the trade site, the plan over the game, or the window to say first what is wanted.
 func (a *app) cardOpen(card itemCard) {
 	if front, known := core.GameFocused(); known && !front && !card.try { // the player has left the game a moment ago
-		a.itemDone()
+		a.craftFrontNow(false, true)
 		return
 	}
 	if card.pick == "" { // the next card has taken the place a moment ago, and it has nothing to open
 		return
 	}
 	if card.pick == pickTrade {
-		a.cardShut()
+		if a.cardLeave(); !card.stays() {
+			a.cardShut()
+		}
 		go openBrowser(card.x.trade())
 		return
 	}
 	if !card.crafts {
-		a.craftPressed(card.f, card.x.text)
+		a.cardPick(pickCraft)
 	}
-	a.cardShut()
-	if len(craftGoals(a.planNow(card.f.Base), card.f.Base)) == 0 {
+	if len(craftGoals(a.planNow(card.f.Base), card.f.Base)) == 0 { // chosen in the window; the card has the next click when the game is back
+		if a.cardLeave(); card.try {
+			a.cardShut()
+		}
+		a.craftGoOn()
 		go a.openTool("craft")
 		return
 	}
+	a.tools.item.shut.Add(1)
+	a.itemDone() // the plan takes its place
 	a.planShow(card.try)
+}
+
+// cardLeave: something else comes to the front, and with it the keys go.
+func (a *app) cardLeave() {
+	st := &a.tools.item
+	st.mu.Lock()
+	st.card.chat = true
+	st.mu.Unlock()
+}
+
+// cardBack gives a card that stays its keys again; false: there is none of this text.
+func (a *app) cardBack(text string, now time.Time) bool {
+	st := &a.tools.item
+	st.mu.Lock()
+	card := &st.card
+	ok := card.there(now) && card.stays() && card.x.text == text
+	if ok {
+		card.n = st.seq.Load() // it answers this copy
+		card.mine(now)
+		card.hold(now)
+	}
+	st.mu.Unlock()
+	if ok {
+		a.itemKeys(time.Now())
+		a.bump()
+	}
+	return ok
 }
 
 // cardKey is one of the two keys a player may set for the card (hotkeys.go; they have none by default): it shows the card for
@@ -313,7 +382,7 @@ func (a *app) cardKey(pick string) {
 		return
 	}
 	defer st.busy.Store(false)
-	a.menuOver()                           // only one of them is open
+	a.menuMakesRoom()
 	if a.planShut() && pick == pickCraft { // asked for its card the plan makes way for it
 		return
 	}
@@ -325,6 +394,7 @@ func (a *app) cardKey(pick string) {
 	if card.there(now) && again && card.n == st.seq.Load() && !card.try { // the one of this copy, not of the one before
 		if pick == pickCraft && card.pick != pickCraft && slices.Contains(card.picks, pickCraft) {
 			a.cardPick(pickCraft)
+		} else if !st.named.Load() && a.cardBack(card.x.text, now) { // it has given its keys back
 		} else {
 			a.cardShut()
 		}
@@ -371,12 +441,12 @@ func (a *app) cardView(now time.Time) map[string]any {
 	st.mu.Unlock()
 	a.itemKeys(now)
 	st.mu.Lock()
-	card, named := st.card, st.named.Load()
+	card, named, esc := st.card, st.named.Load(), st.esc.Load()
 	st.mu.Unlock()
 	if !card.there(now) {
 		return nil
 	}
-	out := map[string]any{"n": card.n, "price": card.x.in(a.itemLang()), "picks": card.picks, "pick": card.pick, "keys": named, "why": card.why}
+	out := map[string]any{"n": card.n, "price": card.x.in(a.itemLang()), "picks": card.picks, "pick": card.pick, "keys": named, "esc": esc, "why": card.why}
 	switch {
 	case card.crafts:
 		out["craft"] = a.craftView(false)
@@ -394,6 +464,9 @@ func (a *app) handleItemCard(w http.ResponseWriter, r *http.Request) any {
 	st := &a.tools.item
 	st.pages.Add(1)
 	defer st.pages.Add(-1)
+	if high, _ := strconv.ParseInt(r.URL.Query().Get("high"), 10, 64); st.high.Swap(high) != high {
+		a.bump() // the crew's cards move
+	}
 	if seen, err := strconv.ParseInt(r.URL.Query().Get("wait"), 10, 64); err == nil {
 		for t0 := time.Now(); int64(a.changes.Load()) == seen && r.Context().Err() == nil && time.Since(t0) < cardPoll; {
 			if a.tools.craft.front.Load() || a.itemShown(time.Now()) {
@@ -411,12 +484,32 @@ func (a *app) handleItemCard(w http.ResponseWriter, r *http.Request) any {
 	card := a.cardView(time.Now())
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	_, size, opacity, volume := a.set.OverlayLook()
-	return map[string]any{"seen": seen, "card": card, "shut": st.shut.Load(), "lang": a.set.Lang, "size": size, "opacity": opacity, "volume": volume,
+	corner, size, opacity, volume := a.set.OverlayLook()
+	return map[string]any{"seen": seen, "card": card, "shut": st.shut.Load(), "lang": a.set.Lang, "corner": corner, "size": size, "opacity": opacity, "volume": volume, "menu": a.menu.Open,
 		"ui_sound": !a.set.UISoundOff && !a.set.OverlayMuted, "ui_volume": a.set.ClickVolume()}
 }
 
+// cardHigh is how much of the overlay's column the card takes, in the page's pixels: the crew's cards stand beside that.
+func (a *app) cardHigh() int64 {
+	if !a.itemShown(time.Now()) {
+		return 0
+	}
+	return a.tools.item.high.Load()
+}
+
 // ── The window ──
+
+// cardLeast: below this size (percent) the card's column is no narrower, for the card has to be read.
+const cardLeast = 72
+
+// cardColumns is how many of the overlay's columns the card's window is wide, from that corner: its own place and the one beside
+// it, where it stands while a menu is open. In the middle that is on the right, and the window has to stay in the middle.
+func cardColumns(corner string) int {
+	if strings.HasSuffix(corner, "c") {
+		return 3
+	}
+	return 2
+}
 
 // cardWindow starts the card's window if there is none. It stays while the overlay's does: starting one takes a second.
 func (a *app) cardWindow() {
@@ -460,9 +553,32 @@ func (a *app) cardEnded(cmd *exec.Cmd, began time.Time, err error) {
 			t.cardFell = time.Now()
 		}
 	}
-	none := t.wins[cardKind] == nil
+	none := t.wins[cardKind] == nil && !t.cardAnew
 	t.winMu.Unlock()
 	if none && a.itemShown(time.Now()) { // one that is still on its way waits for the next window
+		a.itemDone()
+	}
+}
+
+// overlayAnew makes the overlay's window again for another side, size or way of drawing, and the card's as well. A card that
+// is there comes back in the new one.
+func (a *app) overlayAnew() {
+	a.stopOverlay()
+	t := &a.tools
+	t.winMu.Lock()
+	runs := t.wins[cardKind] != nil
+	t.cardAnew = runs
+	t.winMu.Unlock()
+	if !runs {
+		return
+	}
+	a.windowStop(cardKind)
+	a.cardWindow()
+	t.winMu.Lock()
+	t.cardAnew = false
+	none := t.wins[cardKind] == nil
+	t.winMu.Unlock()
+	if none && a.itemShown(time.Now()) { // it did not start: nobody sees the card
 		a.itemDone()
 	}
 }
@@ -511,37 +627,10 @@ func (a *app) windowStop(kind string) {
 	}
 }
 
-// cardsClose takes card and plan away, for one of the two menus.
+// cardsClose takes card and plan away: the overlay goes.
 func (a *app) cardsClose() {
 	a.itemDone()
 	a.planShut()
-}
-
-// cardAside is how far beside the mouse the card's column begins, in percent of the whole screen's height, for that is what the game fills: half the width of the
-// game's own box about the item. Estimated, not yet measured in the game (Design, 30.12.).
-const cardAside = 21
-
-// cardPlace is where the card's column of width w goes, on a screen from left to right and top to bottom with the mouse at
-// mx, my, all in the same unit; high: the height of the whole screen, with the bars that are left out of top to bottom. Beside the game's own box about the item. That one hangs over the mouse and never past an
-// edge. The card goes to the side with more room. y: how far down the mouse is, 0 to 1.
-func cardPlace(mx, my, left, top, right, bottom, high, w int) (x int, y float64) {
-	half := high * cardAside / 100
-	mid := max(min(mx, right-half), left+half)
-	if x = mid + half; mx-left > right-mx {
-		x = mid - half - w
-	}
-	return max(min(x, right-w), left), min(max(float64(my-top)/float64(max(bottom-top, 1)), 0), 1)
-}
-
-// cardWidth reads the page's word to its window, "place 380": put yourself beside the mouse, that wide (web/card.js). 0: it
-// is something else.
-func cardWidth(word string) int {
-	var w int
-	if len(word) < 7 || word[:6] != "place " {
-		return 0
-	}
-	w, _ = strconv.Atoi(word[6:])
-	return min(max(w, 0), 1200)
 }
 
 // hasWebView: without one there is no card to see.

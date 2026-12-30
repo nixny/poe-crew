@@ -1,4 +1,4 @@
-// The card of a copied item, beside the mouse in the game (itemcard.go): what it is worth, what it rolled and what is free on
+// The card of a copied item, at the overlay's place in the game (itemcard.go): what it is worth, what it rolled and what is free on
 // it, and below that the two ways on. The page draws what the app says; the keys are the app's.
 'use strict';
 
@@ -62,7 +62,8 @@ function itemCard(c, old) {
     });
     out.push(ways);
   }
-  const again = c.pick && c.craft && !done && !c.craft.err && t('card.again', { key: t('item.copy_key') }), esc = c.keys;
+  // While the game has the arrows and Enter it says how they come back; the next click ends with copying anyway.
+  const again = c.esc && !c.keys ? t('card.back', { key: t('item.copy_key') }) : c.pick && c.craft && !done && !c.craft.err && t('card.again', { key: t('item.copy_key') }), esc = c.esc;
   if (again || esc) out.push(el('div', 'crkf', again && el('span', '', again), esc && el('kbd', '', 'Esc'), esc && t('card.k_close')));
   return out;
 }
@@ -89,7 +90,7 @@ function cardMods(it, goals) {
     const lines = it.lines.filter((l) => !!l.suffix === !!i), miss = goals.filter((g) => !it.stuck && g.have === undefined && !!g.suffix === !!i), places = el('span', 'crpkt');
     if (!lines.length && !miss.length && !free) continue;
     for (let k = 0; k < slots[i]; k++) places.append(el('i', k < slots[i] - free ? 'an' : ''));
-    const box = el('div', 'crkg', el('div', 'crkk', el('span', '', t(i ? 'card.suffixes' : 'card.prefixes')), places, !it.stuck && el('small', '', free ? t('card.free', { n: free }) : t('card.full'))));
+    const box = el('div', 'crkg', el('div', 'crkk', el('span', '', t(i ? 'card.suffixes' : 'card.prefixes')), places, !it.stuck && el('small', '', free ? t(it.rarity < 2 ? 'card.free_rare' : 'card.free', { n: free }) : t('card.full'))));
     for (const l of lines) {
       const rank = l.hidden ? '' : [l.fractured && t('card.fixed'), l.tier > 0 && t('craft.tier_best', { n: l.tier })].filter(Boolean).join(' · ');
       box.append(el('div', l.goal ? 'da' : l.bad ? 'stoert' : '', l.goal ? icon('check') : l.bad ? icon('warn') : el('i', 'crp'), el('span', '', nice(l.text)), rank && el('small', '', rank)));
@@ -144,7 +145,8 @@ function cardCraft(c, old) {
 // ── The page ──
 
 const W = 386, GAP = 16; // as wide as the overlay's menus, and that far from the screen's edges
-const P = { n: 0, y: 0.3, top: null, was: '', seen: '', known: false };
+const ROOM = 260; // what the crew's cards need of the column: a card that leaves less stands beside it
+const P = { n: 0, was: '', seen: '', known: false, high: 0, aside: false };
 
 function draw(d) {
   const c = d.card, box = document.getElementById('karte');
@@ -153,80 +155,61 @@ function draw(d) {
   if (!c) {
     if (box) box.remove();
     P.was = '';
+    P.high = 0;
+    P.aside = false;
     return;
   }
   // While the next way is worked out the card keeps its form: the click from before, paler.
   const old = c.craft && c.craft.wait && P.ways && P.ways.item.base === c.craft.item.base ? P.ways : null;
-  const now = JSON.stringify([c, d.size, d.opacity, langNow]);
+  const now = JSON.stringify([c, d.size, d.opacity, d.corner, d.menu, langNow]);
   if (now === P.was) return;
   P.was = now;
   const next = el('section', '', ...itemCard(c, old));
   next.id = 'karte';
   next.style.opacity = String((d.opacity || 100) / 100);
   if (box) box.replaceWith(next); else document.body.append(next);
-  if (c.n !== P.n) { // a new card: its window goes beside the mouse first
-    // Below 100 % only narrower, down to 280 px: it is there to be read. What it is made for stays until the next one, for its
-    // window was made that wide.
-    const size = d.size || 100;
-    P.n = c.n;
-    P.top = null;
-    P.zoom = Math.max(100, size) / 100;
-    P.w = Math.round(Math.max(280, W * Math.min(100, size) / 100));
-    clearTimeout(P.late);
-    P.late = setTimeout(() => cardAt(P.y), 250); // no window that can move (a browser)
-    const word = 'place ' + Math.ceil(P.w * P.zoom + 2 * GAP), host = window.chrome && window.chrome.webview, mac = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.crew;
-    if (host) host.postMessage(word); else if (mac) mac.postMessage(word);
-  }
-  next.style.width = P.w + 'px';
-  if (P.top === null) next.style.visibility = 'hidden'; // its window is still on the way
-  else place(next);
+  P.d = d;
+  place(next);
 }
 
-// cardAt is the window's answer: it stands beside the mouse, which is that far down on the screen (0 to 1).
-function cardAt(y) {
-  clearTimeout(P.late);
-  P.y = y;
-  const box = document.getElementById('karte');
-  if (!box) return;
-  P.top = 'new';
-  P.at = Date.now();
-  place(box);
-}
-
-// place keeps the card where it is when it grows, as long as it fits; a screen that is too low makes it smaller.
+// place puts the card where the overlay is (nixny, 30.12.): at its corner, or in the column beside that while a menu is open
+// there, and where it is so high that the crew's cards would have no room; then it stays there until it goes. Below 100 % it
+// is only narrower, down to 280 px, for it is there to be read; a screen that is too low makes it smaller.
 function place(box) {
-  const h = window.innerHeight;
-  box.style.zoom = String(P.zoom);
-  const high = box.offsetHeight * P.zoom, z = Math.min(1, (h - 2 * GAP) / Math.max(high, 1));
-  if (z < 1) box.style.zoom = String(P.zoom * z);
-  if (P.top === 'new') P.top = P.y * h - high * z / 2;
-  const top = Math.max(GAP, Math.min(P.top, h - GAP - high * z));
-  box.style.top = top / (P.zoom * z) + 'px';
-  box.style.left = GAP / (P.zoom * z) + 'px';
-  box.style.visibility = '';
+  const { size = 100, corner = 'tr', menu } = P.d, h = window.innerHeight, zoom = Math.max(100, size) / 100;
+  const w = Math.round(Math.max(280, W * Math.min(100, size) / 100)), column = 420 * Math.max(72, size) / 100 + 16; // itemcard.go cardLeast
+  box.style.width = w + 'px';
+  box.style.zoom = String(zoom);
+  const z = zoom * Math.min(1, (h - 2 * GAP) / Math.max(box.offsetHeight * zoom, 1));
+  box.style.zoom = String(z);
+  const high = box.offsetHeight * z;
+  P.aside = P.aside || high > h - 2 * GAP - ROOM * size / 100;
+  const aside = P.aside || !!menu, side = corner[1];
+  const edge = side === 'c' ? (window.innerWidth - w * z) / 2 : GAP, x = Math.min(edge + (aside ? column : 0), window.innerWidth - w * z - GAP);
+  box.style[side === 'r' ? 'right' : 'left'] = x / z + 'px';
+  box.style[corner[0] === 'b' ? 'bottom' : 'top'] = GAP / z + 'px';
+  P.high = aside ? 0 : Math.ceil(high) + 8;
 }
-// On a screen of another height the page hears of its new size after the answer.
-window.addEventListener('resize', () => {
+window.addEventListener('resize', () => { // the window comes to its size
   const box = document.getElementById('karte');
-  if (!box || P.top === null) return;
-  if (Date.now() - P.at < 1000) P.top = 'new';
-  place(box);
+  if (box) place(box);
 });
 
 // cardSound: heard like the overlay's menus: it opens, another way on is chosen, all goals are on, a key closes it (shut goes up).
-// By itself it goes without a sound.
+// By itself it goes without a sound, and so it comes back with the game.
 function cardSound(d) {
   const c = d.card, k = window.crewKlick, was = P.card, done = !!(c && c.craft && c.craft.done);
   if (k) k.set({ sound: !!d.ui_sound, haptic: false, volume: (d.volume || 80) / 100, own: (d.ui_volume || 70) / 100 });
-  const kind = c && (!was || c.n !== was.n) ? (done && !P.done ? 'ok' : 'main') : c && c.pick !== was.pick ? 'step' : !c && was && d.shut !== P.shut ? 'back' : '';
+  const kind = c && c.n !== P.n ? (done && !P.done ? 'ok' : 'main') : c && was && c.pick !== was.pick ? 'step' : !c && was && d.shut !== P.shut ? 'back' : '';
   P.card = c;
+  if (c) P.n = c.n;
   P.done = done;
   P.shut = d.shut;
   if (k && kind) k.play(kind);
 }
 
 async function poll() {
-  const r = await fetch('/api/item/card' + (P.known ? '?wait=' + P.seen : ''), { headers: { 'X-PoeCrew-UI': SECRET } });
+  const r = await fetch('/api/item/card' + '?high=' + P.high + (P.known ? '&wait=' + P.seen : ''), { headers: { 'X-PoeCrew-UI': SECRET } });
   const d = await r.json();
   if (d.seen === undefined) throw new Error('not now');
   if ((d.lang || 'en') !== langNow) await loadLang(d.lang || 'en');
