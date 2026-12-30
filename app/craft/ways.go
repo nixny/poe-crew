@@ -28,6 +28,16 @@ type Way struct {
 	Costs []float64  // of many tries, the lowest first
 	done  []float64  // of those that ended with what was wanted
 	Uses  []Use      // what is used up on average, the most expensive first
+	Path  []Stage    // how it goes from here when it works, Next first
+}
+
+// Stage is one step of the way as it goes when each step works, for somebody who wants to see the whole of it.
+type Stage struct {
+	*Step
+	Hit  float64 // the chance that it works: that it brings one of Gets or, where it brings none, gets on at all
+	Gets []int   // the goals it can bring
+	Wins int     // and how many of them at once
+	Else *Step   // what to do if it does not; the same step: again. nil: it always works, or nothing is left then
 }
 
 // Use is how often a step is needed on average.
@@ -152,12 +162,12 @@ func (q *Ask) Ways() ([]*Way, error) {
 			return nil, ErrNoWay
 		}
 	}
-	best := p.way("best", pick)
+	best := p.way("best", pick, q.Click)
 	out := []*Way{best}
 	if on, stays := p.goOn(value, pick, q.Click); on != nil {
 		// Nobody puts an item with something good on it away to save a twentieth, which is less than what the chances are
 		// known to. Otherwise going on is only worth a word if another item is not next all the same.
-		if w := p.way("on", on); (p.has > 0 || stays) && w.Mean[Middle] <= 1.05*best.Mean[Middle] {
+		if w := p.way("on", on, q.Click); (p.has > 0 || stays) && w.Mean[Middle] <= 1.05*best.Mean[Middle] {
 			w.Kind = "best"
 			out[0], best = w, w
 		} else if stays {
@@ -170,20 +180,20 @@ func (q *Ask) Ways() ([]*Way, error) {
 	all.Go(func() {
 		_, pick := p.solve(q.Click/10, never, nil, pick)
 		if mean, _ := p.mean(pick); mean < 0.85*best.Mean[Middle] {
-			cheap = p.way("cheap", pick)
+			cheap = p.way("cheap", pick, q.Click/10)
 		}
 	})
 	all.Go(func() {
 		_, pick := p.solve(q.Click*10, never, nil, pick)
 		if mean, steps := p.mean(pick); steps < 0.7*best.Steps && mean < 5*best.Mean[Middle] {
-			fast = p.way("fast", pick)
+			fast = p.way("fast", pick, q.Click*10)
 		}
 	})
 	if p.has > 0 {
 		all.Go(func() { // it may end without the goals, so it does not pay any price for the last bit of luck
 			_, pick := p.solve(q.Click, 3*best.Mean[Middle], p.keeps, nil)
 			if pick[0] != giveUp {
-				safe = p.way("safe", pick)
+				safe = p.way("safe", pick, q.Click)
 			}
 		})
 	}
@@ -349,7 +359,7 @@ func (p *plan) mean(pick []int) (cost, steps float64) {
 
 // way is what is to be said about a policy. It was chosen with the middle chances and is the same with the others: the
 // player follows one way, whatever the chances really are.
-func (p *plan) way(kind string, pick []int) *Way {
+func (p *plan) way(kind string, pick []int, each float64) *Way {
 	w := &Way{Kind: kind}
 	for g := range p.other {
 		f, only := p.follow(pick, func(i int, o *option) []outcome {
@@ -379,6 +389,7 @@ func (p *plan) way(kind string, pick []int) *Way {
 	if pick[0] == giveUp {
 		return w
 	}
+	w.Path = p.path(pick, each)
 	o := &p.opts[0][pick[0]]
 	w.Next = o.step
 	for g := range p.other {
@@ -393,6 +404,79 @@ func (p *plan) way(kind string, pick []int) *Way {
 		}
 	}
 	return w
+}
+
+// path follows a policy to the goals. What a step can make falls into what brings a goal and what only gets on (it makes
+// room, or the item magic); it goes with the one of the two that saves more of what is still to be paid, weighed with the
+// chances, and there with what is most likely, not with the luckiest. What is to be paid goes down with every step, so the
+// path never comes back to a situation. each is what a click counts, as when the policy was chosen.
+func (p *plan) path(pick []int, each float64) (out []Stage) {
+	const stop = 1e9
+	value := make([]float64, len(p.opts))
+	for i := range value {
+		if !p.done[i] && pick[i] == giveUp {
+			value[i] = stop
+		}
+	}
+	p.evaluate(value, pick, stop, func(s *Step) float64 { return s.Price + max(each, 0.001) })
+	for i := 0; !p.done[i] && pick[i] != giveUp; {
+		o := &p.opts[i][pick[i]]
+		wins := func(to int) bool { return p.closer(i, to) && !p.lost(i, to) }
+		on := func(to int) bool { // where the next step is another item, this one got nowhere
+			return value[to] < value[i] && (p.done[to] || pick[to] != giveUp && p.opts[to][pick[to]].step.Do != "new")
+		}
+		saves, best, to := [2]float64{}, [2]float64{}, [2]int{giveUp, giveUp}
+		for _, x := range o.out {
+			k := 0
+			if wins(x.to) {
+				k = 1
+			}
+			if d := x.p * (value[i] - value[x.to]); on(x.to) {
+				if saves[k] += d; x.p > best[k] {
+					best[k], to[k] = x.p, x.to
+				}
+			}
+		}
+		brings := saves[1] >= saves[0]
+		next := to[0]
+		if brings {
+			next = to[1]
+		}
+		if next == giveUp {
+			break
+		}
+		s := Stage{Step: o.step}
+		other, mass := map[*Step]float64{}, 0.0
+		for _, x := range o.out {
+			if wins(x.to) || !brings && on(x.to) {
+				s.Hit += x.p
+				for g := range p.goals {
+					if brings && !has(p.at[i].goal[g]) && has(p.at[x.to].goal[g]) && !slices.Contains(s.Gets, g) {
+						s.Gets = append(s.Gets, g)
+					}
+				}
+				continue
+			}
+			if p.done[x.to] || pick[x.to] == giveUp {
+				continue
+			}
+			then := p.opts[x.to][pick[x.to]].step
+			if other[then] += x.p; other[then] > mass {
+				s.Else, mass = then, other[then]
+			}
+		}
+		if brings {
+			for g := range p.goals {
+				if !has(p.at[i].goal[g]) && has(p.at[next].goal[g]) {
+					s.Wins++
+				}
+			}
+		}
+		slices.Sort(s.Gets)
+		out = append(out, s)
+		i = next
+	}
+	return out
 }
 
 // closer says whether one more goal is there.

@@ -128,6 +128,41 @@ func TestWaysLook(t *testing.T) {
 	show(t, ask(t, "Gemini Bow", 82, Normal, nil, "LocalIncreasedPhysicalDamagePercent7", "LocalAddedPhysicalDamage8", "LocalIncreasedAttackSpeed3"))
 }
 
+// The whole way, for somebody who wants to see it: it begins with the next click, comes to an end, and every step in it
+// can work.
+func TestPath(t *testing.T) {
+	t.Parallel()
+	for _, q := range []*Ask{
+		ask(t, "Sekhema Sandals", 82, Rare, []Have{{Mod: mod(t, "MovementVelocity5")}, {Mod: mod(t, "IncreasedLife6")}, {Mod: mod(t, "FireResist7")}}, "MovementVelocity5", "IncreasedLife6", "FireResist7", "ColdResist5", "LightningResist5"),
+		ask(t, "Gemini Bow", 82, Normal, nil, "LocalIncreasedPhysicalDamagePercent7", "LocalAddedPhysicalDamage8", "LocalIncreasedAttackSpeed3"),
+		ask(t, "Heavy Belt", 80, Rare, []Have{{Mod: mod(t, "IncreasedLife8")}, {Mod: mod(t, "FireResist6")}, {Mod: mod(t, "Strength2")}}, "IncreasedLife8", "FireResist5", "ColdResist5", "LightningResist5"),
+	} {
+		for _, w := range show(t, q) {
+			if len(w.Path) == 0 || len(w.Path) > 12 || w.Path[0].Step != w.Next {
+				t.Fatalf("%s %s: %d steps", q.Item.Base.En, w.Kind, len(w.Path))
+			}
+			got := 0
+			for _, h := range q.Goals {
+				if slices.ContainsFunc(q.Item.Mods, func(m Have) bool { return h.Reached(m.Mod) }) {
+					got++
+				}
+			}
+			for i, s := range w.Path {
+				if s.Do == "new" {
+					got = 0
+				}
+				got += s.Wins
+				if s.Hit <= 0 || s.Hit > 1+1e-9 || s.Wins > len(s.Gets) || (s.Wins > 0) != (len(s.Gets) > 0) || s.Hit < 0.99 && s.Else == nil && w.Works > 0.99 {
+					t.Errorf("%s %s, step %d: %+v", q.Item.Base.En, w.Kind, i+1, s)
+				}
+			}
+			if w.Works > 0.99 && got < len(q.Goals) {
+				t.Errorf("%s %s ends with %d of %d", q.Item.Base.En, w.Kind, got, len(q.Goals))
+			}
+		}
+	}
+}
+
 func near(t *testing.T, what string, got, want, by float64) {
 	t.Helper()
 	if math.Abs(got-want) > by*max(1, math.Abs(want)) {

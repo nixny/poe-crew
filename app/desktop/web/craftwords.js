@@ -29,7 +29,7 @@ const craftLeast = (s) => s.replace(/\((-?[\d.]+)-(-?[\d.]+)\)/g, '$1').replace(
 const craftTier = (n, s) => { const r = [...s.matchAll(/\((-?[\d.]+)-(-?[\d.]+)\)/g)].map((m) => m[1] + '–' + m[2]).join(' / ') || (/[\d.]+%?/.exec(s) || [''])[0]; return t(n > 1 ? 'craft.tier_or' : 'craft.tier_best', { n }) + (r ? ': ' + r : ''); };
 // A click that only prepares: hardly ever a hit by itself, and yet the way is short.
 const craftPrepares = (w) => w.hit[1] < 0.2 && w.steps * w.hit[1] < 0.5 && w.works > 0.5;
-const craftStepName = (s) => (s.do === 'new' ? t('craft.new', { name: s.names[0] }) : s.names[0]);
+const craftStepName = (s) => (s.do === 'new' ? t('craft.new', { name: s.names[0] }) : (s.count ? s.count + ' × ' : '') + s.names[0]);
 // The fast way starts anew to save clicks, even where that costs more.
 const craftNewNote = (w) => t(w.kind === 'fast' ? 'craft.new_fast' : 'craft.new_text');
 const craftStepNote = (w) => (w.next.do === 'new' ? craftNewNote(w) : (craftPrepares(w) ? t('craft.prep') + ' ' : '') + (w.lose >= 0.005 ? t('craft.lose', { odds: craftOdds(w.lose) }) : t('craft.safe')));

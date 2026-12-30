@@ -375,6 +375,7 @@ func craftNew(p core.CraftPlan) float64 {
 // ── What the pages show ──
 
 type craftLine struct {
+	ID        string `json:"id,omitempty"` // of the modifier, for wanting to keep it
 	Text      string `json:"text"`
 	Tier      int    `json:"tier,omitempty"`
 	Of        int    `json:"of,omitempty"`
@@ -395,9 +396,21 @@ type craftGoal struct {
 
 type craftStep struct {
 	Do    string   `json:"do"`
-	Names []string `json:"names"` // the currency first, then the omens that have to be active
+	Names []string `json:"names"`           // the currency first, then the omens that have to be active
+	Count int      `json:"count,omitempty"` // how many of the currency at once, if more than one
 	Pic   string   `json:"pic,omitempty"`
 	Price float64  `json:"price"`
+}
+
+// craftStage is one step of the way as it goes when each works (craft.Stage).
+type craftStage struct {
+	craftStep
+	Hit   float64    `json:"hit"`
+	Gets  []int      `json:"gets,omitempty"` // which of the goals it can bring
+	Wins  int        `json:"wins,omitempty"`
+	Else  *craftStep `json:"else,omitempty"`
+	Again bool       `json:"again,omitempty"` // if it does not work: the same once more
+	Times float64    `json:"times"`           // how often it is needed on the whole way, on average
 }
 
 type craftBuy struct {
@@ -408,17 +421,18 @@ type craftBuy struct {
 }
 
 type craftWay struct {
-	Kind   string     `json:"kind"`
-	Next   *craftStep `json:"next,omitempty"`
-	Hit    [3]float64 `json:"hit"`
-	Lose   float64    `json:"lose"`
-	Mean   [3]float64 `json:"mean"`
-	Works  float64    `json:"works"`
-	Steps  float64    `json:"steps"`
-	News   float64    `json:"news"` // plain items used up
-	Half   float64    `json:"half"`
-	Bad    float64    `json:"bad"`
-	Within *float64   `json:"within,omitempty"` // the chance to be done with what is left of the limit
+	Kind   string       `json:"kind"`
+	Next   *craftStep   `json:"next,omitempty"`
+	Path   []craftStage `json:"path,omitempty"`
+	Hit    [3]float64   `json:"hit"`
+	Lose   float64      `json:"lose"`
+	Mean   [3]float64   `json:"mean"`
+	Works  float64      `json:"works"`
+	Steps  float64      `json:"steps"`
+	News   float64      `json:"news"` // plain items used up
+	Half   float64      `json:"half"`
+	Bad    float64      `json:"bad"`
+	Within *float64     `json:"within,omitempty"` // the chance to be done with what is left of the limit
 	// Only for the window: what the luckiest 0 %, 2 % … 100 % of those that got there paid, and what is to be bought.
 	Costs []float64  `json:"costs,omitempty"`
 	Buy   []craftBuy `json:"buy,omitempty"`
@@ -455,18 +469,41 @@ func partName(id, lang string) string {
 	return id[strings.LastIndex(id, "/")+1:]
 }
 
+func craftStepOf(s *craft.Step, b *craft.Base, lang string) *craftStep {
+	out := &craftStep{Do: s.Do, Price: s.Price}
+	uses := s.Uses
+	if s.Do == "forge" { // several of the same, no omens
+		if out.Count, uses = len(uses), uses[:1]; out.Count == 1 {
+			out.Count = 0
+		}
+	}
+	for _, id := range uses {
+		out.Names = append(out.Names, partName(id, lang))
+	}
+	if s.Do == "new" {
+		out.Names = []string{baseName(b, lang)}
+	} else if n := gameNames().id[s.Uses[0]]; n != nil {
+		out.Pic = n.Pic
+	}
+	return out
+}
+
 func craftWayOf(w *craft.Way, b *craft.Base, p *craftPrices, plan core.CraftPlan, lang string, all bool) craftWay {
 	out := craftWay{Kind: w.Kind, Hit: w.Hit, Lose: w.Lose, Mean: w.Mean, Works: w.Works, Steps: w.Steps, Half: w.Luck(0.5), Bad: w.Luck(0.9)}
-	if s := w.Next; s != nil {
-		out.Next = &craftStep{Do: s.Do, Price: s.Price}
-		for _, id := range s.Uses {
-			out.Next.Names = append(out.Next.Names, partName(id, lang))
+	if w.Next != nil {
+		out.Next = craftStepOf(w.Next, b, lang)
+	}
+	for _, s := range w.Path {
+		x := craftStage{craftStep: *craftStepOf(s.Step, b, lang), Hit: s.Hit, Gets: s.Gets, Wins: s.Wins, Again: s.Else == s.Step}
+		if s.Else != nil && !x.Again {
+			x.Else = craftStepOf(s.Else, b, lang)
 		}
-		if s.Do == "new" {
-			out.Next.Names = []string{baseName(b, lang)}
-		} else if n := gameNames().id[s.Uses[0]]; n != nil {
-			out.Next.Pic = n.Pic
+		for _, u := range w.Uses {
+			if u.Step == s.Step {
+				x.Times = u.Times
+			}
 		}
+		out.Path = append(out.Path, x)
 	}
 	buy, at := []craftBuy{}, map[string]int{}
 	for _, u := range w.Uses {
@@ -521,6 +558,9 @@ func (a *app) craftView(all bool) map[string]any {
 	lines := make([]craftLine, len(f.Lines))
 	for i, l := range f.Lines {
 		lines[i] = craftLine{Text: strings.Join(l.Text, ", "), Tier: l.Tier, Of: l.Of, Suffix: l.Suffix, Fractured: l.Fractured}
+		if l.Mod != nil && !l.Hidden {
+			lines[i].ID = l.Mod.ID
+		}
 	}
 	wants := []craftGoal{}
 	for i, bad := range f.InTheWay(goals) {
