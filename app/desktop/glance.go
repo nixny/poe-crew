@@ -604,7 +604,7 @@ func (a *app) holdLevel(key string, step, press int) {
 	time.Sleep(holdWait)
 	for every := holdStep; menuKeyDown(key); every = max(every*9/10, holdFast) {
 		a.mu.Lock()
-		if a.menuPress != press || !a.menu.Open || !a.menu.Glance || a.menu.rows()[a.menu.Row] != "level" { // another key, or closed
+		if a.menuPress != press || !a.menu.Open || a.menu.away || !a.menu.Glance || a.menu.rows()[a.menu.Row] != "level" { // another key, or closed
 			a.mu.Unlock()
 			return
 		}

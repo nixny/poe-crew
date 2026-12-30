@@ -265,6 +265,11 @@ func (a *app) hotkey(id int) {
 		_, f, who, all := a.buildNow()
 		none, now = f == nil, glanceSteps{chars: all, who: who.Name, level: who.Level}
 	}
+	if id == hotkeyMenuID || id == hotkeyGlanceID { // opened just after leaving the game it is not taken for one that was left there
+		if front, known := core.GameFocused(); known {
+			a.craftFrontNow(front, true)
+		}
+	}
 	a.mu.Lock()
 	if try := a.trying(); try && (id == hotkeyShowID || id == hotkeySoundID) {
 		e := overlayEvent{Kind: "info", Key: "try_show", Arg: a.hotkeysNow()["show"]}
@@ -290,7 +295,7 @@ func (a *app) hotkey(id int) {
 			return // the assistant's page tries out the settings
 		}
 		if a.menu.Open && a.menu.Rest && a.menu.Glance == glance { // it has given its keys to a card beside it: here they are again
-			a.menu.Rest = false
+			a.menu.Rest, a.menu.away = false, false
 			defer a.cardsRest()
 			break
 		}
@@ -355,8 +360,9 @@ var (
 type overlayMenu struct {
 	Open   bool           `json:"open"`
 	lent   bool           // and it had them until then
-	Alone  bool           `json:"alone,omitempty"`  // set for the page: nothing beside it has Esc
-	Rest   bool           `json:"rest,omitempty"`   // the glance is only seen: the card or the plan beside it has the keys (menuMakesRoom)
+	Alone  bool           `json:"alone,omitempty"` // set for the page: nothing beside it has Esc
+	Rest   bool           `json:"rest,omitempty"`  // the glance is only seen: the card or the plan beside it has the keys (menuMakesRoom)
+	away   bool           // the player has left the game with it open: it has no keys (craftFrontNow)
 	Glance bool           `json:"glance,omitempty"` // the glance, not the settings
 	Row    int            `json:"row"`
 	Fold   string         `json:"fold,omitempty"`  // the glance's row that is folded out

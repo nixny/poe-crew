@@ -46,7 +46,10 @@ func (a *app) lookCopy(w *copyWatch) {
 	if escSeen() && a.escWasGames() {
 		a.itemLate()
 	}
-	if c := &a.tools.craft; st.named.Load() || st.esc.Load() || c.held.Load() || c.esc.Load() { // what they hold is missed in another program at once
+	a.mu.Lock()
+	menu := a.menu.Open
+	a.mu.Unlock()
+	if c := &a.tools.craft; menu || st.named.Load() || st.esc.Load() || c.held.Load() || c.esc.Load() { // what they hold is missed in another program at once
 		a.craftFrontNow(core.GameFocused())
 		a.planKeys(time.Now())
 		a.itemKeys(time.Now())
@@ -231,6 +234,13 @@ func (a *app) craftSame(text string, now time.Time) bool {
 		return false
 	}
 	a.craftKept(text, now)
+	st.mu.Lock()
+	ticked := len(st.ticks) > 0
+	st.ticks = nil // but what was ticked off is not on it
+	st.mu.Unlock()
+	if ticked {
+		a.bump()
+	}
 	if plan {
 		a.planMine(now)
 	}
@@ -280,5 +290,9 @@ func (a *app) craftGoesOn(f *craft.Found, now time.Time) bool {
 		ways = st.kept
 	}
 	w := craftChosen(ways, plan.Way)
-	return w != nil && w.Next != nil && w.Next.Do == "new"
+	if w == nil || w.Next == nil {
+		return false
+	}
+	at := min(craftTicked(w, st.ticks)+1, len(w.Path)) // or it was among the steps that are ticked off
+	return w.Next.Do == "new" || slices.ContainsFunc(w.Path[:at], func(s craft.Stage) bool { return s.Do == "new" })
 }

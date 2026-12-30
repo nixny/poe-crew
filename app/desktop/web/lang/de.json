@@ -2346,5 +2346,11 @@
   "card.free_rare": "{n} frei, wenn selten",
   "craft.g_back": "{key} holt die Tasten zurück",
   "overlay.menu.rest": "{key} holt die Tasten zurück · Esc schließt",
-  "overlay.menu.rest_card": "{key} holt die Tasten zurück"
+  "overlay.menu.rest_card": "{key} holt die Tasten zurück",
+  "craft.tick": "Erledigt",
+  "craft.tick_ok": "Hat geklappt",
+  "craft.tick_text": "Abhaken und ohne Kopieren weiter. Kopierst du den Gegenstand, zählt wieder, was wirklich drauf ist.",
+  "craft.ticked": "Von dir abgehakt",
+  "craft.ticked_all": "Alles abgehakt",
+  "craft.ticked_all_text": "Kopier den Gegenstand im Spiel. Dann siehst du, ob wirklich alles drauf ist."
 }

@@ -939,7 +939,15 @@ func TestCraftCardStays(t *testing.T) {
 	}
 	back := func(why string) {
 		t.Helper()
+		craft.mu.Lock()
+		craft.ticks = []string{"exalt exalted"}
+		craft.mu.Unlock()
 		again(bootsText(t, coldText))
+		craft.mu.Lock()
+		if craft.ticks != nil {
+			t.Errorf("%s, copied again: what was ticked off without copying is still ticked off", why)
+		}
+		craft.mu.Unlock()
 		if c := a.cardView(time.Now()); c == nil || c["keys"] != true || !slices.Equal(a.heldKeys(), cardKeys) || craft.news != news {
 			t.Fatalf("%s, copied again: %v, keys %v", why, c != nil, a.heldKeys())
 		}
@@ -1332,5 +1340,53 @@ func TestCardAndPlanAround(t *testing.T) {
 	a.copyNow()
 	if c := a.cardView(time.Now()); c == nil || c["fresh"] != false {
 		t.Error("one copy is heard twice")
+	}
+}
+
+// A menu that is open when the player leaves the game has no keys in the other program, and has them again in the game.
+// Opened outside the game it works there.
+func TestMenuLeavesOtherProgramsTheirKeys(t *testing.T) {
+	a, _ := cardTest(t)
+	told, front := 0, true
+	hotkeysChanged = func(*app) { told++ }
+	core.GameFocused = func() (bool, bool) { return front, true }
+	w := copyWatch{at: copyCount()}
+	for _, glance := range []bool{true, false} {
+		a.menu = overlayMenu{Open: true, Glance: glance}
+		told = 0
+		if front = false; !slices.Equal(a.heldKeys(), menuKeyNames) {
+			t.Fatal("no keys in the game")
+		}
+		if a.lookCopy(&w); a.keysHeld() || !a.menu.Open || told == 0 {
+			t.Errorf("glance %v, another program: keys %v, open %v, told %d", glance, a.heldKeys(), a.menu.Open, told)
+		}
+		told, front = 0, true
+		if a.lookCopy(&w); !slices.Equal(a.heldKeys(), menuKeyNames) || told == 0 {
+			t.Errorf("glance %v, back in the game: %v, told %d", glance, a.heldKeys(), told)
+		}
+	}
+	a.menuOver()
+	front = false
+	a.craftFrontNow(core.GameFocused())
+	a.menu = overlayMenu{Open: true}
+	if a.lookCopy(&w); !slices.Equal(a.heldKeys(), menuKeyNames) {
+		t.Errorf("opened outside the game: %v", a.heldKeys())
+	}
+	a.craftFrontNow(false, false)
+	if a.craftFrontNow(false, true); !slices.Equal(a.heldKeys(), menuKeyNames) {
+		t.Errorf("the system did not say what is in front for a moment: %v", a.heldKeys())
+	}
+	a.menuOver()
+	a.craftFrontNow(true, true)
+	a.set.GlanceSeen = true
+	a.hotkey(hotkeyMenuID) // the game was in front a moment ago
+	if a.lookCopy(&w); a.menu.Open && !slices.Equal(a.heldKeys(), menuKeyNames) {
+		t.Errorf("opened just after leaving the game: %v", a.heldKeys())
+	}
+	a.menu = overlayMenu{Open: true}
+	a.craftFrontNow(true, true)
+	a.menu.try = true
+	if a.craftFrontNow(false, true); !slices.Equal(a.heldKeys(), menuKeyNames) {
+		t.Errorf("tried out in the assistant: %v", a.heldKeys())
 	}
 }

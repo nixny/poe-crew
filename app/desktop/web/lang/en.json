@@ -2346,5 +2346,11 @@
   "card.free_rare": "{n} free once rare",
   "craft.g_back": "{key} brings the keys back",
   "overlay.menu.rest": "{key} brings the keys back · Esc closes",
-  "overlay.menu.rest_card": "{key} brings the keys back"
+  "overlay.menu.rest_card": "{key} brings the keys back",
+  "craft.tick": "Done",
+  "craft.tick_ok": "It worked",
+  "craft.tick_text": "Tick it off and go on without copying. Once you copy the item, what is really on it counts again.",
+  "craft.ticked": "Ticked off by you",
+  "craft.ticked_all": "Everything ticked off",
+  "craft.ticked_all_text": "Copy the item in the game. Then you see whether everything is really on it."
 }

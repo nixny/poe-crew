@@ -122,6 +122,7 @@ function cardCraft(c, old) {
   }
   const x = old ? { ...old, spent: c.spent, limit: c.limit } : c, w = craftWay(x);
   if (!w || !w.next) return [p(t(c.wait ? 'craft.wait' : 'craft.e_noway'))];
+  if (x.ticked) return [title(t('craft.ticked_all')), p(t('craft.ticked_all_text'))];
   const s = w.next, first = w.path && w.path[0], cost = craftColumn(w.mean[1], x.div, langNow), out = [], say = [];
   const warn = (text) => out.push(el('p', 'warnt', icon('warn'), el('span', '', text)));
   const other = !old && craftOther(c, w);
@@ -139,7 +140,7 @@ function cardCraft(c, old) {
   out.push(p(say.filter(Boolean).join(' ')));
   if (s.do !== 'new' && w.lose >= 0.005) warn(t('craft.risk', { odds: craftOdds(w.lose) }) + '.');
   if (w.works < 0.995) out.push(p(t('craft.once', { odds: craftOdds(w.works) })));
-  out.push(p(t('card.left', { cost: cost(w.mean[1]) })));
+  if (!x.ticks) out.push(p(t('card.left', { cost: cost(w.mean[1]) })));
   return old ? [el('small', '', t('craft.wait')), el('div', 'alt', ...out)] : out; // all of it is from before the click
 }
 

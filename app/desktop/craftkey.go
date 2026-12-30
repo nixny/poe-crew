@@ -43,6 +43,14 @@ func (a *app) craftFront() {
 
 // craftFrontNow takes or gives back the keys if that changed. Where the system does not tell what is in front, it is kept.
 func (a *app) craftFrontNow(front, known bool) {
+	if !known { // but an open menu that has its keys outside the game keeps them
+		a.mu.Lock()
+		menu := a.menu.Open
+		a.mu.Unlock()
+		if menu {
+			return
+		}
+	}
 	front = front || !known
 	if a.tools.craft.front.Swap(front) == front {
 		return
@@ -52,7 +60,8 @@ func (a *app) craftFrontNow(front, known bool) {
 	}
 	a.mu.Lock()
 	keys := a.hotkeysNow()
-	has := keys["item"] != "" || keys["craft"] != "" || a.menu.Open && a.menu.Rest // that one has Esc only in the game (heldKeys)
+	has := keys["item"] != "" || keys["craft"] != "" || a.menu.Open
+	a.menu.away = !a.tools.craft.front.Load() && a.menu.Open && !a.menu.try // another program gets its arrow keys, Enter and Esc back, until the player is in the game again
 	a.mu.Unlock()
 	if has {
 		hotkeysChanged(a)

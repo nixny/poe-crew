@@ -1039,6 +1039,31 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       await win.poll();
       await until(() => look().includes(T('craft.on_it')), 'back on the way before');
 
+      // A step can be ticked off without copying the item, and the tick taken back; the steps before go with it.
+      const two = { ...d, at: '7 best', ways: [way('best', { path: [stage(), stage({ do: 'annul', names: ['Annul'], hit: 1 })] })] }, box = (i) => doc.body.querySelectorAll('input').find((x) => x.getAttribute('data-k') === 'tick ' + i);
+      const on = (i) => !!box(i) && box(i).getAttribute('checked') !== null, press2 = (i) => { app.calls.length = 0; box(i).onchange(); return sent(); };
+      d = two;
+      await win.poll();
+      await until(() => win.run('K.d.at') === '7 best' && box(0) && !box(1), 'only the step of now has a box');
+      ok(look().includes(T('craft.tick_ok')) && !on(0), 'one that can fail asks whether it worked');
+      eq(press2(0), { ticks: 1, at: '7 best' }, 'ticked off');
+      d = { ...two, ticks: 1 };
+      await win.poll();
+      await until(() => on(0) && box(1) && !on(1), 'on to the next one');
+      ok(look().includes(T('craft.ticked')) && look().includes(T('craft.tick') + T('craft.tick_text')), 'who said so, and this one always works');
+      eq([press2(0), press2(1)], [{ ticks: 0, at: '7 best' }, { ticks: 2, at: '7 best' }], 'taken back, or on');
+      d = { ...two, ticks: 1, wait: true, ways: undefined };
+      await win.poll();
+      await until(() => box(1) && box(1).getAttribute('disabled') !== null, 'worked out anew: the ticks stay, and none is set meanwhile');
+      ok(on(0), 'still ticked off');
+      d = { ...two, ticks: 2 };
+      await win.poll();
+      await until(() => look().includes(T('craft.ticked_all_text')), 'all of them: only a copy can tell');
+      eq([on(0), on(1), !!box(2)], [true, true, false], 'and each can be taken back');
+      d = before;
+      await win.poll();
+      await until(() => box(0) && !on(0), 'without ticks');
+
       // What is finished is green in the bar; only one part is open at a time.
       ok([1, 2, 3].every((n) => b('step ' + n).textContent.startsWith(String(n)) && !b('step ' + n).classList.contains('fertig')), 'no step is ever ticked off');
       const parts = () => doc.body.querySelectorAll('details').filter((x) => x.getAttribute('data-row') === 'sect'), open = () => parts().filter((x) => x.open).map((x) => x.getAttribute('data-id')), press = (id) => parts().find((x) => x.getAttribute('data-id') === id).querySelector('summary').click();
@@ -1127,6 +1152,10 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       s = craft();
       has(s, T('craft.least') + '+20 to Fire', 'Orb', 'Omen A', T('card.odds', { odds: '25 of 100' }), T('card.left', { cost: '50 Ex' }).replace('50 Ex', '50\u00a0Ex'), T('card.craft') + 'Enter', T('card.again', { key: T('item.copy_key') }));
       not(s, T('craft.risk', { odds: '' }).slice(-20));
+      s = craft({ ticks: 1 }); // what a part of the way costs is not known
+      has(s, 'Orb'); not(s, T('card.left', { cost: '' }).slice(0, 12));
+      s = craft({ ticks: 1, ticked: true });
+      has(s, T('craft.ticked_all'), T('craft.ticked_all_text')); not(s, 'Omen A');
       s = craft({ ways: [way('best', { next: { do: 'annul', names: ['Annul'], price: 2 }, lose: 0.67, path: path({ do: 'annul', names: ['Annul'], gets: [], hit: 0.67, again: false }) })], way: 'best' });
       has(s, T('craft.prepares'), T('craft.k_prep_on', { odds: '67 of 100' }), T('craft.risk', { odds: '67 of 100' }));
       s = craft({ ways: [way('best', { next: { do: 'new', names: ['Boots'], price: 1 }, lose: 1, path: path({ do: 'new', gets: [] }) })], way: 'best' });
@@ -1314,7 +1343,7 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       d = { ...d, main: 'FrostOne', shown: { FrostOne: 'a1.build' }, chars: [d.chars[1]] };
       await win.poll();
       await until(() => win.run('B.who') === 'FrostOne' && win.run('!!B.one'), 'the one who is left');
-      ok(!tab('wer FrostOne') && doc.body.querySelector('h2').textContent === 'FrostOne', 'their name instead of tabs');
+      await until(() => !tab('wer FrostOne') && doc.body.querySelector('h2').textContent === 'FrostOne', 'their name instead of tabs');
     },
   };
 };

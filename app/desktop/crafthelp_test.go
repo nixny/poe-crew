@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -566,5 +567,99 @@ func TestCraftPaid(t *testing.T) {
 	}
 	if n := craftChange(item(craft.Magic, "speed"), item(craft.Magic), nil); n == nil || len(n.Lost) != 1 {
 		t.Errorf("its only line gone: %+v", n)
+	}
+}
+
+// A step of the way can be ticked off without copying the item, and the tick taken back (nixny, 30.12.). A copy, other goals or
+// another item take the ticks away: then what is really on it counts.
+func TestCraftTicks(t *testing.T) {
+	a := craftTest(t)
+	a.pressed(t, bootsText(t))
+	setCraft(t, a, `{"goals":["FireResist5","ColdResist5","ChaosResist3"]}`)
+	type view struct{ n, steps int }
+	see := func() (v view) {
+		x := a.craftView(true)
+		v.n, _ = x["ticks"].(int)
+		v.steps = len(x["ways"].([]craftWay)[0].Path)
+		return
+	}
+	tick := func(n int) {
+		t.Helper()
+		setCraft(t, a, fmt.Sprintf(`{"ticks":%d,"at":%q}`, n, a.craftView(true)["at"]))
+	}
+	path := a.craftView(true)["ways"].([]craftWay)[0].Path
+	if v := see(); v.n != 0 || v.steps < 2 {
+		t.Fatalf("%+v", v)
+	}
+	tick(1)
+	if v := see(); v.n != 1 || v.steps != len(path) {
+		t.Errorf("one ticked off: %+v", v)
+	}
+	card := a.craftView(false)["ways"].([]craftWay)[0]
+	if card.Next.Do != path[1].Do || !slices.Equal(card.Next.Names, path[1].Names) || len(card.Path) != len(path)-1 {
+		t.Errorf("the card is at %v, want %v", card.Next, path[1])
+	}
+	tick(99)
+	if v := see(); v.n != len(path) {
+		t.Errorf("all ticked off: %+v", v)
+	}
+	if x := a.craftView(false); x["ticked"] != true {
+		t.Error("the card still names a step")
+	}
+	tick(-1)
+	if v := see(); v.n != 0 {
+		t.Errorf("taken back: %+v", v)
+	}
+	setCraft(t, a, `{"ticks":1,"at":"0 best 0"}`)
+	if v := see(); v.n != 0 {
+		t.Errorf("a tick for a plan from before: %+v", v)
+	}
+	for why, change := range map[string]func(){
+		"copied":      func() { a.pressed(t, bootsText(t)) },
+		"other goals": func() { setCraft(t, a, `{"goals":["FireResist5","ColdResist5"]}`) },
+		"another one": func() { setCraft(t, a, `{"base":"Sekhema Sandals","level":82}`) },
+	} {
+		setCraft(t, a, `{"goals":["FireResist5","ColdResist5","ChaosResist3"]}`)
+		tick(1)
+		if v := see(); v.n != 1 {
+			t.Errorf("%s, before: %+v", why, v)
+		}
+		if change(); craftWaits(t, a).Wait {
+			t.Fatal("no answer")
+		}
+		if v := see(); v.n != 0 {
+			t.Errorf("%s: still ticked off, %+v", why, v)
+		}
+	}
+}
+
+// What was ticked off is paid, once the copy shows another item; several clicks at once are no click beside the plan.
+func TestCraftTicksPaid(t *testing.T) {
+	a := craftTest(t)
+	st, base := &a.tools.craft, craft.FindBase("Sekhema Sandals")
+	a.pressed(t, bootsText(t))
+	setCraft(t, a, `{"goals":["ColdResist5"],"alone":true}`)
+	exalt := &craft.Step{Do: "exalt", Uses: []string{"exalted"}, Price: 2}
+	annul := &craft.Step{Do: "annul", Uses: []string{"annul"}, Price: 7}
+	way := &craft.Way{Kind: "best", Next: exalt, Path: []craft.Stage{{Step: exalt, Gets: []int{0}}, {Step: annul}, {Step: exalt, Gets: []int{0}}}}
+	const mana = "{ Prefix Modifier \"Beryl\" (Tier: 10) — Mana }\n+30(25-34) to maximum Mana\n"
+	for _, x := range []struct {
+		ticks int
+		text  string
+		spent float64
+	}{{2, bootsText(t, mana), 9}, {2, bootsText(t, mana), 0}, {1, bootsText(t), 2}} { // the second: nothing has changed
+		before := a.craftPlan(base).Spent
+		st.mu.Lock()
+		st.res = craftResult{Ways: []*craft.Way{way}, prices: st.res.prices}
+		st.ticks = nil
+		for _, s := range way.Path[:x.ticks] {
+			st.ticks = append(st.ticks, stepKey(s))
+		}
+		st.mu.Unlock()
+		a.pressed(t, x.text)
+		if p := a.craftPlan(base); p.Spent-before != x.spent || st.news != nil && st.news.Missed || st.ticks != nil {
+			t.Errorf("%d ticked off: spent %v, want %v, news %+v", x.ticks, p.Spent-before, x.spent, st.news)
+		}
+		craftWaits(t, a)
 	}
 }

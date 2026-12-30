@@ -20,7 +20,7 @@ async function loadCrafting() {
 }
 
 // craftGot takes an answer of the app; while it still works something out, it is asked again soon.
-async function craftGot(d) {
+async function craftGot(d, anew) {
   const same = JSON.stringify(d) === JSON.stringify(K.d);
   if (K.d && JSON.stringify((K.d.item || {}).lines) !== JSON.stringify((d.item || {}).lines)) K.before = 0; // another state of it: nothing to compare with
   const other = !K.d || (K.d.item || {}).base !== (d.item || {}).base;
@@ -53,7 +53,7 @@ async function craftGot(d) {
       K.choices = (c.choices || []).map((x) => ({ ...x, fold: craftFold(x.find) })).sort((a, b) => rank(a) - rank(b));
     }
   }
-  if (!same) drawCrafting(); // the window asks every two seconds: what is typed or open stays
+  if (!same || anew) drawCrafting(); // the window asks every two seconds: what is typed or open stays
   clearTimeout(K.soon);
   if (K.d.wait) K.soon = setTimeout(loadCrafting, 250);
 }
@@ -61,7 +61,7 @@ async function craftGot(d) {
 async function setCraft(change) {
   const d = await api('POST', '/api/craft', change);
   if (d.error) { K.took = false; return msg(t('err.' + d.error), true); }
-  craftGot(d);
+  craftGot(d, change.ticks !== undefined); // the box is drawn as it is, also where the tick was for a plan from before
 }
 const craftIDs = () => K.d.goals.map((g) => g.id);
 
@@ -283,14 +283,18 @@ function craftTrack(d, w) {
       h('p', { class: 'crsay0' }, craftDoes(x), x.do === 'new' ? '' : ' ' + money(x.price) + ' ' + each(x) + '.', craftRare(x) ? ' ' + t('craft.times_why') : ''),
       h('div', { class: 'crzwei' }, h('ol', { class: 'crhand' }, craftHands(d, x).map(hand)), craftForks(d, w, path, i, nr + 1)), x.do === 'new' ? '' : why(path, i)));
   };
-  const x = w.path[0];
-  const now = h('li', { class: 'jetzt' }, h('i', { class: 'crnr' }, '1'), h('section', { class: 'card' }, h('p', { class: 'crjetzt' }, t('craft.now')),
+  // The player can tick a step off instead of copying the item, and take that back (nixny, 30.12.). Over the game there is no mouse for it.
+  const done = Math.min(d.ticks || 0, w.path.length), x = w.path[done];
+  const tick = (i, label) => h('input', { type: 'checkbox', class: 'crhak', 'data-k': 'tick ' + i, checked: i < done, disabled: CRAFT_OVER || !!K.d.wait, 'aria-label': label || null, onchange: () => { K.sect = ''; setCraft({ ticks: i < done ? i : i + 1, at: d.at }); } }), said = x && t(x.do === 'new' || craftSure(x) || !(x.gets || []).length ? 'craft.tick' : 'craft.tick_ok');
+  const ticked = (i) => h('li', { class: 'abgehakt' }, h('i', { class: 'crnr' }, String(i + 1)), h('label', { class: 'crschon' }, tick(i), h('span', { class: 'crwas' }, h('b', {}, craftTitle(w.path[i])), h('small', {}, t('craft.ticked')))));
+  const now = !x ? h('li', { class: 'jetzt' }, h('i', { class: 'crnr' }, ic('kopie')), h('section', { class: 'card' }, h('div', { class: 'crkopf' }, h('div', {}, h('h3', {}, t('craft.ticked_all')), h('p', {}, t('craft.ticked_all_text')))))) : h('li', { class: 'jetzt' }, h('i', { class: 'crnr' }, String(done + 1)), h('section', { class: 'card' }, h('p', { class: 'crjetzt' }, t('craft.now')),
     h('div', { class: 'crkopf' }, x.pic ? itemPic(x.pic, 'big') : '', h('div', {}, h('h3', { class: x.do === 'new' ? 'crr0' : 'crw' }, craftStepName(x)), h('p', {}, craftDoes(x))), h('div', { class: 'crpreis' }, h('b', {}, money(x.price)), x.do === 'new' ? '' : h('small', {}, each(x)), h('small', {}, craftTimes(x)))),
-    h('div', { class: 'crzwei' }, h('ol', { class: 'crhand' }, craftHands(d, x, true).map(hand), key || d.follow ? h('li', {}, h('div', {}, h('b', {}, h('kbd', {}, t('item.copy_key')), d.follow ? '' : h('kbd', {}, key)), h('small', {}, t(d.follow ? 'craft.h_again_auto' : 'craft.h_again_text')))) : ''), craftForks(d, w, w.path, 0, 2)), x.do === 'new' ? '' : why(w.path, 0, 'why')));
+    h('div', { class: 'crzwei' }, h('ol', { class: 'crhand' }, craftHands(d, x, true).map(hand), key || d.follow ? h('li', {}, h('div', {}, h('b', {}, h('kbd', {}, t('item.copy_key')), d.follow ? '' : h('kbd', {}, key)), h('small', {}, t(d.follow ? 'craft.h_again_auto' : 'craft.h_again_text')))) : ''), craftForks(d, w, w.path, done, done + 2)), x.do === 'new' ? '' : why(w.path, done, 'why'),
+    CRAFT_OVER ? '' : h('label', { class: 'crab' }, tick(done, said + ': ' + craftStepName(x)), h('span', {}, h('b', {}, said), h('small', {}, t('craft.tick_text'))))));
   const end = () => h('li', { class: 'ziel' }, h('i', { class: 'crnr' }, ic('pokal')), h('div', { class: 'crschon' }, h('span', { class: 'crwas' }, h('b', {}, t('craft.end'))), dots(all)));
-  const anew = x.do === 'new'; // what the item has counts for nothing on this way
+  const anew = w.path[0].do === 'new'; // what the item has counts for nothing on this way
   const track = h('ol', { class: 'crweg' }, there.length && !anew ? h('li', { class: 'fertig' }, h('i', { class: 'crnr' }, ic('check')), h('div', { class: 'crschon' }, h('span', { class: 'crwas' }, h('b', {}, t('craft.on_it')), h('small', {}, there.flatMap((g, i) => [i ? ' · ' : '', ...modLine(d.item.lines[g.have].text)]))), dots(there.length))) : '',
-    now, w.path.length > 1 ? h('li', { class: 'crdann' }, t('craft.then')) : '', w.path.slice(1).map((_, i) => line(w.path, i + 1, i + 2)), end());
+    w.path.slice(0, done).map((_, i) => ticked(i)), now, w.path.length > done + 1 ? h('li', { class: 'crdann' }, t('craft.then')) : '', w.path.slice(done + 1).map((_, i) => line(w.path, done + i + 1, done + i + 2)), end());
   const plan = [there.length && anew ? h('p', { class: 'crmerk' }, ic('idee'), h('span', {}, t('craft.old_stays', { n: there.length, of: all }))) : '', track];
   if (!w.fresh) return [plan];
   return [plan, h('section', { class: 'card crfalt crfresh' }, h('details', craftSect('sect', 'fresh'), h('summary', { 'data-k': 'fresh', onclick: craftTurn }, ic('nochmal', 's'), t('craft.fresh'), h('em', {}, t('craft.n_steps', { n: w.fresh.length }))),
@@ -300,7 +304,7 @@ function craftTrack(d, w) {
 function craftPlanPage(d) {
   const n = craftNews(d), tries = d.tries, missed = d.news && d.news.missed; // of the item as it is now, before the older answer
   // While a changed plan is worked out, the answer before stays, paler: what is being changed must not vanish from under the hand.
-  if (d.wait && K.last && d.item && K.last.item.base === d.item.base) d = { ...K.last, limit: d.limit, spent: d.spent, new: d.new, way: d.way, news: d.news, done: false, err: '', wait: false };
+  if (d.wait && K.last && d.item && K.last.item.base === d.item.base) d = { ...K.last, limit: d.limit, spent: d.spent, new: d.new, way: d.way, news: d.news, ticks: d.ticks, done: false, err: '', wait: false };
   const say = (icon, key, vars, ...more) => h('section', { class: 'card crmsg' }, ic(icon), h('div', {}, h('b', {}, t('craft.' + key)), h('span', {}, t('craft.' + key + '_text', vars)), ...more));
   const news = !n ? '' : h('p', { class: 'crnews ' + n[0], role: 'status' }, ic(craftNewsSign(n[0])), h('span', {}, h('b', {}, n[1]), n[2], tries > 1 ? ' ' + t('craft.news_tries', { n: tries }) : '', missed && !d.done && d.ways ? h('small', { class: 'hlp' }, ' ' + t('craft.news_missed')) : ''));
   if (d.wait) return [news, h('section', { class: 'card crmsg', role: 'status' }, ic('zeit'), h('div', {}, h('b', {}, t('craft.wait'))))];
@@ -323,7 +327,8 @@ function craftPlanPage(d) {
     K.ways || short ? h('div', { class: 'crpick', role: 'group', 'aria-label': t('craft.ways') }, d.ways.map((x) => h('button', { type: 'button', 'data-k': 'way ' + x.kind, 'aria-pressed': String(x === w), onclick: () => { const all = document.querySelector('[data-k=ways]'); if (all) all.focus({ preventScroll: true }); K.ways = false; K.sect = ''; setCraft({ way: x.kind }); } },
       h('b', {}, t('craft.way_' + x.kind)), h('strong', {}, cost(x.mean[1])), h('small', {}, x.works < 0.995 ? h('b', {}, t('craft.hit', { odds: craftOdds(x.works) })) : t('craft.n_clicks', { n: craftCount(x.steps, lang) })), h('small', {}, t('craft.hint_' + x.kind))))) : '');
   const unsafe = d.way === 'safe' && w.kind !== 'safe' && d.goals.some((g) => g.have !== undefined) ? say('warn', 'no_safe') : '';
-  const over = d.limit > 0 && d.spent + w.next.price > d.limit ? h('section', { class: 'card crmsg crover' }, ic('warn'), h('div', {}, h('b', {}, t('craft.over')), h('span', {}, craftTooMuch(w.next.price, d.spent, d.limit, cost, d.div, lang))), h('button', { class: 'btn ter', 'data-k': 'limit', onclick: () => { K.sect = 'budget'; drawCrafting(); document.getElementById('crlimit').focus(); } }, t('craft.change_limit'))) : '';
+  const click = (w.path[d.ticks || 0] || { price: 0 }).price; // of the step that is next
+  const over = click && d.limit > 0 && d.spent + click > d.limit ? h('section', { class: 'card crmsg crover' }, ic('warn'), h('div', {}, h('b', {}, t('craft.over')), h('span', {}, craftTooMuch(click, d.spent, d.limit, cost, d.div, lang))), h('button', { class: 'btn ter', 'data-k': 'limit', onclick: () => { K.sect = 'budget'; drawCrafting(); document.getElementById('crlimit').focus(); } }, t('craft.change_limit'))) : '';
   // What another plain item costs is a guess that decides about the way: it is said where the way is, not only in a list.
   const alone = d.new < 0, some = d.item.lines.length > 0 || alone;
   const anew = alone ? h('section', { class: 'card crneu' }, h('span', {}, t('craft.alone')), h('button', { class: 'btn ter', 'data-k': 'alone', onclick: () => setCraft({ alone: false }) }, t('craft.not_alone')))

@@ -95,7 +95,7 @@ var menuKeyNames = []string{"up", "down", "left", "right", "enter", "esc"}
 // for the card of a copied item, and Esc alone for what only waits to be closed. a.mu is held.
 func (a *app) heldKeys() []string {
 	st := &a.tools.craft
-	if a.menu.Open && !a.menu.Rest || st.held.Load() {
+	if a.menu.Open && !a.menu.Rest && !a.menu.away || st.held.Load() {
 		return menuKeyNames
 	}
 	it, keys := &a.tools.item, []string(nil)

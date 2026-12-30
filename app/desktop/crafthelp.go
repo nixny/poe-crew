@@ -10,6 +10,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"log"
 	"math"
 	"net/http"
@@ -48,6 +49,7 @@ type craftState struct {
 	last  *craft.Step  // the click that was counted last
 	tries int          // how often in a row, without a goal
 	kept  []*craft.Way // the ways the card still shows while the next ones are worked out
+	ticks []string     // the steps of the way the player has ticked off without copying the item (nixny, 30.12.), from the first on
 
 	goOn int // goes up when the window is to go to what is asked next (craftGoOn)
 
@@ -245,7 +247,7 @@ func (a *app) craftPressed(f *craft.Found, text string) {
 	defer a.bump()
 	st.mu.Lock()
 	old, same, copied, res, ways := st.item, st.item != nil && st.text == text, st.text != "", st.res, st.res.Ways
-	shown := now.Sub(st.with) < craftWith
+	shown, ticks := now.Sub(st.with) < craftWith, st.ticks
 	if res.Wait { // clicked on before the next way was there
 		ways = st.kept
 	}
@@ -267,6 +269,13 @@ func (a *app) craftPressed(f *craft.Found, text string) {
 		if w != nil && old != nil {
 			cost, clicked = craftPaid(old, f, w)
 		}
+		ticked := craftTicked(w, ticks)
+		if ticked > 1 || ticked == 1 && !clicked { // several clicks at once: the player has said which
+			cost, clicked = 0, false
+			for _, s := range w.Path[:ticked] {
+				cost += s.Price
+			}
+		}
 		if !clicked || !craftDone(old, goals) { // else more was wanted on the finished one
 			craftNext(&plan, f)
 		}
@@ -277,7 +286,7 @@ func (a *app) craftPressed(f *craft.Found, text string) {
 				news.Prep = len(w.Path) < 2 || w.Path[1].Do != "new"
 			}
 		}
-		if news != nil && w != nil && !clicked {
+		if news != nil && w != nil && !clicked && ticked == 0 {
 			news.Missed = !craftRevealed(old, f)
 		}
 		done := craftDone(f, goals)
@@ -287,6 +296,7 @@ func (a *app) craftPressed(f *craft.Found, text string) {
 	}
 	st.mu.Lock()
 	st.item, st.text, st.with, st.row = f, text, now, 0
+	st.ticks = nil // from here on what is really on it counts
 	if st.news = news; !same {
 		hit := news != nil && slices.ContainsFunc(news.Gained, func(i int) bool {
 			return !f.Lines[i].Hidden && slices.ContainsFunc(goals, func(g craft.Goal) bool { return g.Reached(f.Lines[i].Mod) })
@@ -642,6 +652,31 @@ func craftStepOf(s *craft.Step, b *craft.Base, lang string) *craftStep {
 	return out
 }
 
+func stepKey(s craft.Stage) string { return s.Do + " " + strings.Join(s.Uses, " ") }
+
+// craftTicked is how many steps of a way are ticked off: as far as they are the same steps.
+func craftTicked(w *craft.Way, ticks []string) int {
+	n := 0
+	for w != nil && n < min(len(w.Path), len(ticks)) && stepKey(w.Path[n]) == ticks[n] {
+		n++
+	}
+	return n
+}
+
+// craftAt is what a page shows when a step is ticked off there: another plan by now, or other ticks, and the tick is not for it.
+func craftAt(no int64, w *craft.Way, ticked int) string {
+	return fmt.Sprint(no, " ", w.Kind, " ", ticked)
+}
+
+// craftFrom is a way from its step i on, for the card: the steps before are ticked off.
+func craftFrom(w craftWay, i int) craftWay {
+	if i = min(i, len(w.Path)-1); i > 0 {
+		s := w.Path[i]
+		w.Next, w.Path, w.Lose, w.Hit = &s.craftStep, w.Path[i:], s.Lose, [3]float64{s.Hit, s.Hit, s.Hit}
+	}
+	return w
+}
+
 func craftWayOf(w *craft.Way, b *craft.Base, p *craftPrices, plan core.CraftPlan, lang string, all bool) craftWay {
 	out := craftWay{Kind: w.Kind, Hit: w.Hit, Lose: w.Lose, Mean: w.Mean, Works: w.Works, Steps: w.Steps, Half: w.Luck(0.5), Bad: w.Luck(0.9)}
 	if w.Next != nil {
@@ -707,7 +742,7 @@ func craftWayOf(w *craft.Way, b *craft.Base, p *craftPrices, plan core.CraftPlan
 func (a *app) craftView(all bool) map[string]any {
 	st, lang := &a.tools.craft, a.itemLang()
 	st.mu.Lock()
-	f, res, demo, news, last, tries, goOn := st.item, st.res, st.demo != nil, st.news, st.last, st.tries, st.goOn
+	f, res, demo, news, last, tries, goOn, ticks, no := st.item, st.res, st.demo != nil, st.news, st.last, st.tries, st.goOn, st.ticks, st.n
 	st.mu.Unlock()
 	out := map[string]any{"wait": res.Wait, "err": res.Err, "demo": demo, "go": goOn}
 	if f == nil {
@@ -717,18 +752,33 @@ func (a *app) craftView(all bool) map[string]any {
 	goals := craftGoals(plan, f.Base)
 	out["item"], out["goals"] = a.craftItem(f, goals)
 	out["done"] = craftDone(f, goals)
+	chosen := craftChosen(res.Ways, plan.Way)
+	n := craftTicked(chosen, ticks)
+	if res.Wait {
+		n = len(ticks) // the window shows the way from before meanwhile
+	}
+	if n > 0 {
+		out["ticks"] = n
+	}
+	if chosen != nil {
+		out["at"], out["ticked"] = craftAt(no, chosen, n), n > 0 && n == len(chosen.Path)
+	}
 	out["way"], out["new"], out["limit"], out["spent"] = plan.Way, craftNew(plan), plan.Limit, plan.Spent
 	if p := res.prices; p != nil {
 		ways := []craftWay{}
 		for _, w := range res.Ways {
-			ways = append(ways, craftWayOf(w, f.Base, p, plan, lang, all))
+			x := craftWayOf(w, f.Base, p, plan, lang, all)
+			if !all && w == chosen {
+				x = craftFrom(x, n)
+			}
+			ways = append(ways, x)
 		}
 		out["ways"], out["div"], out["hour"], out["league"] = ways, p.Div, p.Hour, p.Name
 	}
 	if news != nil {
 		out["news"] = news
 	}
-	if w := craftChosen(res.Ways, plan.Way); w != nil && tries > 0 && sameStep(last, w.Next) {
+	if chosen != nil && tries > 0 && n == 0 && sameStep(last, chosen.Next) {
 		out["tries"] = tries
 	}
 	return out
@@ -806,7 +856,7 @@ func (a *app) craftTake(f *craft.Found, text string, demo *core.CraftPlan) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	st.item, st.text, st.demo = f, text, demo
-	st.news, st.last, st.tries, st.kept = nil, nil, 0, nil
+	st.news, st.last, st.tries, st.kept, st.ticks = nil, nil, 0, nil, nil
 }
 
 // handleCraftSet takes an item (copied text, or a kind and a level) or a change of the plan, and answers like handleCraft.
@@ -823,6 +873,8 @@ func (a *app) handleCraftSet(w http.ResponseWriter, r *http.Request) any {
 		Alone *bool     `json:"alone"` // there is only this one: the plan never says to take another
 		Limit *float64  `json:"limit"`
 		Spent *float64  `json:"spent"`
+		Ticks *int      `json:"ticks"` // so many steps of the way are ticked off
+		At    string    `json:"at"`    // where the page was then (craftAt)
 	}
 	if !readBody(r, &in) {
 		return map[string]string{"error": "input.invalid"}
@@ -884,6 +936,21 @@ func (a *app) handleCraftSet(w http.ResponseWriter, r *http.Request) any {
 	}
 	if in.Alone != nil {
 		plan.Alone, again = *in.Alone, true
+	}
+	if in.Ticks != nil {
+		st.mu.Lock()
+		if w := craftChosen(st.res.Ways, plan.Way); w != nil && in.At == craftAt(st.n, w, craftTicked(w, st.ticks)) {
+			st.ticks = nil
+			for _, s := range w.Path[:max(0, min(*in.Ticks, len(w.Path)))] {
+				st.ticks = append(st.ticks, stepKey(s))
+			}
+		}
+		st.mu.Unlock()
+	}
+	if in.Goals != nil && !slices.Equal(was.Goals, plan.Goals) {
+		st.mu.Lock()
+		st.ticks = nil
+		st.mu.Unlock()
 	}
 	money(&plan.Limit, in.Limit)
 	money(&plan.Spent, in.Spent)
