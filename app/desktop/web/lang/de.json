@@ -2352,5 +2352,6 @@
   "craft.tick_text": "Abhaken und ohne Kopieren weiter. Kopierst du den Gegenstand, zählt wieder, was wirklich drauf ist.",
   "craft.ticked": "Von dir abgehakt",
   "craft.ticked_all": "Alles abgehakt",
-  "craft.ticked_all_text": "Kopier den Gegenstand im Spiel. Dann siehst du, ob wirklich alles drauf ist."
+  "craft.ticked_all_text": "Kopier den Gegenstand im Spiel. Dann siehst du, ob wirklich alles drauf ist.",
+  "craft.n_cost_copy": "ab der letzten Kopie im Schnitt, geschätzt"
 }

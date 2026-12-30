@@ -47,7 +47,7 @@
 .crweg{display:grid;gap:10px;margin:0;padding:0;list-style:none}
 .crweg>li{position:relative;display:grid;grid-template-columns:28px minmax(0,1fr);gap:14px;margin:0}
 .crweg>li:not(:last-child)::before{content:"";position:absolute;left:13px;top:14px;bottom:-26px;width:2px;background:#513A90}
-.crweg>li>.crnr{position:relative;margin-top:14px}.crweg>.jetzt>.crnr{background:var(--fill2);box-shadow:0 0 0 4px rgba(145,96,242,.3)}.crweg>.ziel .i{color:var(--gold,#F7C767)}
+.crweg>li>.crnr{position:relative;margin-top:14px}.crweg>.jetzt>.crnr{background:var(--fill2);box-shadow:0 0 0 4px rgba(145,96,242,.3)}.crweg>.jetzt>.crnr .i{color:#fff}.crweg>.ziel .i{color:var(--gold,#F7C767)}
 .crschon,.crschritt{border-radius:var(--r-card);background:var(--card)}.crschon,.crschritt>summary{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 20px;align-items:center;width:auto;margin:0;padding:10px 16px;min-height:36px}.crschon{grid-template-columns:minmax(0,1fr) auto}
 .crschritt>summary{grid-template-columns:minmax(0,1fr) auto auto 14px;border-radius:var(--r-card)}.crschritt>summary:hover{background:var(--card2)}.crschritt>summary::after{justify-self:end}
 /* Ein Schritt lässt sich abhaken und der Haken wieder wegnehmen (nixny, 30.12.). Violett, nicht grün: Grün ist nur, was wirklich drauf ist. */

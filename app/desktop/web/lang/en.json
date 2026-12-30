@@ -2352,5 +2352,6 @@
   "craft.tick_text": "Tick it off and go on without copying. Once you copy the item, what is really on it counts again.",
   "craft.ticked": "Ticked off by you",
   "craft.ticked_all": "Everything ticked off",
-  "craft.ticked_all_text": "Copy the item in the game. Then you see whether everything is really on it."
+  "craft.ticked_all_text": "Copy the item in the game. Then you see whether everything is really on it.",
+  "craft.n_cost_copy": "from your last copy on average, estimated"
 }

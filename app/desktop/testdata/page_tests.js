@@ -1051,6 +1051,11 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       await win.poll();
       await until(() => on(0) && box(1) && !on(1), 'on to the next one');
       ok(look().includes(T('craft.ticked')) && look().includes(T('craft.tick') + T('craft.tick_text')), 'who said so, and this one always works');
+      ok(look().includes(T('craft.n_cost_copy')), 'the costs are from the last copy on');
+      let stopped = 0;
+      const twice = { preventDefault: () => { stopped++; } };
+      box(1).onclick(twice); box(0).onclick(twice);
+      eq(stopped, 1, 'a double click ticks off one step only');
       eq([press2(0), press2(1)], [{ ticks: 0, at: '7 best' }, { ticks: 2, at: '7 best' }], 'taken back, or on');
       d = { ...two, ticks: 1, wait: true, ways: undefined };
       await win.poll();
