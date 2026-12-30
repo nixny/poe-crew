@@ -7,7 +7,8 @@ const TOOL = new URLSearchParams(location.search).get('w') || 'prices';
 const S = { lang: 'en', dict: {}, fallback: {}, mac: false, n: -1 };
 
 function t(key, vars) {
-  let s = S.dict[key] ?? S.fallback[key] ?? key;
+  const one = vars && Number(vars.n) === 1 ? key + '#one' : key;
+  let s = S.dict[one] ?? S.fallback[one] ?? S.dict[key] ?? S.fallback[key] ?? key;
   if (vars) for (const [k, v] of Object.entries(vars)) s = s.split('{' + k + '}').join(String(v));
   return s.split('{pc}').join(S.mac ? 'Mac' : 'PC');
 }
@@ -61,7 +62,7 @@ function msg(text, bad) {
 const time = (unix) => new Date(unix * 1000).toLocaleTimeString(S.lang === 'de' ? 'de-DE' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
 const card = (icon, title, ...kids) => h('section', { class: 'card' }, h('p', { class: 'ch' }, ic(icon, 's'), title), ...kids);
 // head: the tool's sign and name, one line about it, and on the right what holds for the whole window.
-const SIGN = { prices: 'muenzen', item: 'suche' };
+const SIGN = { prices: 'muenzen', item: 'suche', builds: 'plan' };
 const head = (sub, warn, ...right) => h('div', { class: 'thead' }, h('span', { class: 'marke' }, h('img', { src: 'logo.svg', alt: 'Crew', 'data-cw-target': true })), h('span', { class: 'mk' }, ic(SIGN[TOOL])),
   h('div', {}, h('h2', {}, t('tools.' + TOOL)), sub ? h('p', { class: 'sub' + (warn ? ' warnt' : '') }, sub) : ''), ...right);
 const foot = (text) => h('p', { class: 'fuss' }, text ? text + ' ' : '', t('tools.ggg'));
@@ -321,9 +322,64 @@ function drawItem() {
   fillNames();
 }
 
+// ── Builds ──
+
+// What is in a build, one character at a time: the tabs at the very top go through them (nixny, 30.12.). It is added and
+// changed in the app window, at the character (charbuild.js).
+const B = { list: null, one: null, who: null, look: -1, n: 0 };
+
+// loadBuilds asks what lies in the folder and whose is which; anew: the names from the game may be in another language now.
+async function loadBuilds(anew) {
+  const n = ++B.n, d = await api('GET', '/api/builds');
+  if (n !== B.n) return; // asked again meanwhile: that answer counts
+  if (d.error) return msg(t('err.' + d.error), true);
+  const was = JSON.stringify(B.list), names = Object.keys(d.shown), wish = d.look.n !== B.look ? d.look.char || (B.look < 0 ? d.who : '') : '';
+  B.look = d.look.n;
+  const who = [wish, B.who, d.who, d.main].find((x) => names.includes(x)) ?? names[0] ?? '';
+  if (!anew && was === JSON.stringify(d) && who === B.who) return;
+  B.list = d;
+  if (anew || JSON.stringify((JSON.parse(was) || {}).builds) !== JSON.stringify(d.builds)) V.parts = {}; // the files are others now
+  return pickChar(who);
+}
+
+// pickChar shows the build of a character, at their level.
+async function pickChar(who) {
+  if (who !== B.who) V.level = V.own = 0;
+  B.who = who;
+  const file = B.list.shown[who];
+  const d = file ? await api('GET', '/api/builds/one?peek=1&file=' + encodeURIComponent(file) + '&char=' + encodeURIComponent(who)) : null;
+  if (B.who !== who || B.list.shown[who] !== file) return; // another one was chosen meanwhile
+  if (d && d.error) msg(t('err.' + d.error), true);
+  const other = !B.one || !d || B.one.file !== d.file;
+  B.one = d && !d.error ? d : null;
+  drawBuilds();
+  if (other) scrollTo(0, 0); // from its top, however far the last one was read
+}
+
+// pickPart is another act of the build: the overview shows it from there as well.
+async function pickPart(file) {
+  const r = await (B.who ? api('POST', '/api/builds/for', { char: B.who, file }) : api('GET', '/api/builds/one?file=' + encodeURIComponent(file)));
+  if (r.error) msg(t('err.' + r.error), true);
+  loadBuilds();
+}
+
+function drawBuilds() {
+  const d = B.list;
+  if (!d) return draw(head());
+  const chars = d.chars, g = groupOf(d.shown[B.who]);
+  const info = (c) => [c.class, c.level > 1 ? t('ap.v_level', { n: c.level }) : ''].filter(Boolean).join(' · ');
+  const add = (cls, label) => h('button', { type: 'button', id: 'add', class: cls, onclick: () => api('POST', '/api/builds/add', { char: B.who }) }, ic('upload', 's'), t(label));
+  const tabs = chars.length > 1 ? h('div', { class: 'wer', role: 'group', 'aria-label': t('builds.whose') }, chars.map((c) => h('button', { type: 'button', 'data-k': 'wer ' + c.name, 'aria-pressed': String(c.name === B.who), onclick: () => pickChar(c.name) }, h('b', {}, c.name), h('small', {}, info(c)))))
+    : h('div', {}, h('h2', {}, B.who || t('tools.builds')), chars.length ? h('p', { class: 'sub' }, info(chars[0])) : '');
+  draw(h('div', { class: 'thead' }, h('span', { class: 'marke' }, h('img', { src: 'logo.svg', alt: 'Crew', 'data-cw-target': true })), tabs, g ? add('btn ter', 'builds.other') : ''),
+    g && g.list.length > 1 ? h('div', { class: 'seg', role: 'group', 'aria-label': groupName(g) }, g.list.map((x) => h('button', { type: 'button', 'data-k': 'teil ' + x.b.file, class: x.b.file === d.shown[B.who] ? 'on' : null, 'aria-pressed': String(x.b.file === d.shown[B.who]), onclick: () => pickPart(x.b.file) }, x.part))) : '',
+    B.one ? buildView(B.one) : g ? '' : h('section', { class: 'card leer' }, h('span', { class: 'mk' }, ic('plan')), h('h3', {}, B.who ? t('builds.none_for', { name: B.who }) : t('profile.build_none')), h('p', { class: 'hlp' }, t('builds.none_where')), add('btn pri', 'builds.add')),
+    foot());
+}
+
 // ── Start ──
 
-const TOOLS = { prices: [loadPrices, drawPrices], item: [loadItem, drawItem] };
+const TOOLS = { prices: [loadPrices, drawPrices], item: [loadItem, drawItem], builds: [() => loadBuilds(true), drawBuilds] };
 
 // welcome runs the welcome animation once for each window that opens, as in the dashboard (nixny, 29.12.); loaded anew, the
 // window shows itself at once. What it shows is fetched behind the animation; a click or a key ends it.
@@ -355,6 +411,7 @@ async function look() {
   }
   if (first) { TOOLS[TOOL][1](); welcome(st); }
   if (first || other) TOOLS[TOOL][0](); // names come from the app in its language
+  else if (TOOL === 'builds') loadBuilds(); // given to somebody else, a level more, or another character asked for
   else if (TOOL === 'item' && !I.busy) {
     const d = await api('GET', '/api/item');
     if (!d.error && JSON.stringify([d.last, d.key, d.overlay]) !== JSON.stringify([I.last, I.key, I.overlay])) { Object.assign(I, d); drawItem(); }
@@ -366,6 +423,7 @@ for (const [on, ev] of [[document, 'visibilitychange'], [window, 'focus']]) on.a
   if (document.hidden) return;
   look();
   if (TOOL === 'prices' && P.data && Date.now() / 1000 > P.data.hour + 7200 && Date.now() - P.at > 60000) loadPrices();
+  if (TOOL === 'builds' && B.list) loadBuilds(); // a build saved meanwhile is simply there
 });
 
 if (TOOLS[TOOL]) { look(); setInterval(look, 2000); }

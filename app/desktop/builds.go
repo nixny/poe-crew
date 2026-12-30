@@ -389,13 +389,17 @@ func (a *app) handleBuilds(w http.ResponseWriter, r *http.Request) any {
 	rows, more := a.buildRows()
 	a.mu.Lock()
 	own, open := a.set.BuildDir != "", a.set.BuildOpen
+	look := map[string]any{"char": a.buildLook, "n": a.buildLooks}
 	a.mu.Unlock()
 	who, all := a.whoPlays()
-	main := ""
+	main, chars := "", []map[string]any{} // chars: the tabs of the window, in the profile's order
+	for _, c := range all {
+		chars = append(chars, map[string]any{"name": c.Name, "class": c.Class, "level": c.Level})
+	}
 	if len(all) > 0 {
 		main = all[0].Name
 	}
-	return map[string]any{"dir": dir, "game": game, "own_dir": own, "builds": rows, "more": more, "open": open, "shown": a.buildShown(), "who": who.Name, "main": main}
+	return map[string]any{"dir": dir, "game": game, "own_dir": own, "builds": rows, "more": more, "open": open, "shown": a.buildShown(), "who": who.Name, "main": main, "chars": chars, "look": look}
 }
 
 // buildPath is a file of the list, by its name alone.

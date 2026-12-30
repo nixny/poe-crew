@@ -21,6 +21,8 @@ func winSize(kind string) (w, h int) {
 		return 1360, 960
 	case toolKind + "item":
 		return 820, 600
+	case toolKind + "builds":
+		return 1180, 840
 	}
 	return 900, 760
 }
@@ -29,6 +31,7 @@ func winSize(kind string) (w, h int) {
 var toolNames = map[string][2]string{
 	"prices": {"Exchange prices", "Börsenpreise"},
 	"item":   {"Check an item", "Gegenstand prüfen"},
+	"builds": {"Builds", "Builds"},
 }
 
 // toolKind is a tool's window kind ("-webwin tool-prices").
@@ -79,6 +82,7 @@ func (a *app) toolRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/art", a.raw(a.handleArt))
 	mux.HandleFunc("POST /api/builds/import", a.api(a.handleBuildImport))
 	mux.HandleFunc("POST /api/builds/asked", a.api(a.handleBuildsAsked))
+	mux.HandleFunc("POST /api/builds/add", a.api(a.handleBuildAdd))
 	mux.HandleFunc("POST /api/builds/for", a.api(a.handleBuildFor))
 	mux.HandleFunc("POST /api/builds/give", a.api(a.handleBuildGive))
 	mux.HandleFunc("POST /api/builds/dir", a.api(a.handleBuildDir))
@@ -91,19 +95,27 @@ func (a *app) toolRoutes(mux *http.ServeMux) {
 func (a *app) handleToolOpen(w http.ResponseWriter, r *http.Request) any {
 	var in struct {
 		Tool string `json:"tool"`
+		Char string `json:"char"` // builds: whose
 	}
 	if !readBody(r, &in) || toolNames[in.Tool][0] == "" {
 		return map[string]string{"error": "input.invalid"}
+	}
+	if in.Tool == "builds" {
+		a.mu.Lock()
+		a.buildLook, a.buildLooks = in.Char, a.buildLooks+1
+		a.mu.Unlock()
+		a.bump() // the window may be open already, at another character
 	}
 	a.openTool(in.Tool)
 	return map[string]bool{"ok": true}
 }
 
-// openBuilds shows the app window with the build of the character who plays, folded out in the profile: asked for in the
-// overlay's menu. The page takes the wish back at once (goBuilds in charbuild.js).
-func (a *app) openBuilds() {
+// openBuilds shows the app window with the place in the profile where a build is added, for that character or else the one
+// who plays: asked for in the overlay's menu and in the window "Builds". The page takes the wish back at once (goBuilds in
+// charbuild.js).
+func (a *app) openBuilds(char string) {
 	a.mu.Lock()
-	a.buildsAsked = time.Now()
+	a.buildsAsked, a.buildsFor = time.Now(), char
 	a.mu.Unlock()
 	a.openWindow()
 	a.bump()
@@ -111,6 +123,17 @@ func (a *app) openBuilds() {
 
 // wantsBuilds: that was asked for and not taken up yet. Later than half a minute nobody expects the page to jump. a.mu is held.
 func (a *app) wantsBuilds() bool { return time.Since(a.buildsAsked) < 30*time.Second }
+
+func (a *app) handleBuildAdd(w http.ResponseWriter, r *http.Request) any {
+	var in struct {
+		Char string `json:"char"`
+	}
+	if !readBody(r, &in) {
+		return map[string]string{"error": "input.invalid"}
+	}
+	a.openBuilds(in.Char)
+	return map[string]bool{"ok": true}
+}
 
 func (a *app) handleBuildsAsked(w http.ResponseWriter, r *http.Request) any {
 	a.mu.Lock()

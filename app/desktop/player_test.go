@@ -322,6 +322,20 @@ func TestBuildsAsked(t *testing.T) {
 	}
 }
 
+// The window "Builds" shows the character it was opened for, also when it is open already.
+func TestBuildWindowWhose(t *testing.T) {
+	a := testApp(t)
+	a.set.BuildDir = t.TempDir()
+	a.buildLook, a.buildLooks = "FrostNix", 3
+	d := a.handleBuilds(nil, nil).(map[string]any)
+	if look := d["look"].(map[string]any); look["char"] != "FrostNix" || look["n"] != 3 {
+		t.Errorf("look = %v", look)
+	}
+	if chars := d["chars"].([]map[string]any); chars == nil || len(chars) != 0 {
+		t.Errorf("without a profile: %v", chars)
+	}
+}
+
 // The overview's row "Character" goes through them; with one it is not there.
 func TestGlanceCharacter(t *testing.T) {
 	a := testApp(t)

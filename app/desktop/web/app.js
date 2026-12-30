@@ -1811,7 +1811,15 @@ function ownPlaces(d, id) {
 // in the narrow window the part's start left "Tailscale öffnen" below the edge, and one saw the list and the picture
 // but not what to press (found by the Mac session). So the end of the guide's card is brought into view instead.
 function showPart(id) {
-  const el = document.getElementById(id);
+  const at = document.getElementById(id);
+  // A build is shown with its whole character: scrolled to the build alone, the name was above the edge and one saw
+  // only the next character's (found by the Windows session, 30.12.).
+  const el = (at && id.startsWith('bau-') && at.closest('.chr')) || at;
+  // The messages that stand lie over the page's top edge ("Crew ist jetzt installiert" over "Build-Datei wählen").
+  if (el) {
+    const main = document.getElementById('main'), over = S.room ? document.getElementById('bans').getBoundingClientRect().bottom - Math.max(0, (main.querySelector('.amain') || main).getBoundingClientRect().top) : 0;
+    el.style.scrollMarginTop = Math.max(12, Math.round(over) + 12) + 'px';
+  }
   const foot = id === 'crew-conn' ? [...document.querySelectorAll('.guide .gfoot')].find((x) => !x.closest('details:not([open])')) : null; // folded away it cannot be scrolled to
   if (foot) foot.scrollIntoView({ block: 'end' });
   // The field for a new code stands right under its warning, the members under the crew's state: the page moves only
@@ -3653,7 +3661,7 @@ async function saveChars(st) {
   S.bannerAt = 0; // the overview has the character at once, not after its minute
   if (S.bannerMe && !(S.bannerMe.characters || []).length) S.bannerMe.characters = list; // and "still missing" goes on every page
   const own = ((P.me || {}).characters || []).find((c) => c.name === B.open), now = own && list.find((c) => c.id === own.id);
-  if (now) B.open = now.name; // folded out under its new name
+  if (now) B.open = now.name; // still being chosen for, under its new name
   await loadProfile(st);
   return true;
 }
@@ -3907,8 +3915,9 @@ function apTools(st) {
   loadDcStatus();
   const card = (icon, key, ...kids) => h('section', { class: 'card' }, h('p', { class: 'ch' }, ic(icon, 's'), t(key)), ...kids);
   loadBuilds();
-  const tool = (id, icon, vars) => h('section', { class: 'card einl' }, h('span', { class: 'mk' }, ic(icon)), h('div', {}, h('b', {}, t('tools.' + id)), h('span', {}, t('tools.' + id + (id === 'builds' && B.list && !buildGood().length ? '_none' : vars && vars.key === '–' ? '_nokey' : '_text'), vars))),
-    h('button', { class: 'btn ter', 'aria-label': t(id === 'builds' && buildAtChar(st) ? 'tools.builds_go' : 'tools.open') + ': ' + t('tools.' + id), onclick: () => (id === 'builds' ? goBuilds() : opened(api('POST', '/api/tools/open', { tool: id }))) }, t(id === 'builds' && buildAtChar(st) ? 'tools.builds_go' : 'tools.open')));
+  const has = buildGood().length > 0;
+  const tool = (id, icon, vars) => h('section', { class: 'card einl' }, h('span', { class: 'mk' }, ic(icon)), h('div', {}, h('b', {}, t('tools.' + id)), h('span', {}, t('tools.' + id + (id === 'builds' && B.list && !has ? '_none' : vars && vars.key === '–' ? '_nokey' : '_text'), vars))),
+    h('button', { class: 'btn ter', 'aria-label': t(id === 'builds' && !has ? 'builds.add' : 'tools.open') + ': ' + t('tools.' + id), onclick: () => (id === 'builds' ? (has ? openBuild('') : goBuilds()) : opened(api('POST', '/api/tools/open', { tool: id }))) }, t(id === 'builds' && !has ? 'builds.add' : 'tools.open')));
   // The language of the names from the game (itemlang.go): English, or German for who plays in it (nixny, 29.12.).
   const names = h('section', { class: 'card wide' }, h('div', { class: 'setrow' },
     h('div', {}, h('b', {}, t('tools.names')), h('small', {}, t('tools.names_hint'))),
@@ -4917,10 +4926,10 @@ async function refresh(quietly) {
   }
   const read = logOver(st.log_read || {});
   if (read) S.ownAt = S.bannerAt = 0; // the overview's numbers and characters are asked for anew
-  if (st.builds_asked && Date.now() - (S.buildsAt || 0) > 3000) { // asked for in the overlay's menu
+  if (st.builds_asked && Date.now() - (S.buildsAt || 0) > 3000) { // asked for in the overlay's menu or in the window "Builds"
     S.buildsAt = Date.now();
     api('POST', '/api/builds/asked', {});
-    if (st.onboarded && !(S.wiz && S.wiz.active)) return goBuilds(true);
+    if (st.onboarded && !(S.wiz && S.wiz.active)) return goBuilds(true, st.builds_for);
   }
   const seen = uiKeep(main), nodes = render(); // noted first: a part that stays the same element (buildPart) moves over while drawing
   const first = nodes[0] || {};

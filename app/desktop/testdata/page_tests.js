@@ -1,7 +1,7 @@
 // What the app's page has to do, one function each (page.js runs them). A name says what went wrong before.
 'use strict';
 const vm = require('vm');
-module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, asked, eq, ok, me, at, wiz, doc, ahead, file, ctx }) => {
+module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, asked, eq, ok, me, at, wiz, doc, ahead, file, ctx, tool }) => {
   const byId = (id) => doc.getElementById(id);
   const next = () => byId('wnext').click();
   const why = () => byId('wwhy').textContent;
@@ -431,46 +431,50 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       const box = (n) => byId('bau-' + n), go = (n, k) => box(n).querySelectorAll('button').find((b) => b.getAttribute('data-k') === k);
       await until(() => box('HammerOne') && box('FrostOne'), 'a part at each');
       ok(box('HammerOne').textContent.includes('Swords') && box('FrostOne').textContent.includes(T('builds.add')), 'whose build, and where one is missing the button to add it');
-      await go('FrostOne', 'bau').click();
+      eq(go('FrostOne', 'bau'), undefined, 'nothing to open yet');
+      await go('FrostOne', 'mehr').click();
       await until(() => byId('wbcode'), 'folded out');
       ok(box('FrostOne').contains(byId('wbcode')), 'under the character it is for');
       byId('wbcode').value = 'CREWBUILD1:i'; byId('wbcode').dispatchEvent({ type: 'input', target: byId('wbcode') });
+      byId('wbcode').focus();
       const el = box('FrostOne');
       await run('refresh()');
-      eq([box('FrostOne') === el, byId('wbcode').value], [true, 'CREWBUILD1:i'], 'the page is drawn anew behind it, the part stands still');
+      eq([box('FrostOne') === el, byId('wbcode').value, doc.activeElement === byId('wbcode')], [true, 'CREWBUILD1:i', true], 'the page is drawn anew behind it, the part stands still');
       byId('wbcode').dispatchEvent({ type: 'keydown', key: 'Enter', preventDefault() {}, target: byId('wbcode') });
-      await until(() => !byId('wbcode') && box('FrostOne').textContent.includes('Ice'), 'added');
+      await until(() => !byId('wbcode') && box('FrostOne').textContent.includes('Ice'), 'added, and the place to add one closes');
       eq(asked('POST', '/api/builds/give')[0][2], { files: ['ice.build'], char: 'FrostOne', chosen: true }, 'for this character');
-      ok(box('FrostOne').querySelector('.b-view'), 'what is in it');
-      await go('HammerOne', 'bau').click();
-      await until(() => box('HammerOne').querySelector('.b-view') && !box('FrostOne').querySelector('.b-view'), 'one at a time');
-      await go('HammerOne', 'teil a2.build').click();
-      await until(() => run('B.one.file') === 'a2.build', 'another act');
+      await go('FrostOne', 'bau').click();
+      eq(asked('POST', '/api/tools/open').slice(-1)[0][2], { tool: 'builds', char: 'FrostOne' }, 'what is in it opens in its window');
       await go('HammerOne', 'mehr').click();
-      await go('HammerOne', 'teil a2.build').click();
-      await until(() => !byId('wblie') && box('HammerOne').querySelector('.b-view'), 'back to the act it is at, the place to add one closes');
-      go('HammerOne', 'teil a1.build').focus();
-      await run('refresh()');
-      ok(doc.activeElement === go('HammerOne', 'teil a1.build'), 'the page drawn anew behind it takes the focus away');
-      await go('HammerOne', 'mehr').click();
+      ok(box('HammerOne').contains(byId('wbcode')) && !go('HammerOne', 'bau'), 'another one is chosen');
       byId('wblie').value = 'ice.build'; byId('wblie').onchange({ target: byId('wblie') });
-      await until(() => box('HammerOne').textContent.includes('Ice'), 'changed for one that lies there');
-      eq(asked('POST', '/api/builds/for').map((c) => c[2]), [{ char: 'HammerOne', file: 'a2.build' }, { char: 'HammerOne', file: 'a2.build' }, { char: 'HammerOne', file: 'ice.build' }], 'at once, without "Save"');
-      // Asked for in the overlay's menu: the build of who plays, folded out.
+      await until(() => !byId('wblie') && box('HammerOne').textContent.includes('Ice'), 'changed for one that lies there');
+      eq(asked('POST', '/api/builds/for').map((c) => c[2]), [{ char: 'HammerOne', file: 'ice.build' }], 'at once, without "Save"');
+      // Asked for in the overlay's menu: the place to add one, for who plays.
       run("S.ap = 'ueb'; S.buildsAt = 0");
       app.state = { ...app.state, builds_asked: true };
       await run('refresh()');
       eq([run('[S.ap, B.open]'), asked('POST', '/api/builds/asked').length], [['prof', 'FrostOne'], 1], 'from the game');
       run('crewReopened()');
       eq(run('S.ap'), 'prof', 'the window shown again does not lead away');
-      // Who plays is not in the profile yet: adding them comes first, nobody else's build is folded out for them.
+      // In the window "Builds": for the one whose tab was open, also with the place for another one open here.
+      await run('refresh()');
+      run("S.ap = 'ueb'; S.buildsAt = 0");
+      app.state = { ...app.state, builds_for: 'HammerOne' };
+      run('refresh()');
+      await until(() => run('S.ap') === 'prof', 'the profile again');
+      eq(run('[S.ap, B.open]'), ['prof', 'HammerOne'], 'from the window');
+      app.state = { ...app.state, builds_asked: false, builds_for: '' };
+      // Who plays is not in the profile yet: adding them comes first, no other's place is folded out for them.
       d = { ...d, who: '', main: 'HammerOne' };
       const jumps = []; ctx('jumped', (id) => jumps.push(id));
       run("var showWas = showPart; showPart = (id) => jumped(id); B.open = null");
       await run('goBuilds(true)');
       eq([run('B.open'), jumps], [null, ['prof-found']], 'a new character');
+      await run("goBuilds(true, 'FrostOne')");
+      eq([run('B.open'), jumps[1]], ['FrostOne', 'bau-FrostOne'], 'but whoever was asked for');
       await run('goBuilds()');
-      eq([run('B.open'), jumps[1]], ['HammerOne', 'bau-HammerOne'], 'from the app: the main one');
+      eq([run('B.open'), jumps[2]], ['HammerOne', 'bau-HammerOne'], 'from the app: the main one');
       run('showPart = showWas');
       // Under another name it is the same part.
       run("S.prof.chars.find((c) => c.name === 'HammerOne').name = 'AnvilOne'");
@@ -479,13 +483,15 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       app.answers['GET /api/crew/v2/me'] = me('s', 'Solo', { characters: named });
       await run('saveChars(S.state)');
       await run('refresh()');
-      await until(() => box('AnvilOne') && box('AnvilOne').querySelector('.b-view'), 'folded out under the new name');
+      await until(() => box('AnvilOne') && box('AnvilOne').contains(byId('wbcode')), 'still folded out under the new name');
+      await run('loadBuilds(true)');
       eq(run("'HammerOne' in B.boxes"), false, 'nothing of the old one is kept');
       // Who only watches the crew plays all the same.
       app.state = { ...app.state, watcher: true };
       await run('refresh()');
       ok(box('AnvilOne') && run('buildAtChar(S.state)'), 'a watcher with characters has them too');
-    },    'wizard: what was typed for one server is gone with "Back"': async () => {
+    },
+    'wizard: what was typed for one server is gone with "Back"': async () => {
       await at({ ...srv, me: me('a1', 'Anna', { crew: null }) });
       await wiz({ step: 4, mode: 'server', applied: 'server', jpick: 'join', jname: 'n', jcode: 'c', v1name: 'v', v1pin: 'p', v1code: 'k' });
       await byId('wback').click();
@@ -973,6 +979,41 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
         voices.push(here);
         eq(await both(), ['Anna', 'Anna'], 'one of the computer beside it');
       } finally { run("S.lang = 'en'"); ctx('speechSynthesis', undefined); }
+    },
+    // Last: it takes the document over.
+    'window "Builds": the tabs at the top go through the characters': async () => {
+      const file = (f, name, ascendancy) => ({ file: f, name, ascendancy }), one = (f, level) => ({ file: f, name: f, code: 'CREWBUILD1:' + f, level, gear: [], skills: [], points: [{ span: [1, 100] }] });
+      let d = { builds: [file('a1.build', 'Act 1 - Swords', 'Titan'), file('a2.build', 'Act 2 - Swords', 'Titan')], who: 'FrostOne', main: 'HammerOne', shown: { HammerOne: 'a1.build', FrostOne: '' }, look: { char: '', n: 1 },
+        chars: [{ name: 'HammerOne', class: 'Titan', level: 41 }, { name: 'FrostOne', class: 'Stormweaver', level: 1 }] };
+      app.answers = { 'GET /api/builds': () => d, 'GET /api/builds/one': (b, url) => { const q = new URL(url, 'http://x').searchParams; return one(q.get('file'), q.get('char') === 'HammerOne' ? 41 : 1); },
+        'POST /api/builds/for': (b) => { d = { ...d, shown: { ...d.shown, [b.char]: b.file } }; return { ok: true }; } };
+      app.calls.length = 0;
+      const win = await tool('builds'), tab = (n) => doc.body.querySelectorAll('button').find((b) => b.getAttribute('data-k') === n), on = (n) => tab(n).getAttribute('aria-pressed');
+      await until(() => tab('wer FrostOne'), 'the tabs');
+      eq([on('wer FrostOne'), on('wer HammerOne')], ['true', 'false'], 'opened without a wish: who plays');
+      ok(look().includes(T('builds.none_for', { name: 'FrostOne' })) && !doc.body.querySelector('.b-view'), 'no build yet');
+      await byId('add').click();
+      eq(asked('POST', '/api/builds/add')[0][2], { char: 'FrostOne' }, 'added in the app, for this one');
+      await tab('wer HammerOne').click();
+      await until(() => doc.body.querySelector('.b-view'), 'their build');
+      ok(look().includes('Titan · ' + T('ap.v_level', { n: 41 })) && on('teil a1.build') === 'true', 'whose it is and which act');
+      ok(look().includes(T('builds.n_passives', { n: 1 })) && !look().includes('1 passive points'), 'one point, not points');
+      await tab('teil a2.build').click();
+      await until(() => on('teil a2.build') === 'true' && win.run('B.one.file') === 'a2.build', 'another act');
+      // Asked for from the profile while the window is open; without a new wish the tab stays.
+      d = { ...d, look: { char: 'FrostOne', n: 2 } };
+      await win.poll();
+      await until(() => on('wer FrostOne') === 'true', 'the one it was opened for');
+      await tab('wer HammerOne').click();
+      d = { ...d, chars: [{ ...d.chars[0], level: 42 }, d.chars[1]] };
+      await win.poll();
+      await until(() => look().includes(T('ap.v_level', { n: 42 })), 'a level more');
+      eq(on('wer HammerOne'), 'true', 'the tab stays');
+      // That character is gone: the window goes on with another. Alone there are no tabs.
+      d = { ...d, main: 'FrostOne', shown: { FrostOne: 'a1.build' }, chars: [d.chars[1]] };
+      await win.poll();
+      await until(() => win.run('B.who') === 'FrostOne' && win.run('!!B.one'), 'the one who is left');
+      ok(!tab('wer FrostOne') && doc.body.querySelector('h2').textContent === 'FrostOne', 'their name instead of tabs');
     },
   };
 };

@@ -496,7 +496,7 @@ func (a *app) menuKey(key string) bool {
 			stop("ok")
 		case "add":
 			m.Open = false
-			go a.openBuilds()
+			go a.openBuilds("")
 		case "dashboard": // without a crew or a server there is none yet: then the app window, where one is set up
 			m.Open = false
 			if m.try {

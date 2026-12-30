@@ -74,7 +74,10 @@ type app struct {
 	updateLooked   time.Time
 	updateLook     chan struct{}
 	uninstallAsked bool      // the page is to ask whether to uninstall (install.go)
-	buildsAsked    time.Time // the page is to show the build of who plays (tools.go)
+	buildsAsked    time.Time // the page is to show where a build is added (tools.go), for the character buildsFor
+	buildsFor      string
+	buildLook      string    // whose build the window "Builds" is to show; buildLooks counts these wishes
+	buildLooks     int
 	updateDone     int64     // download progress
 	updateTotal    int64
 	updateErr      string
@@ -548,6 +551,7 @@ func (a *app) handleState(w http.ResponseWriter, r *http.Request) any {
 		"installed_from":  a.set.InstalledFrom, // the download, which can be deleted now (install.go)
 		"uninstall_asked": a.uninstallAsked,
 		"builds_asked":    a.wantsBuilds(),
+		"builds_for":      a.buildsFor,
 		"dash_url":        dashURL(),     // the local dashboard (OBS on this PC opens its page there)
 		"obs_links":       a.set.ObsKept, // the links made here, to copy them again (dashobs.go)
 		"tray":            trayRunning(),

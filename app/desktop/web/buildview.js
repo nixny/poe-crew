@@ -1,4 +1,4 @@
-// A build drawn (at its character, charbuild.js): the gear as in the game's inventory, the passive tree, the skills with
+// A build drawn (the window "Builds", tools.js): the gear as in the game's inventory, the passive tree, the skills with
 // their supports. A level chosen above dims what does not hold yet or any more.
 'use strict';
 
@@ -12,6 +12,21 @@ function spanText(x) {
   return a <= 1 && b >= 100 ? '' : b >= 100 ? t('builds.from', { n: a }) : a <= 1 ? t('builds.until', { n: b }) : a === b ? t('builds.levels', { levels: a }) : t('builds.between', { a, b });
 }
 const slotName = (id) => { const k = 'builds.s_' + id.split(':')[0].toLowerCase(); return S.fallback[k] ? t(k) : id.split(':')[0]; };
+
+// partBefore is the part of the same build that comes before this one: act 3 before act 4. Only a number says so: which
+// of "Leveling" and "Endgame" comes first, nobody told the app. Of several copies of that part the newest counts.
+function partBefore(b) {
+  const step = (name) => { const m = /^(\D*)(\d+)/.exec(name); return m && [m[1].trim().toLowerCase(), +m[2]]; };
+  const copy = (file) => +(/ \((\d+)\)\.build$/i.exec(file) || [0, 1])[1]; // putBuild (builds.go) numbers them
+  const g = groupOf(b.file), me = g && g.name && g.list.find((x) => x.b.file === b.file), at = me && step(me.part);
+  let best = null;
+  for (const x of at ? g.list : []) {
+    const s = step(x.part);
+    if (!s || s[0] !== at[0] || s[1] >= at[1]) continue;
+    if (!best || s[1] > best.n || s[1] === best.n && copy(x.b.file) > copy(best.file)) best = { file: x.b.file, name: x.part, n: s[1] };
+  }
+  return best;
+}
 
 // ── The gear ──
 

@@ -106,8 +106,9 @@ async function fetch(url, opt = {}) {
   const r = typeof a === 'function' ? await a(body, String(url)) : a;
   return r === undefined ? answer(200, { ok: true }) : r.status ? answer(r.status, r.data) : answer(200, r);
 }
-const ctx = vm.createContext({ console, fetch, document: doc, location: { hash: '#key' }, navigator: {}, innerWidth: 1000, innerHeight: 720, Date: Clock, URL: Object.assign(function (u) { return new URL(u); }, { createObjectURL: () => 'blob:x', revokeObjectURL() {} }),
-  setTimeout, clearTimeout, setInterval: (f, ms) => { tickers.push([f, ms]); return tickers.length; }, clearInterval() {}, requestAnimationFrame: (f) => setTimeout(f, 0), addEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }), Image: class {}, Event: class { constructor(type) { this.type = type; } } });
+const world = (more) => vm.createContext({ console, fetch, document: doc, location: { hash: '#key' }, navigator: {}, innerWidth: 1000, innerHeight: 720, Date: Clock, URL: Object.assign(function (u) { return new URL(u); }, { createObjectURL: () => 'blob:x', revokeObjectURL() {} }),
+  setTimeout, clearTimeout, setInterval: (f, ms) => { tickers.push([f, ms]); return tickers.length; }, clearInterval() {}, requestAnimationFrame: (f) => setTimeout(f, 0), addEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }), Image: class {}, Event: class { constructor(type) { this.type = type; } }, ...more });
+const ctx = world();
 ctx.window = ctx;
 const run = (code) => vm.runInContext(code, ctx);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -143,19 +144,29 @@ async function at(state, page = 'ueb', answers = {}) {
   shift += 3600000;
   for (const x of doc.body.children) if (!x.id) x.remove();
   doc.activeElement = doc.body;
-  run(`Object.assign(S, { wiz: null, prof: null, crewData: null, bannerMe: null, bannerAt: 0, ownAt: 0, ownWant: false, ownKey: '', pics: {}, lost: {}, accessDone: null, owner: undefined, std: undefined, stdSig: undefined, stdFail: 0, loginRan: false, discordRan: false, jump: '', crewPick: '' }); if (typeof B === 'object') Object.assign(B, { list: null, one: null, open: null, more: false, code: '', dir: null, boxes: {}, at: 0, busy: false }); S.ap = '${page}'; msg('');`);
+  run(`Object.assign(S, { wiz: null, prof: null, crewData: null, bannerMe: null, bannerAt: 0, ownAt: 0, ownWant: false, ownKey: '', pics: {}, lost: {}, accessDone: null, owner: undefined, std: undefined, stdSig: undefined, stdFail: 0, loginRan: false, discordRan: false, jump: '', crewPick: '' }); if (typeof B === 'object') Object.assign(B, { list: null, open: null, code: '', dir: null, boxes: {}, at: 0, busy: false }); S.ap = '${page}'; msg('');`);
   await run('refresh()');
   await wait(30);
   app.calls.length = 0;
 }
 const wiz = (w) => { ctx.W = { active: true, began: true, again: true, ...w }; run('S.wiz = W'); return run('refresh()'); };
-const tests = require('./page_tests.js')({ app, run, wait, until, look, said, T, button, press, poll, asked, eq, ok, me, at, wiz, doc, ahead: (ms) => { shift += ms; }, file: (p) => fs.readFileSync(path.join(web, p), 'utf8'), ctx: (k, v) => { ctx[k] = v; } });
+// tool opens a tool's window (web/tools.js) on the same document, with its own scripts: gives its run.
+async function tool(name) {
+  doc.body.children.find((x) => x.id === 'main').replaceChildren();
+  const win = world({ location: { hash: '#key', search: '?w=' + name }, URLSearchParams, sessionStorage: { getItem: () => '1', setItem() {} }, scrollTo() {}, crewKlick: { set() {}, play() {} } });
+  win.window = win;
+  const go = (code) => vm.runInContext(code, win), from = tickers.length;
+  app.answers['GET /api/tools'] = { lang: 'en', items: 'en', platform: 'darwin', volume: 50 };
+  for (const f of ['keys.js', 'worth.js', 'art.js', 'buildfile.js', 'buildtree.js', 'buildview.js', 'tools.js']) go(fs.readFileSync(path.join(web, f), 'utf8'));
+  return { run: go, poll: () => { app.changes++; return tickers.slice(from).find((x) => x[1] === 2000)[0](); } };
+}
+const tests = require('./page_tests.js')({ app, run, wait, until, look, said, T, button, press, poll, asked, eq, ok, me, at, wiz, doc, ahead: (ms) => { shift += ms; }, file: (p) => fs.readFileSync(path.join(web, p), 'utf8'), ctx: (k, v) => { ctx[k] = v; }, tool });
 
 let now = ''; // a test that waits for ever ends the program: that is no success
 process.on('exit', () => { if (now) { console.log('FAIL  ' + now + ': waits for ever'); process.exitCode = 1; } });
 (async () => {
   app.state = base();
-  for (const f of ['keys.js', 'buildfile.js', 'worth.js', 'art.js', 'buildtree.js', 'buildview.js', 'charbuild.js']) if (fs.existsSync(path.join(web, f))) run(fs.readFileSync(path.join(web, f), 'utf8'));
+  for (const f of ['keys.js', 'buildfile.js', 'worth.js', 'charbuild.js']) if (fs.existsSync(path.join(web, f))) run(fs.readFileSync(path.join(web, f), 'utf8'));
   run(fs.readFileSync(file, 'utf8'));
   await until(() => tickers.some((x) => x[1] === 2000), 'the page');
   const only = process.argv[3];
