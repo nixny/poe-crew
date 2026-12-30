@@ -21,8 +21,6 @@ func winSize(kind string) (w, h int) {
 		return 1360, 960
 	case toolKind + "item":
 		return 820, 600
-	case toolKind + "builds":
-		return 1180, 820
 	}
 	return 900, 760
 }
@@ -31,7 +29,6 @@ func winSize(kind string) (w, h int) {
 var toolNames = map[string][2]string{
 	"prices": {"Exchange prices", "Börsenpreise"},
 	"item":   {"Check an item", "Gegenstand prüfen"},
-	"builds": {"Builds", "Builds"},
 }
 
 // toolKind is a tool's window kind ("-webwin tool-prices").
@@ -81,6 +78,7 @@ func (a *app) toolRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/builds/tree", a.api(a.handleBuildTree))
 	mux.HandleFunc("GET /api/art", a.raw(a.handleArt))
 	mux.HandleFunc("POST /api/builds/import", a.api(a.handleBuildImport))
+	mux.HandleFunc("POST /api/builds/asked", a.api(a.handleBuildsAsked))
 	mux.HandleFunc("POST /api/builds/for", a.api(a.handleBuildFor))
 	mux.HandleFunc("POST /api/builds/give", a.api(a.handleBuildGive))
 	mux.HandleFunc("POST /api/builds/dir", a.api(a.handleBuildDir))
@@ -98,6 +96,26 @@ func (a *app) handleToolOpen(w http.ResponseWriter, r *http.Request) any {
 		return map[string]string{"error": "input.invalid"}
 	}
 	a.openTool(in.Tool)
+	return map[string]bool{"ok": true}
+}
+
+// openBuilds shows the app window with the build of the character who plays, folded out in the profile: asked for in the
+// overlay's menu. The page takes the wish back at once (goBuilds in charbuild.js).
+func (a *app) openBuilds() {
+	a.mu.Lock()
+	a.buildsAsked = time.Now()
+	a.mu.Unlock()
+	a.openWindow()
+	a.bump()
+}
+
+// wantsBuilds: that was asked for and not taken up yet. Later than half a minute nobody expects the page to jump. a.mu is held.
+func (a *app) wantsBuilds() bool { return time.Since(a.buildsAsked) < 30*time.Second }
+
+func (a *app) handleBuildsAsked(w http.ResponseWriter, r *http.Request) any {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.buildsAsked = time.Time{}
 	return map[string]bool{"ok": true}
 }
 

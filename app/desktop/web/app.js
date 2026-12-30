@@ -390,7 +390,7 @@ function wizard(st) {
         w.chars = (r.characters || []).filter((c) => !known.has(c.name.toLowerCase())).map((c, i) => ({ ...c, on: i === 0 && !w.have.length, build: '' }));
         w.charsLoaded = true;
         // A link chosen before this profile was known does not take the place of the one it has.
-        for (const c of w.have) if (c.build_url) delete (w.links || {})[c.name.toLowerCase()];
+        for (const c of w.have) if (c.build_url) delete ((w.per || {})[c.name.toLowerCase()] || {}).link;
       });
     }
     return w.charsLoad;
@@ -721,7 +721,7 @@ function wizard(st) {
         h('div', { class: 'u' }, h('span', {}, ic(kind === 'solo' ? 'spieler' : 'verteilen'), via), link(change('crew'), 'crew')))),
       h('div', { class: 'wrows' }, row('spieler', t('wiz.sum_you'), you, change('you'), 'you'),
         row('schwerter', t('wiz.sum_chars'), on.length ? on.join(', ') : t(watching ? 'wiz.sum_watch' : 'wiz.sum_none'), change('chars'), 'chars'),
-        addonStep ? row('plan', t('wiz.sum_build'), [wizBuildHas(w) ? wizBuildName(wizBuildHas(w)) : wizLink(w) ? '' : t('wiz.sum_build_none'), wizChars(w).length > 1 && (wizBuildHas(w) || wizLink(w)) ? t('builds.for') + ' ' + wizFor(w).name : '', wizLink(w) ? t('wiz.sum_link', { site: wizSite(w) }) : ''].filter(Boolean).join(' \u00b7 '), change('build'), 'build') : ''));
+        addonStep ? row('plan', t('wiz.sum_build'), wizSum(w), change('build'), 'build') : ''));
   } else if (w.mode === 'p2p' && w.crewPick === 'new' && p2p.on && p2p.creator && !p2p.builtin_tailscale && !p2p.meet_only && !w.tsLater) {
     // A new crew without a server: its network right away (the setup guide of the crew tab), or later. The guide's
     // path stands where the assistant's steps were (they are done), its buttons in the assistant's foot.
@@ -854,7 +854,7 @@ function wizard(st) {
       const r = await api('POST', '/api/settings', { watcher: watch });
       if (r.error) lateErr = errText(r.error);
     }
-    if (!watch && ((w.chars || []).some((c) => c.on) || wizLinkNew(w))) {
+    if (!watch && ((w.chars || []).some((c) => c.on) || wizPers(w).some(([c, p]) => wizLinkNew(c, p)))) {
       // The first one switched on is the main character (if the profile has none); the profile changes that later. The level the game log
       // shows goes along as a quiet start value: the server and the crew take it only while they know none, with no
       // card and no feed entry (wish 22.12.: everything right after the assistant).
@@ -870,9 +870,9 @@ function wizard(st) {
         chars.push({ name: c.name, class: c.class || '', main: i === 0 && !hadMain, build_url: '',
           level: c.level >= 1 && c.level <= 100 ? c.level : undefined });
       });
-      if (wizLinkNew(w)) { // typed on the tools' page: it belongs to the character chosen there
-        const m = wizFor(w), to = m && chars.find((c) => c.name.toLowerCase() === m.name.toLowerCase()); // the one the page named
-        if (to) to.build_url = wizLink(w);
+      for (const [c, p] of wizPers(w)) { // from the tools' page
+        const to = wizLinkNew(c, p) && chars.find((x) => x.name.toLowerCase() === c.name.toLowerCase());
+        if (to && (p.link !== undefined || !to.build_url)) to.build_url = wizLink(c, p); // the file's own link never replaces one the profile has
       }
       const save = (list) => (w.mode === 'p2p'
         ? api('POST', '/api/p2p/profile', { name: (((S.state || {}).p2p || {}).profile || {}).name || nm, characters: list })
@@ -883,13 +883,10 @@ function wizard(st) {
       if (r && r.error) lateErr = errText(r.error); // the profile takes the characters later; the crew is not lost for it
       else { S.prof = null; S.bannerAt = 0; } // the profile page reads it anew: its old list would undo this one
     }
-    if (!watch && w.build) { // chosen on the tools' page; until here it was only looked at
-      const r = await addBuilds(w.build.what, (wizFor(w) || {}).name, wizChars(w).length > 1);
-      if (r.error) lateErr = errText(r.error); else { w.build = null; S.hasBuildAt = 0; }
-    } else if (!watch && w.builds) { // one that was there already goes to whom the page named; nobody loses theirs unasked
-      const m = wizFor(w), of = w.builds.of || {}, file = wizBuildHas(w).builds[0].file;
-      const free = wizChars(w).length > 1 && m && !of[m.name] && !Object.values(of).includes(file);
-      if (m && (m.name === w.buildFor || free)) await api('POST', '/api/builds/give', { files: [file], char: m.name, chosen: true });
+    if (!watch) for (const [c, p] of wizPers(w)) { // chosen on the tools' page; until here it was only looked at
+      if (!p.build || c && !p.on) continue;
+      const r = await addBuilds(p.build.what, c ? c.name : '', !!c);
+      if (r.error) lateErr = errText(r.error); else delete p.build;
     }
     // Whom the player left off here is no news on the overview right after ("4 neue Charaktere entdeckt").
     if (!watch) for (const c of (w.chars || []).filter((x) => !x.on)) await api('POST', '/api/chars/seen', { name: c.name });
@@ -969,8 +966,7 @@ function wizard(st) {
         if (i.discord && !w.dcJoin) { w.dcJoin = true; return refresh(); }
       }
       if (onAddon) {
-        if (!(await wizBuildCode(w))) return refresh(); // a code still in the field: said here if it is none
-        if (!wizLinkKeep(w)) return;
+        if (!(await wizBuildDone(w))) return refresh();
         w.addonDone = true;
         if (w.backTo) { w.step = w.backTo; w.backTo = 0; w.menuPage = true; } // the keys were pressed already
         return refresh();
@@ -1011,7 +1007,7 @@ function wizard(st) {
     // The characters' choices go back to how the step begins. Which characters there are is no choice: it stays
     // known, so the count of steps does not jump while going back (seen by the design: "4 von 6" became "4 von 7").
     5: () => { (w.chars || []).forEach((c, i) => { c.on = i === 0 && !(w.have || []).length; }); },
-    6: () => { w.testRun = w.testDone = w.menuPage = w.addonDone = false; w.build = null; w.buildCode = ''; w.links = {}; w.buildFor = ''; w.buildMore = false; },
+    6: () => { w.testRun = w.testDone = w.menuPage = w.addonDone = false; w.per = {}; },
   };
   const back = h('button', { type: 'button', class: 'btn ter', id: 'wback', hidden: step === 1 || !!w.setupDone, disabled: w.applying || null, onclick: async (e) => {
     if (w.applying) return; // "Yes" is being carried out: no way back into a step meanwhile (the Mac session, 26.12.)
@@ -1048,81 +1044,88 @@ function wizard(st) {
     : h('div', { class: 'wfoot' }, cancel, back, why, tester, tester && !w.testDone ? '' : next)))];
 }
 
-// wizBuild is the assistant's page about the tools: the build the overlay shows. What is chosen is only looked at;
-// "Yes" on the last step puts it into the folder (apply). One that is there already is found by itself.
+// wizBuild is the assistant's page about the tools: the characters in a list, each with a switch "Build" that folds out
+// the place to add theirs (nixny, 30.12.: "in einer liste und man kann haken machen für build ... gleiches system wie in
+// der app direkt", charbuild.js). What is chosen is only looked at; "Yes" on the last step puts it away (apply).
 function wizBuild(w) {
-  if (!w.buildsAsked) {
-    w.buildsAsked = true;
-    api('GET', '/api/builds').then((d) => { const all = (d.builds || []).filter((b) => !b.broken); if (all.length) { w.builds = { all, open: d.open, of: d.of || {} }; refresh(); } });
-  }
-  const has = wizBuildHas(w);
-  const pick = h('input', { type: 'file', multiple: true, accept: BUILD_FILES, hidden: true, onchange: async (e) => {
-    const what = await Promise.all([...e.target.files].map(buildFrom));
-    if (what.length) await wizBuildTake(w, what);
-  } });
-  const choose = (cls, label) => h('button', { type: 'button', id: 'wbfile', class: cls, onclick: () => pick.click() }, ic('upload', 's'), t(label));
-  const code = h('input', { id: 'wbcode', class: 'inp', autocomplete: 'off', spellcheck: 'false', 'aria-label': t('builds.k_code'), placeholder: t('wiz.addon_code'), value: w.buildCode || '',
-    // Pasted, it is looked at right away: a button "Check" beside it only raised the question what it is good for (nixny,
-    // 29.12.). Whoever types it presses Enter.
-    oninput: (e) => { w.buildCode = e.target.value; if (/^insertFrom(Paste|Drop)/.test(e.inputType || '')) wizBuildCode(w); }, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); wizBuildCode(w); } } });
-  // The link to where the build comes from (nixny, 29.12.: "zum verlinken zur quelle ... auch bei lila als auswahl"): the
-  // same one the profile has at the character. The overview cannot read it, so it stands apart from the file and the code.
-  const who = wizFor(w);
-  // Without a build it is a row of the same card: the list below, of which builds work, stays in sight.
-  const link = !who ? '' : h('input', { id: 'wblink', class: 'inp', type: 'text', inputmode: 'url', autocomplete: 'off', spellcheck: 'false', 'aria-label': t('profile.char_build'), placeholder: has ? 'https://…' : t('wiz.addon_link'), value: wizLink(w), oninput: (e) => wizLinkSet(w, e.target.value) });
-  // Whose it is, if there are several: as in the window "Builds" (buildview.js whose).
-  const several = wizChars(w).length < 2 ? '' : h('div', { class: 'b-wer' }, h('b', { id: 'wbwer' }, t('builds.for')), h('div', { class: 'seg', role: 'group', 'aria-labelledby': 'wbwer' },
-    wizChars(w).map((c) => h('button', { type: 'button', 'data-k': 'wer ' + c.name, class: c.name === who.name ? 'on' : null, 'aria-pressed': String(c.name === who.name), onclick: () => wizForPick(w, c.name) }, c.name))));
-  const source = !who || !has ? '' : h('div', { class: 'card wbau quelle' }, several, h('label', { for: 'wblink' }, t('profile.char_build')), link, h('small', { class: 'hlp' }, t('wiz.addon_link_hint', { name: who.name })));
+  loadBuilds();
+  const rows = wizPers(w), alone = !rows[0][0];
   return [h('h2', {}, t('wiz.addon_title')), h('p', { class: 'lead' }, t(keyName('glance') === '–' ? 'wiz.addon_lead_nokey' : 'wiz.addon_lead', { key: keyName('glance') })),
-    has ? h('div', { class: 'card wbau da' }, h('span', { class: 'mk' }, ic('check')), h('div', {}, h('b', {}, wizBuildName(has)), h('span', {}, t(w.build ? 'wiz.addon_ok' : 'wiz.addon_here'))), h('button', { type: 'button', id: 'wbmore', class: 'lnk', 'aria-expanded': String(!!w.buildMore), onclick: () => { w.buildMore = !w.buildMore; if (!w.buildMore) w.buildCode = ''; refresh(); } }, ic(w.buildMore ? 'x' : 'upload', 's'), t(w.buildMore ? 'ui.close' : 'wiz.addon_other'))) : '',
-    has && !w.buildMore ? '' : h('div', { class: 'card wbau' }, h('div', { class: 'tbar' }, choose('btn ter', 'wiz.addon_file'), code), has ? '' : link, has ? '' : several, pick), source,
-    has ? '' : buildKinds(h, ic)];
+    h('div', { class: 'charlist bauten' }, ...rows.map(([c, p], i) => wizBuildRow(w, c, p, alone ? '' : i))), rows.some(([c, p]) => wizAdds(w, c, p)) ? buildKinds(h, ic) : ''];
 }
-// wizMain is the character that is the main one after "Yes" (apply): the profile's, else the first one switched on.
-const wizMain = (w) => { const have = w.have || []; return have.find((c) => c.main) || (w.chars || []).find((c) => c.on) || have[0]; };
+// wizAdds: a build can be added there now. With one it is asked for only after "Choose another".
+const wizAdds = (w, c, p) => (!c || !!p.on) && (!wizBuildName(w, c) || !!p.more);
+function wizBuildRow(w, c, p, i) {
+  p.i = i;
+  const has = wizBuildName(w, c), old = !p.build && has, open = !c || p.on;
+  const sub = p.build && p.on ? t('wiz.addon_ok') : old ? t('wiz.addon_here') : '';
+  const name = has ? h('div', { class: 'bda' }, h('span', { class: 'mk' }, ic('check', 's')), h('div', {}, h('b', {}, has), h('small', {}, sub)),
+    h('button', { type: 'button', id: 'wbmore' + i, class: 'lnk', 'aria-expanded': String(wizAdds(w, c, p)), onclick: () => { p.more = !wizAdds(w, c, p); p.on = p.more || !!p.build || wizLink(c, p) !== ((c || {}).build_url || ''); if (!p.more) wizCode(p, ''); refresh(); } }, t(wizAdds(w, c, p) ? 'ui.cancel' : 'wiz.addon_other'))) : '';
+  const sw = !c ? '' : h('label', { class: 'charrow' }, h('span', { class: 'mk' }, ic(clsIcon(c.class))), h('b', {}, c.name),
+    h('span', {}, [c.class, c.level ? t('p2p.level', { n: c.level }) : ''].filter(Boolean).join(' · ')), h('em', {}, t('wiz.addon_switch')),
+    h('input', { type: 'checkbox', role: 'switch', id: 'wbon' + i, checked: !!(p.on || has), 'aria-label': t('wiz.addon_switch') + ': ' + c.name, onchange: (e) => {
+      p.on = e.target.checked;
+      if (!p.on) { delete p.build; delete p.link; p.more = false; wizCode(p, ''); if (wizHere(w, c)) msg(t('wiz.addon_stays', { name: c.name })); }
+      refresh();
+    } }), h('i', { 'aria-hidden': 'true' }));
+  const mine = wizHere(w, c);
+  const add = !open ? '' : h('div', { class: 'chbn' }, wizAdds(w, c, p) ? buildAdd(i, { code: () => p.code, typed: (v) => { p.code = v; }, take: (what) => wizTake(w, c, p, what),
+    lying: buildGood().filter((g) => !g.list.some((x) => x.b.file === mine)), pick: (file) => { p.build = { what: [{ file }], builds: groupOf(file).list.map((x) => x.b) }; wizTaken(c, p); refresh(); } }) : '',
+    // The link to where the build comes from (nixny, 29.12.: "zum verlinken zur quelle"): the same one the profile has at
+    // the character. The overview cannot read it, so it stands apart from the file and the code.
+    c ? h('div', { class: 'fld' }, h('label', { for: 'wblink' + i }, t('profile.char_build')), h('input', { id: 'wblink' + i, class: 'inp', type: 'text', inputmode: 'url', autocomplete: 'off', spellcheck: 'false', placeholder: 'https://…', value: wizLink(c, p), oninput: (e) => { p.link = e.target.value; } }),
+      h('small', { class: 'hlp' }, t('wiz.addon_link_hint', { name: c.name }))) : '');
+  return h('div', { class: 'bchr' + (open || has ? ' auf' : '') }, sw, name, add);
+}
 // wizChars are the characters the profile has after "Yes".
 const wizChars = (w) => { const have = w.have || []; return [...have, ...(w.chars || []).filter((c) => c.on && !have.some((x) => x.name.toLowerCase() === c.name.toLowerCase()))]; };
-// wizFor is the character the build and its link are for: the one chosen on the page (nixny, 30.12.: "hier auswählen für
-// welchen character?"), else whose it is already, else the one of its class, else the main one.
-function wizFor(w) {
-  const all = wizChars(w), main = wizMain(w), rows = w.build ? w.build.builds : (w.builds || { all: [] }).all;
-  const b = (wizBuildHas(w) || { builds: [] }).builds[0], parts = b ? rows.filter((r) => wizTitle(r) === wizTitle(b)) : []; // its acts: the first ones often name no class
-  const classes = parts.flatMap((r) => r.classes || []).map((c) => c.toLowerCase()), of = (!w.build && w.builds || {}).of || {};
-  const one = (ok) => (main && ok(main) ? main : all.find(ok));
-  return one((c) => c.name === w.buildFor) || (b && b.file && one((c) => of[c.name] === b.file)) || one((c) => parts.some((r) => r.file && r.file === of[c.name]))
-    || one((c) => classes.includes((c.class || '').toLowerCase())) || main;
+// wizPers are these characters, each with what was chosen for them: { on, build, link, code }. Without one there is a
+// single place (no character); what was chosen there goes to the main one as soon as somebody is known.
+function wizPers(w) {
+  const per = w.per = w.per || {}, all = wizChars(w), key = (c) => c.name.toLowerCase();
+  if (!all.length) return [[null, per[''] = per[''] || {}]];
+  if ((per[''] || {}).build) {
+    const k = key((w.have || []).find((c) => c.main) || (w.chars || []).find((c) => c.on) || all[0]);
+    if (!(per[k] || {}).build) per[k] = { ...per[k], ...per[''], on: true };
+  }
+  delete per[''];
+  return all.map((c) => [c, per[key(c)] = per[key(c)] || {}]);
 }
-// wizForPick changes that.
-function wizForPick(w, name) {
-  w.buildFor = name;
-  refresh();
-}
-// wizLink is the build link of that character: typed here (w.links, for each their own), else the profile's, else what was
-// typed last for another one (the build is this one's now), else the one the build's file names.
-const wizLinkBy = (w, m) => { const l = w.links || {}, k = m.name.toLowerCase(); return l[k] !== undefined ? k : !m.build_url && l[w.linkBy] ? w.linkBy : ''; };
-function wizLink(w) {
-  const m = wizFor(w), by = m && wizLinkBy(w, m);
-  return !m ? '' : by ? w.links[by] : m.build_url || (((w.build || {}).builds || []).find((b) => b.link) || {}).link || '';
-}
-const wizLinkNew = (w) => { const m = wizFor(w); return !!m && wizLink(w) !== (m.build_url || ''); };
-const wizLinkSet = (w, link) => { const m = wizFor(w), k = m && m.name.toLowerCase(); if (!m) return; (w.links = w.links || {})[k] = link; if (link) w.linkBy = k; };
-const wizSite = (w) => { try { return new URL(wizLink(w)).hostname.replace(/^www\./, ''); } catch (e) { return wizLink(w); } };
-// wizLinkKeep makes a full address of what was typed; false if it is none.
-function wizLinkKeep(w) {
-  if (!wizFor(w)) return true; // nobody to have one yet: the file's stays for whoever comes
-  const typed = wizLink(w).trim(), link = !typed ? typed : 'https://' + typed.replace(/^https?:\/\//i, '');
-  if (link && (link.length > 300 || !/^https:\/\/[^\s/<>"]+\.[^\s<>"]+$/.test(link))) { msg(t('err.character.build_url'), true); return false; }
-  const by = wizLinkBy(w, wizFor(w));
-  if (by) w.links[by] = link; // only what was typed: the file's goes with the file
-  return true;
-}
-// wizBuildHas is the build chosen here, else the one that was there already.
-const wizBuildHas = (w) => w.build || w.builds && { builds: [w.builds.all.find((b) => b.file === w.builds.open) || w.builds.all[0]] };
+// wizHere is the file the overview shows of a character already ('' or undefined: none).
+const wizHere = (w, c) => (B.list ? B.list.shown[c ? c.name : ''] : '');
+// wizLink is the build link of a character after "Yes": typed here, else the profile's, else the one the file names.
+const wizLink = (c, p) => (p.link !== undefined ? p.link : c.build_url || (((p.build || {}).builds || []).find((b) => b.link) || {}).link || '');
+const wizLinkNew = (c, p) => !!c && !!p.on && wizLink(c, p) !== (c.build_url || '');
+const wizSite = (link) => { try { return new URL(link).hostname.replace(/^www\./, ''); } catch (e) { return link; } };
 const wizTitle = (b) => b.name.replace(/^(act|akt) \d+ - /i, '');
-const wizBuildName = (b) => { const names = [...new Set(b.builds.map(wizTitle))]; return names.length > 1 ? t('wiz.addon_more', { name: names[0], n: names.length - 1 }) : names[0]; }; // the acts of one build count as one
-// wizBuildTake looks at what was chosen or typed and keeps it for "Yes".
-async function wizBuildTake(w, what) {
+// wizBuildName: the build a character has after "Yes"; the acts of one build count as one.
+function wizBuildName(w, c) {
+  const p = (w.per || {})[c ? c.name.toLowerCase() : ''] || {}, g = groupOf(wizHere(w, c));
+  if (!p.build) return g ? groupName(g) : '';
+  const names = [...new Set(p.build.builds.map(wizTitle))];
+  return names.length > 1 ? t('wiz.addon_more', { name: names[0], n: names.length - 1 }) : names[0];
+}
+// wizSum is the summary's line: with several characters each by their name.
+function wizSum(w) {
+  const rows = wizPers(w);
+  return rows.map(([c, p]) => {
+    const name = wizBuildName(w, c), link = wizLinkNew(c, p) && wizLink(c, p) ? t('wiz.sum_link', { site: wizSite(wizLink(c, p)) }) : '';
+    if (rows.length < 2) return [name, link].filter(Boolean).join(' · ');
+    return name || link ? c.name + ': ' + (name && link ? name + ' (' + link + ')' : name || link) : '';
+  }).filter(Boolean).join(' · ') || t('wiz.sum_build_none');
+}
+// wizTake looks at what was chosen or typed and keeps it for "Yes".
+async function wizTake(w, c, p, what) {
+  const text = what.length === 1 ? (what[0].text || '').trim() : '';
+  if (c && /^https?:\/\/\S+$/i.test(text)) { // a link in the field of the code goes where links belong, and the message says what the overview needs
+    p.link = text;
+    wizCode(p, '');
+    const link = document.getElementById('wblink' + p.i);
+    if (link) link.value = text;
+    msg(t('wiz.addon_link_moved'));
+    await refresh();
+    return false;
+  }
   const builds = [], good = [];
   let error = '', bad = 0;
   for (const one of what) {
@@ -1134,43 +1137,36 @@ async function wizBuildTake(w, what) {
   }
   if (error) msg(errText(error), true); else if (bad) msg(t('builds.many_bad', { bad }), true); else msg('');
   if (!good.length) return false;
-  w.build = { what: good, builds };
-  const m = wizFor(w), k = m && m.name.toLowerCase();
-  if (m && !m.build_url && (w.links || {})[k] === '') delete w.links[k]; // emptied for the file before: another file, another link
-  w.buildCode = '';
-  w.buildMore = false;
-  const field = document.getElementById('wbcode');
-  if (field) field.value = ''; // used: drawn empty again (uiKeep)
+  p.build = { what: good, builds };
+  wizTaken(c, p);
   await refresh();
   return true;
 }
-async function wizBuildCode(w) {
-  const code = (w.buildCode || '').trim();
-  if (!code) return true;
-  if (!/^https?:\/\/\S+$/i.test(code) || !wizFor(w)) return wizBuildTake(w, [{ text: code }]);
-  // A link put into the field of the code goes where links belong, and the message says what the overview needs.
-  wizLinkSet(w, code);
-  w.buildCode = '';
-  const field = document.getElementById('wbcode'), link = document.getElementById('wblink');
-  if (field) field.value = '';
-  if (link) link.value = code;
-  msg(t('wiz.addon_link_moved'));
-  await refresh();
-  return false;
+// wizTaken: a build is chosen, the place to add one closes. A link emptied for the file before: another file, another link.
+function wizTaken(c, p) {
+  p.on = true;
+  p.more = false;
+  if (p.link === '' && !(c || {}).build_url) delete p.link;
+  wizCode(p, '');
 }
-// addBuilds puts builds into the folder; the overview shows the first of them.
-async function addBuilds(what, char, chosen) {
-  const files = [];
-  let error = '';
-  for (const one of what) {
-    const r = await api('POST', '/api/builds/import', one);
-    if (r.error) error = r.error; else files.push(...r.files);
+// wizCode sets the code of a character's field: used or put away, it is drawn empty again (uiKeep).
+function wizCode(p, code) {
+  p.code = code;
+  const field = document.getElementById('wbcode' + p.i);
+  if (field) field.value = code;
+}
+// wizBuildDone: a code still in a field is looked at, and what was typed as a link becomes a full address. false: it
+// does not go on, the message says why.
+async function wizBuildDone(w) {
+  for (const [c, p] of wizPers(w)) {
+    if (c && !p.on) continue;
+    if ((p.code || '').trim() && !(await wizTake(w, c, p, [{ text: p.code }]))) return false;
+    if (!c || p.link === undefined) continue; // only what was typed: the file's goes with the file
+    const typed = p.link.trim(), link = !typed ? typed : 'https://' + typed.replace(/^https?:\/\//i, '');
+    if (link && (link.length > 300 || !/^https:\/\/[^\s/<>"]+\.[^\s<>"]+$/.test(link))) { msg(t('err.character.build_url'), true); return false; }
+    p.link = link;
   }
-  if (files.length) {
-    await api('POST', '/api/builds/give', { files, char, chosen });
-    await api('GET', '/api/builds/one?file=' + encodeURIComponent(files[0]));
-  }
-  return { error };
+  return true;
 }
 
 // testMoves: the first card was shown. The test's button moves from the place of "Next" to its left and turns from red to
@@ -2298,6 +2294,7 @@ function crewProfile(st) {
   const cf = (cls, label, inp) => h('label', { class: 'cf ' + cls }, h('span', {}, label), inp);
   // Each field is named after its character: the rows change places (below), and what was typed must not come back in the
   // row of another (uiRestore).
+  const own = (ch) => ch.id && (me.characters || []).find((c) => c.id === ch.id); // only a saved one can have a build over the game
   const rows = P.chars.map((ch, i) => h('div', { class: 'chr' + (ch.main ? ' main' : '') + (ch.hidden ? ' hid' : '') },
     cf('cn', t('profile.char_name'), field(ch, 'name', { name: 'cn-' + (ch.id || i), maxlength: 32 })),
     cf('cc', t('profile.char_class'), field(ch, 'class', { name: 'cc-' + (ch.id || i), maxlength: 32 })),
@@ -2315,7 +2312,8 @@ function crewProfile(st) {
       msg(t('profile.char_removed', { name: ch.name || '' }));
       S.bannerAt = 0;
       profAnew(st);
-    } }, ic('papierkorb', 's'))));
+    } }, ic('papierkorb', 's')),
+    own(ch) ? buildPart(own(ch).name) : ''));
   // The main character stands first, apart from the others (nixny, 28.12.: "den haupt immer nach oben und eine kleine
   // trennlinie"). Only on the page: the order that is saved stays.
   const mainAt = P.chars.findIndex((c) => c.main);
@@ -3653,6 +3651,8 @@ async function saveChars(st) {
   if (!r.ok) { msg(crewErr(r), true); return false; } // what the player typed stays as it is
   S.bannerAt = 0; // the overview has the character at once, not after its minute
   if (S.bannerMe && !(S.bannerMe.characters || []).length) S.bannerMe.characters = list; // and "still missing" goes on every page
+  const own = ((P.me || {}).characters || []).find((c) => c.name === B.open), now = own && list.find((c) => c.id === own.id);
+  if (now) B.open = now.name; // folded out under its new name
   await loadProfile(st);
   return true;
 }
@@ -3826,13 +3826,13 @@ function stdAsk(st) {
 const keyField = ([k, label]) => h('div', { class: 'fld' }, h('label', { for: 'key-' + k }, t(label)),
   h('button', { type: 'button', id: 'key-' + k, class: 'keyf' + (S.recKey === k ? ' rec' : ''), 'aria-pressed': String(S.recKey === k), onclick: () => recSet(S.recKey === k ? '' : k) },
     S.recKey === k ? t('overlay.key_press') : keyName(k)));
-// noBuild: the overview has nothing to show without a build. Whoever opens it from the app gets the window to add one,
-// which says what is missing and which builds work (nixny, 29.12.; no dialog before it: Design). In the game the overview
-// says it itself (glance.js).
+// noBuild: the overview has nothing to show without a build. Whoever opens it from the app gets to the place to add one,
+// which says which builds work (nixny, 29.12.; no dialog before it: Design). In the game the overview says it itself
+// (glance.js).
 async function noBuild() {
-  const d = await api('GET', '/api/builds');
-  if (d.error || !d.builds || d.builds.some((b) => !b.broken)) return false;
-  await opened(api('POST', '/api/tools/open', { tool: 'builds' }));
+  await loadBuilds(true);
+  if (!B.list || buildGood().length) return false;
+  await goBuilds();
   return true;
 }
 // tryBtn shows something in the overlay now; what has rows is opened as its key does it.
@@ -3905,16 +3905,18 @@ function apOverlay(st) {
 function apTools(st) {
   loadDcStatus();
   const card = (icon, key, ...kids) => h('section', { class: 'card' }, h('p', { class: 'ch' }, ic(icon, 's'), t(key)), ...kids);
-  loadHasBuild();
-  const tool = (id, icon, vars) => h('section', { class: 'card einl' }, h('span', { class: 'mk' }, ic(icon)), h('div', {}, h('b', {}, t('tools.' + id)), h('span', {}, t('tools.' + id + (id === 'builds' && S.hasBuild === false ? '_none' : vars && vars.key === '–' ? '_nokey' : '_text'), vars))),
-    h('button', { class: 'btn ter', 'aria-label': t('tools.open') + ': ' + t('tools.' + id), onclick: () => opened(api('POST', '/api/tools/open', { tool: id })) }, t('tools.open')));
+  loadBuilds();
+  const tool = (id, icon, vars) => h('section', { class: 'card einl' }, h('span', { class: 'mk' }, ic(icon)), h('div', {}, h('b', {}, t('tools.' + id)), h('span', {}, t('tools.' + id + (id === 'builds' && B.list && !buildGood().length ? '_none' : vars && vars.key === '–' ? '_nokey' : '_text'), vars))),
+    h('button', { class: 'btn ter', 'aria-label': t('tools.open') + ': ' + t('tools.' + id), onclick: () => (id === 'builds' ? goBuilds() : opened(api('POST', '/api/tools/open', { tool: id }))) }, t('tools.open')));
   // The language of the names from the game (itemlang.go): English, or German for who plays in it (nixny, 29.12.).
   const names = h('section', { class: 'card wide' }, h('div', { class: 'setrow' },
     h('div', {}, h('b', {}, t('tools.names')), h('small', {}, t('tools.names_hint'))),
     h('div', { class: 'seg', role: 'group', 'aria-label': t('tools.names') }, ...[['en', 'English'], ['de', 'Deutsch']].map(([v, txt]) =>
       h('button', { type: 'button', 'data-k': 'names ' + v, 'aria-pressed': String(st.items === v), onclick: () => setSetting({ item_lang: v }) }, ic('check', 's'), txt)))));
   return [h('h2', {}, t('ap.tools')), h('p', { class: 'lead' }, t('tools.lead')),
-    h('div', { class: 'cards2 addon' }, tool('prices', 'muenzen'), tool('item', 'suche', { key: keyName('item') }), tool('builds', 'plan'),
+    h('div', { class: 'cards2 addon' }, tool('prices', 'muenzen'), tool('item', 'suche', { key: keyName('item') }),
+      // A build stands at its character in the profile. Who has none there (no crew, no character yet) has it here.
+      buildAtChar(st) || !B.list ? tool('builds', 'plan') : h('section', { class: 'card wide' }, buildPart('')),
       h('section', { class: 'card' }, h('p', { class: 'ch' }, ic('chat', 's'), t('tools.status')),
         tgl([h('b', {}, t('tools.status_on')), h('small', {}, t('tools.status_hint'))], st.discord_status, async (on) => { await setSetting({ discord_status: on }); loadDcStatus(); }),
         // Always there, also while it is off: the card does not grow with the switch and nothing moves (nixny, 29.12.).
@@ -3927,18 +3929,6 @@ function apTools(st) {
           h('p', { class: 'hlp' }, t((st.overlay_look || {}).hidden ? 'tools.try_hidden' : 'ovt.try_hint')))]
         : [card('schluessel', 'ovt.g_keys', h('p', { class: 'hlp' }, t('tools.over_off')))])),
     h('p', { class: 'hlp' }, t('tools.ggg'))];
-}
-
-// loadHasBuild: the card says it when there is no build. Asked anew when the app says something changed, not in between.
-async function loadHasBuild() {
-  if (S.hasBuildBusy || Date.now() - (S.hasBuildAt || 0) < 1500) return;
-  S.hasBuildBusy = true;
-  const d = await api('GET', '/api/builds');
-  S.hasBuildBusy = false;
-  S.hasBuildAt = Date.now();
-  if (d.error || !d.builds) return;
-  const has = d.builds.some((b) => !b.broken);
-  if (has !== S.hasBuild) { S.hasBuild = has; if (S.ap === 'werk') refresh(true); }
 }
 
 // dcLine says what Discord shows of it.
@@ -4926,11 +4916,16 @@ async function refresh(quietly) {
   }
   const read = logOver(st.log_read || {});
   if (read) S.ownAt = S.bannerAt = 0; // the overview's numbers and characters are asked for anew
-  const nodes = render();
+  if (st.builds_asked && Date.now() - (S.buildsAt || 0) > 3000) { // asked for in the overlay's menu
+    S.buildsAt = Date.now();
+    api('POST', '/api/builds/asked', {});
+    if (st.onboarded && !(S.wiz && S.wiz.active)) return goBuilds(true);
+  }
+  const seen = uiKeep(main), nodes = render(); // noted first: a part that stays the same element (buildPart) moves over while drawing
   const first = nodes[0] || {};
   // A sub-page of the media is a view of its own: what was open on the other one is not carried over to it.
   const view = first.className === 'wiz' ? 'wiz:' + (S.wiz || {}).step : 'ap:' + S.ap + (S.ap === 'med' ? ':' + (S.medTab || '') : '');
-  const keep = view === S.view ? uiKeep(main) : null;
+  const keep = view === S.view ? seen : null;
   if (!keep) {
     S.viewAt = Date.now();
     // Into a media theme the page comes from the right, back to the list from the left (design §37).
@@ -5024,7 +5019,8 @@ function uiRestore(root, keep) {
 
 // crewReopened: the window was closed and opened again (the Mac keeps its window and calls this when it shows it
 // anew; elsewhere the page loads fresh). The app always starts on Übersicht (wish 22.12.).
-window.crewReopened = () => { S.ap = 'ueb'; S.ownWant = true; api('POST', '/api/update/look', {}); refresh(); };
+window.crewReopened = () => { if (Date.now() - (S.buildsAt || 0) > 3000) S.ap = 'ueb'; // not when it was opened for a build
+  S.ownWant = true; api('POST', '/api/update/look', {}); refresh(); };
 // Coming back to the window is the player's doing: the start page may ask for its numbers once more.
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.state) { S.ownWant = true; refresh(true); } });
 document.addEventListener('visibilitychange', menuWatch);
@@ -5066,6 +5062,7 @@ document.addEventListener('visibilitychange', perfWatch); // a window nobody see
       const c = await api('GET', '/api/changes');
       if (seen !== null && c.n !== seen) pending = true;
       seen = c.n;
+      if (c.builds) { pending = false; return refresh(); } // the player asked for it in the game just now: also out of a field
     } catch (e) { /* the app is restarting */ }
     if (waiting || ((pending || tick % 15 === 0) && !typing)) {
       pending = false;

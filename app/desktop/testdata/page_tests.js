@@ -77,79 +77,98 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
     },
     'without a build the app says what is missing instead of opening an empty overview': async () => {
       let builds = [];
-      await at({ overlay: true, overlay_look: { keys: {} } }, 'werk', { 'GET /api/builds': () => ({ builds, open: '' }) });
-      await until(() => look().includes(T('tools.builds_none')), 'the card says it');
+      await at({ overlay: true, overlay_look: { keys: {} } }, 'werk', { 'GET /api/builds': () => ({ builds, open: '', shown: { '': (builds.find((b) => !b.broken) || {}).file || '' } }), 'GET /api/builds/one': { file: 'x.build', name: 'X', code: 'c', level: 1, gear: [], skills: [], points: [] } });
+      await until(() => look().includes(T('profile.build_none')), 'the card says it');
       const tries = () => doc.querySelectorAll('button').find((b) => b.getAttribute('data-k') === 'try glance');
       tries().click();
-      await until(() => asked('POST', '/api/tools/open').length, 'the window');
-      eq(asked('POST', '/api/tools/open')[0][2], { tool: 'builds' }, 'the window to add one');
+      await until(() => byId('wbfile'), 'the place to add one');
+      eq(run('[S.ap, B.open]'), ['werk', ''], 'nobody in the profile: it is here');
       ok(!doc.querySelector('.dlg'), 'a dialog before it');
       eq(asked('POST', '/api/overlay/test').length, 0, 'the overlay stays closed');
       builds = [{ file: 'bad.build', name: 'bad', broken: true }];
       await wait(1300);
       tries().click();
-      await until(() => asked('POST', '/api/tools/open').length === 2, 'one that cannot be read is none');
+      await until(() => look().includes(T('builds.bad_text')), 'one that cannot be read is none');
+      eq([asked('POST', '/api/overlay/test').length, run('B.open')], [0, ''], 'and it stays closed');
       builds = [{ file: 'x.build', name: 'X' }];
       await wait(1300);
       tries().click();
       await until(() => asked('POST', '/api/overlay/test').length, 'with a build it opens');
     },
     'wizard: the tools have a page of their own after the characters, and nothing is put away before "Yes"': async () => {
-      await at({ overlay: true, overlay_look: { keys: { glance: 'Shift+F6' } } }, 'ueb', { 'GET /api/builds': { builds: [], open: '' },
+      await at({ overlay: true, overlay_look: { keys: { glance: 'Shift+F6' } } }, 'ueb', { 'GET /api/builds': { builds: [], open: '', shown: {} },
         'POST /api/builds/import': (b) => (/^CREW/.test(b.text) ? { builds: [{ name: 'Act 1 - Mine' }, { name: 'Act 2 - Mine' }], bad: 0 } : { error: 'build.link' }) });
       await wiz({ step: 6, mode: 'solo', applied: 'solo' });
       ok(look().includes(T('wiz.addon_title')) && doc.querySelector('.wiz').className.includes('addon'), 'the page, in violet');
       ok(look().includes(run("keyName('glance')")) && doc.querySelectorAll('.bgeht li').length === 5, 'its key and which builds work');
       eq(why(), '', 'nothing is missing: later is fine');
-      const code = async (v) => { byId('wbcode').value = v; byId('wbcode').dispatchEvent({ type: 'input', target: byId('wbcode') }); };
-      await code('https://pobb.in/x');
+      const type = (id, v) => { byId(id).value = v; byId(id).dispatchEvent({ type: 'input', target: byId(id) }); }, per = () => run('S.wiz.per');
+      type('wbcode', 'https://pobb.in/x');
       await next();
       ok(look().includes(T('wiz.addon_title')) && said().includes(T('err.build.link')), 'a link is said to be none');
       // With a character there is a place for it: the build link of the profile (nixny, 29.12.).
       ok(!byId('wblink'), 'a link and nobody it belongs to');
       run("S.wiz.chars = [{ name: 'Hero', on: true }]");
-      await code('https://pobb.in/x');
+      await run('refresh()');
+      ok(!byId('wbcode0') && !byId('wblink0') && !doc.querySelector('.bgeht'), 'the switch first, then the place to add one');
+      const flip = async (on) => { byId('wbon0').checked = on; byId('wbon0').onchange({ target: byId('wbon0') }); await run('refresh()'); };
+      await flip(true);
+      ok(byId('wbcode0') && byId('wbfile0') && byId('wblink0') && doc.querySelector('.bgeht'), 'folded out under the character');
+      type('wbcode0', 'https://pobb.in/x');
       await next();
-      eq([run('wizLink(S.wiz)'), run('S.wiz.buildCode'), said().includes(T('wiz.addon_link_moved'))], ['https://pobb.in/x', '', true], 'a link in the field of the code');
-      run("wizLinkSet(S.wiz, 'no link')");
+      eq([per().hero.link, per().hero.code, said().includes(T('wiz.addon_link_moved'))], ['https://pobb.in/x', '', true], 'a link in the field of the code');
+      type('wblink0', 'no link');
       await next();
       ok(look().includes(T('wiz.addon_title')) && said().includes(T('err.character.build_url')), 'no address');
-      run("wizLinkSet(S.wiz, 'https://poe.ninja/' + 'x'.repeat(300))");
+      type('wblink0', 'https://poe.ninja/' + 'x'.repeat(300));
       await next();
       ok(look().includes(T('wiz.addon_title')), 'one the profile would refuse, and the characters with it');
-      run("wizLinkSet(S.wiz, 'poe.ninja/poe2/x')");
-      await code('CREWBUILD1:x');
+      type('wblink0', 'poe.ninja/poe2/x');
+      type('wbcode0', 'CREWBUILD1:x');
       await next();
       ok(look().includes(T('wiz.card_title')), 'goes on');
       eq(asked('POST', '/api/builds/import').map((c) => c[2].look), [true, true], 'only looked at');
       await byId('wback').click();
       ok(look().includes('Mine') && look().includes(T('wiz.addon_ok')), 'the one chosen is still there');
-      ok(!byId('wbcode') && !byId('wbfile'), 'chosen: nothing asks for one any more');
-      await byId('wbmore').click();
+      ok(!byId('wbcode0') && !byId('wbfile0') && byId('wblink0'), 'chosen: nothing asks for one any more');
+      await byId('wbmore0').click();
       await run('refresh()');
-      ok(byId('wbcode') && byId('wbfile') && look().includes('Mine'), 'another one can be chosen, and the first stays until then');
-      await code('CREWBUILDnone');
-      await byId('wbmore').click();
-      eq(run('S.wiz.buildCode'), '', 'closed: a wrong code does not hold up "Next"');
+      ok(byId('wbcode0') && byId('wbfile0') && look().includes('Mine'), 'another one can be chosen, and the first stays until then');
+      type('wbcode0', 'CREWBUILDnone');
+      await byId('wbmore0').click();
+      eq([per().hero.code, !!per().hero.build], ['', true], 'closed: a wrong code does not hold up "Next"');
+      // One that lies there, after a code that was none; and a link stays when the choice is called off.
+      run("B.list = { builds: [{ file: 'ice.build', name: 'Ice' }], shown: {} }; B.at = Date.now() + 1e6");
+      await run("wizTake(S.wiz, S.wiz.chars[0], S.wiz.per.hero, [{ text: 'no build' }])");
+      await byId('wbmore0').click();
+      await run('refresh()');
+      type('wbcode0', 'no build');
+      byId('wblie0').value = 'ice.build'; byId('wblie0').onchange({ target: byId('wblie0') });
+      eq([per().hero.code, per().hero.more, per().hero.build.what], ['', false, [{ file: 'ice.build' }]], 'chosen from the list');
+      run("delete S.wiz.per.hero.build; S.wiz.per.hero.on = false; B.list = { builds: [{ file: 'ice.build', name: 'Ice' }], shown: { Hero: 'ice.build' } }");
+      await run('refresh()');
+      await byId('wbmore0').click();
+      await run('refresh()');
+      type('wblink0', 'https://poe.ninja/poe2/x');
+      await byId('wbmore0').click();
+      await run('refresh()');
+      ok(per().hero.on && byId('wblink0') && run('wizSum(S.wiz)').includes('poe.ninja'), 'the link stays without another build');
+      run("S.wiz.per.hero.build = { what: [{ text: 'x' }], builds: [{ name: 'Act 1 - Mine' }] }; B.list = { builds: [], shown: {} }; B.at = 0");
       await wiz({ ...run('S.wiz'), step: 7, addonDone: true, menuPage: true });
-      eq(run('wizLink(S.wiz)'), 'https://poe.ninja/poe2/x', 'a full address');
+      eq(per().hero.link, 'https://poe.ninja/poe2/x', 'a full address');
       ok(look().includes(T('wiz.sum_build')) && look().includes('Mine') && look().includes(T('wiz.sum_link', { site: 'poe.ninja' })), 'in the summary');
       await wiz({ step: 6, mode: 'p2p', applied: 'p2p', watcher: true });
       ok(!look().includes(T('wiz.addon_title')), 'who only watches has no build');
       await wiz({ step: 6, mode: 'solo', applied: 'solo' });
       byId('wbcode').value = 'CREWBUILD1:x';
       byId('wbcode').dispatchEvent({ type: 'input', inputType: 'insertFromPaste', target: byId('wbcode') });
-      await until(() => run('!!S.wiz.build') && !byId('wbcode'), 'pasted, it is looked at right away');
-      eq(run('S.wiz.buildCode'), '', 'the code is used: nothing of it is left');
-      await run('wizBuildTake')(run('S.wiz'), [{ text: 'CREWBUILD1:other' }]);
-      await next();
-      eq(asked('POST', '/api/builds/import').map((c) => c[2].text).slice(-1), ['CREWBUILD1:other'], 'the one chosen last stays, not the code before it');
+      await until(() => per()[''].build && !byId('wbcode'), 'pasted, it is looked at right away');
+      eq(per()[''].code, '', 'the code is used: nothing of it is left');
       await wiz({ step: 2, mode: 'solo', applied: 'solo', menuPage: true, addonDone: true });
       await next();
       eq(run('[S.wiz.addonDone, S.wiz.menuPage]'), [false, false], 'chosen anew what one plays: both pages of step 6 come again');
-      eq([['Act 1 - Mine', 'Act 2 - Mine'], ['Lightning Arrow - Deadeye'], ['A', 'B']].map((l) => run('wizBuildName')({ builds: l.map((name) => ({ name })) })), ['Mine', 'Lightning Arrow - Deadeye', T('wiz.addon_more#one', { name: 'A' })], 'names');
-    },
-    'wizard: the key of the menu has a page of its own, and pressed it gets its check': async () => {
+      eq([['Act 1 - Mine', 'Act 2 - Mine'], ['Lightning Arrow - Deadeye'], ['A', 'B']].map((l) => run('wizBuildName')({ per: { x: { build: { builds: l.map((name) => ({ name })) } } } }, { name: 'X' })), ['Mine', 'Lightning Arrow - Deadeye', T('wiz.addon_more#one', { name: 'A' })], 'names');
+    },    'wizard: the key of the menu has a page of its own, and pressed it gets its check': async () => {
       const keys = { show: 'Alt+Cmd+O', sound: 'Alt+Cmd+M', menu: 'Alt+Cmd+P' }, used = { show: 0, sound: 2, menu: 3 };
       await at({ overlay: true, overlay_look: { keys } }, 'ueb', { 'GET /api/overlay/menu': () => ({ used: { ...used } }) });
       await wiz({ step: 6, mode: 'solo', applied: 'solo', addonDone: true });
@@ -315,7 +334,7 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       ok(!look().includes('Oldie'), 'the first server\'s character is still there');
     },
     'wizard: the build is asked for on one page only, and the summary always names it': async () => {
-      await at({ ...srv, overlay: true }, 'ueb', { 'GET /api/builds': { builds: [], open: '' } });
+      await at({ ...srv, overlay: true }, 'ueb', { 'GET /api/builds': { builds: [], open: '', shown: {} } });
       const all = { mode: 'server', applied: 'server', charsLoaded: true, have: [], chars: [{ name: 'A', class: 'Monk', on: true }] };
       await wiz({ step: 5, ...all });
       ok(look().includes(T('wiz.chars_title')) && !doc.querySelector('.wizmain input[type=url]') && !/build/i.test(look()), 'the characters\' page is about the characters');
@@ -323,102 +342,150 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       ok(look().includes(T('wiz.sum_build')) && look().includes(T('wiz.sum_build_none')), 'none chosen: where it goes on');
       await next();
       eq(asked('POST', '/api/server/characters')[0][2].characters.map((c) => [c.name, c.build_url]), [['A', '']], 'the character');
-      run("S.wiz.active = true; S.wiz.step = 7; S.wiz.setupDone = false; S.wiz.links = { a: 'https://poe.ninja/x' }");
+      run("S.wiz.active = true; S.wiz.step = 7; S.wiz.setupDone = false; S.wiz.per = { a: { on: true, link: 'https://poe.ninja/x' } }");
       run("S.wiz.chars = [{ name: 'A', class: 'Monk', on: true }, { name: 'B', class: 'Monk', on: true }]");
       await run('refresh()');
       await next();
-      eq(asked('POST', '/api/server/characters').slice(-1)[0][2].characters.map((c) => [c.name, c.build_url]), [['A', 'https://poe.ninja/x'], ['B', '']], 'the link belongs to the main character');
+      eq(asked('POST', '/api/server/characters').slice(-1)[0][2].characters.map((c) => [c.name, c.build_url]), [['A', 'https://poe.ninja/x'], ['B', '']], 'the link goes where it was typed');
       eq(run('S.prof'), null, 'the profile page reads the new list');
       // The profile had somebody the assistant did not know of: the link still goes where the page said.
       app.answers['GET /api/crew/v2/me'] = me('a', 'x', { characters: [{ id: '1', name: 'Old', main: true, build_url: 'https://old.example/' }] });
-      run("S.wiz.active = true; S.wiz.step = 7; S.wiz.setupDone = false; S.wiz.links = { a: 'https://poe.ninja/y' }; S.wiz.chars = [{ name: 'A', class: 'Monk', on: true }]");
+      run("S.wiz.active = true; S.wiz.step = 7; S.wiz.setupDone = false; S.wiz.per = { a: { on: true, link: 'https://poe.ninja/y' } }; S.wiz.chars = [{ name: 'A', class: 'Monk', on: true }]");
       await run('refresh()');
       await next();
       eq(asked('POST', '/api/server/characters').slice(-1)[0][2].characters.map((c) => [c.name, c.build_url]), [['Old', 'https://old.example/'], ['A', 'https://poe.ninja/y']], 'not over the link of another');
     },
     'wizard: a link of the build file does not take the place of the one a profile has': async () => {
       const go = async (chars) => {
-        await at({ ...srv, me: me('a1', 'Anna') }, 'ueb', { 'GET /api/builds': { builds: [], open: '' }, 'GET /api/log/characters': { characters: [] },
+        await at({ ...srv, me: me('a1', 'Anna') }, 'ueb', { 'GET /api/builds': { builds: [], open: '', shown: {} }, 'GET /api/log/characters': { characters: [] },
           'GET /api/crew/v2/me': me('a1', 'Anna', { characters: chars }), 'POST /api/builds/import': { builds: [{ name: 'Mine', link: 'https://pobb.in/x' }], bad: 0 } });
         await wiz({ step: 6, mode: 'solo', applied: 'solo', charsLoaded: true, chars: [], have: [] }); // alone, nobody known yet
-        await run("wizBuildTake(S.wiz, [{ text: 'CREWBUILD1:x' }])");
+        await run("wizTake(S.wiz, null, S.wiz.per[''], [{ text: 'CREWBUILD1:x' }])");
         await next();
         await wiz({ ...run('S.wiz'), step: 2, mode: 'server', charsFor: 'solo|' }); // the summary's "Change"
         await next();
         await wiz({ ...run('S.wiz'), step: 4 });
         await next();
         await until(() => run('S.wiz.charsLoaded') && (run('S.wiz.have') || []).length);
-        return run('[wizLink(S.wiz), !wizLinkNew(S.wiz)]');
+        return run('wizPers(S.wiz).map(([c, p]) => [wizLink(c, p), !wizLinkNew(c, p)])[0]');
       };
       eq(await go([{ id: '1', name: 'Old', main: true, build_url: 'https://old.example/' }]), ['https://old.example/', true], 'the profile has one');
       eq(await go([{ id: '1', name: 'Old', main: true }]), ['https://pobb.in/x', false], 'the profile has none');
     },
-    'wizard: with several characters one picks whose the build and its link are': async () => {
+    'wizard: each character has a switch for a build, and "Yes" gives everybody theirs': async () => {
       const chars = [{ id: '1', name: 'HammerOne', class: 'Titan', main: true, build_url: 'https://old.example/' }, { id: '2', name: 'FrostOne', class: 'Stormweaver' }];
-      await at({ ...srv, me: me('a1', 'Anna') }, 'ueb', { 'GET /api/builds': { builds: [], open: '' }, 'GET /api/log/characters': { characters: [] },
-        'GET /api/crew/v2/me': me('a1', 'Anna', { characters: chars }), 'POST /api/builds/import': { builds: [{ name: 'Mine', classes: ['Stormweaver', 'Sorceress'], link: 'https://pobb.in/x' }], bad: 0 } });
-      await wiz({ step: 6, addonStep: true, testDone: true, mode: 'server', applied: 'server', charsLoaded: true, chars: [], have: chars });
-      await run("wizBuildTake(S.wiz, [{ text: 'CREWBUILD1:x' }])");
+      const lying = [{ file: 'a1.build', name: 'Act 1 - Swords', ascendancy: 'Titan' }, { file: 'a2.build', name: 'Act 2 - Swords', ascendancy: 'Titan' }, { file: 'ice.build', name: 'Ice', ascendancy: 'Stormweaver' }];
+      await at({ ...srv, me: me('a1', 'Anna') }, 'ueb', { 'GET /api/builds': { builds: lying, open: '', shown: { HammerOne: 'a2.build', FrostOne: '' } }, 'GET /api/log/characters': { characters: [] },
+        'GET /api/crew/v2/me': me('a1', 'Anna', { characters: chars }), 'POST /api/builds/import': (b) => (b.look ? { builds: [{ name: 'Bow', link: 'https://pobb.in/x' }], bad: 0 } : { files: ['bow.build'] }) });
+      await wiz({ step: 6, testDone: true, addonStep: true, mode: 'server', applied: 'server', charsLoaded: true, chars: [{ name: 'BowOne', class: 'Deadeye', on: true }, { name: 'Left', on: false }], have: chars });
+      await until(() => doc.querySelectorAll('.bchr').length === 3 && look().includes('Swords'), 'one row each, of those who come along');
+      eq([0, 1, 2].map((i) => !!byId('wbon' + i).checked), [true, false, false], 'who has one already');
+      ok(!byId('wbcode0') && byId('wbmore0'), 'and it is not asked for again');
+      const flip = async (i, on) => { byId('wbon' + i).checked = on; byId('wbon' + i).onchange({ target: byId('wbon' + i) }); await run('refresh()'); };
+      await flip(0, false);
+      ok(byId('wbon0').checked && said().includes('HammerOne'), 'the build that is there stays, and it says so');
+      await flip(1, true); await flip(2, true);
+      ok(byId('wbcode1') && byId('wbcode2') && !byId('wbcode0'), 'one place each');
+      byId('wblie1').value = 'ice.build'; byId('wblie1').onchange({ target: byId('wblie1') });
+      await run('refresh()');
+      byId('wbcode2').value = 'CREWBUILD1:x'; byId('wbcode2').dispatchEvent({ type: 'input', inputType: 'insertFromPaste', target: byId('wbcode2') });
+      await until(() => run('S.wiz.per.bowone.build'), 'the third');
+      byId('wblink1').value = 'typed.example/ice'; byId('wblink1').dispatchEvent({ type: 'input', target: byId('wblink1') });
       await next();
-      eq(run('[wizFor(S.wiz).name, wizLink(S.wiz)]'), ['FrostOne', 'https://pobb.in/x'], 'the one of its class');
-      run("wizForPick(S.wiz, 'HammerOne')");
+      await wiz({ ...run('S.wiz'), step: 7, addonDone: true, menuPage: true });
+      for (const x of ['HammerOne: Swords', 'FrostOne: Ice', 'BowOne: Bow']) ok(look().includes(x), 'the summary: ' + x);
+      eq(asked('POST', '/api/builds/give').length, 0, 'nothing is given before "Yes"');
       await next();
-      eq(run('[wizFor(S.wiz).name, wizLink(S.wiz), !wizLinkNew(S.wiz)]'), ['HammerOne', 'https://old.example/', true], 'picked: the link that is there stays');
-      run("wizForPick(S.wiz, 'FrostOne')");
-      eq(run('wizLink(S.wiz)'), 'https://pobb.in/x', 'and back');
-      // No link gets lost or lands at somebody else (found by the review, 30.12.).
-      run("wizLinkSet(S.wiz, 'https://typed.example/'); wizForPick(S.wiz, 'HammerOne')");
-      eq(run('wizLink(S.wiz)'), 'https://old.example/', 'typed for one: not over the link of the other');
-      run("wizLinkSet(S.wiz, ''); wizForPick(S.wiz, 'FrostOne')");
-      eq(run('wizLink(S.wiz)'), 'https://typed.example/', 'emptied for one: the other keeps theirs');
-      run("S.wiz.links = {}; S.wiz.buildFor = ''");
-      app.answers['POST /api/builds/import'] = { builds: [{ name: 'Swords', classes: ['Titan', 'Warrior'], link: 'https://pobb.in/t' }], bad: 0 };
-      await run("wizBuildTake(S.wiz, [{ text: 'CREWBUILD1:t' }])");
-      eq(run('[wizFor(S.wiz).name, wizLink(S.wiz), !wizLinkNew(S.wiz)]'), ['HammerOne', 'https://old.example/', true], 'another file for another one');
-      // The first act names no class, the second does; and any act of a build tells whose it is.
-      app.answers['POST /api/builds/import'] = { builds: [{ name: 'Act 1 - Ice' }, { name: 'Act 2 - Ice', classes: ['Stormweaver'] }], bad: 0 };
-      await run("wizBuildTake(S.wiz, [{ text: 'CREWBUILD1:i' }])");
-      eq(run('wizFor(S.wiz).name'), 'FrostOne', 'the class of its later acts');
-      run("S.wiz.build = null; S.wiz.builds = { open: 'b', all: [{ file: 'a', name: 'Act 1 - Ice' }, { file: 'b', name: 'Act 2 - Ice' }], of: { FrostOne: 'a' } }");
-      eq(run('wizFor(S.wiz).name'), 'FrostOne', 'whose it is, by another act');
-      // Picked, and then nobody is left: "Yes" still finishes.
-      await wiz({ ...run('S.wiz'), step: 7, setupDone: false, have: [], chars: [{ name: 'One', on: false }], buildFor: 'One' });
-      await next();
-      ok(asked('POST', '/api/wizard/done').length === 1 && !asked('POST', '/api/builds/give').length, 'nobody left');
-      eq(run('wizChars({ have: [], chars: [{ name: "One", on: true }, { name: "Two" }] }).length'), 1, 'one alone: nothing to pick');
-    },
-    'wizard: a build link typed is neither lost nor left over (code review, 30.12.)': async () => {
-      const one = { name: 'HammerOne', class: 'Titan', on: true }, two = { name: 'FrostOne', class: 'Stormweaver', on: true };
-      const start = async (w, builds) => {
-        await at({ ...srv, me: me('a1', 'Anna') }, 'ueb', { 'GET /api/builds': builds || { builds: [], open: '' }, 'GET /api/log/characters': { characters: [] }, 'GET /api/crew/v2/me': me('a1', 'Anna', { characters: w.have || [] }) });
-        await wiz({ step: 7, addonDone: true, addonStep: true, testDone: true, menuPage: true, mode: 'server', applied: 'server', charsLoaded: true, have: [], chars: [], ...w });
-      };
-      const take = async (name, link) => { app.answers['POST /api/builds/import'] = { builds: [{ name, link }], bad: 0 }; await run("wizBuildTake(S.wiz, [{ text: 'CREWBUILD1:x' }])"); };
-      const saved = () => asked('POST', '/api/server/characters').slice(-1)[0][2].characters.map((c) => [c.name, c.build_url]);
-      await start({ step: 6, chars: [one] });
+      eq(asked('POST', '/api/server/characters').slice(-1)[0][2].characters.map((c) => [c.name, c.build_url]), [['HammerOne', 'https://old.example/'], ['FrostOne', 'https://typed.example/ice'], ['BowOne', 'https://pobb.in/x']], 'each with their link');
+      eq(asked('POST', '/api/builds/give').map((c) => c[2]), [{ files: ['ice.build'], char: 'FrostOne', chosen: true }, { files: ['bow.build'], char: 'BowOne', chosen: true }], 'each their build, and the one there is untouched');
+    },    'wizard: a link goes with its file, and what is switched off is not kept': async () => {
+      const one = { name: 'HammerOne', class: 'Titan', on: true };
+      await at({ ...srv, me: me('a1', 'Anna') }, 'ueb', { 'GET /api/builds': { builds: [], open: '', shown: {} }, 'GET /api/log/characters': { characters: [] }, 'GET /api/crew/v2/me': me('a1', 'Anna', { characters: [] }) });
+      await wiz({ step: 6, addonStep: true, testDone: true, mode: 'server', applied: 'server', charsLoaded: true, have: [], chars: [one] });
+      const take = async (name, link) => { app.answers['POST /api/builds/import'] = { builds: [{ name, link }], bad: 0 }; await run("wizTake(S.wiz, S.wiz.chars[0], S.wiz.per.hammerone, [{ text: 'CREWBUILD1:x' }])"); };
+      const link = () => run('wizLink(S.wiz.chars[0], S.wiz.per.hammerone)');
       await take('First', 'https://first.example/');
-      ok(run('wizLinkKeep(S.wiz)'), 'an address');
+      ok(await run('wizBuildDone(S.wiz)'), 'an address');
       await take('Second', 'https://second.example/');
-      eq(run('wizLink(S.wiz)'), 'https://second.example/', 'another file, another link');
-      await start({ chars: [{ ...one, on: false }, two], links: { hammerone: 'https://typed.example/' }, linkBy: 'hammerone' });
+      eq(link(), 'https://second.example/', 'another file, another link');
+      run("S.wiz.per.hammerone.link = ''");
+      await take('Third', 'https://third.example/');
+      eq(link(), 'https://third.example/', 'emptied for the file before');
+      byId('wbon0').checked = false; byId('wbon0').onchange({ target: byId('wbon0') });
+      await wiz({ ...run('S.wiz'), step: 7, addonDone: true, menuPage: true });
+      ok(look().includes(T('wiz.sum_build_none')), 'switched off: none');
       await next();
-      eq(saved(), [['FrostOne', 'https://typed.example/']], 'typed for one who was left off then');
-      await start({ step: 6, have: [{ ...one, id: '1', main: true, build_url: 'https://old.example/' }, { ...two, id: '2' }] });
-      run("wizLinkSet(S.wiz, 'https://new.example/'); wizForPick(S.wiz, 'FrostOne'); wizForPick(S.wiz, 'HammerOne')");
-      eq(run('wizLink(S.wiz)'), 'https://new.example/', 'to the other one and back');
-      // A build that lay in the folder already goes to whom the page names, but takes nobody's away.
-      const ice = [{ file: 'ice.build', name: 'Ice', classes: ['Stormweaver'] }], given = () => asked('POST', '/api/builds/give').map((c) => c[2].char);
-      const lying = async (of, buildFor) => {
-        await start({ chars: [one, two], buildFor, buildsAsked: true, builds: { all: ice, open: 'ice.build', of } });
-        await next();
-        return given();
-      };
-      eq(await lying({}), ['FrostOne'], 'nobody\'s so far');
-      eq(await lying({ FrostOne: 'own.build' }), [], 'they have their own');
-      eq(await lying({ Gone: 'ice.build' }), [], 'it is somebody\'s');
-      eq(await lying({ FrostOne: 'own.build' }, 'FrostOne'), ['FrostOne'], 'picked');
+      eq([asked('POST', '/api/server/characters').slice(-1)[0][2].characters.map((c) => c.build_url), asked('POST', '/api/builds/give').length], [[''], 0], 'neither link nor build');
+      // The build was chosen before anybody was known: it goes to the main character.
+      eq(run("(() => { const w = { have: [{ name: 'Old' }, { name: 'Main', main: true }], per: { '': { build: { builds: [{ name: 'X' }] } } } }; return wizPers(w).map(([c, p]) => [c.name, !!p.build, !!p.on]); })()"), [['Old', false, false], ['Main', true, true]], 'to the main one');
     },
-    'wizard: what was typed for one server is gone with "Back"': async () => {
+    'profile: the build stands at its character, is added and changed there': async () => {
+      const chars = [{ id: '1', name: 'HammerOne', class: 'Titan', main: true }, { id: '2', name: 'FrostOne', class: 'Stormweaver' }];
+      const file = (f, name, ascendancy) => ({ file: f, name, ascendancy }), one = (f) => ({ file: f, name: f, code: 'CREWBUILD1:' + f, level: 1, gear: [], skills: [], points: [] });
+      let d = { dir: '/b', game: true, builds: [file('a1.build', 'Act 1 - Swords', 'Titan'), file('a2.build', 'Act 2 - Swords', 'Titan')], open: '', who: 'FrostOne', shown: { HammerOne: 'a1.build', FrostOne: '' } };
+      const solo = { solo: { on: true, running: true }, logged_in: true, onboarded: true };
+      await at({ ...solo, me: me('s', 'Solo', { characters: chars }) }, 'prof', { 'GET /api/crew/v2/me': me('s', 'Solo', { characters: chars }), 'GET /api/builds': () => d,
+        'POST /api/builds/import': () => ({ files: ['ice.build'] }), 'POST /api/builds/give': (b) => { d = { ...d, builds: [...d.builds, file('ice.build', 'Ice', 'Stormweaver')], shown: { ...d.shown, [b.char]: b.files[0] } }; return { chars: [b.char] }; },
+        'POST /api/builds/for': (b) => { d = { ...d, shown: { ...d.shown, [b.char]: b.file } }; return { ok: true }; },
+        'GET /api/builds/one': (b, url) => one(new URL(url, 'http://x').searchParams.get('file')) });
+      const box = (n) => byId('bau-' + n), go = (n, k) => box(n).querySelectorAll('button').find((b) => b.getAttribute('data-k') === k);
+      await until(() => box('HammerOne') && box('FrostOne'), 'a part at each');
+      ok(box('HammerOne').textContent.includes('Swords') && box('FrostOne').textContent.includes(T('builds.add')), 'whose build, and where one is missing the button to add it');
+      await go('FrostOne', 'bau').click();
+      await until(() => byId('wbcode'), 'folded out');
+      ok(box('FrostOne').contains(byId('wbcode')), 'under the character it is for');
+      byId('wbcode').value = 'CREWBUILD1:i'; byId('wbcode').dispatchEvent({ type: 'input', target: byId('wbcode') });
+      const el = box('FrostOne');
+      await run('refresh()');
+      eq([box('FrostOne') === el, byId('wbcode').value], [true, 'CREWBUILD1:i'], 'the page is drawn anew behind it, the part stands still');
+      byId('wbcode').dispatchEvent({ type: 'keydown', key: 'Enter', preventDefault() {}, target: byId('wbcode') });
+      await until(() => !byId('wbcode') && box('FrostOne').textContent.includes('Ice'), 'added');
+      eq(asked('POST', '/api/builds/give')[0][2], { files: ['ice.build'], char: 'FrostOne', chosen: true }, 'for this character');
+      ok(box('FrostOne').querySelector('.b-view'), 'what is in it');
+      await go('HammerOne', 'bau').click();
+      await until(() => box('HammerOne').querySelector('.b-view') && !box('FrostOne').querySelector('.b-view'), 'one at a time');
+      await go('HammerOne', 'teil a2.build').click();
+      await until(() => run('B.one.file') === 'a2.build', 'another act');
+      await go('HammerOne', 'mehr').click();
+      await go('HammerOne', 'teil a2.build').click();
+      await until(() => !byId('wblie') && box('HammerOne').querySelector('.b-view'), 'back to the act it is at, the place to add one closes');
+      go('HammerOne', 'teil a1.build').focus();
+      await run('refresh()');
+      ok(doc.activeElement === go('HammerOne', 'teil a1.build'), 'the page drawn anew behind it takes the focus away');
+      await go('HammerOne', 'mehr').click();
+      byId('wblie').value = 'ice.build'; byId('wblie').onchange({ target: byId('wblie') });
+      await until(() => box('HammerOne').textContent.includes('Ice'), 'changed for one that lies there');
+      eq(asked('POST', '/api/builds/for').map((c) => c[2]), [{ char: 'HammerOne', file: 'a2.build' }, { char: 'HammerOne', file: 'a2.build' }, { char: 'HammerOne', file: 'ice.build' }], 'at once, without "Save"');
+      // Asked for in the overlay's menu: the build of who plays, folded out.
+      run("S.ap = 'ueb'; S.buildsAt = 0");
+      app.state = { ...app.state, builds_asked: true };
+      await run('refresh()');
+      eq([run('[S.ap, B.open]'), asked('POST', '/api/builds/asked').length], [['prof', 'FrostOne'], 1], 'from the game');
+      run('crewReopened()');
+      eq(run('S.ap'), 'prof', 'the window shown again does not lead away');
+      // Who plays is not in the profile yet: adding them comes first, nobody else's build is folded out for them.
+      d = { ...d, who: '', main: 'HammerOne' };
+      const jumps = []; ctx('jumped', (id) => jumps.push(id));
+      run("var showWas = showPart; showPart = (id) => jumped(id); B.open = null");
+      await run('goBuilds(true)');
+      eq([run('B.open'), jumps], [null, ['prof-found']], 'a new character');
+      await run('goBuilds()');
+      eq([run('B.open'), jumps[1]], ['HammerOne', 'bau-HammerOne'], 'from the app: the main one');
+      run('showPart = showWas');
+      // Under another name it is the same part.
+      run("S.prof.chars.find((c) => c.name === 'HammerOne').name = 'AnvilOne'");
+      const named = chars.map((c) => (c.id === '1' ? { ...c, name: 'AnvilOne' } : c));
+      d = { ...d, shown: { AnvilOne: d.shown.HammerOne, FrostOne: d.shown.FrostOne } };
+      app.answers['GET /api/crew/v2/me'] = me('s', 'Solo', { characters: named });
+      await run('saveChars(S.state)');
+      await run('refresh()');
+      await until(() => box('AnvilOne') && box('AnvilOne').querySelector('.b-view'), 'folded out under the new name');
+      eq(run("'HammerOne' in B.boxes"), false, 'nothing of the old one is kept');
+      // Who only watches the crew plays all the same.
+      app.state = { ...app.state, watcher: true };
+      await run('refresh()');
+      ok(box('AnvilOne') && run('buildAtChar(S.state)'), 'a watcher with characters has them too');
+    },    'wizard: what was typed for one server is gone with "Back"': async () => {
       await at({ ...srv, me: me('a1', 'Anna', { crew: null }) });
       await wiz({ step: 4, mode: 'server', applied: 'server', jpick: 'join', jname: 'n', jcode: 'c', v1name: 'v', v1pin: 'p', v1code: 'k' });
       await byId('wback').click();
@@ -817,9 +884,9 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
         'GET /api/status': () => ({ game: true, conn, lines: ['Titan, Level 87', 'Clearfell'] }),
       });
       ok(run("keyName('item')") && look().includes(run("keyName('item')")), 'the key to press');
-      for (const b of [...doc.querySelectorAll('button')].filter((b) => b.textContent === T('tools.open'))) b.click();
-      await until(() => opened.length === 3, 'three windows');
-      eq(opened, ['prices', 'item', 'builds'], 'which');
+      for (const b of [...doc.querySelectorAll('button')].filter((b) => b.textContent === T('tools.open')).slice(0, 2)) b.click();
+      await until(() => opened.length === 2, 'two windows');
+      eq(opened, ['prices', 'item'], 'which');
       ok(!look().includes(T('tools.status_shown')), 'switched off it says nothing');
       app.state = { ...app.state, discord_status: true };
       await run('refresh()');
@@ -836,7 +903,7 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
     },
 
     'builds: two pictures are asked for at a time, and what is opened last comes first': async () => {
-      const src = file('buildview.js'), asked = [], open = [], box = vm.createContext({});
+      const src = file('art.js'), asked = [], open = [], box = vm.createContext({});
       vm.runInContext(src.slice(src.indexOf('const A = {'), src.indexOf('// art is one of')) + ';this.turn = artTurn', box);
       for (const p of ['a', 'b', 'c', 'd']) box.turn(() => { asked.push(p); return new Promise((r) => open.push(r)); });
       eq(asked, ['a', 'b'], 'at once');

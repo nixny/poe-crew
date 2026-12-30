@@ -1,4 +1,4 @@
-// Which builds Crew can read, for the window "Builds", the app's page and the assistant: said everywhere in the same words
+// Which builds Crew can read, for the profile and the assistant: said everywhere in the same words
 // (nixny, 29.12.: "es muss klar sein welche builds funktionieren"). What it takes is decided in builds.go.
 'use strict';
 

@@ -72,6 +72,7 @@ type Settings struct {
 	BuildDir      string            `json:"build_dir,omitempty"`
 	BuildOpen     string            `json:"build_open,omitempty"` // the build looked at last
 	BuildOf       map[string]string `json:"build_of,omitempty"`   // character (lower case) → its build, if the profile has several (app/desktop/player.go)
+	CharIDs       map[string]string `json:"char_ids,omitempty"`   // id → name (lower case) of the profile's characters: a build follows a new name
 	MenuFold      string            `json:"menu_fold,omitempty"`  // the glance's row that was folded out last ("-": none)
 	DiscordStatus bool              `json:"discord_status,omitempty"`
 	// The overlay's settings and its overview were used once: until then each says large how its keys work.

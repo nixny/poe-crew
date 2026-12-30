@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -77,8 +79,8 @@ func TestBuildPerCharacter(t *testing.T) {
 	profile(`{"name":"HammerOne","class":"Titan","level":87,"main":true}`)
 	a.set.BuildOpen = "Frost.build"
 	shows("one character", "HammerOne", "Frost", 87)
-	if names, _ := a.buildOwners(nil); len(names) != 0 {
-		t.Errorf("one character: %v to choose from", names)
+	if of := a.buildShown(); len(of) != 1 || of["HammerOne"] != "Frost.build" {
+		t.Errorf("in the profile, one character: %v", of)
 	}
 
 	a.handleBuild(nil, httptest.NewRequest("GET", "/api/builds/one?file=Frost.build", nil))
@@ -179,8 +181,8 @@ func TestBuildPerCharacter(t *testing.T) {
 	shows("its own, of another class", "HammerOne", "Frost", 87)
 	say(core.LogEvent{Kind: "death", Character: "FrostOne"})
 	shows("the only one that fits is the other's", "FrostOne", "", 0)
-	if names, of := a.buildOwners(nil); len(names) != 2 || names[0] != "HammerOne" || of["HammerOne"] != "Frost.build" || of["FrostOne"] != "" {
-		t.Errorf("owners: %v %v", names, of)
+	if of := a.buildShown(); len(of) != 2 || of["HammerOne"] != "Frost.build" || of["FrostOne"] != "" {
+		t.Errorf("in the profile: %v", of)
 	}
 	if a.ownerLevel("Frost.build") != 87 || a.ownerLevel("Act 1 - Swords.build") != 0 {
 		t.Error("the window's level is not the owner's")
@@ -236,14 +238,13 @@ func TestBuildPerCharacter(t *testing.T) {
 	if add("HammerOne", `{"name":"Early","passives":["p9"]}`); a.set.BuildOf["hammerone"] != "Early.build" {
 		t.Errorf("the assistant's build: %v", a.set.BuildOf)
 	}
-	a.me = was
+	a.me, a.set.BuildOpen = was, ""
 	a.set.BuildOf["hammerone"] = "Act 1 - Swords.build"
 	os.Remove(filepath.Join(a.set.BuildDir, "Act 1 - Swords.build"))
 	say(core.LogEvent{Kind: "death", Character: "HammerOne"})
 	shows("one act is gone", "HammerOne", "- Swords", 87)
-	rows, _ := a.buildRows()
-	if _, of := a.buildOwners(rows); of["HammerOne"] == "" || of["HammerOne"] == "Act 1 - Swords.build" || a.readBuildOf(of["HammerOne"]) == nil {
-		t.Errorf("the window after an act is gone: %v", of)
+	if of := a.buildShown(); of["HammerOne"] == "" || of["HammerOne"] == "Act 1 - Swords.build" || a.readBuildOf(of["HammerOne"]) == nil {
+		t.Errorf("the profile after an act is gone: %v", of)
 	}
 	// Without parts in its name a build is one by itself, as in the window: the copy is the other's, this one is free.
 	set := buildsOf([]buildRow{{File: "Slam.build", Name: "Slam", asc: "Warrior1"}, {File: "Slam (2).build", Name: "Slam", asc: "Warrior1"}, {File: "Act 1 - S.build", Name: "Act 1 - S"}, {File: "x.build", Name: "Act 2 - S", asc: "Warrior1"}})
@@ -252,6 +253,73 @@ func TestBuildPerCharacter(t *testing.T) {
 	}
 	say(core.LogEvent{Kind: "death", Character: "FrostOne"})
 	shows("its file is gone", "FrostOne", "Frost", 31)
+}
+
+// What a character shows stays theirs, whatever happens to the others or to their name.
+func TestBuildStaysWithCharacter(t *testing.T) {
+	a := testApp(t)
+	a.set.BuildDir = t.TempDir()
+	for name, asc := range map[string]string{"Ax": "Warrior1", "Best": "Warrior1", "Early": "Warrior1", "Ice": "Sorceress1"} {
+		os.WriteFile(filepath.Join(a.set.BuildDir, name+".build"), []byte(`{"name":"`+name+`","ascendancy":"`+asc+`","passives":["p1"]}`), 0o600)
+	}
+	profile := func(chars string) {
+		a.me = nil
+		json.Unmarshal([]byte(`{"crew":{"id":"c"},"characters":[`+chars+`]}`), &a.me)
+	}
+	post := func(h func(http.ResponseWriter, *http.Request) any, body string) any {
+		return h(nil, httptest.NewRequest("POST", "/", strings.NewReader(body)))
+	}
+	is := func(when string, want map[string]string) {
+		t.Helper()
+		if got := a.buildShown(); !maps.Equal(got, want) {
+			t.Errorf("%s: %v, want %v", when, got, want)
+		}
+	}
+	one, two := `{"id":"1","name":"One","class":"Titan","level":87,"main":true}`, `{"id":"2","name":"Two","class":"Titan","level":20}`
+	a.set.BuildOpen = "Early.build" // looked at, never given to anybody
+	profile(one + "," + two)
+	was := a.buildShown()["One"]
+	post(a.handleBuildGive, `{"files":["Best.build"],"char":"Two","chosen":true}`)
+	is("another one got a build", map[string]string{"One": was, "Two": "Best.build"})
+	if v := a.handleBuild(nil, httptest.NewRequest("GET", "/api/builds/one?peek=1&file=Best.build&char=two", nil)).(map[string]any); v["level"] != 20 {
+		t.Errorf("not at the level of who has it: %v", v["level"])
+	}
+	profile(one + "," + strings.Replace(two, "Two", "Deux", 1))
+	is("renamed", map[string]string{"One": was, "Deux": "Best.build"})
+	profile(strings.Replace(one, "One", "Deux", 1) + "," + strings.Replace(two, "Two", "One", 1))
+	is("names swapped", map[string]string{"Deux": was, "One": "Best.build"})
+	profile(one)
+	is("before", map[string]string{"One": was})
+	profile(one + "," + two)
+	post(a.handleBuildFor, `{"char":"Two","file":"Best.build"}`)
+	profile(one)
+	is("the other one is gone", map[string]string{"One": was})
+	// A package for several classes: the only character shows the one of theirs, not the first of the package.
+	if v := post(a.handleBuildGive, `{"files":["Ice.build","Ax.build"],"char":"One","chosen":true}`).(map[string]any); v["open"] != "Ax.build" {
+		t.Errorf("opened: %v", v)
+	}
+	is("a package", map[string]string{"One": "Ax.build"})
+}
+
+// Asked for in the overlay, the page takes it up at once or not at all.
+func TestBuildsAsked(t *testing.T) {
+	a := testApp(t)
+	asks := func() any { return a.handleChanges(nil, nil).(map[string]any)["builds"] }
+	if asks() != false {
+		t.Error("nobody asked")
+	}
+	a.buildsAsked = time.Now()
+	if asks() != true {
+		t.Error("asked and not said")
+	}
+	a.buildsAsked = time.Now().Add(-time.Minute)
+	if asks() != false {
+		t.Error("long ago: the page would jump out of the blue")
+	}
+	a.buildsAsked = time.Now()
+	if a.handleBuildsAsked(nil, nil); asks() != false {
+		t.Error("taken up and still there")
+	}
 }
 
 // The overview's row "Character" goes through them; with one it is not there.

@@ -34,7 +34,7 @@ func TestPagesCallOnlyWhatExists(t *testing.T) {
 	params := regexp.MustCompile(`\(([^()]*)\)\s*=>|function\s*[\w$]*\s*\(([^)]*)\)|(?:const|let|var)\s*\{([^}]*)\}`)
 	calls := regexp.MustCompile(`(^|[^.\w$]|\.\.\.)([A-Za-z_$][\w$]*)\s*\(`) // after a dot a method, after ... a spread call
 	// Each page with the scripts it shares one scope with (they use each other's functions).
-	for _, page := range [][]string{{"web/app.js", "web/keys.js", "web/buildfile.js"}, {"web/overlay.js", "web/keys.js", "web/worth.js", "web/glance.js", "web/buildtree.js"}, {"web/overlay-demo.js", "web/overlay.js", "web/keys.js", "web/worth.js", "web/glance.js", "web/buildtree.js"}, {"web/tools.js", "web/keys.js", "web/buildfile.js", "web/buildview.js", "web/buildtree.js", "web/worth.js"},
+	for _, page := range [][]string{{"web/app.js", "web/keys.js", "web/buildfile.js", "web/worth.js", "web/art.js", "web/buildtree.js", "web/buildview.js", "web/charbuild.js"}, {"web/overlay.js", "web/keys.js", "web/worth.js", "web/glance.js", "web/buildtree.js"}, {"web/overlay-demo.js", "web/overlay.js", "web/keys.js", "web/worth.js", "web/glance.js", "web/buildtree.js"}, {"web/tools.js", "web/keys.js", "web/worth.js", "web/art.js"},
 		{"../../server/web/app.js", "../../server/web/stats.js"}} {
 		f, src := page[0], ""
 		for _, name := range page {

@@ -1,8 +1,8 @@
-// A build drawn (the window "Builds", tools.js): the gear as in the game's inventory, the passive tree, the skills with
+// A build drawn (at its character, charbuild.js): the gear as in the game's inventory, the passive tree, the skills with
 // their supports. A level chosen above dims what does not hold yet or any more.
 'use strict';
 
-const V = { tab: 'gear', level: 0, own: 0, set: 1, slot: '', file: '', trees: {}, parts: {}, pics: {}, eye: null, over: -1, pick: '' }; // pick: the point of the tree the player chose
+const V = { tab: 'gear', level: 0, own: 0, set: 1, slot: '', file: '', trees: {}, parts: {}, eye: null, over: -1, pick: '' }; // pick: the point of the tree the player chose
 // Where each slot stands in the grid (build.css); several of one kind are told apart by their number.
 const DOLL = ['Weapon', 'Offhand', 'Helm1', 'Amulet1', 'Ring1', 'Ring2', 'BodyArmour1', 'Gloves1', 'Boots1', 'Belt1', 'Flask1:0', 'Flask1:1', 'Charm1:0', 'Charm1:1', 'Charm1:2'];
 
@@ -12,33 +12,6 @@ function spanText(x) {
   return a <= 1 && b >= 100 ? '' : b >= 100 ? t('builds.from', { n: a }) : a <= 1 ? t('builds.until', { n: b }) : a === b ? t('builds.levels', { levels: a }) : t('builds.between', { a, b });
 }
 const slotName = (id) => { const k = 'builds.s_' + id.split(':')[0].toLowerCase(); return S.fallback[k] ? t(k) : id.split(':')[0]; };
-
-// artTurn asks for two pictures at a time, the latest first: a browser has six lines to the app, and on a slow one to the
-// pictures all would wait, the next click on a build with them.
-const A = { wait: [], loads: 0 };
-function artTurn(ask) {
-  const url = new Promise((done) => A.wait.push(() => ask().then(done)));
-  artNext();
-  return url;
-}
-function artNext() {
-  if (A.loads >= 2 || !A.wait.length) return;
-  A.loads++;
-  A.wait.pop()().then(() => { A.loads--; artNext(); });
-}
-
-// art is one of the game's pictures. Without it (no connection) the place stays as it is: every picture has its name beside it.
-function art(pic, cls) {
-  const img = h('img', { class: cls, alt: '', draggable: 'false' });
-  if (!pic) return img;
-  if (V.pics[pic] === undefined) {
-    V.pics[pic] = artTurn(() => fetch('/api/art?p=' + encodeURIComponent(pic), { headers: { 'X-PoeCrew-UI': SECRET } })
-      .then((r) => (r.ok ? r.blob() : null)).then((b) => (b ? URL.createObjectURL(b) : null)).catch(() => null))
-      .then((url) => { if (!url) delete V.pics[pic]; return url; }); // asked again the next time
-  }
-  V.pics[pic].then((url) => { if (url) img.src = url; });
-  return img;
-}
 
 // ── The gear ──
 
@@ -248,12 +221,10 @@ function treeView(b) {
 
 // ── The whole ──
 
-// whose says which of the profile's characters the build is for, if there are several: the overlay shows each its own.
-function whose(file) {
-  const chars = B.list.chars || [], of = buildOwners(file);
-  if (chars.length < 2) return '';
-  return h('div', { class: 'b-wer' }, h('b', { id: 'bwer' }, t('builds.for')), h('div', { class: 'seg', role: 'group', 'aria-labelledby': 'bwer' }, chars.map((c) => { const has = of.includes(c); return h('button', { type: 'button', 'data-k': 'wer ' + c, class: has ? 'on' : null, 'aria-pressed': String(has), onclick: () => giveBuild(c, has ? '' : file) }, ic('check', 's'), c); })),
-    h('small', {}, t(of.length ? 'builds.for_has' : 'builds.for_none')));
+const modLine = (line) => modParts(line).map(([text, cls, num]) => (cls ? h(num ? 'b' : 'span', { class: cls }, text) : text)); // worth.js
+
+async function copyCode() {
+  try { await navigator.clipboard.writeText(B.one.code); msg(t('builds.copied')); } catch (e) { msg(t('err.unknown'), true); }
 }
 
 function buildView(b) {
@@ -274,7 +245,6 @@ function buildView(b) {
   return h('section', { class: 'card b-view' },
     h('div', { class: 'b-head' }, h('div', { class: 'b-title' }, h('h3', {}, partName(b.name)), h('p', { class: 'hlp' }, [b.ascendancy, b.author && t('builds.by', { name: b.author }), t('builds.n_passives', { n: b.points.length })].filter(Boolean).join(' · '))),
       b.link ? h('a', { class: 'lnk', href: b.link, target: '_blank', rel: 'noopener noreferrer' }, t('builds.link')) : '', h('button', { class: 'btn ter', onclick: copyCode }, ic('kopie', 's'), t('builds.copy'))),
-    whose(b.file),
     h('div', { class: 'seg', role: 'group', 'aria-label': b.name }, tabs.map(([id, name]) => h('button', { type: 'button', class: tab[0] === id ? 'on' : null, 'aria-pressed': String(tab[0] === id), onclick: () => { V.tab = id; drawBuilds(); } }, t(name)))),
     steps ? h('div', { class: 'b-level' }, says, range, mine) : '',
     body, tab[0] === 'gear' || tab[0] === 'skills' ? h('p', { class: 'hlp' }, t('builds.pics')) : '');

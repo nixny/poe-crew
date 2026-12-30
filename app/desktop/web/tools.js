@@ -61,7 +61,7 @@ function msg(text, bad) {
 const time = (unix) => new Date(unix * 1000).toLocaleTimeString(S.lang === 'de' ? 'de-DE' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
 const card = (icon, title, ...kids) => h('section', { class: 'card' }, h('p', { class: 'ch' }, ic(icon, 's'), title), ...kids);
 // head: the tool's sign and name, one line about it, and on the right what holds for the whole window.
-const SIGN = { prices: 'muenzen', item: 'suche', builds: 'plan' };
+const SIGN = { prices: 'muenzen', item: 'suche' };
 const head = (sub, warn, ...right) => h('div', { class: 'thead' }, h('span', { class: 'marke' }, h('img', { src: 'logo.svg', alt: 'Crew', 'data-cw-target': true })), h('span', { class: 'mk' }, ic(SIGN[TOOL])),
   h('div', {}, h('h2', {}, t('tools.' + TOOL)), sub ? h('p', { class: 'sub' + (warn ? ' warnt' : '') }, sub) : ''), ...right);
 const foot = (text) => h('p', { class: 'fuss' }, text ? text + ' ' : '', t('tools.ggg'));
@@ -106,7 +106,7 @@ const L = { eye: null, wait: [], loads: 0 };
 function itemPic(pic, cls) {
   const box = h('span', { class: 'wpic' + (cls ? ' ' + cls : '') });
   if (!pic) return box;
-  if (cls || !L.eye || V.pics[pic]) box.append(art(pic)); // had already: no blink while the player types
+  if (cls || !L.eye || A.pics[pic]) box.append(art(pic)); // had already: no blink while the player types
   else { box.pic = pic; L.eye.observe(box); }
   return box;
 }
@@ -127,7 +127,7 @@ function picsNext() {
     if (!box.near || !box.isConnected || box.firstChild) continue;
     L.loads++;
     box.append(art(box.pic));
-    V.pics[box.pic].then((url) => { L.loads--; if (!url) box.replaceChildren(); picsNext(); });
+    A.pics[box.pic].then((url) => { L.loads--; if (!url) box.replaceChildren(); picsNext(); });
   }
 }
 
@@ -321,169 +321,9 @@ function drawItem() {
   fillNames();
 }
 
-// ── Builds ──
-
-const modLine = (line) => modParts(line).map(([text, cls, num]) => (cls ? h(num ? 'b' : 'span', { class: cls }, text) : text)); // worth.js
-const B = { list: null, one: null, code: '', dir: null, shown: '', add: false }; // add: the card to add one is open
-
-async function loadBuilds(open) {
-  V.parts = {}; // the files may be others now
-  const d = await api('GET', '/api/builds');
-  if (d.error) return msg(t('err.' + d.error), true);
-  B.list = d;
-  // The one that was open, else the one looked at last, else the first: the right side is never empty while there is a build.
-  const good = d.builds.filter((b) => !b.broken), next = good.find((b) => b.file === open) || good.find((b) => b.file === d.open) || good[0];
-  if (next) return openBuild(next.file);
-  B.one = null;
-  drawBuilds();
-}
-
-async function openBuild(file) {
-  const other = !B.one || B.one.file !== file, d = await api('GET', '/api/builds/one?file=' + encodeURIComponent(file));
-  if (d.error) msg(t('err.' + d.error), true);
-  B.one = d.error ? null : d;
-  drawBuilds();
-  if (other && scrollY > 0) document.querySelector('.two').scrollIntoView(); // from its top, however far the last one was read
-}
-
-// The folder is read again when the window is looked at again: a build saved meanwhile is simply there.
-async function lookBuilds() {
-  const d = await api('GET', '/api/builds');
-  if (!d.error && B.list && JSON.stringify([d.builds, d.chars, d.of]) !== JSON.stringify([B.list.builds, B.list.chars, B.list.of])) loadBuilds(B.one && B.one.file);
-}
-
-// importBuilds adds what was typed or chosen: each is { text } or { zip }, a package in base64.
-async function importBuilds(what) {
-  const n = { added: 0, had: 0, bad: 0 };
-  const files = [], fresh = [];
-  let error = '';
-  for (const one of what) {
-    const d = one.error ? one : await api('POST', '/api/builds/import', one);
-    if (d.error) { error = d.error; n.bad++; continue; }
-    files.push(...d.files);
-    fresh.push(...d.fresh);
-    for (const k in n) n[k] += d[k];
-  }
-  if (!files.length) return msg(t('err.' + error), true);
-  // Several characters: to the one of its class. One that was there already stays with whom the player gave it.
-  const char = fresh.length ? ((await api('POST', '/api/builds/give', { files: fresh })).chars || [])[0] : '';
-  B.code = '';
-  B.add = false;
-  await loadBuilds(files[0]);
-  const all = n.added + n.had + n.bad;
-  msg(all === 1 ? t(n.had ? 'builds.had' : char ? 'builds.added_for' : 'builds.added', { name: char }) : [n.added && t('builds.many', n), n.had && t('builds.many_had', n), n.bad && t('builds.many_bad', n)].filter(Boolean).join(' '), !!n.bad);
-}
-
-async function copyCode() {
-  try { await navigator.clipboard.writeText(B.one.code); msg(t('builds.copied')); } catch (e) { msg(t('err.unknown'), true); }
-}
-
-async function setBuildDir(dir) {
-  const d = await api('POST', '/api/builds/dir', { dir });
-  if (d.error) return msg(t('err.' + d.error), true);
-  B.one = B.dir = null;
-  loadBuilds();
-}
-
-// buildGroups: builds that are called the same after the first " - " are parts of one, as the acts of a campaign: its name
-// is said once, the parts below it are short.
-function buildGroups(list) {
-  const cut = (b) => (b.broken ? null : /^(.+?) - (.+)$/.exec(b.name)), n = new Map(), asc = new Map(), out = []; // by names others gave: a Map, no object, that has names of its own
-  for (const b of list) { const m = cut(b); if (m && b.ascendancy) asc.set(m[2], (asc.get(m[2]) || new Set()).add(b.ascendancy)); }
-  // Two classes under one name are two builds. A part that names none (the first acts) belongs to the only one there is.
-  const of = (b, name) => name + '\n' + (b.ascendancy || ((asc.get(name) || {}).size === 1 ? [...asc.get(name)][0] : ''));
-  for (const b of list) { const m = cut(b); if (m) n.set(of(b, m[2]), (n.get(of(b, m[2])) || 0) + 1); }
-  for (const b of list) {
-    const m = cut(b), key = m ? of(b, m[2]) : '', name = m && n.get(key) > 1 ? m[2] : '';
-    let g = name ? out.find((x) => x.key === key) : null;
-    if (!g) out.push(g = { key: name && key, name, asc: name && key.split('\n')[1], list: [] });
-    g.list.push({ b, part: name && partName(m[1]) });
-  }
-  for (const g of out) g.list.sort((x, y) => x.part.localeCompare(y.part, S.lang, { numeric: true }));
-  return out;
-}
-
-// buildOwners are the characters a build belongs to. The file kept for one can be any act of it: the overview changes over
-// to the one that is played. Of other parts ("Endgame - …") it shows just the one it was given; whole: any part counts.
-function buildOwners(file, whole) {
-  const g = buildGroups(B.list.builds).find((x) => x.list.some((y) => y.b.file === file)), of = B.list.of || {};
-  const act = (name) => /^(act|akt) \d+ - /i.test(name), open = g && act(g.list.find((x) => x.b.file === file).b.name);
-  return g ? (B.list.chars || []).filter((c) => g.list.some((x) => x.b.file === of[c] && (whole || x.b.file === file || open && act(x.b.name)))) : [];
-}
-
-// giveBuild gives the open build to a character, or takes it back.
-async function giveBuild(char, file) {
-  const d = await api('POST', '/api/builds/for', { char, file });
-  if (d.error) return msg(t('err.' + d.error), true);
-  loadBuilds(B.one && B.one.file);
-}
-
-// partBefore is the part of the same build that comes before this one: act 3 before act 4. Only a number says so: which
-// of "Leveling" and "Endgame" comes first, nobody told the app. Of several copies of that part the newest counts.
-function partBefore(b) {
-  const step = (name) => { const m = /^(\D*)(\d+)/.exec(name); return m && [m[1].trim().toLowerCase(), +m[2]]; };
-  const copy = (file) => +(/ \((\d+)\)\.build$/i.exec(file) || [0, 1])[1]; // putBuild (builds.go) numbers them
-  for (const g of buildGroups(B.list.builds)) {
-    const me = g.name && g.list.find((x) => x.b.file === b.file), at = me && step(me.part);
-    if (!me) continue;
-    let best = null;
-    for (const x of at ? g.list : []) {
-      const s = step(x.part);
-      if (!s || s[0] !== at[0] || s[1] >= at[1]) continue;
-      if (!best || s[1] > best.n || s[1] === best.n && copy(x.b.file) > copy(best.file)) best = { file: x.b.file, name: x.part, n: s[1] };
-    }
-    return best;
-  }
-  return null;
-}
-
-function drawBuilds() {
-  const d = B.list;
-  if (!d) return draw(head());
-  const pick = h('input', { type: 'file', multiple: true, accept: BUILD_FILES, hidden: true, onchange: async (e) => {
-    const what = await Promise.all([...e.target.files].map(buildFrom));
-    e.target.value = ''; // the same file can be chosen again
-    if (what.length) importBuilds(what);
-  } });
-  const take = () => { if (B.code.trim()) importBuilds([{ text: B.code }]); };
-  const list = document.querySelector('.wahl1'), top = list ? list.scrollTop : 0, has = d.builds.length > 0, none = !d.builds.some((b) => !b.broken);
-  const row = (b, name) => h('button', { type: 'button', 'data-k': b.file, title: b.name, 'aria-pressed': String(!!B.one && B.one.file === b.file), class: [name && 'kurz', B.one && B.one.file === b.file && 'on'].filter(Boolean).join(' ') || null, disabled: b.broken, onclick: () => openBuild(b.file) },
-    h('b', {}, name || partName(b.name)), h('small', {}, b.broken ? t('builds.broken') : [!name && b.ascendancy, !name && buildOwners(b.file).join(', ') || t(name ? 'builds.n_points' : 'builds.n_passives', { n: b.passives })].filter(Boolean).join(' · ')));
-  draw(head(has ? t(d.game ? 'builds.lead' : d.own_dir ? 'builds.lead_own' : 'builds.lead_nogame') : '', has && !d.game,
-    !none ? h('button', { id: 'add', class: 'btn ter', 'aria-expanded': String(B.add), onclick: () => { B.add = !B.add; drawBuilds(); } }, ic(B.add ? 'x' : 'upload', 's'), t(B.add ? 'ui.close' : 'builds.add')) : ''),
-    none ? h('div', { class: 'modrow warn', role: 'status' }, h('span', { class: 'mk f' }, ic('warn')), h('div', {}, h('b', {}, t(has ? 'builds.bad_title' : 'builds.none_title')), h('span', {}, t(has ? 'builds.bad_text' : 'builds.none_text', { n: d.builds.length })))) : '',
-    B.add || none ? h('section', { class: 'card neu' }, h('p', { class: 'ch' }, ic('upload', 's'), t('builds.add')),
-      // The same way and words as the assistant's page (app.js wizBuild): the file first, then a friend's code. One line is
-      // enough for it: the code has none of its own, and in the text of a file, which goes as well, they mean nothing.
-      h('button', { class: 'btn pri breit', onclick: () => pick.click() }, ic('upload', 's'), t('wiz.addon_file')), pick,
-      h('div', { class: 'tbar' }, h('input', { class: 'inp', autocomplete: 'off', spellcheck: 'false', 'aria-label': t('builds.k_code'), placeholder: t('wiz.addon_code'), value: B.code, oninput: (e) => { B.code = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter') take(); } }),
-        h('button', { class: 'btn ter', onclick: take }, t('builds.take'))),
-      buildKinds(h, ic, BUILD_SITES.map(([id, name], i) => [i ? ', ' : '', h('button', { type: 'button', class: 'lnk', onclick: () => api('POST', '/api/builds/site', { site: id }) }, name)]).concat(' ' + t('builds.k_ninja'))),
-      h('div', { class: 'setrow' }, h('div', {}, h('b', {}, t('builds.dir')), h('small', { class: 'pfad', title: d.dir }, h('bdi', {}, d.dir))),
-        d.own_dir ? h('button', { class: 'lnk', onclick: () => setBuildDir('') }, t('builds.reset_dir')) : '',
-        h('button', { class: 'lnk', onclick: () => { B.dir = B.dir === null ? d.dir : null; drawBuilds(); } }, t('builds.other_dir')),
-        h('button', { class: 'btn ter', onclick: async () => { const r = await api('POST', '/api/builds/folder', {}); if (r.error) msg(t('err.' + r.error), true); } }, t('builds.show_dir'))),
-      B.dir !== null ? h('div', { class: 'tbar' }, h('input', { class: 'inp', autocomplete: 'off', spellcheck: 'false', 'aria-label': t('builds.dir'), value: B.dir, oninput: (e) => { B.dir = e.target.value; } }),
-        h('button', { class: 'btn ter', onclick: () => setBuildDir(B.dir) }, t('builds.use_dir'))) : '') : '',
-    has ? h('div', { class: 'two' },
-      h('section', { class: 'card wahl1' }, h('p', { class: 'ch' }, ic('plan', 's'), t('builds.yours')),
-        h('div', { class: 'blist' }, buildGroups(d.builds).map((g) => (g.name ? h('div', { class: 'bgrp', role: 'group', 'aria-label': g.name }, h('p', { class: 'bname' }, h('b', {}, g.name), g.asc || buildOwners(g.list[0].b.file, true).length ? h('small', {}, [g.asc, ...buildOwners(g.list[0].b.file, true)].filter(Boolean).join(' · ')) : ''), g.list.map((x) => row(x.b, x.part))) : row(g.list[0].b)))),
-        d.more ? h('p', { class: 'hlp' }, t('builds.more')) : ''),
-      B.one ? buildView(B.one) : '') : '',
-    foot());
-  // The list scrolls by itself: it stays where it was, and the open one is in sight.
-  const now = document.querySelector('.wahl1'), on = now && now.querySelector('.on');
-  if (!now) return;
-  now.scrollTop = top;
-  if (!on || B.shown === B.one.file) return;
-  B.shown = B.one.file;
-  const a = now.getBoundingClientRect(), b = on.getBoundingClientRect();
-  if (b.top < a.top) now.scrollTop -= a.top - b.top + 8; else if (b.bottom > a.bottom) now.scrollTop += b.bottom - a.bottom + 8;
-}
-
 // ── Start ──
 
-const TOOLS = { prices: [loadPrices, drawPrices], item: [loadItem, drawItem], builds: [() => loadBuilds(B.one && B.one.file), drawBuilds] };
+const TOOLS = { prices: [loadPrices, drawPrices], item: [loadItem, drawItem] };
 
 // welcome runs the welcome animation once for each window that opens, as in the dashboard (nixny, 29.12.); loaded anew, the
 // window shows itself at once. What it shows is fetched behind the animation; a click or a key ends it.
@@ -526,7 +366,6 @@ for (const [on, ev] of [[document, 'visibilitychange'], [window, 'focus']]) on.a
   if (document.hidden) return;
   look();
   if (TOOL === 'prices' && P.data && Date.now() / 1000 > P.data.hour + 7200 && Date.now() - P.at > 60000) loadPrices();
-  if (TOOL === 'builds') lookBuilds();
 });
 
 if (TOOLS[TOOL]) { look(); setInterval(look, 2000); }

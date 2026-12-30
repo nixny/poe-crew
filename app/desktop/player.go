@@ -24,6 +24,7 @@ func (a *app) ownChars() []core.CharSeen {
 
 // profileChars are ownChars, and the names (lower case) of those hidden from the crew.
 func (a *app) profileChars() (out []core.CharSeen, hidden []string) {
+	ids := map[string]string{}
 	a.mu.Lock()
 	run, me, file, last := a.p2p, a.me, a.logFile, a.set.LastChar
 	a.mu.Unlock()
@@ -39,15 +40,18 @@ func (a *app) profileChars() (out []core.CharSeen, hidden []string) {
 	if run != nil { // as the crew's events have made them: the profile itself only knows the level they were added with
 		for _, c := range run.node.Store.APIMe(run.node.ID.ID(), nil).Characters {
 			add(c.Name, c.Class, c.Level, c.Main, c.Hidden)
+			ids[c.ID] = strings.ToLower(c.Name)
 		}
 	} else if me != nil && me.Crew != nil {
 		for _, c := range me.Characters {
 			add(c.Name, c.Class, c.Level, c.Main, c.Hidden)
+			ids[c.ID] = strings.ToLower(c.Name)
 		}
 	}
 	if len(out) == 0 {
 		return nil, nil
 	}
+	a.renamedChars(ids)
 	seen := []core.CharSeen{}
 	if last != nil {
 		seen = append(seen, *last)
@@ -69,6 +73,31 @@ func (a *app) profileChars() (out []core.CharSeen, hidden []string) {
 		}
 	}
 	return out, hidden
+}
+
+// renamedChars lets a character keep its build under a new name: builds are given by name, and the profile knows by the id
+// (ids: id to name, lower case) that it is the same one.
+func (a *app) renamedChars(ids map[string]string) {
+	delete(ids, "")
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if maps.Equal(ids, a.set.CharIDs) {
+		return
+	}
+	of, moved := maps.Clone(a.set.BuildOf), map[string]string{}
+	for id, name := range ids {
+		if was := a.set.CharIDs[id]; was != "" && was != name && of[was] != "" {
+			moved[name] = of[was]
+		}
+	}
+	for id, name := range ids {
+		if was := a.set.CharIDs[id]; was != name {
+			delete(of, was)
+		}
+	}
+	maps.Copy(of, moved)
+	a.set.BuildOf, a.set.CharIDs = of, ids
+	a.save()
 }
 
 // whoPlays is the character that plays, as far as anybody can tell, and all of the profile's. Without a profile it is the
@@ -205,20 +234,26 @@ func (a *app) switchChar(step int) {
 // its own gets the one looked at last or one for its class, but none that is another character's. nil: there is none.
 func (a *app) buildNow() (file string, f *buildFile, who core.CharSeen, all []core.CharSeen) {
 	who, all = a.whoPlays()
+	file, f = a.buildOf(who, all)
+	return file, f, who, all
+}
+
+// buildOf is that build for any of the characters: the profile says of each which one it is.
+func (a *app) buildOf(who core.CharSeen, all []core.CharSeen) (file string, f *buildFile) {
 	a.mu.Lock()
 	open, of := a.set.BuildOpen, maps.Clone(a.set.BuildOf)
 	a.mu.Unlock()
-	if len(all) < 2 {
-		if f = a.readBuildOf(open); f != nil {
-			return open, f, who, all
-		}
-	}
 	own := ""
-	if len(all) >= 2 {
+	if len(all) > 0 {
 		own = of[strings.ToLower(who.Name)]
 	}
 	if f = a.readBuildOf(own); f != nil {
-		return own, f, who, all
+		return own, f
+	}
+	if len(all) < 2 {
+		if f = a.readBuildOf(open); f != nil {
+			return open, f
+		}
 	}
 	rows, _ := a.buildRows()
 	set := buildsOf(rows)
@@ -226,7 +261,7 @@ func (a *app) buildNow() (file string, f *buildFile, who core.CharSeen, all []co
 		for _, r := range rows { // that act is gone, the others are there
 			if !r.Broken && set.same(r.File, own) {
 				if f = a.readBuildOf(r.File); f != nil {
-					return r.File, f, who, all
+					return r.File, f
 				}
 			}
 		}
@@ -239,7 +274,7 @@ func (a *app) buildNow() (file string, f *buildFile, who core.CharSeen, all []co
 	}
 	if len(all) >= 2 && free(open) && classFits(who.Class, set[open].asc, false) {
 		if f = a.readBuildOf(open); f != nil {
-			return open, f, who, all
+			return open, f
 		}
 	}
 	for _, sure := range []bool{true, false} { // one of its class before one that names none
@@ -248,11 +283,11 @@ func (a *app) buildNow() (file string, f *buildFile, who core.CharSeen, all []co
 				continue
 			}
 			if f = a.readBuildOf(r.File); f != nil {
-				return r.File, f, who, all
+				return r.File, f
 			}
 		}
 	}
-	return "", nil, who, all
+	return "", nil
 }
 
 // buildSet says of the files of a folder which build each is a part of, as the window groups them (tools.js buildGroups):
@@ -362,6 +397,9 @@ func (a *app) handleBuildGive(w http.ResponseWriter, r *http.Request) any {
 			given = ""
 		}
 	}
+	if in.Chosen {
+		a.keepShown(given, builds...)
+	}
 	gets, left := map[string]string{}, []string{}
 	if in.Chosen && given != "" && len(builds) > 0 { // of several the one of their class; the others of its kind are nobody's
 		n := 0
@@ -390,18 +428,43 @@ func (a *app) handleBuildGive(w http.ResponseWriter, r *http.Request) any {
 	if given != "" && gets[given] == "" && len(left) > 0 {
 		gets[given] = left[0]
 	}
+	open := gets[given]
+	if len(all) == 1 && open == "" {
+		open = gets[all[0].Name]
+	}
 	names := []string{}
 	a.mu.Lock()
 	for char, file := range gets {
 		a.giveBuild(char, file)
 		names = append(names, char)
 	}
+	if open != "" { // the one just added is looked at next
+		a.set.BuildOpen, a.menu.Page = open, [6]int{}
+		a.save()
+	}
 	a.mu.Unlock()
 	if slices.Sort(names); len(all) < 2 {
 		names = []string{} // nothing to tell apart: the page need not name it
 	}
 	a.bump()
-	return map[string]any{"chars": names}
+	return map[string]any{"chars": names, "open": open}
+}
+
+// keepShown makes the builds the overview shows of the other characters their own: one that was only the best guess for
+// them would change with the next build somebody else gets. What that one gets now (files) is theirs alone.
+func (a *app) keepShown(but string, files ...string) {
+	rows, _ := a.buildRows()
+	set, all := buildsOf(rows), a.ownChars()
+	for _, c := range all {
+		if strings.EqualFold(c.Name, but) || a.hasOwnBuild(c.Name) {
+			continue
+		}
+		if file, _ := a.buildOf(c, all); file != "" && !slices.ContainsFunc(files, func(f string) bool { return set.same(f, file) }) {
+			a.mu.Lock()
+			a.giveBuild(c.Name, file)
+			a.mu.Unlock()
+		}
+	}
 }
 
 func (a *app) hasOwnBuild(char string) bool {
@@ -423,28 +486,17 @@ func (a *app) giveBuild(char, file string) {
 	a.save()
 }
 
-// buildOwners is what the window says of it: the characters, if there are several, and whose build is which file of the
-// folder. If that act is gone it is another one of the same build, as in the overview (buildNow).
-func (a *app) buildOwners(rows []buildRow) (names []string, owned map[string]string) {
-	_, all := a.whoPlays()
-	set, of := buildsOf(rows), map[string]string{}
-	if len(all) < 2 {
-		return []string{}, of
-	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
+// buildShown says for the profile which file the overview shows of each character, "" for none; without a character it is
+// that of "".
+func (a *app) buildShown() map[string]string {
+	all, shown := a.ownChars(), map[string]string{}
 	for _, c := range all {
-		names = append(names, c.Name)
-		if file := a.set.BuildOf[strings.ToLower(c.Name)]; file != "" {
-			if _, ok := set[file]; !ok {
-				if i := slices.IndexFunc(rows, func(r buildRow) bool { return !r.Broken && set.same(r.File, file) }); i >= 0 {
-					file = rows[i].File
-				}
-			}
-			of[c.Name] = file
-		}
+		shown[c.Name], _ = a.buildOf(c, all)
 	}
-	return names, of
+	if len(all) == 0 {
+		shown[""], _ = a.buildOf(core.CharSeen{}, nil)
+	}
+	return shown
 }
 
 // ownerLevel is the level of the one character a build belongs to; 0: of none or of several. Whoever has just this file
@@ -486,12 +538,20 @@ func (a *app) handleBuildFor(w http.ResponseWriter, r *http.Request) any {
 	if in.File != "" && a.readBuildOf(in.File) == nil {
 		return map[string]string{"error": "build.gone"}
 	}
-	if charIn(a.ownChars(), in.Char) < 0 {
+	all := a.ownChars()
+	if charIn(all, in.Char) < 0 {
 		return map[string]string{"error": "input.invalid"}
+	}
+	if in.File != "" {
+		a.keepShown(in.Char, in.File)
 	}
 	a.mu.Lock()
 	a.giveBuild(in.Char, in.File)
 	a.menu.Page = [6]int{}
+	if len(all) == 1 && in.File != "" { // alone it is the one looked at last (buildOf)
+		a.set.BuildOpen = in.File
+		a.save()
+	}
 	a.mu.Unlock()
 	a.bump()
 	return map[string]bool{"ok": true}

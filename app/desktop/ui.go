@@ -73,8 +73,9 @@ type app struct {
 	// updateLooked: when the app last looked for an update; updateLook makes it look now (lookSoon).
 	updateLooked   time.Time
 	updateLook     chan struct{}
-	uninstallAsked bool  // the page is to ask whether to uninstall (install.go)
-	updateDone     int64 // download progress
+	uninstallAsked bool      // the page is to ask whether to uninstall (install.go)
+	buildsAsked    time.Time // the page is to show the build of who plays (tools.go)
+	updateDone     int64     // download progress
 	updateTotal    int64
 	updateErr      string
 
@@ -546,6 +547,7 @@ func (a *app) handleState(w http.ResponseWriter, r *http.Request) any {
 		"last_char":       a.set.LastChar,
 		"installed_from":  a.set.InstalledFrom, // the download, which can be deleted now (install.go)
 		"uninstall_asked": a.uninstallAsked,
+		"builds_asked":    a.wantsBuilds(),
 		"dash_url":        dashURL(),     // the local dashboard (OBS on this PC opens its page there)
 		"obs_links":       a.set.ObsKept, // the links made here, to copy them again (dashobs.go)
 		"tray":            trayRunning(),
@@ -1071,5 +1073,7 @@ func (a *app) bump() { a.changes.Add(1) }
 // handleChanges is what the app page asks every 2 seconds: a counter that grows with every change it shows, so the
 // page reloads its state only when there is something new (live, but without reloading everything all the time).
 func (a *app) handleChanges(w http.ResponseWriter, r *http.Request) any {
-	return map[string]int64{"n": a.changes.Load()}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return map[string]any{"n": a.changes.Load(), "builds": a.wantsBuilds()} // builds: at once, also while a field has the focus
 }

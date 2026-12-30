@@ -62,7 +62,8 @@ class El {
   appendChild(k) { this.append(k); return k; }
   replaceChildren(...kids) { for (const c of this.children) { if (c.contains(doc.activeElement)) doc.activeElement = doc.body; c.parentElement = null; } this.childNodes = []; this.append(...kids); }
   replaceWith(k) { const p = this.parentElement, i = p.childNodes.indexOf(this); p.childNodes[i] = k; k.parentElement = p; this.parentElement = null; }
-  remove() { const p = this.parentElement; if (p) { p.childNodes = p.childNodes.filter((x) => x !== this); this.parentElement = null; } }
+  remove() { const p = this.parentElement; if (p) { if (doc.activeElement && doc.activeElement !== doc.body && this.contains(doc.activeElement)) doc.activeElement = doc.body; // moved, it loses the focus, as in a browser
+    p.childNodes = p.childNodes.filter((x) => x !== this); this.parentElement = null; } }
   contains(x) { for (let p = x; p; p = p.parentElement) if (p === this) return true; return false; }
   matches(sel) { return matches(this, sel); }
   closest(sel) { for (let p = this; p; p = p.parentElement) if (matches(p, sel)) return p; return null; }
@@ -102,7 +103,7 @@ async function fetch(url, opt = {}) {
   if (p === '/api/state') return answer(200, JSON.parse(JSON.stringify(app.state)));
   app.calls.push([method, p, body]);
   const a = app.answers[method + ' ' + p];
-  const r = typeof a === 'function' ? await a(body) : a;
+  const r = typeof a === 'function' ? await a(body, String(url)) : a;
   return r === undefined ? answer(200, { ok: true }) : r.status ? answer(r.status, r.data) : answer(200, r);
 }
 const ctx = vm.createContext({ console, fetch, document: doc, location: { hash: '#key' }, navigator: {}, innerWidth: 1000, innerHeight: 720, Date: Clock, URL: Object.assign(function (u) { return new URL(u); }, { createObjectURL: () => 'blob:x', revokeObjectURL() {} }),
@@ -142,7 +143,7 @@ async function at(state, page = 'ueb', answers = {}) {
   shift += 3600000;
   for (const x of doc.body.children) if (!x.id) x.remove();
   doc.activeElement = doc.body;
-  run(`Object.assign(S, { wiz: null, prof: null, crewData: null, bannerMe: null, bannerAt: 0, ownAt: 0, ownWant: false, ownKey: '', pics: {}, lost: {}, accessDone: null, owner: undefined, std: undefined, stdSig: undefined, stdFail: 0, loginRan: false, discordRan: false, jump: '', crewPick: '' }); S.ap = '${page}'; msg('');`);
+  run(`Object.assign(S, { wiz: null, prof: null, crewData: null, bannerMe: null, bannerAt: 0, ownAt: 0, ownWant: false, ownKey: '', pics: {}, lost: {}, accessDone: null, owner: undefined, std: undefined, stdSig: undefined, stdFail: 0, loginRan: false, discordRan: false, jump: '', crewPick: '' }); if (typeof B === 'object') Object.assign(B, { list: null, one: null, open: null, more: false, code: '', dir: null, boxes: {}, at: 0, busy: false }); S.ap = '${page}'; msg('');`);
   await run('refresh()');
   await wait(30);
   app.calls.length = 0;
@@ -154,7 +155,7 @@ let now = ''; // a test that waits for ever ends the program: that is no success
 process.on('exit', () => { if (now) { console.log('FAIL  ' + now + ': waits for ever'); process.exitCode = 1; } });
 (async () => {
   app.state = base();
-  for (const f of ['keys.js', 'buildfile.js']) if (fs.existsSync(path.join(web, f))) run(fs.readFileSync(path.join(web, f), 'utf8'));
+  for (const f of ['keys.js', 'buildfile.js', 'worth.js', 'art.js', 'buildtree.js', 'buildview.js', 'charbuild.js']) if (fs.existsSync(path.join(web, f))) run(fs.readFileSync(path.join(web, f), 'utf8'));
   run(fs.readFileSync(file, 'utf8'));
   await until(() => tickers.some((x) => x[1] === 2000), 'the page');
   const only = process.argv[3];

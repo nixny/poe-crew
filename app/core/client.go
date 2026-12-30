@@ -216,6 +216,7 @@ type Me struct {
 		At   int64  `json:"at"`
 	} `json:"crew_out,omitempty"`
 	Characters []struct {
+		ID     string `json:"id"`
 		Name   string `json:"name"`
 		Class  string `json:"class,omitempty"`
 		Level  int    `json:"level,omitempty"`

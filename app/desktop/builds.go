@@ -390,8 +390,12 @@ func (a *app) handleBuilds(w http.ResponseWriter, r *http.Request) any {
 	a.mu.Lock()
 	own, open := a.set.BuildDir != "", a.set.BuildOpen
 	a.mu.Unlock()
-	chars, of := a.buildOwners(rows)
-	return map[string]any{"dir": dir, "game": game, "own_dir": own, "builds": rows, "more": more, "open": open, "chars": chars, "of": of}
+	who, all := a.whoPlays()
+	main := ""
+	if len(all) > 0 {
+		main = all[0].Name
+	}
+	return map[string]any{"dir": dir, "game": game, "own_dir": own, "builds": rows, "more": more, "open": open, "shown": a.buildShown(), "who": who.Name, "main": main}
 }
 
 // buildPath is a file of the list, by its name alone.
@@ -447,7 +451,9 @@ func (a *app) handleBuild(w http.ResponseWriter, r *http.Request) any {
 	a.mu.Unlock()
 	out := a.buildView(f)
 	out["file"], out["code"] = filepath.Base(path), code
-	if l := a.ownerLevel(filepath.Base(path)); l > 0 {
+	if i := charIn(all, r.URL.Query().Get("char")); i >= 0 { // shown at this character: at their level
+		out["level"] = all[i].Level
+	} else if l := a.ownerLevel(filepath.Base(path)); l > 0 {
 		out["level"] = l
 	}
 	return out

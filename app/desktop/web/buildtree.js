@@ -1,4 +1,4 @@
-// The passive tree, drawn: for the window "Builds" (buildview.js) and the overlay menu's quick look (quick.js).
+// The passive tree, drawn: for a build at its character (buildview.js) and the overlay menu's quick look (quick.js).
 // A node is [id, x, y, kind, name, in an ascendancy, place in the sheet of pictures, effects]: kind "n" notable, "k"
 // keystone, "j" jewel socket, "a" start of an ascendancy; the place is [x, y, width] or null, the effects are lines.
 'use strict';
