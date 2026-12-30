@@ -881,7 +881,7 @@ function applyLook(d) {
   }
   if (look.opacity !== before.opacity || !before.known) s.style.opacity = String(look.opacity / 100);
   if (master && look.volume !== before.volume) master.gain.value = look.volume / 100;
-  if (window.crewKlick) crewKlick.set({ sound: !!d.ui_sound && !look.muted, haptic: false, volume: look.volume / 100 });
+  if (window.crewKlick) crewKlick.set({ sound: !!d.ui_sound && !look.muted, haptic: false, volume: look.volume / 100, own: (d.ui_volume || 70) / 100 });
   if (!before.known) { // the first answer: no notices for how things already were
     look.known = true;
     s.style.display = look.hidden ? 'none' : '';

@@ -510,7 +510,7 @@ func (a *app) menuKey(key string) bool {
 			set.OverlayMuted = !set.OverlayMuted
 		case "defaults":
 			set.OverlayCorner, set.OverlaySize, set.OverlayOpacity, set.OverlayVolume = "", 0, 0, 0
-			set.OverlayMuted = false
+			set.OverlayMuted, set.UISoundVolume = false, 0
 			sideLook(set)
 			stop("ok")
 		case "add":
@@ -974,6 +974,7 @@ func (a *app) handleOverlayEvents(w http.ResponseWriter, r *http.Request) any {
 	}
 	a.mu.Lock()
 	lang, hidden, muted, menu, clicks := a.set.Lang, a.set.OverlayHidden, a.set.OverlayMuted, a.menu, !a.set.UISoundOff
+	clickVol := a.set.ClickVolume()
 	corner, size, opacity, volume := a.set.OverlayLook()
 	keys, over := a.hotkeysNow(), menu.try && !a.trying()
 	if menu.try {
@@ -986,7 +987,7 @@ func (a *app) handleOverlayEvents(w http.ResponseWriter, r *http.Request) any {
 		menu = overlayMenu{}
 	}
 	return map[string]any{"events": events, "last": after, "seen": seen, "lang": lang, "corner": corner, "size": size,
-		"opacity": opacity, "volume": volume, "muted": muted, "ui_sound": clicks, "hidden": hidden, "menu": menu, "keys": keys,
+		"opacity": opacity, "volume": volume, "muted": muted, "ui_sound": clicks, "ui_volume": clickVol, "hidden": hidden, "menu": menu, "keys": keys,
 		"copies": a.copyCards(), "net": a.overlayNet(time.Now())}
 }
 

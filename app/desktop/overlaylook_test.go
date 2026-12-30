@@ -18,14 +18,14 @@ func TestOverlayLook(t *testing.T) {
 	look := func() map[string]any {
 		return a.handleOverlayEvents(httptest.NewRecorder(), httptest.NewRequest("GET", "/api/overlay/events?after=0", nil)).(map[string]any)
 	}
-	if l := look(); l["corner"] != "tr" || l["size"] != 100 || l["opacity"] != 100 || l["volume"] != 80 || l["muted"] != false || l["ui_sound"] != true {
+	if l := look(); l["corner"] != "tr" || l["size"] != 100 || l["opacity"] != 100 || l["volume"] != 80 || l["muted"] != false || l["ui_sound"] != true || l["ui_volume"] != 70 {
 		t.Fatalf("defaults: %v", l)
 	}
 	set := func(body string) {
 		a.handleSettings(httptest.NewRecorder(), httptest.NewRequest("POST", "/api/settings", strings.NewReader(body)))
 	}
-	set(`{"overlay_corner":"bl","overlay_size":500,"overlay_opacity":10,"overlay_volume":40}`)
-	if l := look(); l["corner"] != "bl" || l["size"] != 200 || l["opacity"] != 30 || l["volume"] != 40 {
+	set(`{"overlay_corner":"bl","overlay_size":500,"overlay_opacity":10,"overlay_volume":40,"ui_sound_volume":0}`)
+	if l := look(); l["ui_volume"] != 1 || l["corner"] != "bl" || l["size"] != 200 || l["opacity"] != 30 || l["volume"] != 40 {
 		t.Fatalf("after setting: %v", l)
 	}
 	a.hotkey(hotkeyShowID)
@@ -34,7 +34,7 @@ func TestOverlayLook(t *testing.T) {
 		t.Fatalf("after the keys: %v", l)
 	}
 	set(`{"overlay_reset":true}`)
-	if l := look(); l["corner"] != "tr" || l["size"] != 100 || l["hidden"] != false || l["muted"] != false {
+	if l := look(); l["ui_volume"] != 70 || l["corner"] != "tr" || l["size"] != 100 || l["hidden"] != false || l["muted"] != false {
 		t.Fatalf("after reset: %v", l)
 	}
 }

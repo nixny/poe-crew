@@ -363,7 +363,7 @@ func TestLocalDashboardSound(t *testing.T) {
 		return strings.TrimSpace(w.Body.String())
 	}
 	// "ui" and "haptic" are the app's click sounds and trackpad pulses (klick.js), on unless switched off.
-	if got := get(); got != `{"haptic":true,"on":true,"ui":true,"volume":40}` {
+	if got := get(); got != `{"haptic":true,"on":true,"ui":true,"ui_volume":70,"volume":40}` {
 		t.Fatalf("sound on: %s", got)
 	}
 	a.set.OverlayMuted, a.set.UISoundOff = true, true

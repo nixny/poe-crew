@@ -420,7 +420,7 @@ async function look() {
   const first = S.n < 0;
   S.n = c.n;
   S.mac = st.platform === 'darwin';
-  crewKlick.set({ sound: st.ui_sound && !CRAFT_OVER, haptic: false, volume: st.volume / 100 });
+  crewKlick.set({ sound: st.ui_sound && !CRAFT_OVER, haptic: false, volume: st.volume / 100, own: st.ui_volume / 100 });
   // The game's names have a language of their own (itemlang.go): what shows them is fetched anew when it changes.
   const lang = st.lang || 'en', words = first || lang !== S.lang, other = words || st.items !== S.items;
   S.items = st.items;

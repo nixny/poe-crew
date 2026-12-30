@@ -15,19 +15,20 @@
 // wanted either. So there is one sound and no choice.
 // Rules:
 //   - below the overlay's cards, but heard beside them: about three times the first level (nixny, 25.12.: "ui
-//     sounds dürfen lauter sein. gehen unter"); they follow the same volume, but less steeply, so they do not
-//     vanish when the cards are turned down;
+//     sounds dürfen lauter sein. gehen unter"). The volume of everything turns them down like all else, and
+//     besides they have one of their own (nixny, 30.12.; before they followed the first so little that turning it
+//     down seemed to do nothing);
 //   - never the same twice: a press varies in pitch or note, so a row of clicks does not rattle;
 //   - at most one of a kind in 40 ms, and nothing while the page is hidden;
 //   - the sound engine sleeps five seconds after the last sound (no audio thread running in the background).
 // The pulse goes to the Mac's trackpad through the app window (mac_darwin.go) for what a press does not already
 // give: a switch that changed, a slider's steps, a result. A press itself is felt on the trackpad anyway.
 //
-// window.crewKlick: play(kind), pulse(kind) and set({ sound, haptic, volume }). The pages only say which
+// window.crewKlick: play(kind), pulse(kind) and set({ sound, haptic, volume, own }). The pages only say which
 // settings apply and what turned out well or badly; presses, switches and sliders are heard here by themselves.
 'use strict';
 (function () {
-  const cfg = { sound: true, haptic: true, volume: 0.8 };
+  const cfg = { sound: true, haptic: true, volume: 0.8, own: 0.7 }; // own: the click sounds' volume, on top of the one of everything
   let ctx = null, out = null, noise = null, idle = 0;
   const last = {};
   let pressedAt = -1e9; // the last press of anything, for the page change that follows it
@@ -133,7 +134,7 @@
 
   function play(kind) {
     const k = KINDS[kind];
-    if (!k || !cfg.sound || !(cfg.volume > 0) || document.hidden) return;
+    if (!k || !cfg.sound || !(cfg.volume * cfg.own > 0) || document.hidden) return;
     const now = performance.now();
     if (last[kind] !== undefined && now - last[kind] < (kind === 'done' ? 2500 : 40)) return; // two things that succeed at once are one success
     // The big success has said it: the message that follows it at once ("saved") does not sing over it (found by
@@ -145,10 +146,10 @@
     last[kind] = now;
     const c = boot();
     if (!c) return;
-    // Less steep than the cards' volume: at a fifth of it a press is still heard. 1.2 is about three times (+9 dB)
-    // the level the sounds were first balanced at (0.41). Measured at 100 %: the loudest kind, the main button,
-    // peaks at 0.44 of full scale, a big success with a press and a page change on top at 0.58.
-    out.gain.value = 1.2 * Math.pow(Math.min(cfg.volume, 1), 0.6);
+    // As steep as the cards. 1.05 where both sliders stand at first (80 and 70 %), about two and a half times the level the
+    // sounds were first balanced at (0.41). Measured at 1.2: the loudest kind, the main button, peaks at 0.44 of full scale,
+    // a big success with a press and a page change on top at 0.58; with both at 100 % that is 0.69 and 0.91.
+    out.gain.value = 1.875 * Math.min(cfg.volume, 1) * Math.min(cfg.own, 1);
     const go = () => { try { k(c.currentTime + 0.004); } catch (e) { /* a sound is never worth an error */ } };
     if (c.state === 'suspended' && c.resume) c.resume().then(go, () => {}); else go();
     clearTimeout(idle);
@@ -252,7 +253,7 @@
   window.crewKlick = {
     play(kind) { play(kind); if (kind === 'ok' || kind === 'done') pulse('level'); else if (kind === 'bad') pulse('generic'); },
     pulse,
-    set(o) { for (const k of ['sound', 'haptic', 'volume']) if (o && o[k] !== undefined) cfg[k] = o[k]; },
+    set(o) { for (const k of ['sound', 'haptic', 'volume', 'own']) if (o && o[k] !== undefined) cfg[k] = o[k]; },
     kinds: Object.keys(KINDS),
   };
 })();

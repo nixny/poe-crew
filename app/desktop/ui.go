@@ -460,7 +460,7 @@ func (a *app) overlayLookView() map[string]any {
 	for _, k := range slices.Concat(core.SoundEvents, core.SoundKinds) {
 		whose[k] = s.SoundWhose(k)
 	}
-	return map[string]any{"corner": corner, "size": size, "opacity": opacity, "volume": volume, "muted": s.OverlayMuted, "hidden": s.OverlayHidden,
+	return map[string]any{"corner": corner, "size": size, "opacity": opacity, "volume": volume, "ui_volume": s.ClickVolume(), "muted": s.OverlayMuted, "hidden": s.OverlayHidden,
 		"keys": a.hotkeysNow(), "scope": scope, "for": whose}
 }
 
@@ -841,6 +841,7 @@ func (a *app) handleSettings(w http.ResponseWriter, r *http.Request) any {
 		QuitOnClose  *bool             `json:"quit_on_close"`
 		UISound      *bool             `json:"ui_sound"`
 		UIHaptic     *bool             `json:"ui_haptic"`
+		UIVolume     *int              `json:"ui_sound_volume"`
 		Autostart    *bool             `json:"autostart"`
 		WelcomeSeen  *bool             `json:"welcome_seen"`
 		Status       *bool             `json:"discord_status"`
@@ -870,7 +871,7 @@ func (a *app) handleSettings(w http.ResponseWriter, r *http.Request) any {
 	oldCorner, oldSize, _, _ := a.set.OverlayLook()
 	if in.Reset {
 		a.set.OverlayCorner, a.set.OverlaySize, a.set.OverlayOpacity, a.set.OverlayVolume = "", 0, 0, 0
-		a.set.OverlayMuted, a.set.OverlayHidden = false, false
+		a.set.OverlayMuted, a.set.OverlayHidden, a.set.UISoundVolume = false, false, 0
 		sideLook(a.set)
 		a.set.SoundScope, a.set.SoundOff, a.set.SoundFor = "", nil, nil
 		if a.set.Hotkeys != nil {
@@ -908,6 +909,9 @@ func (a *app) handleSettings(w http.ResponseWriter, r *http.Request) any {
 	}
 	if in.Volume != nil {
 		a.set.OverlayVolume = min(max(*in.Volume, 1), 100)
+	}
+	if in.UIVolume != nil {
+		a.set.UISoundVolume = min(max(*in.UIVolume, 1), 100)
 	}
 	if in.Muted != nil {
 		a.set.OverlayMuted = *in.Muted
