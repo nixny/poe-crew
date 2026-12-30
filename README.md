@@ -59,7 +59,7 @@ the new one does not start.
   comes with a starter pack of free sounds, songs and animated pictures; your crew keeps what it likes and adds its own.
 - **Dashboard**: campaign and endgame per player (times, deaths, maps per hour, the log of map runs), what happened on
   the side, crowns for the best of each kind, over a hundred titles to collect, a profile per player.
-- **Tools** in windows of their own: your build over the game (gear, skills, passive tree), prices of the currency
+- **Tools**: your build over the game (gear, skills, passive tree), prices of the currency
   exchange, what a copied item is worth, and your status in Discord if you want it.
 - **What was before the app**: it reads the game's log along from the day it is set up, and once more from its
   beginning for the deaths and level-ups of your characters ("Read log again" in the settings). The log only knows

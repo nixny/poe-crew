@@ -63,7 +63,7 @@ Version davor zurück, wenn die neue nicht startet.
   ein Starterpaket mit freien Tönen, Songs und GIFs mit; eure Crew nimmt daraus, was sie will, und fügt Eigenes hinzu.
 - **Dashboard**: Kampagne und Endgame je Spieler (Zeiten, Tode, Maps pro Stunde, der Verlauf der Maps), was nebenbei
   passiert ist, Kronen für die Besten, über hundert Titel zum Sammeln, ein Profil je Spieler.
-- **Werkzeuge** in eigenen Fenstern: dein Build über dem Spiel (Ausrüstung, Fertigkeiten, Passivbaum), Preise der
+- **Werkzeuge**: dein Build über dem Spiel (Ausrüstung, Fertigkeiten, Passivbaum), Preise der
   Währungsbörse, was ein kopierter Gegenstand wert ist, und auf Wunsch dein Status in Discord.
 - **Was vor der App war**: Sie liest den Log des Spiels ab dem Tag der Einrichtung mit und einmal von vorn für die
   Tode und Level eurer Charaktere („Log neu einlesen“ in den Einstellungen). Der Log kennt nur, was noch in der Datei

@@ -59,7 +59,7 @@ Er beginnt auf Englisch. Auf der ersten Seite kannst du **Deutsch** wählen. Dan
 5. **Deine Charaktere:** Schalte die an, die dir gehören. Nur für sie zählt die App Tode, Level und Maps. Wer vorher „Ich
    schaue nur zu“ gewählt hat, braucht keine.
 6. **Dein Build über dem Spiel:** Hast du eine `.build`-Datei, ein ZIP davon oder den Code eines Freundes, füg das hier
-   hinzu. Das geht auch später unter „Werkzeuge“. Wer nur zuschaut, sieht diese Seite nicht.
+   hinzu. Das geht auch später im Profil bei deinem Charakter. Wer nur zuschaut, sieht diese Seite nicht.
 7. **Karten, Ton und Taste:** Wähl den Platz für Karten und Menü und lass dir beides mit „Testen“ vorführen. Danach
    drückst du die Taste für das Menü einmal zur Probe.
 8. **Passt das so?** Erst mit „Ja, so einrichten“ legt die App alles an. Hast du eine Crew erstellt, richtest du danach das

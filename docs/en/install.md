@@ -58,7 +58,7 @@ It starts in English; you can choose another language on the first page. Then it
 5. **Your characters:** switch on the ones that are yours. The app counts deaths, levels and maps only for them. If you
    chose "I only watch" before, you need none.
 6. **Your build over the game:** if you have a `.build` file, a ZIP of them or a friend's code, add it here. You can also
-   do that later under "Tools". Whoever only watches does not see this page.
+   do that later in your profile, at your character. Whoever only watches does not see this page.
 7. **Cards, sound and key:** choose the place for cards and menu, and click "Test" to see and hear them. After that you
    press the key for the menu once as a try.
 8. **Is this right?** Nothing is set up until you click "Yes, set it up". If you created a crew, you set up the crew
