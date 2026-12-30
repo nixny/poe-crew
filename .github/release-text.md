@@ -15,6 +15,7 @@ You need only one of these two files: [how to install it](https://github.com/nix
 - **What is it worth?** (Shift+F7, on a Mac ⌃⌥W): copy an item in the game, press the key, and the price stands in the overlay.
 - **Exchange prices**, and how they changed.
 - **Your status in Discord**, only if you switch it on.
+- The overlay's cards show the character's level.
 - The build, the prices and the status are under "Tools" in the app. Crew types nothing into the game.
 
-*Deutsch:* Neu sind die Werkzeuge: dein Build über dem Spiel (Shift+F6, am Mac ⌃⌥B), der Preis eines kopierten Gegenstands (Shift+F7, am Mac ⌃⌥W), die Kurse der Währungsbörse und auf Wunsch dein Status in Discord. Du findest sie in der App unter „Werkzeuge“. Jeder Charakter kann einen eigenen Build haben. Crew tippt nichts ins Spiel.
+*Deutsch:* Neu sind die Werkzeuge: dein Build über dem Spiel (Shift+F6, am Mac ⌃⌥B), der Preis eines kopierten Gegenstands (Shift+F7, am Mac ⌃⌥W), die Kurse der Währungsbörse und auf Wunsch dein Status in Discord. Du findest sie in der App unter „Werkzeuge“. Jeder Charakter kann einen eigenen Build haben, und die Karten im Overlay zeigen sein Level. Crew tippt nichts ins Spiel.

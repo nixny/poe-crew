@@ -651,9 +651,44 @@ func TestDiscordStatus(t *testing.T) {
 func TestNewOnce(t *testing.T) {
 	f := &buildFile{Skills: []buildPart{{ID: "x", Levels: buildLevels{10, 19}}, {ID: "x", Levels: buildLevels{20, 100}}}}
 	v := testApp(t).buildView(f)
-	markNew(v, f, 10, heldAt(f, 9))
-	if s := v["skills"].([]builtPart); !s[0].New || s[1].New {
+	markNew(v, f, 10, func(int) *buildFile { return f })
+	if s := v["skills"].([]builtPart); s[0].New != 10 || s[1].New != 0 {
 		t.Errorf("%+v", s)
+	}
+}
+
+// What a level brought stays new until something newer comes, skills and gear each on their own (nixny, 30.12.).
+func TestNewStays(t *testing.T) {
+	f := &buildFile{Skills: []buildPart{{ID: "a", Levels: buildLevels{1, 100}}, {ID: "b", Levels: buildLevels{41, 100}, Supports: []buildPart{{ID: "c", Levels: buildLevels{50, 100}}}}},
+		Slots: []buildSlot{{Slot: "Helm1", Text: "x", Levels: buildLevels{1, 44}}, {Slot: "Helm1", Text: "y", Levels: buildLevels{45, 100}}}}
+	for level, want := range map[int]string{1: "0 0 0 0 0", 40: "0 0 0 0 0", 41: "0 41 0 0 0", 42: "0 41 0 0 0", 47: "0 41 0 0 45", 50: "0 0 50 0 45", 90: "0 0 50 0 45"} {
+		v := testApp(t).buildView(f)
+		markNew(v, f, level, func(int) *buildFile { return f })
+		s, g := v["skills"].([]builtPart), v["gear"].([]builtPiece)
+		if got := fmt.Sprint(s[0].New, s[1].New, s[1].Supports[0].New, g[0].New, g[1].New); got != want {
+			t.Errorf("level %d: %s, want %s", level, got, want)
+		}
+	}
+}
+
+// Whoever is in an act before its file expects it: what is new goes by the levels the file names, not by their own level,
+// or all of the act would be new again with each one (found by the review, 30.12.).
+func TestNewInAnEarlyAct(t *testing.T) {
+	a := testApp(t)
+	a.set.Overlay, a.set.BuildDir, a.set.BuildOpen, a.set.LastAct = true, t.TempDir(), "Act 1 - B.build", 2
+	for file, body := range map[string]string{
+		"Act 1 - B.build": `{"name":"Act 1 - B","ascendancy":"Titan","skills":["y/One",{"id":"y/Late","level_interval":[30,100]}]}`,
+		"Act 2 - B.build": `{"name":"Act 2 - B","ascendancy":"Titan","skills":["y/One","y/Any",{"id":"y/Two","level_interval":[16,100]},{"id":"y/Three","level_interval":[35,100]}]}`,
+	} {
+		os.WriteFile(filepath.Join(a.set.BuildDir, file), []byte(body), 0o600)
+	}
+	for _, level := range []int{18, 19, 20, 33} {
+		a.set.LastChar = &core.CharSeen{Level: level}
+		v := a.handleGlance(nil, httptest.NewRequest("GET", "/api/glance?what=build", nil)).(map[string]any)
+		s := v["skills"].([]builtPart)
+		if got := fmt.Sprint(v["act"], s[0].New, s[1].New, s[2].New, s[3].New); got != "2 0 0 16 0" {
+			t.Errorf("level %d: %s", level, got)
+		}
 	}
 }
 
@@ -1023,10 +1058,12 @@ func TestGlance(t *testing.T) {
 		{"enter", "item item"},
 		{"down down", "gear item"},
 		{"enter right right", "gear gear"},
-		{"down left", "skills gear"}, // another row's arrow folds nothing in
-		{"right", "skills skills"},
-		{"left left down down right left", "item "}, // the item has nothing to turn: ← folds it in
-		{"down", "level "},                          // folds nothing out
+		{"down left right right", "skills gear"}, // on another row the arrows turn what is open
+		{"enter", "skills skills"},
+		{"left left down down left right", "item skills"},
+		{"enter left right", "item item"}, // it has nothing to turn
+		{"enter right", "item "},
+		{"down", "level "}, // folds nothing out
 	} {
 		if got := keys(c[0]); got != c[1] {
 			t.Errorf("%s: %q, want %q", c[0], got, c[1])
@@ -1037,7 +1074,7 @@ func TestGlance(t *testing.T) {
 		t.Errorf("all folded in: %+v", a.menu)
 	}
 	keys("enter")
-	if reopen(); a.menu.Fold != "gear" || a.menu.Page != [6]int{0, 0, 2, -2} {
+	if reopen(); a.menu.Fold != "gear" || a.menu.Page != [6]int{0, 0, 3, -2} {
 		t.Errorf("opened again: %+v", a.menu)
 	}
 	a.tryUntil = time.Now().Add(time.Minute) // the assistant's page: the menu's key counts, also with the glance open
@@ -1184,12 +1221,12 @@ func TestGlanceSteps(t *testing.T) {
 		t.Errorf("past the last level: %+v", a.menu)
 	}
 	a.menu.Level, a.menu.Act = 16, 0
-	if b, _ := json.Marshal(ask()); strings.Count(string(b), `"new":true`) != 2 { // the skill and the sword of level 16
+	if b, _ := json.Marshal(ask()); strings.Count(string(b), `"new":16`) != 2 { // the skill and the sword of level 16
 		t.Errorf("what level 16 brings: %s", b)
 	}
 	a.menu.Level = 0
-	if b, _ := json.Marshal(ask()); strings.Contains(string(b), `"new":true`) {
-		t.Errorf("new on the player's own level: %s", b)
+	if b, _ := json.Marshal(ask()); strings.Count(string(b), `"new":5`) != 1 || strings.Contains(string(b), `"new":1,`) {
+		t.Errorf("new on the player's own level, 12: %s", b)
 	}
 	a.menu.Fold, a.menu.Row = "tree", 4
 	a.menu.Act = 3

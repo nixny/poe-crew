@@ -18,7 +18,7 @@ func TestOverlayLook(t *testing.T) {
 	look := func() map[string]any {
 		return a.handleOverlayEvents(httptest.NewRecorder(), httptest.NewRequest("GET", "/api/overlay/events?after=0", nil)).(map[string]any)
 	}
-	if l := look(); l["corner"] != "tr" || l["size"] != 100 || l["opacity"] != 100 || l["volume"] != 80 || l["muted"] != false {
+	if l := look(); l["corner"] != "tr" || l["size"] != 100 || l["opacity"] != 100 || l["volume"] != 80 || l["muted"] != false || l["ui_sound"] != true {
 		t.Fatalf("defaults: %v", l)
 	}
 	set := func(body string) {

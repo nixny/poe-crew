@@ -390,7 +390,7 @@ function wizard(st) {
         w.chars = (r.characters || []).filter((c) => !known.has(c.name.toLowerCase())).map((c, i) => ({ ...c, on: i === 0 && !w.have.length, build: '' }));
         w.charsLoaded = true;
         // A link chosen before this profile was known does not take the place of the one it has.
-        if (w.buildLink !== undefined && (wizMain(w) || {}).build_url) { w.buildLink = undefined; w.linkFrom = ''; }
+        for (const c of w.have) if (c.build_url) delete (w.links || {})[c.name.toLowerCase()];
       });
     }
     return w.charsLoad;
@@ -721,7 +721,7 @@ function wizard(st) {
         h('div', { class: 'u' }, h('span', {}, ic(kind === 'solo' ? 'spieler' : 'verteilen'), via), link(change('crew'), 'crew')))),
       h('div', { class: 'wrows' }, row('spieler', t('wiz.sum_you'), you, change('you'), 'you'),
         row('schwerter', t('wiz.sum_chars'), on.length ? on.join(', ') : t(watching ? 'wiz.sum_watch' : 'wiz.sum_none'), change('chars'), 'chars'),
-        addonStep ? row('plan', t('wiz.sum_build'), [wizBuildHas(w) ? wizBuildName(wizBuildHas(w)) : wizLink(w) ? '' : t('wiz.sum_build_none'), wizLink(w) ? t('wiz.sum_link', { site: wizSite(w) }) : ''].filter(Boolean).join(' \u00b7 '), change('build'), 'build') : ''));
+        addonStep ? row('plan', t('wiz.sum_build'), [wizBuildHas(w) ? wizBuildName(wizBuildHas(w)) : wizLink(w) ? '' : t('wiz.sum_build_none'), wizChars(w).length > 1 && (wizBuildHas(w) || wizLink(w)) ? t('builds.for') + ' ' + wizFor(w).name : '', wizLink(w) ? t('wiz.sum_link', { site: wizSite(w) }) : ''].filter(Boolean).join(' \u00b7 '), change('build'), 'build') : ''));
   } else if (w.mode === 'p2p' && w.crewPick === 'new' && p2p.on && p2p.creator && !p2p.builtin_tailscale && !p2p.meet_only && !w.tsLater) {
     // A new crew without a server: its network right away (the setup guide of the crew tab), or later. The guide's
     // path stands where the assistant's steps were (they are done), its buttons in the assistant's foot.
@@ -854,7 +854,7 @@ function wizard(st) {
       const r = await api('POST', '/api/settings', { watcher: watch });
       if (r.error) lateErr = errText(r.error);
     }
-    if (!watch && ((w.chars || []).some((c) => c.on) || w.buildLink !== undefined && (w.have || []).length)) {
+    if (!watch && ((w.chars || []).some((c) => c.on) || wizLinkNew(w))) {
       // The first one switched on is the main character (if the profile has none); the profile changes that later. The level the game log
       // shows goes along as a quiet start value: the server and the crew take it only while they know none, with no
       // card and no feed entry (wish 22.12.: everything right after the assistant).
@@ -870,9 +870,9 @@ function wizard(st) {
         chars.push({ name: c.name, class: c.class || '', main: i === 0 && !hadMain, build_url: '',
           level: c.level >= 1 && c.level <= 100 ? c.level : undefined });
       });
-      if (w.buildLink !== undefined) { // typed on the tools' page: it belongs to the main character
-        const m = wizMain(w), to = m && chars.find((c) => c.name.toLowerCase() === m.name.toLowerCase()); // the one the page named
-        if (to) to.build_url = w.buildLink;
+      if (wizLinkNew(w)) { // typed on the tools' page: it belongs to the character chosen there
+        const m = wizFor(w), to = m && chars.find((c) => c.name.toLowerCase() === m.name.toLowerCase()); // the one the page named
+        if (to) to.build_url = wizLink(w);
       }
       const save = (list) => (w.mode === 'p2p'
         ? api('POST', '/api/p2p/profile', { name: (((S.state || {}).p2p || {}).profile || {}).name || nm, characters: list })
@@ -884,8 +884,10 @@ function wizard(st) {
       else { S.prof = null; S.bannerAt = 0; } // the profile page reads it anew: its old list would undo this one
     }
     if (!watch && w.build) { // chosen on the tools' page; until here it was only looked at
-      const r = await addBuilds(w.build.what, (wizMain(w) || {}).name);
+      const r = await addBuilds(w.build.what, (wizFor(w) || {}).name, wizChars(w).length > 1);
       if (r.error) lateErr = errText(r.error); else { w.build = null; S.hasBuildAt = 0; }
+    } else if (!watch && w.builds && w.buildFor && wizFor(w)) { // one that was there already, for another character
+      await api('POST', '/api/builds/give', { files: [wizBuildHas(w).builds[0].file], char: wizFor(w).name, chosen: true });
     }
     // Whom the player left off here is no news on the overview right after ("4 neue Charaktere entdeckt").
     if (!watch) for (const c of (w.chars || []).filter((x) => !x.on)) await api('POST', '/api/chars/seen', { name: c.name });
@@ -1007,7 +1009,7 @@ function wizard(st) {
     // The characters' choices go back to how the step begins. Which characters there are is no choice: it stays
     // known, so the count of steps does not jump while going back (seen by the design: "4 von 6" became "4 von 7").
     5: () => { (w.chars || []).forEach((c, i) => { c.on = i === 0 && !(w.have || []).length; }); },
-    6: () => { w.testRun = w.testDone = w.menuPage = w.addonDone = false; w.build = null; w.buildCode = ''; w.buildLink = undefined; w.linkFrom = ''; w.buildMore = false; },
+    6: () => { w.testRun = w.testDone = w.menuPage = w.addonDone = false; w.build = null; w.buildCode = ''; w.links = {}; w.buildFor = ''; w.buildMore = false; },
   };
   const back = h('button', { type: 'button', class: 'btn ter', id: 'wback', hidden: step === 1 || !!w.setupDone, disabled: w.applying || null, onclick: async (e) => {
     if (w.applying) return; // "Yes" is being carried out: no way back into a step meanwhile (the Mac session, 26.12.)
@@ -1049,7 +1051,7 @@ function wizard(st) {
 function wizBuild(w) {
   if (!w.buildsAsked) {
     w.buildsAsked = true;
-    api('GET', '/api/builds').then((d) => { const all = (d.builds || []).filter((b) => !b.broken); if (all.length) { w.builds = { all, open: d.open }; refresh(); } });
+    api('GET', '/api/builds').then((d) => { const all = (d.builds || []).filter((b) => !b.broken); if (all.length) { w.builds = { all, open: d.open, of: d.of || {} }; refresh(); } });
   }
   const has = wizBuildHas(w);
   const pick = h('input', { type: 'file', multiple: true, accept: BUILD_FILES, hidden: true, onchange: async (e) => {
@@ -1063,31 +1065,69 @@ function wizBuild(w) {
     oninput: (e) => { w.buildCode = e.target.value; if (/^insertFrom(Paste|Drop)/.test(e.inputType || '')) wizBuildCode(w); }, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); wizBuildCode(w); } } });
   // The link to where the build comes from (nixny, 29.12.: "zum verlinken zur quelle ... auch bei lila als auswahl"): the
   // same one the profile has at the character. The overview cannot read it, so it stands apart from the file and the code.
-  const who = wizMain(w);
+  const who = wizFor(w);
   // Without a build it is a row of the same card: the list below, of which builds work, stays in sight.
-  const link = !who ? '' : h('input', { id: 'wblink', class: 'inp', type: 'text', inputmode: 'url', autocomplete: 'off', spellcheck: 'false', 'aria-label': t('profile.char_build'), placeholder: has ? 'https://…' : t('wiz.addon_link'), value: wizLink(w), oninput: (e) => { w.buildLink = e.target.value; } });
-  const source = !who || !has ? '' : h('div', { class: 'card wbau quelle' }, h('label', { for: 'wblink' }, t('profile.char_build')), link, h('small', { class: 'hlp' }, t('wiz.addon_link_hint', { name: who.name })));
+  const link = !who ? '' : h('input', { id: 'wblink', class: 'inp', type: 'text', inputmode: 'url', autocomplete: 'off', spellcheck: 'false', 'aria-label': t('profile.char_build'), placeholder: has ? 'https://…' : t('wiz.addon_link'), value: wizLink(w), oninput: (e) => wizLinkSet(w, e.target.value) });
+  // Whose it is, if there are several: as in the window "Builds" (buildview.js whose).
+  const several = wizChars(w).length < 2 ? '' : h('div', { class: 'b-wer' }, h('b', { id: 'wbwer' }, t('builds.for')), h('div', { class: 'seg', role: 'group', 'aria-labelledby': 'wbwer' },
+    wizChars(w).map((c) => h('button', { type: 'button', 'data-k': 'wer ' + c.name, class: c.name === who.name ? 'on' : null, 'aria-pressed': String(c.name === who.name), onclick: () => wizForPick(w, c.name) }, c.name))));
+  const source = !who || !has ? '' : h('div', { class: 'card wbau quelle' }, several, h('label', { for: 'wblink' }, t('profile.char_build')), link, h('small', { class: 'hlp' }, t('wiz.addon_link_hint', { name: who.name })));
   return [h('h2', {}, t('wiz.addon_title')), h('p', { class: 'lead' }, t(keyName('glance') === '–' ? 'wiz.addon_lead_nokey' : 'wiz.addon_lead', { key: keyName('glance') })),
     has ? h('div', { class: 'card wbau da' }, h('span', { class: 'mk' }, ic('check')), h('div', {}, h('b', {}, wizBuildName(has)), h('span', {}, t(w.build ? 'wiz.addon_ok' : 'wiz.addon_here'))), h('button', { type: 'button', id: 'wbmore', class: 'lnk', 'aria-expanded': String(!!w.buildMore), onclick: () => { w.buildMore = !w.buildMore; if (!w.buildMore) w.buildCode = ''; refresh(); } }, ic(w.buildMore ? 'x' : 'upload', 's'), t(w.buildMore ? 'ui.close' : 'wiz.addon_other'))) : '',
-    has && !w.buildMore ? '' : h('div', { class: 'card wbau' }, h('div', { class: 'tbar' }, choose('btn ter', 'wiz.addon_file'), code), has ? '' : link, pick), source,
+    has && !w.buildMore ? '' : h('div', { class: 'card wbau' }, h('div', { class: 'tbar' }, choose('btn ter', 'wiz.addon_file'), code), has ? '' : link, has ? '' : several, pick), source,
     has ? '' : buildKinds(h, ic)];
 }
 // wizMain is the character that is the main one after "Yes" (apply): the profile's, else the first one switched on.
 const wizMain = (w) => { const have = w.have || []; return have.find((c) => c.main) || (w.chars || []).find((c) => c.on) || have[0]; };
-// wizLink is the build link: typed here, else the profile's.
-const wizLink = (w) => { const m = wizMain(w); return !m ? '' : w.buildLink !== undefined ? w.buildLink : m.build_url || ''; };
+// wizChars are the characters the profile has after "Yes".
+const wizChars = (w) => { const have = w.have || []; return [...have, ...(w.chars || []).filter((c) => c.on && !have.some((x) => x.name.toLowerCase() === c.name.toLowerCase()))]; };
+// wizFor is the character the build and its link are for: the one chosen on the page (nixny, 30.12.: "hier auswählen für
+// welchen character?"), else whose it is already, else the one of its class, else the main one.
+function wizFor(w) {
+  const all = wizChars(w), main = wizMain(w), rows = w.build ? w.build.builds : (w.builds || { all: [] }).all;
+  const b = (wizBuildHas(w) || { builds: [] }).builds[0], parts = b ? rows.filter((r) => wizTitle(r) === wizTitle(b)) : []; // its acts: the first ones often name no class
+  const classes = parts.flatMap((r) => r.classes || []).map((c) => c.toLowerCase()), of = (!w.build && w.builds || {}).of || {};
+  const one = (ok) => (main && ok(main) ? main : all.find(ok));
+  return one((c) => c.name === w.buildFor) || (b && b.file && one((c) => of[c.name] === b.file)) || one((c) => parts.some((r) => r.file && r.file === of[c.name]))
+    || one((c) => classes.includes((c.class || '').toLowerCase())) || main;
+}
+// wizForPick changes that.
+function wizForPick(w, name) {
+  wizLinkAlong(w, () => { w.buildFor = name; });
+  refresh();
+}
+// wizLink is the build link of that character: typed here (w.links, for each their own), else the profile's, else the
+// one the build's file names.
+function wizLink(w) {
+  const m = wizFor(w);
+  if (!m) return '';
+  const typed = (w.links || {})[m.name.toLowerCase()];
+  return typed !== undefined ? typed : m.build_url || (((w.build || {}).builds || []).find((b) => b.link) || {}).link || '';
+}
+const wizLinkNew = (w) => { const m = wizFor(w); return !!m && wizLink(w) !== (m.build_url || ''); };
+const wizLinkSet = (w, link) => { const m = wizFor(w); if (m) (w.links = w.links || {})[m.name.toLowerCase()] = link; };
+// wizLinkAlong: what was typed goes along when the build is somebody else's now, but never over a link they have.
+function wizLinkAlong(w, change) {
+  const from = wizFor(w), links = w.links = w.links || {}, k = from && from.name.toLowerCase();
+  change();
+  const to = wizFor(w);
+  if (!from || !to || to.name === from.name || !links[k] || to.build_url || links[to.name.toLowerCase()]) return;
+  links[to.name.toLowerCase()] = links[k];
+  delete links[k];
+}
 const wizSite = (w) => { try { return new URL(wizLink(w)).hostname.replace(/^www\./, ''); } catch (e) { return wizLink(w); } };
 // wizLinkKeep makes a full address of what was typed; false if it is none.
 function wizLinkKeep(w) {
-  if (!wizMain(w)) return true; // nobody to have one yet: the file's stays for whoever comes
+  if (!wizFor(w)) return true; // nobody to have one yet: the file's stays for whoever comes
   const typed = wizLink(w).trim(), link = !typed ? typed : 'https://' + typed.replace(/^https?:\/\//i, '');
   if (link && (link.length > 300 || !/^https:\/\/[^\s/<>"]+\.[^\s<>"]+$/.test(link))) { msg(t('err.character.build_url'), true); return false; }
-  if (w.buildLink !== undefined) w.buildLink = link;
+  if (wizLinkNew(w)) wizLinkSet(w, link);
   return true;
 }
 // wizBuildHas is the build chosen here, else the one that was there already.
 const wizBuildHas = (w) => w.build || w.builds && { builds: [w.builds.all.find((b) => b.file === w.builds.open) || w.builds.all[0]] };
-const wizBuildName = (b) => { const names = [...new Set(b.builds.map((x) => x.name.replace(/^Act \d+ - /, '')))]; return names.length > 1 ? t('wiz.addon_more', { name: names[0], n: names.length - 1 }) : names[0]; }; // the acts of one build count as one
+const wizTitle = (b) => b.name.replace(/^(act|akt) \d+ - /i, '');
+const wizBuildName = (b) => { const names = [...new Set(b.builds.map(wizTitle))]; return names.length > 1 ? t('wiz.addon_more', { name: names[0], n: names.length - 1 }) : names[0]; }; // the acts of one build count as one
 // wizBuildTake looks at what was chosen or typed and keeps it for "Yes".
 async function wizBuildTake(w, what) {
   const builds = [], good = [];
@@ -1101,12 +1141,9 @@ async function wizBuildTake(w, what) {
   }
   if (error) msg(errText(error), true); else if (bad) msg(t('builds.many_bad', { bad }), true); else msg('');
   if (!good.length) return false;
-  w.build = { what: good, builds };
-  const from = (builds.find((b) => b.link) || {}).link;
-  if (!wizLink(w) || w.linkFrom && w.linkFrom === w.buildLink) { // the file says where it is from; another file, another link
-    if (from || w.linkFrom) w.buildLink = from || undefined;
-    w.linkFrom = from || '';
-  }
+  wizLinkAlong(w, () => { w.build = { what: good, builds }; });
+  const m = wizFor(w), k = m && m.name.toLowerCase();
+  if (m && !m.build_url && w.links[k] === '') delete w.links[k]; // emptied for the file before: another file, another link
   w.buildCode = '';
   w.buildMore = false;
   const field = document.getElementById('wbcode');
@@ -1117,9 +1154,9 @@ async function wizBuildTake(w, what) {
 async function wizBuildCode(w) {
   const code = (w.buildCode || '').trim();
   if (!code) return true;
-  if (!/^https?:\/\/\S+$/i.test(code) || !wizMain(w)) return wizBuildTake(w, [{ text: code }]);
+  if (!/^https?:\/\/\S+$/i.test(code) || !wizFor(w)) return wizBuildTake(w, [{ text: code }]);
   // A link put into the field of the code goes where links belong, and the message says what the overview needs.
-  w.buildLink = code;
+  wizLinkSet(w, code);
   w.buildCode = '';
   const field = document.getElementById('wbcode'), link = document.getElementById('wblink');
   if (field) field.value = '';
@@ -1129,7 +1166,7 @@ async function wizBuildCode(w) {
   return false;
 }
 // addBuilds puts builds into the folder; the overview shows the first of them.
-async function addBuilds(what, char) {
+async function addBuilds(what, char, chosen) {
   const files = [];
   let error = '';
   for (const one of what) {
@@ -1137,7 +1174,7 @@ async function addBuilds(what, char) {
     if (r.error) error = r.error; else files.push(...r.files);
   }
   if (files.length) {
-    await api('POST', '/api/builds/give', { files, char });
+    await api('POST', '/api/builds/give', { files, char, chosen });
     await api('GET', '/api/builds/one?file=' + encodeURIComponent(files[0]));
   }
   return { error };
@@ -1496,6 +1533,7 @@ function render() {
   const who = myName(st);
   const up = st.update || {};
   const hasDash = p2p.on || st.logged_in || (st.solo || {}).running;
+  const leaf = (id) => { S.ap = id; S.jump = ''; S.ownWant = true; refresh(); };
   const aside = h('aside', { class: 'aside' },
     // The logo shows how much work is in the app (nixny, 25.12.; design §100). In the dashboard it shows the trailer.
     h('div', { class: 'abrand' },
@@ -1507,9 +1545,12 @@ function render() {
     // players; wish 22.12.) as two small ones under it, the latter with its short name and the sentence as its title.
     h('div', { class: 'aact' },
       hasDash ? dashBtn(t('crew.dashboard'), '', 'pri') : '',
+      // The tools right under it, in their violet and quieter than the red (nixny, 30.12.: "als pinker button unter dashboard?
+      // der aber die prio vom dashboard nicht wegnimmt").
+      h('button', { type: 'button', class: 'btn wkz addon' + (S.ap === 'werk' ? ' on' : ''), 'aria-current': S.ap === 'werk' ? 'page' : null, onclick: () => leaf('werk') }, ic('hammer', 's'), t('ap.tools')),
       h('button', { type: 'button', class: 'btn ter', title: t('ap.bug'), onclick: bugDialog }, ic('kaefer', 's'), t('ap.bug')),
       st.support ? h('button', { type: 'button', class: 'btn ter', title: t('ap.discord_join'), onclick: () => opened(api('POST', '/api/open-support', {})) }, ic('chat', 's'), t('ap.discord_short')) : ''),
-    h('nav', { class: 'anav' }, ...pages.map(([id, icon, key]) => h('button', { class: [id === 'werk' && 'addon', S.ap === id && 'on'].filter(Boolean).join(' ') || null, onclick: () => { S.ap = id; S.jump = ''; S.ownWant = true; refresh(); } }, ic(icon), t(key)))),
+    h('nav', { class: 'anav' }, ...pages.filter(([id]) => id !== 'werk').map(([id, icon, key]) => h('button', { class: S.ap === id ? 'on' : null, onclick: () => leaf(id) }, ic(icon), t(key)))),
     h('div', { class: 'aver' }, t('ap.version', { v: st.version }), up.ready || up.available ? [' · ', h('button', { class: 'lnk', onclick: () => { S.ap = 'ein'; refresh(); } }, t('ap.update_waiting'))] : ''));
   const page = { ueb: apOverview, prof: apProfile, crew: apCrew, med: apMedia, ovt: apOverlay, teil: apStream, werk: apTools, ein: apSettings, perf: apPerf }[S.ap](st);
   return [h('div', { class: 'appwin' }, aside, h('section', { class: 'amain' }, h('div', { class: 'ap' }, ...page)))];

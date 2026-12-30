@@ -110,14 +110,14 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       run("S.wiz.chars = [{ name: 'Hero', on: true }]");
       await code('https://pobb.in/x');
       await next();
-      eq([run('S.wiz.buildLink'), run('S.wiz.buildCode'), said().includes(T('wiz.addon_link_moved'))], ['https://pobb.in/x', '', true], 'a link in the field of the code');
-      run("S.wiz.buildLink = 'no link'");
+      eq([run('wizLink(S.wiz)'), run('S.wiz.buildCode'), said().includes(T('wiz.addon_link_moved'))], ['https://pobb.in/x', '', true], 'a link in the field of the code');
+      run("wizLinkSet(S.wiz, 'no link')");
       await next();
       ok(look().includes(T('wiz.addon_title')) && said().includes(T('err.character.build_url')), 'no address');
-      run("S.wiz.buildLink = 'https://poe.ninja/' + 'x'.repeat(300)");
+      run("wizLinkSet(S.wiz, 'https://poe.ninja/' + 'x'.repeat(300))");
       await next();
       ok(look().includes(T('wiz.addon_title')), 'one the profile would refuse, and the characters with it');
-      run("S.wiz.buildLink = 'poe.ninja/poe2/x'");
+      run("wizLinkSet(S.wiz, 'poe.ninja/poe2/x')");
       await code('CREWBUILD1:x');
       await next();
       ok(look().includes(T('wiz.card_title')), 'goes on');
@@ -132,7 +132,7 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       await byId('wbmore').click();
       eq(run('S.wiz.buildCode'), '', 'closed: a wrong code does not hold up "Next"');
       await wiz({ ...run('S.wiz'), step: 7, addonDone: true, menuPage: true });
-      eq(run('S.wiz.buildLink'), 'https://poe.ninja/poe2/x', 'a full address');
+      eq(run('wizLink(S.wiz)'), 'https://poe.ninja/poe2/x', 'a full address');
       ok(look().includes(T('wiz.sum_build')) && look().includes('Mine') && look().includes(T('wiz.sum_link', { site: 'poe.ninja' })), 'in the summary');
       await wiz({ step: 6, mode: 'p2p', applied: 'p2p', watcher: true });
       ok(!look().includes(T('wiz.addon_title')), 'who only watches has no build');
@@ -323,7 +323,7 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       ok(look().includes(T('wiz.sum_build')) && look().includes(T('wiz.sum_build_none')), 'none chosen: where it goes on');
       await next();
       eq(asked('POST', '/api/server/characters')[0][2].characters.map((c) => [c.name, c.build_url]), [['A', '']], 'the character');
-      run("S.wiz.active = true; S.wiz.step = 7; S.wiz.setupDone = false; S.wiz.buildLink = 'https://poe.ninja/x'");
+      run("S.wiz.active = true; S.wiz.step = 7; S.wiz.setupDone = false; S.wiz.links = { a: 'https://poe.ninja/x' }");
       run("S.wiz.chars = [{ name: 'A', class: 'Monk', on: true }, { name: 'B', class: 'Monk', on: true }]");
       await run('refresh()');
       await next();
@@ -331,7 +331,7 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       eq(run('S.prof'), null, 'the profile page reads the new list');
       // The profile had somebody the assistant did not know of: the link still goes where the page said.
       app.answers['GET /api/crew/v2/me'] = me('a', 'x', { characters: [{ id: '1', name: 'Old', main: true, build_url: 'https://old.example/' }] });
-      run("S.wiz.active = true; S.wiz.step = 7; S.wiz.setupDone = false; S.wiz.buildLink = 'https://poe.ninja/y'; S.wiz.chars = [{ name: 'A', class: 'Monk', on: true }]");
+      run("S.wiz.active = true; S.wiz.step = 7; S.wiz.setupDone = false; S.wiz.links = { a: 'https://poe.ninja/y' }; S.wiz.chars = [{ name: 'A', class: 'Monk', on: true }]");
       await run('refresh()');
       await next();
       eq(asked('POST', '/api/server/characters').slice(-1)[0][2].characters.map((c) => [c.name, c.build_url]), [['Old', 'https://old.example/'], ['A', 'https://poe.ninja/y']], 'not over the link of another');
@@ -343,16 +343,49 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
         await wiz({ step: 6, mode: 'solo', applied: 'solo', charsLoaded: true, chars: [], have: [] }); // alone, nobody known yet
         await run("wizBuildTake(S.wiz, [{ text: 'CREWBUILD1:x' }])");
         await next();
-        eq(run('S.wiz.buildLink'), 'https://pobb.in/x', 'kept for whoever comes');
         await wiz({ ...run('S.wiz'), step: 2, mode: 'server', charsFor: 'solo|' }); // the summary's "Change"
         await next();
         await wiz({ ...run('S.wiz'), step: 4 });
         await next();
         await until(() => run('S.wiz.charsLoaded') && (run('S.wiz.have') || []).length);
-        return run('[wizLink(S.wiz), S.wiz.buildLink === undefined]');
+        return run('[wizLink(S.wiz), !wizLinkNew(S.wiz)]');
       };
       eq(await go([{ id: '1', name: 'Old', main: true, build_url: 'https://old.example/' }]), ['https://old.example/', true], 'the profile has one');
       eq(await go([{ id: '1', name: 'Old', main: true }]), ['https://pobb.in/x', false], 'the profile has none');
+    },
+    'wizard: with several characters one picks whose the build and its link are': async () => {
+      const chars = [{ id: '1', name: 'HammerOne', class: 'Titan', main: true, build_url: 'https://old.example/' }, { id: '2', name: 'FrostOne', class: 'Stormweaver' }];
+      await at({ ...srv, me: me('a1', 'Anna') }, 'ueb', { 'GET /api/builds': { builds: [], open: '' }, 'GET /api/log/characters': { characters: [] },
+        'GET /api/crew/v2/me': me('a1', 'Anna', { characters: chars }), 'POST /api/builds/import': { builds: [{ name: 'Mine', classes: ['Stormweaver', 'Sorceress'], link: 'https://pobb.in/x' }], bad: 0 } });
+      await wiz({ step: 6, addonStep: true, testDone: true, mode: 'server', applied: 'server', charsLoaded: true, chars: [], have: chars });
+      await run("wizBuildTake(S.wiz, [{ text: 'CREWBUILD1:x' }])");
+      await next();
+      eq(run('[wizFor(S.wiz).name, wizLink(S.wiz)]'), ['FrostOne', 'https://pobb.in/x'], 'the one of its class');
+      run("wizForPick(S.wiz, 'HammerOne')");
+      await next();
+      eq(run('[wizFor(S.wiz).name, wizLink(S.wiz), !wizLinkNew(S.wiz)]'), ['HammerOne', 'https://old.example/', true], 'picked: the link that is there stays');
+      run("wizForPick(S.wiz, 'FrostOne')");
+      eq(run('wizLink(S.wiz)'), 'https://pobb.in/x', 'and back');
+      // No link gets lost or lands at somebody else (found by the review, 30.12.).
+      run("wizLinkSet(S.wiz, 'https://typed.example/'); wizForPick(S.wiz, 'HammerOne')");
+      eq(run('wizLink(S.wiz)'), 'https://old.example/', 'typed for one: not over the link of the other');
+      run("wizLinkSet(S.wiz, ''); wizForPick(S.wiz, 'FrostOne')");
+      eq(run('wizLink(S.wiz)'), 'https://typed.example/', 'emptied for one: the other keeps theirs');
+      run("S.wiz.links = {}; S.wiz.buildFor = ''");
+      app.answers['POST /api/builds/import'] = { builds: [{ name: 'Swords', classes: ['Titan', 'Warrior'], link: 'https://pobb.in/t' }], bad: 0 };
+      await run("wizBuildTake(S.wiz, [{ text: 'CREWBUILD1:t' }])");
+      eq(run('[wizFor(S.wiz).name, wizLink(S.wiz), !wizLinkNew(S.wiz)]'), ['HammerOne', 'https://old.example/', true], 'another file for another one');
+      // The first act names no class, the second does; and any act of a build tells whose it is.
+      app.answers['POST /api/builds/import'] = { builds: [{ name: 'Act 1 - Ice' }, { name: 'Act 2 - Ice', classes: ['Stormweaver'] }], bad: 0 };
+      await run("wizBuildTake(S.wiz, [{ text: 'CREWBUILD1:i' }])");
+      eq(run('wizFor(S.wiz).name'), 'FrostOne', 'the class of its later acts');
+      run("S.wiz.build = null; S.wiz.builds = { open: 'b', all: [{ file: 'a', name: 'Act 1 - Ice' }, { file: 'b', name: 'Act 2 - Ice' }], of: { FrostOne: 'a' } }");
+      eq(run('wizFor(S.wiz).name'), 'FrostOne', 'whose it is, by another act');
+      // Picked, and then nobody is left: "Yes" still finishes.
+      await wiz({ ...run('S.wiz'), step: 7, setupDone: false, have: [], chars: [{ name: 'One', on: false }], buildFor: 'One' });
+      await next();
+      ok(asked('POST', '/api/wizard/done').length === 1 && !asked('POST', '/api/builds/give').length, 'nobody left');
+      eq(run('wizChars({ have: [], chars: [{ name: "One", on: true }, { name: "Two" }] }).length'), 1, 'one alone: nothing to pick');
     },
     'wizard: what was typed for one server is gone with "Back"': async () => {
       await at({ ...srv, me: me('a1', 'Anna', { crew: null }) });
@@ -778,6 +811,37 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       eq(asked, ['a', 'b'], 'at once');
       open[0]('x'); await new Promise((r) => setTimeout(r, 5));
       eq(asked, ['a', 'b', 'd'], 'the latest next');
+    },
+
+    // ── the overlay's cards ──
+    'overlay: both menus are heard, by what a key has changed': async () => {
+      const heard = [], src = /function menuSound[\s\S]*?\n}\n/.exec(file('overlay.js'))[0];
+      const rows = ['volume', 'size', 'opacity', 'sounds', 'corner', 'defaults', 'dashboard', 'app'];
+      const sound = new Function('crewKlick', 'MENU_ROWS', 'window', src + 'return menuSound;')({ play: (k) => heard.push(k) }, rows, { crewKlick: 1 });
+      const look = { volume: 80, size: 100, opacity: 100, corner: 'tr', muted: false }, glance = { open: true, glance: true, row: 2, fold: 'gear', page: [0, 0, 0] };
+      const go = (list) => { heard.length = 0; for (const [m, v] of list) sound(m, { ...look, ...v }); return heard.join(' '); };
+      eq(go([[{ open: false }], [glance], [glance], [{ ...glance, page: [0, 0, 1] }], [{ ...glance, page: [0, 0, 1], row: 3 }], [{ ...glance, page: [0, 0, 1], row: 3, fold: 'skills' }],
+        [{ ...glance, row: 1, fold: 'skills', page: [0, 0, 1], level: 41 }], [{ open: false }]]), 'main nav nav tap step back', 'the overview');
+      const menu = (row) => ({ open: true, row });
+      eq(go([[menu(0)], [menu(0), { volume: 90 }], [menu(3), { volume: 90 }], [menu(3), { volume: 90, muted: true }], [menu(3), { volume: 90 }], [menu(4), { volume: 90 }], [menu(4), { volume: 90, corner: 'br' }],
+        [menu(5), { volume: 90, corner: 'br' }], [menu(5)], [menu(5)], [glance]]), 'main step nav off on nav nav nav ok main', 'the settings, and over to the overview');
+      eq(go([[{ open: false }]]), 'back', 'closed');
+      const again = new Function('crewKlick', 'MENU_ROWS', 'window', src + 'return menuSound;')({ play: (k) => heard.push(k) }, rows, { crewKlick: 1 });
+      heard.length = 0;
+      again({ ...menu(1), sound: 'step' }, look); again({ ...menu(1), sound: 'step' }, look);
+      eq(heard.join(' '), 'step', 'the window was made again for another size');
+      for (const page of ['overlay.html', 'tools.html']) ok(file(page).includes('klick.js'), page);
+    },
+    'overview: an act shows only the points it adds, and all where it adds none with a name': async () => {
+      const src = /function glancePoints[\s\S]*?\n}\n/.exec(file('glance.js'))[0];
+      const points = new Function('glanceNow', 'glanceEnd', 'glanceSoon', 'treePic', 't', 'glanceWhen', 'glanceMod', 'b', 'tree', src + 'return glancePoints(b, tree).map((c) => c.name).join();');
+      const nodes = [[0, 0, 0, 'n', 'Old', '', '', ''], [0, 0, 0, 's', 'Small', '', '', ''], [0, 0, 0, 'k', 'New', '', '', '']], ids = ['old', 'small', 'new'];
+      const show = (fresh) => points((p) => [p, []], () => 0, () => 0, () => '', (k) => k, () => '', String, { points: ids.map((id) => ({ id })), fresh, act: 2 }, { nodes, at: new Map(ids.map((id, i) => [id, i])) });
+      eq([show(['small', 'new']), show(['small']), show(undefined)], ['New', 'Old,New', 'Old,New'], 'the points');
+    },
+    'overlay: the plate with the level has a look': async () => {
+      const over = file('overlay.js'), css = file('overlay.css');
+      for (const c of ['alv', 'mitlv']) ok(over.includes("'" + c + "'") && new RegExp('\\.' + c + '\\b').test(css), c);
     },
 
     // ── the voice ──

@@ -420,7 +420,7 @@ func (a *app) itemKey() {
 		defer a.tools.item.busy.Store(false)
 		out := a.checkText(text)
 		a.awaitOverlay()
-		a.cards.push(overlayEvent{Kind: "price", Price: out.in(a.itemLang()), Silent: true})
+		a.cards.push(overlayEvent{Kind: "price", Price: out.in(a.itemLang())})
 	}()
 }
 

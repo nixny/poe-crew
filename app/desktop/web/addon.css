@@ -28,8 +28,10 @@ html.addon :is(.ch,.bname small,.thead .sub:not(.warnt)){color:#D6CEF2}
 html.addon .ban{background:linear-gradient(180deg,#2B1A58,#180C35)}
 /* Zustand im Kasten „Status in Discord“: immer Platz für zwei Zeilen, damit beim Umschalten und Verbinden nichts rutscht. */
 .addon .zustand{min-height:calc(3.3em + 13px)}
-/* In der App: Menüpunkt „Werkzeuge“ und die Karten der Seite. */
-.anav button.addon .i,.anav button.addon.on .i{color:var(--d4)}
+/* In der App: „Werkzeuge“ direkt unter „Dashboard öffnen“, violett und ruhiger als das Rot (nixny, 30.12.), und die Karten der Seite. */
+.aact .btn.wkz{grid-column:1/-1;min-height:36px;color:var(--fg);background:rgba(145,96,242,.16);box-shadow:inset 0 0 0 1px rgba(145,96,242,.5)}
+.aact .btn.wkz:hover{background:rgba(145,96,242,.28)}.aact .btn.wkz .i{color:var(--d4)}
+.aact .btn.wkz.on{background:rgba(145,96,242,.4);box-shadow:inset 0 0 0 1px var(--d4)}
 .addon .ch .i{color:var(--d4)}
 .addon .einl>.mk{background:var(--fill);color:#fff}
 .addon input[type=range]:not(:focus-visible)::-webkit-slider-thumb{box-shadow:0 0 0 3px rgba(145,96,242,.5),0 2px 6px rgba(0,0,0,.45)}
@@ -56,10 +58,13 @@ html.addon .ban{background:linear-gradient(180deg,#2B1A58,#180C35)}
 @media (max-width:700px){.bgeht{grid-template-columns:minmax(0,1fr)}}
 /* Die lila Seite im Assistenten */
 .wbau{margin-top:16px}.wbau .tbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px}.wbau>.tbar+.inp{margin-top:10px;min-height:44px}.wbau .tbar .inp{flex:1 1 200px;width:auto;min-width:0;min-height:44px}.wbau .tbar .btn{flex:none}
+.b-wer{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:12px;font-size:var(--t-s)}.b-wer .seg{flex-wrap:wrap;max-width:100%}.b-wer .seg button{min-width:0;overflow-wrap:anywhere}.b-wer small{color:var(--mut);font-size:var(--t-xs)}
+/* Noch ohne Build: die Auswahl neben dem Link, damit die Liste, welche Builds gehen, ganz zu sehen bleibt. Lange Namen rutschen darunter. */
+.wbau:not(.quelle):has(>.b-wer){display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}.wbau:has(>.b-wer)>.tbar{flex:1 0 100%}.wbau>.tbar+.inp:has(+.b-wer){flex:1 1 260px;width:auto;margin:0}.wbau>.inp+.b-wer{margin:0}
 .wbau.da{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:16px;align-items:center;border-color:rgba(126,224,168,.5)}.wbau.da .mk{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;background:rgba(126,224,168,.16);color:var(--ok)}.wbau.da .mk .i{width:30px;height:30px}
 .wbau.da b{display:block;font:600 1.2rem/1.3 var(--disp)}.wbau.da div>span{display:block;margin-top:2px;color:var(--ok);font-size:var(--t-s)}
 .wiz .bgeht{padding-top:12px}
-.wbau.quelle{display:grid;gap:6px}.wbau.quelle label{font-size:var(--t-s);font-weight:600}.wbau.quelle .inp{min-height:44px}.wbau.quelle .hlp{margin:0}
+.wbau.quelle{display:grid;gap:6px}.wbau.quelle label{font-size:var(--t-s);font-weight:600}.wbau.quelle .inp{min-height:44px}.wbau.quelle .hlp{margin:0}.wbau.quelle .b-wer{margin:0 0 6px}
 .wiz.addon .wizart{background:radial-gradient(120% 80% at 50% 0,#2B1A58,#0B0518 75%)}
 /* Neun Menüpunkte in einer Reihe: In schmalen Fenstern (ab 760 px) sind sie enger, sonst war „Performance“ abgeschnitten. */
 @media (max-width:860px){.anav{gap:2px}.anav button{padding:0 4px;font-size:.8125rem}}

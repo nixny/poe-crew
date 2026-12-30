@@ -135,6 +135,31 @@ func TestReplayMatchesLive(t *testing.T) {
 	}
 }
 
+// An act, a map or a title tells the level of the character played (the number at the picture of the overlay's card), but not
+// that of a hidden one.
+func TestEntryLevel(t *testing.T) {
+	g := newGame(rand.New(rand.NewPCG(1, 2)).Float64)
+	m := g.Members[0]
+	name := m.Chars[0].Name
+	g.Apply(m, Event{Kind: "level", Character: name, Class: "Titan", Level: 71}, 1000, true, nil)
+	run := Event{Kind: "map", AreaID: "MapCrypt", Area: "Crypt", AreaLevel: 80, Value: 90}
+	if it := g.Apply(m, run, 2000, true, nil); it == nil || it.Level != 71 {
+		t.Fatalf("a map: %+v", it)
+	}
+	m.Chars[0].Hidden = true
+	if it := g.Apply(m, run, 3000, true, nil); it == nil || it.Level != 0 {
+		t.Fatalf("a map with a hidden character: %+v", it)
+	}
+	die := Event{Kind: "death", Character: name}
+	if it := g.Apply(m, die, 4000, true, nil); it == nil || it.Level != 0 {
+		t.Fatalf("a hidden character dies: %+v", it)
+	}
+	m.Chars[0].Hidden = false
+	if it := g.Apply(m, die, 5000, true, nil); it == nil || it.Level != 71 {
+		t.Fatalf("a death: %+v", it)
+	}
+}
+
 // Clone: deciding on a copy leaves the kept state as it was.
 func TestClone(t *testing.T) {
 	g := newGame(nil)

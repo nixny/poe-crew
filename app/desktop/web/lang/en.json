@@ -1827,6 +1827,7 @@
   "overlay.menu.keys_pages": "↑ ↓ choose · ← → turn · Esc closes",
   "overlay.menu.keys_shut": "↑ ↓ choose · Enter folds · Esc closes",
   "overlay.menu.keys_open": "↑ ↓ choose · Enter opens · Esc closes",
+  "overlay.menu.keys_open_turn": "← → turn · Enter opens · Esc closes",
   "glance.no_item": "Nothing checked yet. Copy an item in the game with Ctrl+C, then press {key}.",
   "glance.no_key": "Nothing checked yet. Choose a key for “Price of the copied item” in the app, under Tools.",
   "glance.row_level": "Level",

@@ -298,8 +298,14 @@ func (c *Client) FeedAll() (items []FeedItem, rev string, off media.StdOff, err 
 		Rev        string       `json:"rev"`
 		StdOff     media.StdOff `json:"std_off"`
 		NoStandard bool         `json:"no_standard"`
+		Levels     bool         `json:"levels"` // a hidden character's is not among them
 	}
 	err = c.Do("GET", "/api/v2/crew/feed", nil, &out)
+	for i := range out.Feed { // a server until 2.0 tells it with a death, and now the cards would show it
+		if it := &out.Feed[i]; !out.Levels && it.Kind == "death" {
+			it.Level = 0
+		}
+	}
 	return out.Feed, out.Rev, out.StdOff.Settled(out.NoStandard), err
 }
 

@@ -223,6 +223,8 @@ const SOUNDS = {
   overtook: () => { whoosh(0, 0.45, 300, 3500, 0.3); brass(N.E5, 0.32, 0.12, 0.09); brass(N.A4 * 2, 0.45, 0.5, 0.09); bell(N.E6, 0.45, 1.4, 0.08, 0.6); },
   overtaken: () => { whoosh(0, 0.45, 3500, 250, 0.3); wah(N.G4, 0.4, 0.38); wah(370, 0.8, 0.38); wah(349.2, 1.2, 0.38); wah(329.6, 1.6, 1.1); },
   error: () => { blip(220, 0, 0.12, 0.05); blip(196, 0.15, 0.2, 0.05); },
+  // a copied item's price: two coins; without one, a single low note
+  price: (e) => { if (!((e.price || {}).ex > 0)) return void bell(N.G4, 0, 0.7, 0.06, 0.3); bell(N.B6, 0, 0.5, 0.05, 0.25); bell(N.E7, 0.08, 1.1, 0.06, 0.35); },
 };
 
 // melody plays [note, beat, length in beats] with a voice; beat in seconds.
@@ -587,6 +589,8 @@ function buildCard(e, noGif) {
   }
   const oav = el('span', 'oav');
   oav.appendChild(avatar(e));
+  // The character's level, a small plate at the picture (nixny, 30.12.: "level passiv anzeigen ohne rahmen").
+  if (e.level >= 1 && e.level <= 100) { oav.classList.add('mitlv'); oav.append(el('b', 'alv', String(Math.floor(e.level)))); }
   const ob = el('div', 'ob');
   const oh = el('div', 'oh');
   const mk = el('span', 'mk');
@@ -827,7 +831,9 @@ function order(evs) {
 // ── Example cards (the examples page and the app's test button) ─────────────────────────────────────────────
 
 // demoEvents returns the events behind one button; several events play one after the other (a streak grows).
-function demoEvents(key) {
+const DEMO_LEVEL = { Kai: 24, Jonas: 38, Tim: 57, Mara: 72, Sven: 88, Ida: 96, Lena: 100 };
+const demoEvents = (key) => demoOf(key).map((e) => ({ level: DEMO_LEVEL[e.name], ...e }));
+function demoOf(key) {
   const area = t('overlay.demo.area');
   switch (key) {
     case 'death': return [{ kind: 'death', name: 'Jonas', area }];
@@ -896,6 +902,7 @@ function applyLook(d) {
   if (look.size !== before.size || !before.known) s.style.zoom = String(look.size / 100);
   if (look.opacity !== before.opacity || !before.known) s.style.opacity = String(look.opacity / 100);
   if (master && look.volume !== before.volume) master.gain.value = look.volume / 100;
+  if (window.crewKlick) crewKlick.set({ sound: !!d.ui_sound && !look.muted, haptic: false, volume: look.volume / 100 });
   if (!before.known) { // the first answer: no notices for how things already were
     look.known = true;
     s.style.display = look.hidden ? 'none' : '';
@@ -927,7 +934,26 @@ function menuGuide(texts) {
   });
   return foot;
 }
+// menuSound lets both menus be heard (nixny, 30.12.: "die overlay menüs, beide brauchen vertonung") with the app's own
+// sounds for a press (klick.js), so they follow its switch for them, the overlay's mute key and its volume. It goes by
+// what has changed: a key that does nothing makes no sound.
+function menuSound(m, v) {
+  const now = { open: !!m.open, glance: !!m.glance, fold: m.fold || '', what: [m.who || '', m.act || 0, m.set || 0].join(), level: m.level || 0, page: (m.page || []).join(), row: m.row,
+    values: [v.volume, v.size, v.opacity].join(), corner: v.corner, muted: !!v.muted };
+  const was = menuSound.was || { open: false };
+  menuSound.was = now;
+  const other = (k) => now[k] !== was[k], defaults = !m.glance && MENU_ROWS[m.row] === 'defaults';
+  const kind = !menuSound.on && now.open && m.sound ? m.sound // the window was made again for this key (windows.go menuKey)
+    : other('open') || now.open && other('glance') ? (now.open ? 'main' : 'back')
+    : !now.open ? ''
+    : now.glance ? (other('what') ? 'tap' : other('fold') ? (now.fold ? 'tap' : 'back') : other('level') ? 'step' : other('page') ? 'nav' : other('row') ? 'nav' : '')
+    : other('values') || other('corner') || other('muted') ? (defaults ? 'ok' : other('muted') ? (now.muted ? 'off' : 'on') : other('corner') ? 'nav' : 'step')
+    : other('row') ? 'nav' : '';
+  menuSound.on = true;
+  if (kind && window.crewKlick) crewKlick.play(kind);
+}
 function drawMenu(m) {
+  menuSound(m, m.look || look);
   let box = document.getElementById('omenu');
   const s = stack();
   if (!m.open) {

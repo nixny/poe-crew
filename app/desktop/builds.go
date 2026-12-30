@@ -306,8 +306,10 @@ type buildRow struct {
 	Slots      int    `json:"slots"`
 	Link       string `json:"link,omitempty"` // where it is from
 	Broken     bool   `json:"broken,omitempty"`
-	asc        string // the ascendancy as the file writes it
-	Stamp      string `json:"stamp,omitempty"` // of what the file holds: the page sees that the open one was written anew
+	// Classes are those it is for, as the log writes them: the assistant proposes the character of one of them.
+	Classes []string `json:"classes,omitempty"`
+	asc     string   // the ascendancy as the file writes it
+	Stamp   string   `json:"stamp,omitempty"` // of what the file holds: the page sees that the open one was written anew
 }
 
 // linked: the file names the page it is from, and the profile would take that address.
@@ -316,7 +318,7 @@ func (f *buildFile) linked() bool {
 }
 
 func rowOf(file string, f *buildFile, lang string) buildRow {
-	r := buildRow{File: file, Name: f.Name, Author: f.Author, Passives: len(f.Passives), Skills: len(f.Skills), Slots: len(f.Slots), Ascendancy: f.Ascendancy, asc: f.Ascendancy}
+	r := buildRow{File: file, Name: f.Name, Author: f.Author, Passives: len(f.Passives), Skills: len(f.Skills), Slots: len(f.Slots), Ascendancy: f.Ascendancy, asc: f.Ascendancy, Classes: buildClasses(f.Ascendancy)}
 	if n := gameNames().id[f.Ascendancy]; n != nil {
 		r.Ascendancy = n.in(lang)
 	}
@@ -460,7 +462,7 @@ type builtPart struct {
 	Pic      string      `json:"pic,omitempty"` // for /api/art
 	Color    string      `json:"color,omitempty"`
 	Supports []builtPart `json:"supports,omitempty"`
-	New      bool        `json:"new,omitempty"` // the level chosen in the overview brings it (glance.go)
+	New      int         `json:"new,omitempty"` // the level that brought it, while nothing newer has come (glance.go markNew)
 }
 
 type builtPiece struct {

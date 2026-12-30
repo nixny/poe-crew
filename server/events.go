@@ -263,6 +263,7 @@ func (s *Server) handleFeed(w http.ResponseWriter, r *http.Request, c *reqCtx) e
 			out = append(out, item{f, n})
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"feed": out, "rev": s.crewRev(cr), "std_off": cr.StdOff.List(), "no_standard": cr.StdOff.All()})
+	writeJSON(w, http.StatusOK, map[string]any{"feed": out, "rev": s.crewRev(cr), "std_off": cr.StdOff.List(), "no_standard": cr.StdOff.All(),
+		"levels": true}) // hidden characters' levels are left out (crewstate); the app shows a death's only then
 	return nil
 }

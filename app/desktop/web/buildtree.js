@@ -89,7 +89,7 @@ function paintTree(cv, tree, taken, eye, over = -1, least = 9, fresh = null, pic
       const from = Math.atan2(a[2] - cy, a[1] - cx), to = Math.atan2(b[2] - cy, b[1] - cx), turn = (to - from + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
       g.arc(cx, cy, Math.hypot(a[1] - cx, a[2] - cy), from, to, turn < 0); // the short way round
     }
-    g.lineWidth = on ? Math.max(20, 2 / z) : Math.max(8, 0.6 / z);
+    g.lineWidth = news ? Math.max(34, 3.5 / z) : on ? Math.max(20, 2 / z) : Math.max(8, 0.6 / z);
     g.strokeStyle = news ? col.new : on ? col.on : col.line;
     g.stroke();
   };
@@ -122,7 +122,7 @@ function paintTree(cv, tree, taken, eye, over = -1, least = 9, fresh = null, pic
       g.drawImage(sheet, n[6][0], n[6][1], n[6][2], n[6][2], px - r, py - r, 2 * r, 2 * r);
       g.restore();
     }
-    if (i === over || on && (big || r >= 7)) { g.lineWidth = i === over ? 2.5 : big ? 2 : 1.5; g.strokeStyle = i === over ? col.ring : isNew(i) ? col.new : big ? col.ring : col.on; g.stroke(); }
+    if (i === over || on && (big || r >= 7)) { g.lineWidth = isNew(i) ? 3 : i === over ? 2.5 : big ? 2 : 1.5; g.strokeStyle = i === over ? col.ring : isNew(i) ? col.new : big ? col.ring : col.on; g.stroke(); }
     if (i === pick && chosen >= 0 ? over >= 0 : big && z >= (on ? 0.07 : 0.15) && chosen < 0) names.push([n[4], px, py + r + (i === pick && chosen >= 0 ? 14 : 5), on]);
   }
   g.textAlign = 'center';

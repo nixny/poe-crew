@@ -354,6 +354,7 @@ type overlayMenu struct {
 	Look   map[string]any `json:"look,omitempty"`  // opened to try it out: the values to show in it
 	Chars  int            `json:"chars,omitempty"` // how many characters the profile has; from two on they can be gone through
 	Who    string         `json:"who,omitempty"`   // the one the overview is about
+	Sound  string         `json:"sound,omitempty"` // the last key had the window made again: the new one lets it be heard (overlay.js menuSound)
 	try    bool
 }
 
@@ -413,9 +414,8 @@ func (a *app) menuKey(key string) bool {
 	if m.Guide && !m.try && key != "esc" { // used: the next time without
 		set.MenuSeen, set.GlanceSeen = set.MenuSeen || !m.Glance, set.GlanceSeen || m.Glance
 	}
-	stop := func() { go a.stopOverlay() } // a new width or side: the window is made again
-	if m.try {
-		set, stop = &a.trySet, func() {}
+	if m.Sound = ""; m.try {
+		set = &a.trySet
 	}
 	defer func() {
 		if set == a.set {
@@ -425,6 +425,12 @@ func (a *app) menuKey(key string) bool {
 		a.changes.Add(1)
 	}()
 	corner, size, opacity, volume := set.OverlayLook()
+	stop := func(sound string) { // a new width or side: the window is made again
+		if c, s, _, _ := set.OverlayLook(); !m.try && (s != size || c[1] != corner[1]) {
+			m.Sound = sound
+			go a.stopOverlay()
+		}
+	}
 	rows := m.rows()
 	fold := func(open bool) {
 		if m.Fold = ""; open {
@@ -487,7 +493,7 @@ func (a *app) menuKey(key string) bool {
 			set.OverlayCorner, set.OverlaySize, set.OverlayOpacity, set.OverlayVolume = "", 0, 0, 0
 			set.OverlayMuted = false
 			sideLook(set)
-			stop()
+			stop("ok")
 		case "add":
 			m.Open = false
 			go a.openTool("builds")
@@ -515,18 +521,15 @@ func (a *app) menuKey(key string) bool {
 		case "level":
 			a.glanceLevel(func(from int) int { return from + step })
 			go a.holdLevel(key, step, a.menuPress)
-		case "gear", "skills", "tree", "item":
-			switch open := m.Fold == rows[m.Row]; {
-			case open && m.Fold != "item":
-				m.Page[m.Row] += step
-			case step > 0 || open:
-				fold(step > 0)
+		case "gear", "skills", "tree", "item": // on whichever of them: what is open turns, only Enter folds (nixny, 30.12.)
+			if m.Fold != "" && m.Fold != "item" {
+				m.Page[slices.Index(rows, m.Fold)] += step
 			}
 		case "volume":
 			set.OverlayVolume = min(max(volume+10*step, 1), 100)
 		case "size":
 			set.OverlaySize = min(max(size+10*step, 50), 200)
-			stop()
+			stop("step")
 		case "opacity":
 			set.OverlayOpacity = min(max(opacity+10*step, 30), 100)
 		case "sounds":
@@ -540,9 +543,7 @@ func (a *app) menuKey(key string) bool {
 				}
 			}
 			set.OverlayCorner = order[(i+len(order)+step)%len(order)]
-			if set.OverlayCorner[1] != corner[1] {
-				stop()
-			}
+			stop("nav")
 		}
 	}
 	return m.Open
@@ -934,7 +935,7 @@ func (a *app) handleOverlayEvents(w http.ResponseWriter, r *http.Request) any {
 	a.gate.polled.Store(time.Now().UnixNano()) // the overlay window runs (live.go awaitOverlay)
 	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
 	a.mu.Lock()
-	lang, hidden, muted, menu := a.set.Lang, a.set.OverlayHidden, a.set.OverlayMuted, a.menu
+	lang, hidden, muted, menu, clicks := a.set.Lang, a.set.OverlayHidden, a.set.OverlayMuted, a.menu, !a.set.UISoundOff
 	corner, size, opacity, volume := a.set.OverlayLook()
 	keys, over := a.hotkeysNow(), menu.try && !a.trying()
 	if menu.try {
@@ -947,7 +948,7 @@ func (a *app) handleOverlayEvents(w http.ResponseWriter, r *http.Request) any {
 		menu = overlayMenu{}
 	}
 	return map[string]any{"events": a.cards.after(after), "lang": lang, "corner": corner, "size": size,
-		"opacity": opacity, "volume": volume, "muted": muted, "hidden": hidden, "menu": menu, "keys": keys,
+		"opacity": opacity, "volume": volume, "muted": muted, "ui_sound": clicks, "hidden": hidden, "menu": menu, "keys": keys,
 		"net": a.overlayNet(time.Now())}
 }
 
@@ -989,7 +990,7 @@ func (a *app) handleOverlayTest(w http.ResponseWriter, r *http.Request) any {
 	}
 	a.menuOver() // an open menu would lie over the card
 	if in.Kind == "price" {
-		a.cards.push(overlayEvent{Kind: "price", Price: a.checkText(itemSample[a.itemLang()]).in(a.itemLang()), Silent: true})
+		a.cards.push(overlayEvent{Kind: "price", Price: a.checkText(itemSample[a.itemLang()]).in(a.itemLang())})
 		return map[string]bool{"ok": true}
 	}
 	if overlayExamples[in.Kind] {

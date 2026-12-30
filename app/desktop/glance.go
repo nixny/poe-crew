@@ -230,20 +230,42 @@ func levelSteps(at func(level int) *buildFile) (all, skills []int) {
 	return all, skills
 }
 
-// markNew marks what the chosen level brings, by what held one level before.
-func markNew(v map[string]any, f *buildFile, level int, before map[string]bool) {
+// markNew marks what came last with a level, for the skills and for the gear on their own: it stays new until something
+// newer comes (nixny, 30.12.). at gives the build of a level, f is the one shown.
+func markNew(v map[string]any, f *buildFile, level int, at func(level int) *buildFile) {
 	now := heldAt(f, level)
-	is := func(k string) bool { return now[k] && !before[k] }
+	since := func(kinds string) (from int, came map[string]bool) {
+		came, held := map[string]bool{}, now
+		for l := level; l > 1 && len(came) == 0; l-- {
+			before := heldAt(at(l-1), l-1)
+			for k := range held {
+				if strings.Contains(kinds, k[:1]) && !before[k] && now[k] {
+					from, came[k] = l, true
+				}
+			}
+			held = before
+		}
+		return from, came
+	}
+	mark := func(l buildLevels, key string, from int, came map[string]bool) int {
+		if came[key] && l.span()[0] <= level { // the same thing can be listed again for later
+			return from
+		}
+		return 0
+	}
 	skills, gear := v["skills"].([]builtPart), v["gear"].([]builtPiece)
+	from, came := since("su")
 	for i, s := range f.Skills {
-		begun := s.Levels.span()[0] <= level // the same thing can be listed again for later
-		skills[i].New = begun && is("s "+s.ID)
+		skills[i].New = mark(s.Levels, "s "+s.ID, from, came)
 		for k, u := range s.Supports {
-			skills[i].Supports[k].New = begun && u.Levels.span()[0] <= level && is("u "+s.ID+" "+u.ID)
+			if s.Levels.span()[0] <= level {
+				skills[i].Supports[k].New = mark(u.Levels, "u "+s.ID+" "+u.ID, from, came)
+			}
 		}
 	}
+	from, came = since("g")
 	for i, s := range f.Slots {
-		gear[i].New = s.Levels.span()[0] <= level && is(s.mark())
+		gear[i].New = mark(s.Levels, s.mark(), from, came)
 	}
 }
 
@@ -284,6 +306,7 @@ func (a *app) glanceBuild(level, act int) any {
 	own := who.Level
 	parts, steps := a.buildActs(file, f), glanceSteps{chars: chars, who: who.Name, level: own}
 	at, one := func(int) *buildFile { return f }, f
+	came := at                 // the build of a level, to find what came last
 	actOf := func(l int) int { // the act for a level: whoever is further than it says does not fall back on a higher one
 		i := actAt(parts, l)
 		switch {
@@ -318,6 +341,15 @@ func (a *app) glanceBuild(level, act int) any {
 			steps.act = actOf(level)
 		}
 		one = parts[steps.act].f
+		// The game tells the act but not the level it began on: up to the player's own level their act counts all the way down,
+		// or all it adds would be new again with every level. Files that name no levels have no level 1 of their own either.
+		came = func(l int) *buildFile {
+			i := actOf(max(l, 2))
+			if inAct > 0 && (level == 0 || level >= own) && l <= own {
+				i = steps.own
+			}
+			return wornUntil(parts[i].f, parts[:i], l)
+		}
 	}
 	steps.all, steps.skills = levelSteps(at)
 	holds := func(n string) bool {
@@ -340,8 +372,8 @@ func (a *app) glanceBuild(level, act int) any {
 		one = inOrder(one, nil)
 	}
 	v := a.buildView(one)
-	if level > 1 && level != own && act == 0 {
-		markNew(v, one, shown, heldAt(at(shown-1), shown-1))
+	if act == 0 {
+		markNew(v, one, shown, came)
 	}
 	v["who"], v["who_class"], v["own"], v["level"], v["items"] = who.Name, who.Class, own, shown, a.itemLang()
 	v["acts"], v["act_own"] = steps.acts, steps.act == steps.own

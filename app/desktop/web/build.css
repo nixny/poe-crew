@@ -4,7 +4,6 @@
 .b-title{flex:1;min-width:200px}.b-title h3{font-size:1.15rem;line-height:1.25}.b-title p{margin-top:2px}
 .b-head .lnk{font-size:var(--t-s);line-height:40px}.b-head .btn{min-height:40px;padding:0 16px}
 .b-title h3,.b-title p{margin:0;overflow-wrap:anywhere}
-.b-wer{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:12px;font-size:var(--t-s)}.b-wer .seg{flex-wrap:wrap;max-width:100%}.b-wer .seg button{min-width:0;overflow-wrap:anywhere}.b-wer small{color:var(--mut);font-size:var(--t-xs)}
 .b-view>.seg{margin:16px 0;width:max-content;max-width:100%}
 /* Reiter und Level teilen sich eine Zeile, solange der Regler lang genug bleibt. Sonst rutscht er von selbst darunter. */
 .b-view{display:flex;flex-wrap:wrap;align-items:center;column-gap:24px}.b-view>*{flex:1 0 100%;min-width:0}
@@ -32,7 +31,7 @@
 .b-slot:not(.none,.on):hover{border-color:var(--d4)}
 .b-slot.none{background:none;border-style:dashed;border-color:var(--line);cursor:default}
 .b-slot.on{border-color:var(--b-on);box-shadow:0 0 0 1px var(--b-on)}
-.b-slot.neu{border-color:var(--b-new)}.b-slot.neu.on{box-shadow:0 0 0 2px var(--b-on)}
+.b-slot.neu{border-color:var(--b-new);box-shadow:0 0 0 1px var(--b-new)}.b-slot.neu.on{box-shadow:0 0 0 2px var(--b-on)}
 .b-slot.later .b-pic{opacity:.3}
 .b-slot em{position:absolute;right:3px;bottom:3px;padding:1px 6px;border-radius:5px;background:var(--bg);font-style:normal;font-weight:600;color:var(--fg)}
 .b-pic{position:absolute;inset:4px;width:calc(100% - 8px);height:calc(100% - 8px);object-fit:contain}
@@ -71,10 +70,10 @@
 .b-tip small{display:block;color:var(--mut);white-space:pre-line}
 /* Was dieser Teil neu bringt; dieselbe Farbe wie im Baum. */
 .b-neu{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:var(--t-s)}.b-neu i{flex:none;width:12px;height:12px;border-radius:50%;background:var(--b-new)}
-.b-node.neu{border-color:var(--b-new)}
+.b-node.neu{border-color:var(--b-new);box-shadow:0 0 0 1px var(--b-new)}
 .b-neu+.b-treebox .b-tree{height:clamp(280px,calc(100vh - 322px),900px)}.b-view .b-seit{color:var(--b-new)}
 .b-node.on{border-color:var(--b-on);background:var(--sel);box-shadow:0 0 0 1px var(--b-on),0 0 16px rgba(145,96,242,.45)}
-.b-skills>li.neu{border-color:var(--b-new)}.b-skills li.neu>.b-gem,.b-skills>li.neu .b-skill .b-gem{box-shadow:0 0 0 2px var(--b-new)}
+.b-skills>li.neu{border-color:var(--b-new);box-shadow:0 0 0 1px var(--b-new)}.b-skills li.neu>.b-gem,.b-skills>li.neu .b-skill .b-gem{box-shadow:0 0 0 3px var(--b-new)}
 .b-zoom{position:absolute;right:8px;top:8px;display:flex;gap:8px}
 .b-zoom .btn{min-height:36px;min-width:36px;padding:0 12px;font-size:var(--t-s);background:var(--bg)}.b-zoom .btn:hover{background:var(--sel)}
 .b-big{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}

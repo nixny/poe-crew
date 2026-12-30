@@ -770,8 +770,24 @@ func (a *app) p2pCards(run *p2pRun, seen map[string]bool, since int64) {
 	me := run.node.ID.ID()
 	doc, _ := run.node.Store.Doc() // what the crew switched off (cardEvents)
 	a.setStdOff(doc.StdOff)
+	entry := func(player string, at int64, kind, character string) string {
+		if kind != "death" { // only a death names its character on both sides
+			character = ""
+		}
+		return player + "|" + strconv.FormatInt(at, 10) + "|" + kind + "|" + strings.ToLower(character)
+	}
+	levels := map[string]int{} // the character's at that time (crewstate): a map's own level is the area's, a death has none
+	if len(fresh) > 0 {
+		for _, f := range run.node.Store.APIFeed("") {
+			levels[entry(f.Account, f.At, f.Kind, f.Character)] = f.Level
+		}
+	}
 	for _, it := range lastCards(fresh) {
-		for _, e := range a.cardEvents(it.Player == me, me, it.Name, pics[it.Player], it.Character, it.Level, it.Area, it.Cards) {
+		level := levels[entry(it.Player, it.At, it.Type, it.Character)]
+		if it.Type == "level" {
+			level = it.Level
+		}
+		for _, e := range a.cardEvents(it.Player == me, me, it.Name, pics[it.Player], it.Character, level, it.Area, it.Cards) {
 			a.cards.push(e)
 		}
 	}

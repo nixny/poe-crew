@@ -66,9 +66,9 @@ func (a *app) toolRoutes(mux *http.ServeMux) {
 		a.mu.Lock()
 		_, _, _, vol := a.set.OverlayLook()
 		sound := !a.set.OverlayMuted // for the welcome animation, as in the dashboard (dash.go)
-		items := a.itemLangNow()
+		items, clicks := a.itemLangNow(), sound && !a.set.UISoundOff
 		a.mu.Unlock()
-		return map[string]any{"lang": a.toolLang(), "items": items, "sample": itemSample[items], "platform": runtime.GOOS, "sound": sound, "volume": vol}
+		return map[string]any{"lang": a.toolLang(), "items": items, "sample": itemSample[items], "platform": runtime.GOOS, "sound": sound, "ui_sound": clicks, "volume": vol}
 	}))
 	mux.HandleFunc("POST /api/tools/open", a.api(a.handleToolOpen))
 	mux.HandleFunc("GET /api/prices", a.api(a.handlePrices))

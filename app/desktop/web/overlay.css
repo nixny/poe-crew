@@ -94,6 +94,13 @@ body { color: var(--fg); font: 400 16px/1.35 var(--body); }
               linear-gradient(160deg, rgba(16,24,72,.96), rgba(4,6,26,.95) 70%) padding-box,
               linear-gradient(120deg, #FFC23D 0 38%, #FFF6D6 50%, #FFC23D 62% 100%) 100% 0/240% 100% border-box; }
 .oc2.rec .av { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--ec), 0 0 18px rgba(255,194,61,.7); }
+/* Das Level des Charakters: ein kleines Schild unten am Bild, ohne Rahmen und ohne Bewegung (nixny, 30.12.). Die Karte wird davon nicht
+   höher. Kleine Overlays verkleinern alles auf einmal: Dort ist die Zahl größer gesetzt, damit sie auf dem Schirm mindestens 9 px hat. */
+.oav { position: relative; } .oav.mitlv { top: -1px; }
+.alv { position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); box-sizing: border-box; min-width: 24px; height: 15px; padding: 0 5px;
+  border-radius: 999px; background: var(--bg); border: 1px solid var(--ec); color: var(--fg); font: 700 11px/13px var(--body); text-align: center; white-space: nowrap; }
+@media (max-width: 360px) { .alv { min-width: 28px; height: 18px; bottom: -8px; font-size: 14px; line-height: 16px; } } /* 70 und 80 % */
+@media (max-width: 300px) { .alv { min-width: 36px; height: 22px; bottom: -9px; font-size: 18px; line-height: 20px; } } /* 50 und 60 % */
 .oc2.rec .obadge.red { background: #FFC23D; color: #04061A; box-shadow: 0 0 16px rgba(255,194,61,.65); }
 .oc2.rec .ob em { background: linear-gradient(100deg, #FFD163 0 34%, #FFF6D6 50%, #FFD163 66% 100%) 100% 0/240% 100%;
   -webkit-background-clip: text; background-clip: text; color: transparent; animation: rshine 2.4s ease-in-out 2 forwards; }

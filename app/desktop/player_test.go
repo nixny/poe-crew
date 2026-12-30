@@ -62,6 +62,11 @@ func TestBuildPerCharacter(t *testing.T) {
 		v, _ := a.handleBuildGive(nil, httptest.NewRequest("POST", "/", strings.NewReader(string(b)))).(map[string]any)
 		return strings.Join(v["chars"].([]string), ",")
 	}
+	chosen := func(char, file string) string { // picked in the assistant out of several
+		b, _ := json.Marshal(map[string]any{"files": []string{file}, "char": char, "chosen": true})
+		a.handleBuildGive(nil, httptest.NewRequest("POST", "/", strings.NewReader(string(b))))
+		return a.set.BuildOf[strings.ToLower(char)]
+	}
 	give := func(char, file string) bool {
 		b, _ := json.Marshal(map[string]string{"char": char, "file": file})
 		_, ok := a.handleBuildFor(nil, httptest.NewRequest("POST", "/", strings.NewReader(string(b)))).(map[string]bool)
@@ -88,6 +93,23 @@ func TestBuildPerCharacter(t *testing.T) {
 	if a.set.BuildOf["hammerone"] != "Act 1 - Swords.build" {
 		t.Error("a look at another part gave it away")
 	}
+	a.set.BuildOf, a.set.BuildOpen = nil, "Frost.build"
+
+	profile(two)
+	for _, who := range []string{"HammerOne", "FrostOne", "OnItsWay"} { // of another class, and before the profile has it
+		if got := chosen(who, "Frost.build"); got != "Frost.build" {
+			t.Errorf("chosen for %s: %q", who, got)
+		}
+	}
+	// Two of one kind in a package, for a character of another class: whoever has one of their own keeps it.
+	write("Starter.build", `{"name":"Starter","ascendancy":"Sorceress1","passives":["p3"]}`)
+	a.set.BuildOf = map[string]string{"frostone": "Frost.build"}
+	b, _ := json.Marshal(map[string]any{"files": []string{"Starter.build", "Frost.build"}, "char": "HammerOne", "chosen": true})
+	a.handleBuildGive(nil, httptest.NewRequest("POST", "/", strings.NewReader(string(b))))
+	if a.set.BuildOf["hammerone"] != "Starter.build" || a.set.BuildOf["frostone"] != "Frost.build" {
+		t.Errorf("a package for the one chosen: %v", a.set.BuildOf)
+	}
+	os.Remove(filepath.Join(a.set.BuildDir, "Starter.build"))
 	a.set.BuildOf, a.set.BuildOpen = nil, "Frost.build"
 
 	// Two, and the log has named none: the main one, with a build of its class, not the one looked at last.

@@ -305,7 +305,16 @@ func classFits(class, asc string, sure bool) bool {
 	if class == "" || n == nil {
 		return !sure
 	}
-	return strings.EqualFold(n.En, class) || strings.EqualFold(strings.TrimRight(asc, "0123456789abc"), class)
+	return slices.ContainsFunc(buildClasses(asc), func(c string) bool { return strings.EqualFold(c, class) })
+}
+
+// buildClasses are the classes a build with an ascendancy is for, as the log writes them; nil if the game's data has none.
+func buildClasses(asc string) []string {
+	n := gameNames().id[asc]
+	if n == nil {
+		return nil
+	}
+	return []string{n.En, strings.TrimRight(asc, "0123456789abc")}
 }
 
 // buildForClass is the one character of the profile a new build is for, by its class; "" if that is not certain.
@@ -331,6 +340,8 @@ func (a *app) handleBuildGive(w http.ResponseWriter, r *http.Request) any {
 	var in struct {
 		Files []string `json:"files"`
 		Char  string   `json:"char"`
+		// The player picked the character out of several: one build is theirs, whatever its class.
+		Chosen bool `json:"chosen"`
 	}
 	if !readBody(r, &in) {
 		return map[string]string{"error": "input.invalid"}
@@ -344,7 +355,7 @@ func (a *app) handleBuildGive(w http.ResponseWriter, r *http.Request) any {
 		}
 	}
 	given := in.Char
-	if len(all) > 0 { // none: right after the assistant the profile can still be on its way
+	if len(all) > 0 && !in.Chosen { // none: right after the assistant the profile can still be on its way
 		if i := charIn(all, given); i >= 0 {
 			given = all[i].Name
 		} else {
@@ -352,12 +363,23 @@ func (a *app) handleBuildGive(w http.ResponseWriter, r *http.Request) any {
 		}
 	}
 	gets, left := map[string]string{}, []string{}
+	if in.Chosen && given != "" && len(builds) > 0 { // of several the one of their class; the others of its kind are nobody's
+		n := 0
+		if i := charIn(all, given); i >= 0 {
+			n = max(slices.IndexFunc(builds, func(f string) bool { return classFits(all[i].Class, set[f].asc, true) }), 0)
+		}
+		gets[given] = builds[n]
+		builds = slices.DeleteFunc(builds, func(f string) bool { return set[f].asc == set[gets[given]].asc || set[f].asc == "" })
+	}
 	for _, file := range builds {
 		asc, char := set[file].asc, ""
 		if i := charIn(all, given); i >= 0 && gets[given] == "" && classFits(all[i].Class, asc, true) {
 			char = given
 		} else {
 			char = a.buildForClass(asc)
+		}
+		if in.Chosen && char != "" && a.hasOwnBuild(char) { // the package was for the one chosen: nobody else loses theirs
+			char = ""
 		}
 		if char == "" {
 			left = append(left, file)
@@ -380,6 +402,12 @@ func (a *app) handleBuildGive(w http.ResponseWriter, r *http.Request) any {
 	}
 	a.bump()
 	return map[string]any{"chars": names}
+}
+
+func (a *app) hasOwnBuild(char string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.set.BuildOf[strings.ToLower(char)] != ""
 }
 
 // giveBuild makes a build a character's own ("": nobody's more). a.mu is held.

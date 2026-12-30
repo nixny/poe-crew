@@ -55,6 +55,7 @@ function msg(text, bad) {
   el.dataset.kind = bad ? 'err' : 'ok';
   el.classList.add('on');
   msg.timer = setTimeout(() => el.classList.remove('on'), bad ? 8000 : 4000);
+  crewKlick.play(bad ? 'bad' : 'ok'); // heard as well (klick.js), as on the app page
 }
 
 const time = (unix) => new Date(unix * 1000).toLocaleTimeString(S.lang === 'de' ? 'de-DE' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
@@ -503,6 +504,7 @@ async function look() {
   const first = S.n < 0;
   S.n = c.n;
   S.mac = st.platform === 'darwin';
+  crewKlick.set({ sound: st.ui_sound, haptic: false, volume: st.volume / 100 });
   // The game's names have a language of their own (itemlang.go): what shows them is fetched anew when it changes.
   const lang = st.lang || 'en', words = first || lang !== S.lang, other = words || st.items !== S.items;
   S.items = st.items;
