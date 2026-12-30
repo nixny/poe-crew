@@ -2,7 +2,7 @@
 
 Welche Daten Crew verarbeitet, wohin sie gehen und wie du sie löschst. Derselbe Text steht in der App.
 
-Stand: 30. Dezember 2026
+Stand: 31. Dezember 2026
 
 ## Kurz gesagt
 
@@ -25,8 +25,9 @@ Crew.
 Die Zwischenablage liest die App nur, wenn etwas kopiert wird, während das Spiel vorne ist, wenn du die Taste für den
 kopierten Gegenstand oder für die Crafting-Hilfe drückst oder auf „Einfügen“ klickst. Ist es kein Gegenstand, vergisst
 sie es sofort. Die Wertkarte beim Kopieren kannst du abschalten. Der Text des Gegenstands bleibt auf deinem Computer.
-Schaltest du den Status in Discord ein, sehen alle, die dein Discord-Profil sehen können, Klasse, Level, Gebiet und
-wie lange du schon spielst, solange das Spiel läuft.
+Liest du für das Crafting deine Ausrüstung ein, merkt sich die App den Text dieser Teile, bis du dort auf „Alle
+vergessen“ klickst. Schaltest du den Status in Discord ein, sehen alle, die dein Discord-Profil sehen können, Klasse,
+Level, Gebiet und wie lange du schon spielst, solange das Spiel läuft.
 
 Die App fragt das System, ob einzelne Tasten gedrückt wurden, zum Beispiel Enter, Esc, Strg, Umschalt, die Maustasten
 und die Tasten, die du festgelegt hast. Das braucht sie, damit deine Tasten im Spiel wirken und die Wertkarte dem
