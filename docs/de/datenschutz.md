@@ -2,7 +2,7 @@
 
 Welche Daten Crew verarbeitet, wohin sie gehen und wie du sie löschst. Derselbe Text steht in der App.
 
-Stand: 29. Dezember 2026
+Stand: 30. Dezember 2026
 
 ## Kurz gesagt
 
@@ -66,8 +66,9 @@ Profilbilder, Abgleich, Problem melden), Giphy (GIFs) und GitHub (Updates).
 
 Benutzt du die Werkzeuge, kommen Grinding Gear Games (Börsenpreise) und poe2scout.com (Preise einzigartiger Gegenstände,
 Preisverlauf) dazu. Welchen Gegenstand du prüfst, erfahren sie nicht, poe2scout.com nur die Liga und seine Art, zum
-Beispiel Rüstung. Die Bilder in den Werkzeugen und im Überblick kommen von GitHub, das dabei sieht, welche Bilder
-geladen werden, also auch das Bild eines Gegenstands, den du prüfst oder suchst.
+Beispiel Rüstung. Klickst du auf „Angebote ansehen“, sucht dein Browser ihn auf der Handelsseite von Grinding Gear
+Games. Die Bilder in den Werkzeugen und im Überblick kommen von GitHub, das dabei sieht, welche Bilder geladen werden,
+also auch das Bild eines Gegenstands, den du prüfst oder suchst.
 
 YouTube kommt nur dazu, wenn du den Trailer abspielst. Diese Anbieter können Daten auch außerhalb der EU verarbeiten.
 
