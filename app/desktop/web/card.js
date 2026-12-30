@@ -147,7 +147,7 @@ function cardCraft(c, old) {
 
 const W = 386, GAP = 16; // as wide as the overlay's menus, and that far from the screen's edges
 const ROOM = 260; // what the crew's cards need of the column: a card that leaves less stands beside it
-const P = { item: '', was: '', seen: '', known: false, high: 0, aside: false };
+const P = { item: '', was: '', seen: '', known: false, high: 0, aside: false, room: '' };
 
 function draw(d) {
   const c = d.card, box = document.getElementById('karte');
@@ -177,8 +177,8 @@ function draw(d) {
 }
 
 // place puts the card where the overlay is (nixny, 30.12.): at its corner, or in the column beside that while a menu is open
-// there, and where it is so high that the crew's cards would have no room; then it stays there until it goes. A screen too narrow
-// for that column makes it smaller, or keeps it at the corner. Below 100 % it
+// there, and where it is so high that the crew's cards would have no room; then it stays there until it goes or the
+// overlay is moved. A screen too narrow for that column keeps it at the corner, and beside a menu makes it smaller. Below 100 % it
 // is only narrower, down to 280 px, for it is there to be read; a screen that is too low makes it smaller.
 function place(box) {
   const { size = 100, corner = 'tr', menu } = P.d, h = window.innerHeight, zoom = Math.max(100, size) / 100;
@@ -186,9 +186,11 @@ function place(box) {
   box.style.width = w + 'px';
   box.style.zoom = String(zoom);
   let z = zoom * Math.min(1, (h - 2 * GAP) / Math.max(box.offsetHeight * zoom, 1));
-  P.aside = P.aside || box.offsetHeight * z > h - 2 * GAP - ROOM * size / 100;
+  const room = [size, corner, h, window.innerWidth].join();
+  P.aside = P.aside && room === P.room || box.offsetHeight * z > h - 2 * GAP - ROOM * size / 100;
   const side = corner[1], next = (side === 'c' ? (window.innerWidth + W * size / 100) / 2 : column) + GAP; // where the column beside it begins
-  const fits = Math.min(z, (window.innerWidth - GAP - next) / w), least = .7 * Math.min(z, 1), aside = (P.aside || !!menu) && (fits >= least || !!menu);
+  const fits = Math.min(z, (window.innerWidth - GAP - next) / w), least = (menu ? .7 : 1) * Math.min(z, 1), aside = !!menu || P.aside && fits >= least;
+  P.room = room;
   if (aside) z = Math.max(fits, least);
   box.style.zoom = String(z);
   const high = box.offsetHeight * z, x = aside ? Math.min(next, window.innerWidth - GAP - w * z) : side === 'c' ? (window.innerWidth - w * z) / 2 : GAP;

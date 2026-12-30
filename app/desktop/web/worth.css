@@ -1,4 +1,4 @@
-/* Preis und Verlauf: im Fenster „Gegenstand prüfen“ und auf der Karte neben der Maus (worth.js, card.css). */
+/* Preis und Verlauf: im Fenster „Gegenstand prüfen“ und auf der Wertkarte im Overlay (worth.js, card.css). */
 .trend{flex:none;overflow:visible}
 .trend .day circle{opacity:0}.trend .day:hover circle{opacity:1}
 .kurs{color:#C3A6FF}.kurs.up{color:#4CF29A}.kurs.down{color:#FF8A94}

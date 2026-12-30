@@ -2092,7 +2092,7 @@
   "craft.risk": "In {odds} cases this loses one of your goals",
   "craft.in_way": "in the way",
   "tools.keys_front": "The item card needs no key, Ctrl+C is enough. If you like, choose one here: it shows what you have copied, and works only while the game is in front.",
-  "tools.copy_hint": "When you copy an item in the game with Ctrl+C, the item card opens in the overlay. ↑ ↓, Enter and Esc then belong to it for a moment, until you click into the game. While you craft it stays open until you press Esc or copy something else.",
+  "tools.copy_hint": "When you copy an item in the game with Ctrl+C, the item card opens in the overlay. ↑ ↓ and Enter then belong to it for a moment, at most until you click into the game. While you craft it stays open until you copy something else or press Esc, which always closes the card first.",
   "tools.copy_on": "Item card when copying",
   "craft.tier_or": "Tier {n} or better",
   "craft.tier_best": "Tier {n}",

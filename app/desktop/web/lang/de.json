@@ -2092,7 +2092,7 @@
   "craft.risk": "In {odds} Fällen geht dabei ein Ziel verloren",
   "craft.in_way": "stört",
   "tools.keys_front": "Für die Wertkarte brauchst du keine Taste, Strg+C reicht. Wer will, legt hier eine fest: Sie zeigt, was du kopiert hast, und wirkt nur, solange das Spiel vorne ist.",
-  "tools.copy_hint": "Kopierst du im Spiel einen Gegenstand mit Strg+C, geht im Overlay die Wertkarte auf. ↑ ↓, Enter und Esc gehören dann kurz ihr, bis du ins Spiel klickst. Beim Crafting bleibt sie offen, bis du Esc drückst oder etwas anderes kopierst.",
+  "tools.copy_hint": "Kopierst du im Spiel einen Gegenstand mit Strg+C, geht im Overlay die Wertkarte auf. ↑ ↓ und Enter gehören dann kurz ihr, höchstens bis du ins Spiel klickst. Beim Crafting bleibt sie offen, bis du etwas anderes kopierst oder Esc drückst: Das schließt immer zuerst die Karte.",
   "tools.copy_on": "Wertkarte beim Kopieren",
   "craft.tier_or": "Rang {n} oder besser",
   "craft.tier_best": "Rang {n}",

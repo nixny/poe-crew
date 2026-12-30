@@ -260,7 +260,7 @@ function craftForks(d, w, path, i, next) {
   }
   const on = i === path.length - 1 ? t('craft.b_end') : t(goals.length > 1 ? 'craft.b_on_most' : 'craft.b_on', { n: next });
   const ok = h('div', { class: 'crast' }, ic('stern'), h('div', {}, h('p', {}, h('b', {}, t(craftSure(x) ? 'craft.b_sure' : 'craft.b_ok')), craftSure(x) ? '' : h('strong', {}, craftOdds(x.hit))),
-    h('p', {}, goals.length === 1 ? t('craft.b_one') : x.wins > 1 ? t('craft.b_more', { n: x.wins }) : t('craft.b_any')), h('ul', {}, goals.map((g) => h('li', {}, craftLeast(g.text)))), h('p', {}, on)));
+    h('p', {}, goals.length === 1 ? t('craft.b_one') : x.wins > 1 ? t('craft.b_more', { n: x.wins }) : t('craft.b_any')), h('ul', {}, goals.map((g) => h('li', {}, modLine(craftLeast(g.text))))), h('p', {}, on)));
   const lose = lost || (x.else && x.else.do === 'new' || !d.goals.some((g) => g.have !== undefined) ? '' : h('p', { class: 'crsay0' }, t('craft.safe')));
   if (craftSure(x)) return h('div', { class: 'craeste' }, ok, lose);
   return h('div', { class: 'craeste' }, ok, h('div', { class: 'crast' }, ic('nochmal'), h('div', {}, h('p', {}, h('b', {}, t('craft.b_no')), h('strong', {}, craftOdds(1 - x.hit))),
@@ -289,7 +289,7 @@ function craftTrack(d, w) {
     h('div', { class: 'crzwei' }, h('ol', { class: 'crhand' }, craftHands(d, x, true).map(hand), key || d.follow ? h('li', {}, h('div', {}, h('b', {}, h('kbd', {}, t('item.copy_key')), d.follow ? '' : h('kbd', {}, key)), h('small', {}, t(d.follow ? 'craft.h_again_auto' : 'craft.h_again_text')))) : ''), craftForks(d, w, w.path, 0, 2)), x.do === 'new' ? '' : why(w.path, 0, 'why')));
   const end = () => h('li', { class: 'ziel' }, h('i', { class: 'crnr' }, ic('pokal')), h('div', { class: 'crschon' }, h('span', { class: 'crwas' }, h('b', {}, t('craft.end'))), dots(all)));
   const anew = x.do === 'new'; // what the item has counts for nothing on this way
-  const track = h('ol', { class: 'crweg' }, there.length && !anew ? h('li', { class: 'fertig' }, h('i', { class: 'crnr' }, ic('check')), h('div', { class: 'crschon' }, h('span', { class: 'crwas' }, h('b', {}, t('craft.on_it')), h('small', {}, there.map((g) => d.item.lines[g.have].text).join(' · '))), dots(there.length))) : '',
+  const track = h('ol', { class: 'crweg' }, there.length && !anew ? h('li', { class: 'fertig' }, h('i', { class: 'crnr' }, ic('check')), h('div', { class: 'crschon' }, h('span', { class: 'crwas' }, h('b', {}, t('craft.on_it')), h('small', {}, there.flatMap((g, i) => [i ? ' · ' : '', ...modLine(d.item.lines[g.have].text)]))), dots(there.length))) : '',
     now, w.path.length > 1 ? h('li', { class: 'crdann' }, t('craft.then')) : '', w.path.slice(1).map((_, i) => line(w.path, i + 1, i + 2)), end());
   const plan = [there.length && anew ? h('p', { class: 'crmerk' }, ic('idee'), h('span', {}, t('craft.old_stays', { n: there.length, of: all }))) : '', track];
   if (!w.fresh) return [plan];

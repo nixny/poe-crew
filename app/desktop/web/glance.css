@@ -65,3 +65,5 @@
 .qhead{position:relative;gap:8px}.qhead canvas{width:24px;height:24px}.qhead b{font-size:.875rem;hyphens:auto}.qhead small{padding-right:46px}.qnr{position:absolute;right:0;bottom:8px;line-height:1.4}
 .qsup{display:grid;grid-template-columns:auto 1fr;gap:0 10px}.qsup .qpic{grid-row:1/3}.qsup small{grid-column:2}
 }
+/* Die Karte eines Gegenstands hat die Tasten: Die gewählte Zeile leuchtet nicht mehr, sonst sähe es nach zwei Auswahlen aus. */
+.omenu.ruht .omr.on{background:none;box-shadow:inset 0 0 0 1px #513A90}.omenu.ruht .qgo{opacity:.3}

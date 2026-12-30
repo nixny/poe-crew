@@ -959,7 +959,7 @@ function drawMenu(m) {
   if (m.glance) { G.want = '&level=' + (m.level || 0) + '&act=' + (m.act || 0) + '&who=' + encodeURIComponent(m.who || ''); glanceOf('head'); glanceOf('build'); if (m.fold === 'item') glanceOf('item'); }
   const now = JSON.stringify([m, v.corner, v.size, v.opacity, v.volume, v.muted, look.corner, look.keys, langNow, G.v, innerHeight]);
   if (now === drawMenu.was) return;
-  box.className = 'omenu ' + look.corner + (m.glance ? ' addon' : '');
+  box.className = 'omenu ' + look.corner + (m.glance ? ' addon' : '') + (m.rest ? ' ruht' : '');
   box.lang = langNow; // long names break where the language allows it
   s.classList.add('menuopen');
   if (m.glance) { drawGlance(box, m); drawMenu.was = now; return; }
