@@ -53,7 +53,7 @@ Crew is not set up for that by default. Get advice in that case.
 
 ## Grinding Gear Games' rules
 
-Crew reads the game's log file, a copied item when you copy one in the game or press the key for it, and your build files. It draws an overlay
-on top of the game.
+Crew reads the game's log file, a copied item when you copy one in the game or press the key for it, and your build
+files. It draws an overlay on top of the game.
 It does not interfere with the game and automates nothing.
 *Not official, not affiliated with Grinding Gear Games.*

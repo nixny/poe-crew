@@ -82,8 +82,8 @@ Das Fenster der App kannst du schließen. Sie läuft unten rechts im Infobereich
 | Shift+F7 | dieselbe Karte noch einmal |
 | F3 | Crafting-Hilfe für den Gegenstand, den du im Spiel mit Strg+C kopiert hast (nur solange das Spiel vorne ist) |
 
-Solange die Karte des Gegenstands zu sehen ist, öffnet Enter die Handelsseite statt des Chats. Soll sie beim Kopieren nicht
-aufgehen, schalte in der App unter „Werkzeuge“ „Karte beim Kopieren“ aus.
+Steht auf der Karte „Enter“, öffnet Enter die Handelsseite statt des Chats. Soll die Karte beim Kopieren nicht aufgehen,
+schalte in der App unter „Werkzeuge“ „Karte beim Kopieren“ aus.
 
 Andere Tasten stellst du in der App unter „Overlay & Töne“ ein, die der Werkzeuge unter „Werkzeuge“.
 

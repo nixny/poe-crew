@@ -22,10 +22,11 @@ deaths, areas, maps, play time and crashes.
 Character names of people you play with can be among them. The app does not evaluate chat and does not send it to the
 crew.
 
-The app reads the clipboard only when you copy something in the game, press the key for the copied item or for the
-crafting helper, or click “Paste”. If it is no item, it is forgotten at once. You can switch the card for copying off.
-The item's text stays on your computer. If you switch on the status in Discord, everyone who can see your Discord
-profile sees class, level, area and how long you have been playing while the game runs.
+The app reads the clipboard only when something is copied while the game is in front, when you press the key for the
+copied item or for the crafting helper, or when you click “Paste”. If it is no item, it is forgotten at once. You can
+switch the card for copying off. The item's text stays on your computer. If you switch on the status in Discord,
+everyone who can see your Discord profile sees class, level, area and how long you have been playing while the game
+runs.
 
 ## Crew with a server
 
@@ -67,9 +68,9 @@ profile pictures, sync, reporting a problem), Giphy (GIFs) and GitHub (updates).
 
 If you use the tools, Grinding Gear Games (exchange prices) and poe2scout.com (prices of unique items, price history)
 are added. They are not told which item you check; poe2scout.com learns only the league and its kind, armour for
-example. If you click “See the offers”, your browser searches for it on Grinding Gear Games' trade site. The pictures
-in the tools and in the overview come from GitHub, which sees which pictures are loaded, so also that of an item you
-check or look up.
+example. If you choose “See the offers”, with the mouse or with Enter on the card, your browser searches for it on
+Grinding Gear Games' trade site. The pictures in the tools and in the overview come from GitHub, which sees which
+pictures are loaded, so also that of an item you check or look up.
 
 YouTube is added only if you play the trailer. These providers may process data outside the EU too.
 

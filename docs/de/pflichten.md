@@ -53,7 +53,7 @@ Dann brauchst du in der Regel ein **Impressum** und eine **Datenschutzerklärung
 
 ## Spielregeln von Grinding Gear Games
 
-Crew liest die Log-Datei des Spiels, einen kopierten Gegenstand, wenn du im Spiel einen kopierst oder die Taste dafür drückst, und deine
-Build-Dateien. Darüber zeichnet Crew ein Overlay.
+Crew liest die Log-Datei des Spiels, einen kopierten Gegenstand, wenn du im Spiel einen kopierst oder die Taste dafür
+drückst, und deine Build-Dateien. Darüber zeichnet Crew ein Overlay.
 Es greift nicht ins Spiel ein und automatisiert nichts.
 *Nicht offiziell, nicht mit Grinding Gear Games verbunden.*

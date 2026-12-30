@@ -81,7 +81,7 @@ You can close the app's window. The app keeps running in the notification area a
 | Shift+F7 | the same card once more |
 | F3 | crafting helper for the item you copied in the game with Ctrl+C (only while the game is in front) |
 
-As long as the item's card is there, Enter opens the trade site instead of the chat. If it should not open when you copy,
+While the card says "Enter", Enter opens the trade site instead of the chat. If the card should not open when you copy,
 switch off "Card when copying" in the app under "Tools".
 
 You can set other keys in the app under "Overlay & sounds", those of the tools under "Tools".

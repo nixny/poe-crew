@@ -22,11 +22,11 @@ Beispiel Level, Tode, Gebiete, Maps, Spielzeit und Abstürze.
 Dabei können auch Charakternamen von Mitspielern stehen. Chat wertet die App nicht aus und schickt ihn nicht an die
 Crew.
 
-Die Zwischenablage liest die App nur, wenn du im Spiel etwas kopierst, die Taste für den kopierten Gegenstand oder für
-die Crafting-Hilfe drückst oder auf „Einfügen“ klickst. Ist es kein Gegenstand, vergisst sie es sofort. Die Karte beim
-Kopieren kannst du abschalten. Der Text des Gegenstands bleibt auf deinem Computer. Schaltest du den Status in Discord
-ein, sehen alle, die dein Discord-Profil sehen können, Klasse, Level, Gebiet und wie lange du schon spielst, solange
-das Spiel läuft.
+Die Zwischenablage liest die App nur, wenn etwas kopiert wird, während das Spiel vorne ist, wenn du die Taste für den
+kopierten Gegenstand oder für die Crafting-Hilfe drückst oder auf „Einfügen“ klickst. Ist es kein Gegenstand, vergisst
+sie es sofort. Die Karte beim Kopieren kannst du abschalten. Der Text des Gegenstands bleibt auf deinem Computer.
+Schaltest du den Status in Discord ein, sehen alle, die dein Discord-Profil sehen können, Klasse, Level, Gebiet und
+wie lange du schon spielst, solange das Spiel läuft.
 
 ## Crew mit Server
 
@@ -66,11 +66,12 @@ mit deinem GitHub-Konto.
 Einiges holt deine App direkt aus dem Internet, und der Anbieter sieht dann deine IP-Adresse: Discord (Anmeldung,
 Profilbilder, Abgleich, Problem melden), Giphy (GIFs) und GitHub (Updates).
 
-Benutzt du die Werkzeuge, kommen Grinding Gear Games (Börsenpreise) und poe2scout.com (Preise einzigartiger Gegenstände,
-Preisverlauf) dazu. Welchen Gegenstand du prüfst, erfahren sie nicht, poe2scout.com nur die Liga und seine Art, zum
-Beispiel Rüstung. Klickst du auf „Angebote ansehen“, sucht dein Browser ihn auf der Handelsseite von Grinding Gear
-Games. Die Bilder in den Werkzeugen und im Überblick kommen von GitHub, das dabei sieht, welche Bilder geladen werden,
-also auch das Bild eines Gegenstands, den du prüfst oder suchst.
+Benutzt du die Werkzeuge, kommen Grinding Gear Games (Börsenpreise) und poe2scout.com (Preise einzigartiger
+Gegenstände, Preisverlauf) dazu. Welchen Gegenstand du prüfst, erfahren sie nicht, poe2scout.com nur die Liga und
+seine Art, zum Beispiel Rüstung. Wählst du „Angebote ansehen“, mit der Maus oder mit Enter auf der Karte, sucht dein
+Browser ihn auf der Handelsseite von Grinding Gear Games. Die Bilder in den Werkzeugen und im Überblick kommen von
+GitHub, das dabei sieht, welche Bilder geladen werden, also auch das Bild eines Gegenstands, den du prüfst oder
+suchst.
 
 YouTube kommt nur dazu, wenn du den Trailer abspielst. Diese Anbieter können Daten auch außerhalb der EU verarbeiten.
 
@@ -102,8 +103,8 @@ Sicherungen können ältere Stände länger liegen.
 
 ## Löschen auf deinem Computer
 
-„Deinstallieren“ in der App entfernt alle ihre Daten von deinem Computer, auf dem Mac in den Papierkorb. Builds, die du
-hinzugefügt hast, bleiben im Ordner des Spiels oder in dem, den du gewählt hast. Soll auch dein Konto auf einem
+„Deinstallieren“ in der App entfernt alle ihre Daten von deinem Computer, auf dem Mac in den Papierkorb. Builds, die
+du hinzugefügt hast, bleiben im Ordner des Spiels oder in dem, den du gewählt hast. Soll auch dein Konto auf einem
 Crew-Server weg, lösch es vorher in deinem Profil.
 
 In einer Crew ohne Server behalten die anderen, was sie schon haben, wenn du gehst.
