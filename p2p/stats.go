@@ -32,7 +32,6 @@ type PlayerStats struct {
 	Characters map[string]*CharStats `json:"characters"`
 	Stats      map[string]int64      `json:"stats,omitempty"` // latest value per chat command (kills, played …)
 	LastAt     int64                 `json:"last_at,omitempty"`
-	Level      int                   `json:"level,omitempty"` // of the character last seen (crewstate: LastLevel)
 }
 
 // CharStats sums up one character.
@@ -223,7 +222,7 @@ func (s *Store) Players() []PlayerStats {
 	var out []PlayerStats
 	for _, m := range rp.game.Members {
 		p := PlayerStats{ID: m.ID, Name: m.Name, Role: RoleMember, Characters: map[string]*CharStats{},
-			Stats: maps.Clone(rp.stats[m.ID]), LastAt: rp.lastAt[m.ID], Level: m.LastLevel()}
+			Stats: maps.Clone(rp.stats[m.ID]), LastAt: rp.lastAt[m.ID]}
 		if m.ID == s.doc.Creator {
 			p.Role = RoleCreator
 		}

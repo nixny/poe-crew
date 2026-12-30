@@ -428,9 +428,6 @@ function avatar(e) {
   return a;
 }
 
-// lvTier is the frame a level has: the dashboard's steps (server/web/app.js; the colours are in overlay.css).
-const lvTier = (l) => [100, 95, 90, 85, 80, 75, 70, 65, 60, 50, 40, 30, 20, 10, 0].find((x) => l >= x);
-
 // picInto puts a player's picture (a crew file, fetched with the page secret) on an avatar; the initials stay
 // underneath until it is there.
 const pics = {};
@@ -589,10 +586,7 @@ function buildCard(e, noGif) {
     return card;
   }
   const oav = el('span', 'oav');
-  // The frame of the character's level around the picture, and the level on it, as on the dashboard (nixny, 30.12.).
-  const lv = e.level >= 1 && e.level <= 100 ? Math.floor(e.level) : 0, av = avatar(e);
-  oav.appendChild(av);
-  if (lv) { av.classList.add('lf' + lvTier(lv)); oav.append(el('b', 'alv', String(lv))); }
+  oav.appendChild(avatar(e));
   const ob = el('div', 'ob');
   const oh = el('div', 'oh');
   const mk = el('span', 'mk');
@@ -833,10 +827,7 @@ function order(evs) {
 // ── Example cards (the examples page and the app's test button) ─────────────────────────────────────────────
 
 // demoEvents returns the events behind one button; several events play one after the other (a streak grows).
-// Each player has a level, so that the frames can be seen.
-const DEMO_LEVEL = { Kai: 24, Jonas: 38, Tim: 57, Mara: 72, Sven: 88, Ida: 96, Lena: 100 };
-const demoEvents = (key) => demoOf(key).map((e) => ({ level: DEMO_LEVEL[e.name], ...e }));
-function demoOf(key) {
+function demoEvents(key) {
   const area = t('overlay.demo.area');
   switch (key) {
     case 'death': return [{ kind: 'death', name: 'Jonas', area }];

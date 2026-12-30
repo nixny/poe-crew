@@ -56,7 +56,7 @@ func (g *Game) Apply(m *Member, e Event, at int64, roll bool, cards []triggers.C
 			it.Cards = append(it.Cards, titleCard(m, got))
 		}
 		if it == nil && len(got) > 0 && g.Crew != nil { // reached with a counter: news without a card
-			it = &FeedItem{At: at, Account: m.ID, Character: m.P.LastChar, Kind: "title", Level: m.LastLevel()}
+			it = &FeedItem{At: at, Account: m.ID, Character: m.P.LastChar, Kind: "title"}
 		}
 		for _, id := range got {
 			if it != nil {
@@ -218,15 +218,6 @@ func (g *Game) own(m *Member, e Event, at int64, roll bool, cards []triggers.Car
 		Area: area, Cards: cards, News: news}
 }
 
-// LastLevel is the level of the character the player was last seen with, for the picture on the cards (nixny, 30.12.);
-// 0 while it is not known, or for a hidden character: what it is at is not for the crew.
-func (m *Member) LastLevel() int {
-	if ch := m.find(m.P.LastChar); ch != nil && !ch.Hidden {
-		return ch.Level
-	}
-	return 0
-}
-
 // diedIn counts a death in an area.
 func (p *Player) diedIn(area string) {
 	if _, ok := p.AreaDeaths[area]; area != "" && (ok || len(p.AreaDeaths) < maxAreas) {
@@ -279,7 +270,7 @@ func (g *Game) death(m *Member, at int64) triggers.Death {
 // of the player and the crew (version 1's rules, package triggers).
 func (g *Game) found(m *Member, e Event, at int64, roll bool, cards []triggers.Card) *FeedItem {
 	p, cr := m.P, g.Crew
-	it := &FeedItem{At: at, Account: m.ID, Character: p.LastChar, Kind: e.Kind, Level: m.LastLevel(), Area: clip(e.Area, 60)}
+	it := &FeedItem{At: at, Account: m.ID, Character: p.LastChar, Kind: e.Kind, Area: clip(e.Area, 60)}
 	var out []triggers.Card
 	switch e.Kind {
 	case "act":

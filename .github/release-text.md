@@ -11,9 +11,10 @@ You need only one of these two files: [how to install it](https://github.com/nix
 ## New in 2.1.0
 
 - **Your build over the game** (Shift+F6, on a Mac ⌃⌥B): gear, skills and passive tree. What a level or an act adds is marked in blue. Takes `.build` files, a ZIP of them, or a friend's code from Crew.
+- **More than one character**: each can have its own build, and the crew sees who plays which.
 - **What is it worth?** (Shift+F7, on a Mac ⌃⌥W): copy an item in the game, press the key, and the price stands in the overlay.
 - **Exchange prices**, and how they changed.
 - **Your status in Discord**, only if you switch it on.
-- All of it is under "Tools" in the app. Crew types nothing into the game.
+- The build, the prices and the status are under "Tools" in the app. Crew types nothing into the game.
 
-*Deutsch:* Neu sind die Werkzeuge: dein Build über dem Spiel (Shift+F6, am Mac ⌃⌥B), der Preis eines kopierten Gegenstands (Shift+F7, am Mac ⌃⌥W), die Kurse der Währungsbörse und auf Wunsch dein Status in Discord. Du findest sie in der App unter „Werkzeuge“. Crew tippt nichts ins Spiel.
+*Deutsch:* Neu sind die Werkzeuge: dein Build über dem Spiel (Shift+F6, am Mac ⌃⌥B), der Preis eines kopierten Gegenstands (Shift+F7, am Mac ⌃⌥W), die Kurse der Währungsbörse und auf Wunsch dein Status in Discord. Du findest sie in der App unter „Werkzeuge“. Jeder Charakter kann einen eigenen Build haben. Crew tippt nichts ins Spiel.

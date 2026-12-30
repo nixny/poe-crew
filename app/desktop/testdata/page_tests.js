@@ -762,15 +762,6 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       eq(asked, ['a', 'b', 'd'], 'the latest next');
     },
 
-    // ── the overlay's cards ──
-    'overlay: the level around the picture has the steps of the dashboard, and each has a look': async () => {
-      const over = file('overlay.js'), dash = file('../../../server/web/app.js'), css = file('overlay.css');
-      const fn = (s) => vm.runInNewContext(s.slice(s.indexOf('const lvTier'), s.indexOf(';', s.indexOf('const lvTier'))).replace('const lvTier =', ''));
-      const mine = fn(over), theirs = fn(dash);
-      for (let l = 1; l <= 100; l++) eq(mine(l), theirs(l), 'level ' + l);
-      for (const n of [10, 20, 30, 40, 50, 60, 65, 70, 75, 80, 85, 90, 95, 100]) ok(new RegExp('\\.lf' + n + '\\b').test(css), 'lf' + n);
-    },
-
     // ── the voice ──
     'voice: only one of this computer reads a line': async () => {
       const said = [], voices = [];
