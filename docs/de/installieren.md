@@ -81,10 +81,11 @@ Das Fenster der App kannst du schließen. Sie läuft unten rechts im Infobereich
 | Strg+C über einem Gegenstand | kopiert ihn (das macht das Spiel), und im Overlay geht die Wertkarte auf: Wert, Eigenschaften und der Weg zu Handel oder Crafting |
 
 Auf der Wertkarte wählst du mit ↑ ↓ „Handel“ oder „Crafting“, Enter öffnet es, Esc schließt die Karte. Diese Tasten
-gehören kurz ihr, bis du ins Spiel klickst; kopierst du den Gegenstand noch einmal, sind sie wieder da. Beim Crafting
-bleibt sie offen, bis du Esc drückst oder einen anderen Gegenstand kopierst. Soll sie beim Kopieren nicht aufgehen, schalte in der App unter
-„Werkzeuge“ „Wertkarte beim Kopieren“ aus. Wer sie lieber auf einer eigenen Taste hat, legt sie dort unter „Erweitert“
-fest; sie wirkt nur, solange das Spiel vorne ist.
+gehören nur kurz ihr, höchstens bis du ins Spiel klickst; kopierst du den Gegenstand noch einmal, sind sie wieder da.
+Beim Crafting bleibt die Karte offen, bis du Esc drückst oder einen anderen Gegenstand kopierst. So lange schließt Esc
+im Spiel zuerst die Karte. Soll sie beim Kopieren nicht aufgehen, schalte in der App unter „Werkzeuge“ „Wertkarte beim
+Kopieren“ aus. Wer sie lieber auf einer eigenen Taste hat, legt sie dort unter „Erweitert“ fest; sie wirkt nur, solange
+das Spiel vorne ist.
 
 Andere Tasten stellst du in der App unter „Overlay & Töne“ ein, die der Werkzeuge unter „Werkzeuge“.
 
