@@ -927,6 +927,12 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       eq(say({ same: true })[1], T('craft.news_same'), 'nothing happened');
       eq(say({ gained: [0] }), ['gut', T('craft.news_hit'), 'Life'], 'a hit');
       eq(say({ gained: [1], lost: [{ text: 'Rage' }] }), ['', T('craft.news_miss'), T('craft.news_new') + ' Mana · ' + T('craft.news_gone') + ' Rage'], 'not this time');
+      eq(say({ gained: [1], prep: true })[1], T('craft.news_prep'), 'a click that was only there to prepare misses nothing');
+      eq(say({ lost: [{ text: 'Rage' }] }), ['vor', T('craft.news_gone'), 'Rage'], 'taken off as planned');
+      eq(say({ fixed: [0] }), ['gut', T('craft.news_fixed'), 'Life'], 'the wanted one is fractured');
+      const well = (news) => box.news({ news, item: { lines: [{ text: '?', hidden: true }] } });
+      eq(well({ gained: [0] })[1], T('craft.news_well'), 'hidden: to the Well of Souls');
+      eq(well({ gained: [0], lost: [{ text: 'Rage', goal: true }] }), ['weg', T('craft.news_lost'), 'Rage. ' + T('craft.news_well')], 'and a goal went for it');
       eq(say({ gained: [0, 1], lost: [{ text: 'Speed', goal: true }] })[0], 'weg', 'a goal lost counts more than one won');
       ok(say({ fixed: [2] })[2].includes('Cold'), 'fractured');
       const c = { item: { lines, level: 82 }, goals }, hands = (x, now) => box.hands(c, { names: ['Orb'], ...x }, now).map((l) => l.join(' ')).join(' | ');
@@ -971,7 +977,8 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       eq(now(), 'step 2', 'a goal chosen does not leave the page');
       ok(look().includes(T('craft.n_clicks', { n: 20 })), 'what it costs is there at once');
       ok(b('mod Cold1').disabled && look().includes(T('craft.why_not', { name: '+(20-30) to Fire'.replace('(20-30)', '20–30') })), 'what does not go together cannot be chosen, and why');
-      await b('go').click();
+      ok(!b('go'), 'the bar at the top is the only way on');
+      await b('step 3').click();
       eq(now(), 'step 3', 'the plan');
       d = { ...known, item: { ...item, base: 'Ring', kind: 'Ring', lines: known.item.lines }, news: { gained: [0] }, way: 'safe' };
       await win.poll();
@@ -988,7 +995,7 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       await until(() => look().includes(T('craft.alone')) && look().includes(T('craft.over')), 'said, and the limit');
 
       // What is finished is green in the bar; only one part is open at a time.
-      ok(b('step 1').classList.contains('fertig') && b('step 2').classList.contains('fertig') && !b('step 3').classList.contains('fertig'), 'what is finished says so');
+      ok([1, 2, 3].every((n) => b('step ' + n).textContent.startsWith(String(n)) && !b('step ' + n).classList.contains('fertig')), 'no step is ever ticked off');
       const parts = () => doc.body.querySelectorAll('details').filter((x) => x.getAttribute('data-row') === 'sect'), open = () => parts().filter((x) => x.open).map((x) => x.getAttribute('data-id')), press = (id) => parts().find((x) => x.getAttribute('data-id') === id).querySelector('summary').click();
       const ids = parts().map((x) => x.getAttribute('data-id'));
       ok(ids.length > 3 && !open().length, 'closed at first: ' + ids);
@@ -1040,7 +1047,15 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       let s = text(c);
       for (const k of ['Sol Trail', 'Orb', 'Omen A', T('craft.k_ok'), '25 of 100', '75 of 100', T('craft.k_again'), T('craft.k_missing'), T('craft.g_trade'), T('craft.g_plan'), T('craft.g_way'), T('craft.k_way', { n: 2, of: 2, name: T('craft.way_cheap') })]) ok(s.includes(k), k + ' in: ' + s);
       s = text({ ...c, keys: false });
-      ok(!s.includes(T('craft.g_trade')) && s.includes(T('craft.key_close')), 'without the keys it does not name them');
+      ok(!s.includes(T('craft.g_trade')) && s.includes(T('craft.key_back')), 'without the keys it says how they come back');
+      s = text({ ...c, ways: [way('best', { next: { do: 'annul', names: ['Annul'], price: 2 }, lose: 0.67, path: [{ do: 'annul', names: ['Annul'], price: 2, hit: 0.67, lose: 0.67, have: 1, else: { do: 'chaos', names: ['Chaos'] } }] })], way: 'best' });
+      ok(s.includes(T('craft.prepares')) && s.includes(T('craft.prep_else', { name: 'Chaos' })) && !s.includes(T('craft.k_ok')) && s.includes(T('craft.k_prep_on', { odds: T('craft.odds', { n: 67 }) })), 'a click that only prepares has no hit or miss: ' + s);
+      s = text({ ...c, ways: [way('best', { next: { do: 'exalt', names: ['Orb'], price: 2 }, lose: 0, hit: [0.05, 0.11, 0.2], path: [{ do: 'exalt', names: ['Orb'], price: 2, hit: 1, have: 1 }, { do: 'new', names: ['Boots'] }] })], way: 'best' });
+      ok(s.includes(T('craft.try_first')) && s.includes('11 of 100') && !s.includes(T('craft.prepares')), 'a cheap try before a new one is called that: ' + s);
+      s = text({ ...c, ways: [way('best', { next: { do: 'new', names: ['Boots'], price: 1 }, lose: 1, path: [{ do: 'new', names: ['Boots'], price: 1, hit: 1 }] })], way: 'best' });
+      ok(!s.includes('100 of 100'), 'a new one takes nothing from the old one: ' + s);
+      s = text({ ...c, ways: null, err: 'hidden' });
+      ok(s.includes(T('craft.e_hidden_text')) && s.includes('to Fire') && s.includes(T('craft.e_hidden_take').split('{')[0]), 'at the well: what to take');
       s = text({ ...c, ways: undefined, way: '', err: 'goals', goals: [] });
       ok(s.includes(T('craft.no_goals')) && s.includes(T('craft.g_goal')) && !s.includes(T('craft.g_plan')), 'no goal: Enter leads to the window');
       ok(text({ ...c, done: true }).includes(T('craft.done')), 'finished');

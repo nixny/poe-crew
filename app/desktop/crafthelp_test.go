@@ -275,6 +275,8 @@ func TestCraftClicked(t *testing.T) {
 	normal, magic, rare := item(craft.Normal), item(craft.Magic, "a"), item(craft.Rare, "a", "b", "c")
 	other := item(craft.Rare, "a", "b", "c", "d")
 	other.Name = "Doom Band"
+	fixed := item(craft.Rare, "a", "b", "c")
+	fixed.Lines[1].Fractured = true
 	for _, c := range []struct {
 		do       string
 		old, now *craft.Found
@@ -297,8 +299,12 @@ func TestCraftClicked(t *testing.T) {
 		{"chaos", rare, item(craft.Rare, "x", "y", "z"), false},
 		{"essence", magic, item(craft.Rare, "a", "b"), true},
 		{"bone", rare, item(craft.Rare, "a", "b", "c", "?"), true},
-		{"fracture", rare, rare, true},
+		{"fracture", rare, rare, false}, // only its quality changed
+		{"fracture", rare, fixed, true},
+		{"fracture", fixed, fixed, false},
+		{"forge", rare, rare, false},
 		{"new", rare, normal, true},
+		{"new", rare, magic, false}, // any other one: craftPaid tells
 		{"new", rare, item(craft.Rare, "a"), false},
 	} {
 		if got := craftClicked(c.old, c.now, &craft.Step{Do: c.do, Uses: []string{"x"}}); got != c.want {
@@ -484,9 +490,14 @@ func TestCraftNews(t *testing.T) {
 	if n := v["news"].(*craftNews); n.Same || !slices.Equal(n.Gained, []int{3}) || len(n.Lost) != 0 || !v["item"].(map[string]any)["lines"].([]craftLine)[3].Goal {
 		t.Errorf("cold resistance came: %+v", n)
 	}
-	if n := see(bootsText(t))["news"].(*craftNews); len(n.Lost) != 1 || !n.Lost[0].Goal || !strings.Contains(n.Lost[0].Text, "Cold") || !n.Missed {
+	if n := see(bootsText(t))["news"].(*craftNews); len(n.Lost) != 1 || !n.Lost[0].Goal || !strings.Contains(n.Lost[0].Text, "Cold") || n.Missed { // finished before: there was no click to miss
 		t.Errorf("and went: %+v", n)
 	}
+	const mana = "{ Prefix Modifier \"Beryl\" (Tier: 10) — Mana }\n+30(25-34) to maximum Mana\n"
+	if n := see(strings.Replace(bootsText(t, mana), "Movement Speed", "Movement Pace", 1))["news"].(*craftNews); !n.Missed {
+		t.Errorf("more than one click: %+v", n)
+	}
+	see(bootsText(t))
 	if n := see(strings.Replace(bootsText(t), "Sol Trail", "Doom Hoof", 1))["news"]; n != nil {
 		t.Errorf("another pair is no news: %+v", n)
 	}
@@ -509,5 +520,77 @@ func TestCraftNews(t *testing.T) {
 	}
 	if l := a.handleCraft(nil, nil).(map[string]any)["recent"].([]craftRecent); len(l) != 1 || l[0].Goals != 2 {
 		t.Errorf("looked at last: %+v", l)
+	}
+}
+
+// The money belongs to the item it was spent on, however the next one came in.
+func TestCraftSpentAnew(t *testing.T) {
+	a := craftTest(t)
+	base := craft.FindBase("Sekhema Sandals")
+	set := func(body string) {
+		a.handleCraftSet(nil, httptest.NewRequest("POST", "/api/craft", strings.NewReader(body)))
+		craftWaits(t, a)
+	}
+	a.craftPressed(bootsText(t), true)
+	set(`{"goals":["FireResist5"],"spent":54}`)
+	if p := a.craftPlan(base); !p.Done || p.Spent != 54 {
+		t.Fatalf("finished: %+v", p)
+	}
+	text, _ := json.Marshal(bootsText(t))
+	if set(`{"text":` + string(text) + `}`); a.craftPlan(base).Spent != 54 {
+		t.Error("the same one put in again forgets the money")
+	}
+	if set(`{"base":"Sekhema Sandals","level":82}`); a.craftPlan(base).Spent != 0 || a.craftPlan(base).Done {
+		t.Errorf("the next one: %+v", a.craftPlan(base))
+	}
+}
+
+// Clicked again before the next way is there: it counts all the same.
+func TestCraftClickedEarly(t *testing.T) {
+	a := craftTest(t)
+	st := &a.tools.craft
+	a.craftPressed(bootsText(t), true)
+	a.handleCraftSet(nil, httptest.NewRequest("POST", "/api/craft", strings.NewReader(`{"goals":["ColdResist5"],"alone":true}`)))
+	craftWaits(t, a)
+	base := craft.FindBase("Sekhema Sandals")
+	exalt := &craft.Step{Do: "exalt", Uses: []string{"exalted"}, Price: 2}
+	way := &craft.Way{Kind: "best", Next: exalt, Path: []craft.Stage{{Step: exalt, Gets: []int{0}}}}
+	const mana = "{ Prefix Modifier \"Beryl\" (Tier: 10) — Mana }\n+30(25-34) to maximum Mana\n"
+	st.mu.Lock()
+	st.res, st.kept = craftResult{Wait: true}, []*craft.Way{way}
+	st.mu.Unlock()
+	a.craftPressed(bootsText(t, mana), true)
+	if p := a.craftPlan(base); p.Spent != 2 || st.tries != 1 || st.news.Missed {
+		t.Errorf("spent %v, tries %d, news %+v", p.Spent, st.tries, st.news)
+	}
+	craftWaits(t, a)
+}
+
+func TestCraftPaid(t *testing.T) {
+	item := func(r craft.Rarity, lines ...string) *craft.Found {
+		f := &craft.Found{Item: craft.Item{Base: craft.FindBase("Ruby Ring"), Level: 80, Rarity: r}}
+		for _, l := range lines {
+			f.Lines = append(f.Lines, craft.Line{Text: []string{l}})
+		}
+		return f
+	}
+	anew, magic := &craft.Step{Do: "new", Price: 5}, &craft.Step{Do: "magic", Price: 1}
+	w := &craft.Way{Next: anew, Path: []craft.Stage{{Step: anew}, {Step: magic}}}
+	rare := item(craft.Rare, "a", "b", "c")
+	for _, c := range []struct {
+		now  *craft.Found
+		cost float64
+		ok   bool
+	}{{item(craft.Normal), 5, true}, {item(craft.Magic, "x"), 6, true}, {item(craft.Magic, "x", "y"), 0, false}, {item(craft.Rare, "x"), 0, false}} {
+		if cost, ok := craftPaid(rare, c.now, w); cost != c.cost || ok != c.ok {
+			t.Errorf("%d lines: %v, %v", len(c.now.Lines), cost, ok)
+		}
+	}
+	// Two magic ones with nothing in common are two items; one that lost its only line is the same.
+	if n := craftChange(item(craft.Magic, "speed"), item(craft.Magic, "mana"), nil); n != nil {
+		t.Errorf("another magic one: %+v", n)
+	}
+	if n := craftChange(item(craft.Magic, "speed"), item(craft.Magic), nil); n == nil || len(n.Lost) != 1 {
+		t.Errorf("its only line gone: %+v", n)
 	}
 }

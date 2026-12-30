@@ -103,6 +103,14 @@ func TestReadOthers(t *testing.T) {
 			t.Errorf("%q: %v, want %v", text, err, want)
 		}
 	}
+	for text, want := range map[string]string{ // for a higher level, or another character
+		"Rarity: Rare\nYou cannot use this item. Its stats will be ignored\n--------\nSol Trail\nSekhema Sandals\n--------\nItem Level: 80":                                                            "Sekhema Sandals",
+		"Gegenstandsklasse: Ringe\nSeltenheit: Selten\nDu kannst diesen Gegenstand nicht benutzen. Seine Werte werden ignoriert\n--------\nUnheil Schlinge\nRubinring\n--------\nGegenstandsstufe: 80": "Ruby Ring",
+	} {
+		if f, err := Read(text); err != nil && !errors.Is(err, ErrUnknown) || f == nil || f.Base.En != want || f.Level != 80 {
+			t.Errorf("cannot be used: %v %+v", err, f)
+		}
+	}
 	stuck, err := Read(ringEN + "--------\nCorrupted\n")
 	if err != nil || stuck.Stuck != "corrupted" {
 		t.Errorf("%v %+v", err, stuck)

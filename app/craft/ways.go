@@ -313,16 +313,19 @@ func (p *plan) lost(from, to int) bool {
 	return false
 }
 
-// goOn is the best way that does not begin with another item, if the best of all does. stays: it mostly goes on after the
-// first step too.
+// goOn is the best way that does not begin with another item, if the best of all does. A first step after which another item
+// is next whatever comes of it is none. stays: it mostly goes on after the first step too.
 func (p *plan) goOn(value []float64, pick []int, each float64) (on []int, stays bool) {
 	if pick[0] == giveUp || p.opts[0][pick[0]].step.Do != "new" {
 		return nil, false
 	}
+	further := func(x outcome) bool {
+		return p.done[x.to] || pick[x.to] != giveUp && p.opts[x.to][pick[x.to]].step.Do != "new"
+	}
 	best, at := math.Inf(1), giveUp
 	for k := range p.opts[0] {
 		o, same := &p.opts[0][k], 0.0
-		if o.step.Do == "new" {
+		if o.step.Do == "new" || !slices.ContainsFunc(o.out, further) {
 			continue
 		}
 		v := o.step.Price + each
@@ -342,7 +345,7 @@ func (p *plan) goOn(value []float64, pick []int, each float64) (on []int, stays 
 	}
 	share := 0.0
 	for _, x := range p.opts[0][at].out {
-		if p.done[x.to] || pick[x.to] != giveUp && p.opts[x.to][pick[x.to]].step.Do != "new" {
+		if further(x) {
 			share += x.p
 		}
 	}
@@ -460,12 +463,12 @@ func (p *plan) path(from int, pick []int, each float64) (out []Stage) {
 			break
 		}
 		s := Stage{Step: o.step}
-		other, mass := map[*Step]float64{}, 0.0
+		other, mass, over := map[*Step]float64{}, 0.0, 0.0
 		for _, x := range o.out {
 			if p.lost(i, x.to) {
 				s.Lose += x.p
 			}
-			if wins(x.to) || !brings && on(x.to) {
+			if on(x.to) && (wins(x.to) || !brings) {
 				s.Hit += x.p
 				for g := range p.goals {
 					if brings && !has(p.at[i].goal[g]) && has(p.at[x.to].goal[g]) && !slices.Contains(s.Gets, g) {
@@ -474,13 +477,20 @@ func (p *plan) path(from int, pick []int, each float64) (out []Stage) {
 				}
 				continue
 			}
-			if p.done[x.to] || pick[x.to] == giveUp {
+			if p.done[x.to] {
+				continue
+			}
+			if pick[x.to] == giveUp {
+				over += x.p
 				continue
 			}
 			then := p.opts[x.to][pick[x.to]].step
 			if other[then] += x.p; other[then] > mass {
 				s.Else, mass = then, other[then]
 			}
+		}
+		if over > mass { // mostly it is the end of this item
+			s.Else = nil
 		}
 		if brings {
 			for g := range p.goals {

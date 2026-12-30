@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -15,6 +16,10 @@ func TestCraftMenuKeys(t *testing.T) {
 	a := craftTest(t)
 	a.set.Overlay = true
 	st := &a.tools.craft
+	var handed atomic.Int32
+	changed := hotkeysChanged
+	hotkeysChanged = func(*app) { handed.Add(1) }
+	t.Cleanup(func() { hotkeysChanged = changed })
 	opened := make(chan string, 4)
 	old := openBrowser
 	openBrowser = func(u string) error { opened <- u; return nil }
@@ -121,7 +126,16 @@ func TestCraftMenuKeys(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Error("enter opened nothing")
 	}
-	a.craftMenuKey("up")
+	if a.craftPressed(bootsText(t), false); !st.open || !a.keysHeld() {
+		a.craftKeys(time.Now())
+		if !st.open || !a.keysHeld() {
+			t.Error("the first press after that does not bring the keys back")
+		}
+	}
+	if a.craftPressed(bootsText(t), false); st.open {
+		t.Error("the next one does not close the card")
+	}
+	a.craftPressed(bootsText(t), true)
 	if held := a.craftMenuKey("esc"); held || st.open {
 		t.Error("esc closes the card")
 	}
@@ -129,9 +143,36 @@ func TestCraftMenuKeys(t *testing.T) {
 	// One of the menus opens: the card makes room, and the keys are the menu's.
 	a.craftPressed(bootsText(t), true)
 	a.craftKeys(time.Now())
+	before := handed.Load()
 	if a.craftClose(); st.open || a.keysHeld() {
 		t.Error("the card stays beside a menu")
 	}
+	if handed.Load() == before {
+		t.Error("nobody heard that the keys are free again")
+	}
+
+	// The example from the settings, without the game: nobody goes through it, so it goes; in the game it is like any other.
+	st.front.Store(false)
+	a.craftPressed(bootsText(t), true)
+	window()
+	st.mu.Lock()
+	st.try = true
+	st.mu.Unlock()
+	a.craftKeys(time.Now())
+	if a.craftMenuKey("down"); !st.plan {
+		t.Fatal("the example opens no plan")
+	}
+	if a.craftKeys(time.Now().Add(liveAfterShow - time.Second)); !st.plan {
+		t.Error("the example's plan goes while it is read")
+	}
+	if a.craftKeys(time.Now().Add(liveAfterShow + time.Second)); st.plan || a.keysHeld() {
+		t.Error("the example's plan stays for good")
+	}
+	st.front.Store(true)
+	if a.craftKeys(time.Now()); st.try {
+		t.Error("in the game it is still an example")
+	}
+	a.craftClose()
 }
 
 // The plan covers neither stash nor inventory on usual screens, and can always be read.

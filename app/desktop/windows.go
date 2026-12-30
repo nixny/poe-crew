@@ -417,10 +417,10 @@ func (a *app) menuKey(key string) bool {
 	a.mu.Lock()
 	menu := a.menu.Open
 	a.mu.Unlock()
+	a.gate.seen(&a.gate.show) // used: its window stays (live.go)
 	if !menu && a.tools.craft.held.Load() {
 		return a.craftMenuKey(key)
 	}
-	a.gate.seen(&a.gate.show) // used: its window stays (live.go)
 	a.mu.Lock()
 	a.menuPress++
 	m, set := &a.menu, a.set

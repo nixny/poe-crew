@@ -486,6 +486,7 @@ func (a *app) handleItemCraft(w http.ResponseWriter, r *http.Request) any {
 		return map[string]string{"error": "craft." + craftError(err)}
 	}
 	a.craftTake(f, text, nil)
+	a.craftFresh(f)
 	a.craftAsk()
 	a.bump()
 	a.openTool("craft")

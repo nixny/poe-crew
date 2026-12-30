@@ -72,6 +72,7 @@ const (
 	swShow           = 5
 	lwaAlpha         = 0x2
 	smCxScreen       = 0
+	smCyScreen       = 1
 )
 
 type winRect struct{ left, top, right, bottom int32 }
@@ -259,8 +260,9 @@ func runWebWindow(kind, url, dataDir string) error {
 		y = top
 		switch c := os.Getenv("POECREW_OVERLAY_CORNER"); {
 		case kind == planKind: // wide, in the middle (craftmenu.go)
-			w = uintptr(planWidth(int(right-left), int(h), size, float64(px(1000))/1000))
-			x = left + (right-left-w)/2
+			screenH, _, _ := pGetSystemMetrics.Call(smCyScreen) // the game's panels go by the whole screen, not by what the taskbar leaves
+			w = uintptr(planWidth(int(screenW), int(screenH), size, float64(px(1000))/1000))
+			x = (screenW - w) / 2
 		case strings.HasSuffix(c, "l"):
 			x = left + px(8)
 		case strings.HasSuffix(c, "c"): // the middle of the screen's width

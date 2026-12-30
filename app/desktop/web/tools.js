@@ -77,7 +77,7 @@ function draw(...nodes) {
   main.className = 'wrap tools w-' + TOOL;
   const page = main.querySelector(':scope > .ap'), next = h('div', { class: 'ap' }, ...nodes);
   if (page) page.replaceChildren(...next.childNodes); else main.replaceChildren(next); // the same element: it fades in only once
-  const now = was && [...main.querySelectorAll('button,input,select,textarea,a')].find((el) => key(el) === was);
+  const now = was && [...main.querySelectorAll('button,input,select,textarea,a,summary')].find((el) => key(el) === was);
   if (!now) return;
   now.focus({ preventScroll: true });
   if (at && at[0] !== null) now.setSelectionRange(...at);

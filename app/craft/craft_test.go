@@ -625,3 +625,23 @@ func TestOneWay(t *testing.T) {
 		t.Error("physical levels do not block Ignite")
 	}
 }
+
+// The first step is never one after which another item is next whatever comes of it.
+func TestFirstStepLeadsOn(t *testing.T) {
+	q := ask(t, "Ruby Ring", 82, Rare, []Have{{Mod: mod(t, "FireResist6")}, {Mod: mod(t, "Dexterity2")}, {Mod: mod(t, "Strength2")}, {Mod: mod(t, "IncreasedLife2")}}, "FireResist5", "ColdResist5")
+	for _, w := range show(t, q) {
+		if w.Next.Do == "exalt" && len(w.Path) > 1 && w.Path[1].Do == "new" {
+			t.Errorf("%s: an exalted orb for nothing, then a new one", w.Kind)
+		}
+	}
+}
+
+// A hit counts only where the way goes on with it.
+func TestHitGoesOn(t *testing.T) {
+	q := ask(t, "Sekhema Sandals", 45, Magic, []Have{{Mod: mod(t, "LocalIncreasedEnergyShieldPercent1")}}, "IncreasedLife5", "LightningResist1", "MovementVelocity2", "ItemFoundRarityIncrease1")
+	for _, w := range show(t, q) {
+		if s := w.Path[0]; s.Do == "alchemy" && (s.Hit > 0.3 || s.Else == nil || s.Else.Do != "new") {
+			t.Errorf("%s: %+v", w.Kind, s)
+		}
+	}
+}

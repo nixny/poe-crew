@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"os/exec"
+	"runtime"
 	"slices"
 	"strconv"
 	"time"
@@ -30,11 +31,15 @@ func (a *app) craftKeys(now time.Time) {
 	a.mu.Unlock()
 	st := &a.tools.craft
 	st.mu.Lock()
+	if st.front.Load() {
+		st.try = false // from here on as in the game
+	}
 	front := st.front.Load() || st.try
-	if st.plan && (!on || !front) { // over the trade site or another program it would only be in the way
+	// Over the trade site or another program it would only be in the way, and an example nobody goes through is not left lying.
+	if st.plan && (!on || !front || st.try && now.Sub(st.at) >= liveAfterShow) {
 		st.plan = false
 	}
-	on = on && front && st.shown(now) && (st.plan || now.Before(st.until))
+	on = on && front && st.shown(now) && (st.plan || now.Before(st.until)) && (runtime.GOOS != "windows" || webView2Version() != "") // without it there is no card to see
 	plan := st.plan
 	st.mu.Unlock()
 	if !plan {
@@ -61,8 +66,11 @@ func (a *app) craftClose() {
 	st.mu.Lock()
 	st.open, st.plan, st.try = false, false, false
 	st.mu.Unlock()
-	st.held.Store(false)
 	a.planClose()
+	if st.held.Swap(false) {
+		a.bump()
+		hotkeysChanged(a)
+	}
 }
 
 // craftMenuKey is a key while the card has them. It returns whether it keeps them.

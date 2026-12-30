@@ -11,9 +11,9 @@ function craftOver(box) {
 // craftSound: heard like both menus of the overlay (overlay.js menuSound).
 function craftSound(c) {
   const open = !!c && !c.note, done = open && !!c.done;
-  const kind = !CC.known ? (open ? 'main' : '') : c && c.note && !CC.note ? 'bad' : done && !CC.done ? 'ok' : open !== CC.open && !(c && c.note) ? (open ? 'main' : 'back') : '';
+  const kind = !CC.known ? (open ? 'main' : '') : c && c.note && !CC.note ? 'bad' : done && !CC.done ? 'ok' : open !== CC.open && !(c && c.note) ? (open ? 'main' : CC.keys && !document.getElementById('omenu') ? 'back' : '') : ''; // it goes by itself without a sound, and before a menu's own
   const step = !kind && open && CC.open ? (!!c.plan !== !!CC.plan ? (c.plan ? 'main' : 'back') : c.way !== CC.way ? 'step' : c.plan && c.row !== CC.row ? 'nav' : '') : '';
-  Object.assign(CC, { plan: open && c.plan, way: open && c.way, row: open && c.row, known: true, open: c && c.note ? CC.open : open, done, note: !!(c && c.note) });
+  Object.assign(CC, { keys: open && c.keys, plan: open && c.plan, way: open && c.way, row: open && c.row, known: true, open: c && c.note ? CC.open : open, done, note: !!(c && c.note) });
   if ((kind || step) && window.crewKlick) crewKlick.play(kind || step);
 }
 
@@ -39,7 +39,8 @@ function drawCraft(c) {
 // craftOther tells whether the click changed with the last one: then the card says so, or the hand would go on as before.
 function craftOther(c, w) {
   const step = JSON.stringify([w.next.do, w.next.names]), way = c.item.base + w.kind, lines = JSON.stringify(c.item.lines);
-  if (step !== CC.step || lines !== CC.lines || way !== CC.for) CC.other = !!CC.step && step !== CC.step && way === CC.for;
+  CC.flash = false; // it lights up once, not whenever the card is drawn anew
+  if (step !== CC.step || lines !== CC.lines || way !== CC.for) CC.flash = CC.other = !!CC.step && step !== CC.step && way === CC.for;
   Object.assign(CC, { step, lines, for: way });
   return CC.other;
 }
@@ -58,7 +59,7 @@ function craftCard(c, old) {
     const p = el('p', 'crnews ' + n[0]), m = el('span');
     m.append(el('b', '', n[1]), n[2]);
     if (c.tries > 1) m.append(' ' + t('craft.news_tries', { n: c.tries }));
-    p.append(icon(n[0] === 'gut' ? 'check' : n[0] === 'weg' ? 'warn' : 'nochmal'), m);
+    p.append(icon(craftNewsSign(n[0])), m);
     out.push(p);
   }
   const head = el('div', 'crtop'), name = el('div'), count = el('div', 'crcount');
@@ -73,23 +74,29 @@ function craftCard(c, old) {
 
   if (c.done) out.push(big('check', t('craft.done'), c.spent > 0 ? t('craft.done_spent', { cost: craftMoney(c.spent, c.div, lang) }) : t('craft.done_text'), 'gut'));
   else if (c.err === 'goals') out.push(big('amboss', t('craft.no_goals'), t('craft.no_goals_text', { key }), 'wahl'));
-  else if (c.err) out.push(big('warn', t('craft.e_' + c.err), t('craft.e_' + c.err + '_text')));
+  else if (c.err) {
+    const miss = c.err === 'hidden' ? goals.filter((g) => g.have === undefined).map((g) => craftText(g.text)).join(', ') : ''; // chosen for good there
+    out.push(big('warn', t('craft.e_' + c.err), t('craft.e_' + c.err + '_text') + (miss ? ' ' + t('craft.e_hidden_take', { names: miss }) : '')));
+  }
   else if (!ready) out.push(c.wait ? el('p', 'crwait', t('craft.wait')) : big('warn', t('craft.e_noway'), t('craft.e_noway_text')));
   else {
-    const cost = craftColumn(w.mean[1], x.div, lang), s = w.next, first = w.path && w.path[0], other = !old && craftOther(c, w), box = el('div', 'crnext' + (old ? ' crbusy' : other ? ' anders' : ''));
+    const cost = craftColumn(w.mean[1], x.div, lang), s = w.next, first = w.path && w.path[0], other = !old && craftOther(c, w), box = el('div', 'crnext' + (old ? ' crbusy' : other ? ' anders' + (CC.flash ? ' neu' : '') : ''));
     const main = el('div', 'crwhat');
     main.append(el('b', '', craftStepName(s)), el('b', '', craftMoney(s.price, x.div, lang)));
     box.append(el('div', 'crlab', t(old ? 'craft.wait' : other ? 'craft.k_other' : 'craft.now')), main);
     if (s.do !== 'new' && s.names.length > 1) box.append(el('p', '', t('craft.omens', { names: s.names.slice(1).join(t('craft.and')) })));
-    if (s.do === 'new') box.append(el('p', '', craftNewNote(w)));
-    else if (first) {
-      const fork = (sign, title, odds, text, cls) => { const r = el('div', cls || ''), m = el('span'); m.append(el('b', '', title), text); r.append(icon(sign), m, el('strong', '', odds)); return r; };
+    if (s.do === 'new') box.append(el('p', '', t('craft.k_white', { n: it.level }) + ' ' + craftNewNote(w)));
+    else if (s.do === 'bone') box.append(el('p', '', t('craft.k_well')));
+    if (s.do !== 'new' && first) {
+      const fork = (sign, title, odds, text) => { const r = el('div'), m = el('span'); m.append(el('b', '', title), text); r.append(icon(sign), m, el('strong', '', odds)); return r; };
       const gets = (first.gets || []).map((g) => craftLeast(x.goals[g].text)), forks = el('div', 'crgabel');
-      forks.append(fork('check', craftSure(first) ? t('craft.b_sure') : t('craft.k_ok'), craftSure(first) ? '' : craftOdds(first.hit), gets.length > 1 ? t('craft.k_one', { n: gets.length }) : gets[0] || t('craft.k_step'), 'ok'));
-      if (!craftSure(first)) forks.append(fork('nochmal', t('craft.k_no'), craftOdds(1 - first.hit), first.again ? t('craft.k_again') : first.else ? craftStepName(first.else) : t('craft.k_stop')));
+      if (craftTry(w.path, 0)) forks.append(fork('pfeil', t('craft.try_first'), '', t('craft.try_odds', { odds: craftOdds(w.hit[1]) })));
+      else if (!gets.length) forks.append(fork('pfeil', t('craft.prepares'), '', craftSure(first) ? '' : t('craft.k_prep_on', { odds: craftOdds(first.hit) }) + ' ' + t('craft.prep_else', { name: first.again ? t('craft.k_again') : first.else ? craftStepName(first.else) : t('craft.k_stop') })));
+      else forks.append(fork('stern', craftSure(first) ? t('craft.b_sure') : t('craft.k_ok'), craftSure(first) ? '' : craftOdds(first.hit), gets.length > 1 ? t('craft.k_one', { n: gets.length }) : gets[0]));
+      if (gets.length && !craftSure(first)) forks.append(fork('nochmal', t('craft.k_no'), craftOdds(1 - first.hit), first.again ? t('craft.k_again') : first.else ? craftStepName(first.else) : t('craft.k_stop')));
       box.append(forks);
     }
-    if (w.lose >= 0.005) { const p = el('p', 'warnt'); p.append(icon('warn'), t('craft.risk', { odds: craftOdds(w.lose) })); box.append(p); }
+    if (s.do !== 'new' && w.lose >= 0.005) { const p = el('p', 'warnt'); p.append(icon('warn'), t('craft.risk', { odds: craftOdds(w.lose) })); box.append(p); }
     out.push(box);
   }
 
@@ -123,7 +130,7 @@ function craftCard(c, old) {
     if (c.err !== 'goals') cap('↓', t('craft.g_plan'));
     if (ready && x.ways.length > 1) cap('← →', t('craft.g_way'));
     cap('Esc', t('craft.g_close'));
-  } else cap(key, t(c.err === 'goals' ? 'craft.key_open' : 'craft.key_close'));
+  } else cap(key, t(c.err === 'goals' ? 'craft.key_open' : 'craft.key_back'));
   out.push(foot);
   return out;
 }

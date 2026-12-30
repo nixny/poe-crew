@@ -27,12 +27,9 @@ const craftText = (s) => s.replace(/\((-?[\d.]+)-(-?[\d.]+)\)/g, '$1–$2');
 const craftLeast = (s) => s.replace(/\((-?[\d.]+)-(-?[\d.]+)\)/g, '$1').replace(/[+-]?\d/, (n) => t('craft.least') + n);
 // craftTier: "tier 3 or better: 26–30", its values without the words around them.
 const craftTier = (n, s) => { const r = [...s.matchAll(/\((-?[\d.]+)-(-?[\d.]+)\)/g)].map((m) => m[1] + '–' + m[2]).join(' / ') || (/[\d.]+%?/.exec(s) || [''])[0]; return t(n > 1 ? 'craft.tier_or' : 'craft.tier_best', { n }) + (r ? ': ' + r : ''); };
-// A click that only prepares: hardly ever a hit by itself, and yet the way is short.
-const craftPrepares = (w) => w.hit[1] < 0.2 && w.steps * w.hit[1] < 0.5 && w.works > 0.5;
 const craftStepName = (s) => (s.do === 'new' ? t('craft.new', { name: s.names[0] }) : (s.count ? s.count + ' × ' : '') + s.names[0]);
 // The fast way starts anew to save clicks, even where that costs more.
 const craftNewNote = (w) => t(w.kind === 'fast' ? 'craft.new_fast' : 'craft.new_text');
-const craftStepNote = (w) => (w.next.do === 'new' ? craftNewNote(w) : (craftPrepares(w) ? t('craft.prep') + ' ' : '') + (w.lose >= 0.005 ? t('craft.lose', { odds: craftOdds(w.lose) }) : t('craft.safe')));
 // craftHands is what the hands do for one step of the way, one after the other: [what, how]. now: it is the next click, so
 // the lines of the item itself can be named.
 function craftHands(c, x, now) {
@@ -48,6 +45,12 @@ function craftHands(c, x, now) {
 }
 const craftTimes = (x) => (x.times < 0.5 ? t('craft.times_few') : x.times < 1.5 ? t('craft.times_one') : t(x.do === 'new' ? 'craft.times_new' : 'craft.times', { n: craftCount(x.times, S.lang) }));
 const craftSure = (x) => x.hit >= 0.995;
+// craftTry: a cheap click on the old item just before the way starts anew.
+const craftTry = (path, i) => path[i].do !== 'new' && !(path[i].gets || []).length && !!path[i + 1] && path[i + 1].do === 'new';
+// craftBrings: what the step is there for. One without a goal of its own only prepares: its chance is that of getting on,
+// even where a goal goes with it, so it is never called a hit.
+const craftBrings = (d, path, i) => { const x = path[i]; const n = (x.gets || []).length; return x.do === 'new' ? craftDoes(x) : !n ? t(craftTry(path, i) ? 'craft.try_first' : 'craft.prepares') : x.wins > 1 ? t('craft.brings_more', { n: x.wins }) : n > 1 ? t('craft.brings_any', { n }) : t('craft.brings', { name: craftLeast(d.goals[x.gets[0]].text) }); };
+const craftTitle = (x) => (x.do === 'new' || x.names.length < 2 ? craftStepName(x) : t(x.names.length > 2 ? 'craft.with_omens' : 'craft.with_omen', { name: craftStepName(x), n: x.names.length - 1 }));
 // craftDoes says what the step does to the item.
 const craftDoes = (x) => t('craft.do_' + x.do + (x.do === 'exalt' && (x.omens || []).includes('two') ? '2' : ''));
 // craftWay is the way the player follows: the chosen one, else the recommended one.
@@ -59,8 +62,12 @@ function craftNews(c) {
   if (n.same) return ['', t('craft.news_same'), t('craft.news_same_text')];
   const came = (n.gained || []).map((i) => c.item.lines[i]).filter(Boolean), lost = n.lost || [];
   const list = (l) => l.map((x) => x.text).join(', ');
-  if (came.some((l) => l.hidden)) return ['', t('craft.news_well'), ''];
   const hit = came.filter((l) => l.goal), gone = lost.filter((l) => l.goal), rest = came.filter((l) => !l.goal), off = lost.filter((l) => !l.goal), fixed = (n.fixed || []).map((i) => c.item.lines[i]).filter(Boolean);
+  // Hidden: a goal may have gone for it all the same.
+  if (came.some((l) => l.hidden)) return gone.length ? ['weg', t('craft.news_lost'), list(gone) + '. ' + t('craft.news_well')] : ['vor', t('craft.news_well'), off.length ? t('craft.news_gone') + ' ' + list(off) : ''];
+  if (!came.length && !gone.length && fixed.length) return [fixed.some((l) => l.goal) ? 'gut' : '', t('craft.news_fixed'), list(fixed)];
+  if (!came.length && !gone.length && off.length) return ['vor', t('craft.news_gone'), list(off)];
   const say = [gone.length && (hit.length ? t('craft.news_lost') + ' ' : '') + list(gone), hit.length && gone.length && t('craft.news_new') + ' ' + list(hit), hit.length && !gone.length && list(hit), rest.length && t('craft.news_new') + ' ' + list(rest), off.length && t('craft.news_gone') + ' ' + list(off), fixed.length && t('craft.news_fixed') + ' ' + list(fixed)].filter(Boolean);
-  return [gone.length ? 'weg' : hit.length ? 'gut' : '', t(gone.length ? 'craft.news_lost' : hit.length ? 'craft.news_hit' : 'craft.news_miss'), say.join(' · ')];
+  return [gone.length ? 'weg' : hit.length ? 'gut' : n.prep ? 'vor' : '', t(gone.length ? 'craft.news_lost' : hit.length ? 'craft.news_hit' : n.prep ? 'craft.news_prep' : 'craft.news_miss'), say.join(' · ')];
 }
+const craftNewsSign = (kind) => ({ gut: 'check', weg: 'warn', vor: 'pfeil' })[kind] || 'nochmal';

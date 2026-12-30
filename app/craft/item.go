@@ -87,6 +87,10 @@ func Read(text string) (*Found, error) {
 			names = append(names, l)
 		}
 	}
+	// "You cannot use this item. Its stats will be ignored" stands before the name, which then has a part of its own.
+	if len(parts) > 1 && (len(names) > 0 && strings.HasSuffix(names[0], ".") || len(names) == 1 && strings.Contains(names[0], ". ")) {
+		names = parts[1]
+	}
 	if rarity == "" || len(names) == 0 {
 		return nil, ErrNoItem
 	}
