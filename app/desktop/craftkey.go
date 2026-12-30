@@ -1,9 +1,9 @@
 package main
 
 // The crafting key. The player copies the item in the game (Ctrl+C over it, the game's own function) and presses this
-// key; Crew reads the clipboard once for that press and presses nothing in the game (nixny, 30.12.: two steps, "aber dann
-// muss es ein wirklich einfacher keybind sein"). So it is a single key by default, F3, on a Mac ⌥C. A key that simple
-// belongs to other programs too: Crew takes it from the system only while the game is in front.
+// key; Crew presses nothing in the game (nixny, 30.12.: two steps, "aber dann muss es ein wirklich einfacher keybind
+// sein"). So it is a single key by default, F3, on a Mac ⌥C. A key that simple belongs to other programs too: Crew takes it
+// from the system only while the game is in front. Once the item is on the card, copying it again is enough (itemcopy.go).
 
 import (
 	"os"
@@ -15,20 +15,33 @@ import (
 const (
 	craftLook  = 400 * time.Millisecond // how often it is asked whether the game is in front, while it runs
 	craftSleep = 3 * time.Second        // and whether it runs
+	craftEcho  = 3 * time.Second        // a press right after a copy that the card has already answered does nothing
 )
 
 // craftFront keeps the crafting key only while the game is in front.
 func (a *app) craftFront() {
+	w := copyWatch{at: copyCount()}
 	for {
-		if running, known := a.gameNow(); running || !known {
+		running, known := a.gameNow()
+		running = running || !known
+		if running {
 			a.craftFrontNow(core.GameFocused())
-			a.craftKeys(time.Now())
-			time.Sleep(craftLook)
+		} else {
+			a.craftFrontNow(false, true)
+		}
+		a.craftKeys(time.Now())
+		a.itemKeys(time.Now())
+		if !running {
+			time.Sleep(craftSleep)
+			w = copyWatch{at: copyCount()}
 			continue
 		}
-		a.craftFrontNow(false, true)
-		a.craftKeys(time.Now())
-		time.Sleep(craftSleep)
+		for range craftLook / copyLook { // what is copied is looked at more often: its card should be there at once
+			time.Sleep(copyLook)
+			if w.look(copyCount(), a.tools.craft.front.Load()) {
+				a.copied(&w, time.Now())
+			}
+		}
 	}
 }
 
@@ -64,8 +77,13 @@ func (a *app) craftKey() {
 	}
 	defer a.tools.craft.busy.Store(false)
 	a.menuOver() // only one of the three cards is open
+	a.itemDone() // and the value's card has led here
 	n := copyCount()
-	a.craftPressed(clipboard(), a.tools.craft.copied.Swap(n) != n)
+	fresh := a.tools.craft.copied.Swap(n) != n
+	if !fresh && time.Since(time.UnixMilli(a.tools.craft.auto.Load())) < craftEcho {
+		return // pressed out of habit after copying: the card is there already
+	}
+	a.craftPressed(clipboard(), fresh)
 	a.craftKeys(time.Now())
 	a.awaitOverlay()
 }

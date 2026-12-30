@@ -22,9 +22,10 @@ deaths, areas, maps, play time and crashes.
 Character names of people you play with can be among them. The app does not evaluate chat and does not send it to the
 crew.
 
-The app reads the clipboard only when you press the key for the copied item or for the crafting helper, or click
-“Paste”. The item's text stays on your computer. If you switch on the status in Discord, everyone who can see your
-Discord profile sees class, level, area and how long you have been playing while the game runs.
+The app reads the clipboard only when you copy something in the game, press the key for the copied item or for the
+crafting helper, or click “Paste”. If it is no item, it is forgotten at once. You can switch the card for copying off.
+The item's text stays on your computer. If you switch on the status in Discord, everyone who can see your Discord
+profile sees class, level, area and how long you have been playing while the game runs.
 
 ## Crew with a server
 

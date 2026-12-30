@@ -98,8 +98,8 @@ danach kommt: [`docs/de`](docs/de/README.md).
 Crew liest die Log-Datei des Spiels (`Client.txt`). Die App liest nicht den Speicher des Spiels, verändert das Spiel
 nicht und schickt deine Spieldaten nur an deine Crew.
 
-Die Werkzeuge tun etwas mehr, und nur, wenn du sie benutzt: Sie lesen einen kopierten Gegenstand aus der
-Zwischenablage, wenn du die Taste drückst, und deine Build-Dateien. Preise kommen von Grinding Gear Games und
+Die Werkzeuge tun etwas mehr, und nur, wenn du sie benutzt: Sie lesen einen Gegenstand aus der Zwischenablage,
+wenn du im Spiel einen kopierst oder die Taste drückst, und deine Build-Dateien. Preise kommen von Grinding Gear Games und
 poe2scout.com, Bilder von GitHub. Der Discord-Status ist aus, bis du ihn einschaltest; dann zeigt er Klasse, Level,
 Gebiet und Spielzeit.
 

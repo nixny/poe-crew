@@ -421,6 +421,10 @@ func (a *app) menuKey(key string) bool {
 	if !menu && a.tools.craft.held.Load() {
 		return a.craftMenuKey(key)
 	}
+	if !menu && a.tools.item.held.Load() {
+		a.itemEnter()
+		return false
+	}
 	a.mu.Lock()
 	a.menuPress++
 	m, set := &a.menu, a.set
@@ -607,6 +611,8 @@ type overlayEvent struct {
 	Silent    bool           `json:"silent,omitempty"`     // the card without sound (soundPrefs)
 	NoSay     bool           `json:"no_say,omitempty"`     // the player switched the lines read aloud off: the line shows, unread
 	NoStd     bool           `json:"no_std,omitempty"`     // the crew switched the app's sounds off (its setting): no sound or song of the app's
+	Enter     bool           `json:"enter,omitempty"`      // an item's card: Enter opens the trade site now
+	CraftKey  string         `json:"craft_key,omitempty"`  // and this key the crafting helper
 	NoStdGif  bool           `json:"no_std_gif,omitempty"` // and its GIFs: no picture of the app's, nor its animation
 	GifAlt    string         `json:"gif_alt,omitempty"`    // with a GIF from Giphy: the standard GIF shown if that one does not come
 	Solo      bool           `json:"solo,omitempty"`       // solo mode: the card's words do not speak of a crew (overlay.js)

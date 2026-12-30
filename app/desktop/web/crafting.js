@@ -116,8 +116,8 @@ function craftItemPage(d) {
     it ? card('amboss', t('craft.item'), h('div', { class: 'critem' }, h('div', {}, h('b', {}, it.name || it.kind), h('small', {}, [it.name && it.kind, craftClass(it.class), t('craft.rarity' + it.rarity)].filter(Boolean).join(' · '))),
       h('label', {}, h('small', {}, t('craft.level_label')), h('input', { id: 'crlevel', class: 'inp', type: 'number', min: 1, max: 100, value: K.level ?? it.level, disabled: it.lines.length > 0, oninput: (e) => { K.level = e.target.value; }, onchange: (e) => { K.level = null; setCraft({ base: it.base, level: Math.max(1, Math.min(100, Math.round(+e.target.value) || 82)) }); } }))),
       h('p', { class: 'hlp' }, t(it.lines.length ? 'craft.level_what' : 'craft.level_ask')))
-      : h('section', { class: 'card buehne' }, h('ol', { class: 'wege' }, step(ic('suche'), 'craft.way1', 'craft.way1_text'), step(h('kbd', {}, key || t('craft.no_key')), 'craft.way2', key ? 'craft.way2_text' : 'craft.no_key_text'), step(ic('plan'), 'craft.way3', d.overlay ? 'craft.way3_text' : 'craft.way3_off')),
-        h('p', { class: 'hlp' }, t('item.once') + (S.mac ? ' ' + t('craft.mac') : ''))),
+      : h('section', { class: 'card buehne' }, h('ol', { class: 'wege' }, step(ic('suche'), 'craft.way1', 'craft.way1_text'), step(h('kbd', {}, key || t('craft.no_key')), 'craft.way2', key ? (d.auto ? 'craft.way2_auto' : 'craft.way2_text') : 'craft.no_key_text'), step(ic('plan'), 'craft.way3', d.overlay ? 'craft.way3_text' : 'craft.way3_off')),
+        h('p', { class: 'hlp' }, t(d.auto ? 'item.once_auto' : 'item.once') + (S.mac ? ' ' + t('craft.mac') : ''))),
     card('suche', t(it ? 'craft.other' : 'craft.or_find'), h('div', { class: 'tbar' }, field), found, h('p', { class: 'hlp' }, t('craft.paste'))),
     lately.length ? card('zeit', t('craft.lately'), h('div', { class: 'crlist' }, lately.map((x) => row(x, t('craft.n_goals', { n: x.goals }), () => takeBase(x.base)))), h('p', { class: 'hlp' }, t('craft.lately_text'))) : ''];
 }
@@ -278,7 +278,7 @@ function craftTrack(d, w) {
   const x = w.path[0];
   const now = h('li', { class: 'jetzt' }, h('i', { class: 'crnr' }, '1'), h('section', { class: 'card' }, h('p', { class: 'crjetzt' }, t('craft.now')),
     h('div', { class: 'crkopf' }, x.pic ? itemPic(x.pic, 'big') : '', h('div', {}, h('h3', {}, craftStepName(x)), h('p', {}, craftDoes(x))), h('div', { class: 'crpreis' }, h('b', {}, money(x.price)), x.do === 'new' ? '' : h('small', {}, each(x)), h('small', {}, craftTimes(x)))),
-    h('div', { class: 'crzwei' }, h('ol', { class: 'crhand' }, craftHands(d, x, true).map(hand), key ? h('li', {}, h('div', {}, h('b', {}, h('kbd', {}, t('item.copy_key')), h('kbd', {}, key)), h('small', {}, t('craft.h_again_text')))) : ''), craftForks(d, w, w.path, 0, 2)), x.do === 'new' ? '' : why(w.path, 0, 'why')));
+    h('div', { class: 'crzwei' }, h('ol', { class: 'crhand' }, craftHands(d, x, true).map(hand), key || d.auto ? h('li', {}, h('div', {}, h('b', {}, h('kbd', {}, t('item.copy_key')), d.auto ? '' : h('kbd', {}, key)), h('small', {}, t(d.auto ? 'craft.h_again_auto' : 'craft.h_again_text')))) : ''), craftForks(d, w, w.path, 0, 2)), x.do === 'new' ? '' : why(w.path, 0, 'why')));
   const end = () => h('li', { class: 'ziel' }, h('i', { class: 'crnr' }, ic('pokal')), h('div', { class: 'crschon' }, h('span', { class: 'crwas' }, h('b', {}, t('craft.end'))), dots(all)));
   const anew = x.do === 'new'; // what the item has counts for nothing on this way
   const track = h('ol', { class: 'crweg' }, there.length && !anew ? h('li', { class: 'fertig' }, h('i', { class: 'crnr' }, ic('check')), h('div', { class: 'crschon' }, h('span', { class: 'crwas' }, h('b', {}, t('craft.on_it')), h('small', {}, there.map((g) => d.item.lines[g.have].text).join(' · '))), dots(there.length))) : '',
@@ -376,7 +376,7 @@ function drawCrafting() {
   const sample = h('button', { class: 'btn ter', onclick: () => { K.step = 3; setCraft({ demo: true }); } }, t('item.try'));
   const page = K.step === 1 || !d.item ? craftItemPage(d) : K.step === 2 ? craftGoalPage(d) : [h('div', { class: 'crplan' + (d.wait ? ' crbusy' : ''), 'aria-busy': d.wait ? 'true' : null }, craftPlanPage(d))];
   draw(head(d.demo ? t('craft.demo') : t('craft.lead'), false, key && d.item && K.step < 3 ? h('div', { class: 'tasten' }, h('kbd', {}, key), t('craft.key_over')) : '', d.demo ? '' : sample), craftSteps(d), ...page,
-    d.item ? h('p', { class: 'fuss' }, t('item.once') + ' ' + t('tools.ggg')) : foot());
+    d.item ? h('p', { class: 'fuss' }, t(d.auto ? 'item.once_auto' : 'item.once') + ' ' + t('tools.ggg')) : foot());
   const now = document.getElementById('crmods');
   if (now) now.scrollTop = top;
 }

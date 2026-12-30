@@ -564,6 +564,11 @@ function priceCard(e, card) {
     way.append(trendLine(tr, 96, 28), el('b', '', t(tr.in === 'ex' ? 'trend.in_ex' : 'trend.days', { change: signedPct(tr.change, langNow, true), n: tr.points.length })));
     card.append(way);
   }
+  // What goes on from here, only while the app has the key: Enter to the trade site, the crafting key to the helper.
+  const foot = el('div', 'pk'), cap = (k, text) => { const s = el('span'); s.append(el('kbd', '', k), text); foot.append(s); };
+  if (e.enter) cap('Enter', t(x.offers ? 'overlay.price.offers' : 'overlay.price.trade'));
+  if (e.craft_key) cap(keyText(e.craft_key), t('overlay.price.craft'));
+  if (foot.firstChild) card.append(foot);
   return card;
 }
 
@@ -632,6 +637,8 @@ function setCorner(c) {
   corner = c;
   stack().className = 'ovl ' + c;
 }
+
+const dropPrice = () => document.querySelectorAll('.oc2.price').forEach(drop);
 
 function drop(card) {
   if (!card || card.classList.contains('out')) return;
@@ -1002,7 +1009,10 @@ async function poll() {
     for (const e of order(d.events || [])) {
       lastID = Math.max(lastID, e.id);
       if (e.kind === 'example') showExample(e.example);
-      else if (e.kind === 'info' || e.kind === 'error' || e.kind === 'price') ovShow(e); // the app's notices and what a key asked for do not wait
+      else if (e.kind === 'info' || e.kind === 'error' || e.kind === 'price') { // the app's notices and what a key asked for do not wait
+        if (e.kind === 'price') dropPrice(); // the next item takes the place of the one before
+        ovShow(e);
+      }
       else enqueue(e);
     }
   } catch (e) { /* the app is restarting: try again */ } finally { poll.busy = false; }

@@ -1,8 +1,8 @@
 package main
 
-// What is the copied item worth? The player copies an item in the game (Ctrl+C over it, the game's own function) and
-// presses Crew's key; the app reads the clipboard once for that press and answers with a card in the overlay and in
-// the window "Check an item". Nothing watches the clipboard, and the app never presses a key in the game.
+// What is the copied item worth? The player copies an item in the game (Ctrl+C over it, the game's own function), and the
+// app answers with a card in the overlay and in the window "Check an item": by itself (itemcopy.go), or for its key. It
+// reads the clipboard once for each, and it never presses a key in the game.
 //
 //   - What the currency exchange trades is priced from there (prices.go).
 //   - Unique items: the average poe2scout.com works out from the offers on the trade site. The app fetches its whole
@@ -144,7 +144,7 @@ type itemAnswer struct {
 	Trend  *priceTrend `json:"trend,omitempty"`  // the last days (trend.go)
 	Offers bool        `json:"offers,omitempty"` // the trade site can be opened with the search for it
 	sold   [2]string   // that search: its English name and base type
-	Craft  bool        `json:"craft,omitempty"`  // the crafting helper can take it on
+	Craft  bool        `json:"craft,omitempty"` // the crafting helper can take it on
 	text   string      // as it was copied, for that
 	of     trendOf
 	n      *gameName // which one it is, if that is certain
@@ -163,6 +163,9 @@ func (x *itemAnswer) in(lang string) *itemAnswer {
 
 type itemState struct {
 	busy atomic.Bool
+	held atomic.Bool  // the card has Enter (itemcopy.go)
+	seq  atomic.Int64 // goes up with every item a card was asked for
+	card itemCard
 	mu   sync.Mutex
 	last *itemAnswer
 	n    int // checks begun
@@ -428,11 +431,10 @@ func (a *app) itemKey() {
 		return
 	}
 	text := clipboard() // right now: a moment later something else may have been copied
+	a.tools.item.seq.Add(1)
 	go func() {
 		defer a.tools.item.busy.Store(false)
-		out := a.checkText(text)
-		a.awaitOverlay()
-		a.cards.push(overlayEvent{Kind: "price", Price: out.in(a.itemLang())})
+		a.itemShow(a.checkText(text))
 	}()
 }
 
@@ -440,11 +442,12 @@ func (a *app) itemKey() {
 func (a *app) handleItem(w http.ResponseWriter, r *http.Request) any {
 	lang := a.itemLang()
 	a.mu.Lock()
-	key, overlay := a.hotkeysNow()["item"], a.set.Overlay && !a.set.OverlayHidden
+	keys, overlay := a.hotkeysNow(), a.set.Overlay && !a.set.OverlayHidden
 	a.mu.Unlock()
+	auto := a.copyCards()
 	a.tools.item.mu.Lock()
 	defer a.tools.item.mu.Unlock()
-	return map[string]any{"last": a.tools.item.last.in(lang), "key": key, "overlay": overlay}
+	return map[string]any{"last": a.tools.item.last.in(lang), "key": keys["item"], "craft_key": keys["craft"], "overlay": overlay, "auto": auto}
 }
 
 // handleItemCheck checks what the player pasted or typed into the window: a copied item's text, or just a name
@@ -468,13 +471,10 @@ func (a *app) handleItemCheck(w http.ResponseWriter, r *http.Request) any {
 // handleItemTrade opens the official trade site, for the league of the answer on the page and with the search for its
 // offers. It fetches nothing for that.
 func (a *app) handleItemTrade(w http.ResponseWriter, r *http.Request) any {
-	league, sold := "", [2]string{}
 	a.tools.item.mu.Lock()
-	if x := a.tools.item.last; x != nil {
-		league, sold = x.League, x.sold
-	}
+	x := a.tools.item.last
 	a.tools.item.mu.Unlock()
-	openBrowser(tradeURL(league, sold))
+	openBrowser(x.trade())
 	return map[string]bool{"ok": true}
 }
 

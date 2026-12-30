@@ -57,8 +57,21 @@ func (st *craftState) shown(now time.Time) bool {
 	return st.open && (st.plan || now.Sub(st.at) < craftShown)
 }
 
-// keysHeld tells whether the app holds the menu keys: one of the two menus is open, or the crafting card has them. a.mu is held.
-func (a *app) keysHeld() bool { return a.menu.Open || a.tools.craft.held.Load() }
+var menuKeyNames = []string{"up", "down", "left", "right", "enter", "esc"}
+
+// heldKeys are the menu keys the app holds now: all of them while one of the two menus is open or the crafting card has
+// them, Enter alone for the card with an item's value (itemcopy.go). a.mu is held.
+func (a *app) heldKeys() []string {
+	if a.menu.Open || a.tools.craft.held.Load() {
+		return menuKeyNames
+	}
+	if a.tools.item.held.Load() {
+		return []string{"enter"}
+	}
+	return nil
+}
+
+func (a *app) keysHeld() bool { return len(a.heldKeys()) > 0 }
 
 // craftClose takes card and plan away, for one of the two menus: only one of the three is open.
 func (a *app) craftClose() {

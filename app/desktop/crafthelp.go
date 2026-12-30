@@ -39,6 +39,7 @@ type craftState struct {
 	calc   sync.Mutex   // one working out at a time
 	copied atomic.Int64 // the clipboard's count at the last press (copyCount)
 	held   atomic.Bool  // the card has the menu keys (craftmenu.go)
+	auto   atomic.Int64 // when copying alone brought the card up to date (itemcopy.go), UnixMilli
 
 	mu     sync.Mutex
 	n      int64 // goes up with every question: the answer to an older one is dropped
@@ -791,11 +792,12 @@ func (a *app) craftCard(now time.Time) map[string]any {
 	if note != "" {
 		return map[string]any{"note": note}
 	}
-	if !open {
+	if !open || !plan && a.itemShown(now) {
 		return nil
 	}
 	out := a.craftView(false)
 	out["keys"], out["plan"], out["row"] = st.held.Load(), plan, row
+	out["auto"] = a.copyCards()
 	return out
 }
 
@@ -815,6 +817,7 @@ func (a *app) handleCraft(w http.ResponseWriter, r *http.Request) any {
 	out["key"], out["overlay"] = a.hotkeysNow()["craft"], a.set.Overlay
 	plans := slices.Clone(a.set.Craft)
 	a.mu.Unlock()
+	out["auto"] = a.copyCards()
 	recent := []craftRecent{}
 	for _, p := range plans {
 		if b := craft.FindBase(p.Base); b != nil && len(p.Goals) > 0 && len(recent) < craftLately {

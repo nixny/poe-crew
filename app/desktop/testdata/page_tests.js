@@ -910,6 +910,10 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       for (const k of ['prices', 'item', 'craft']) [...doc.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === T('tools.open') + ': ' + T('tools.' + k)).click();
       await until(() => opened.length === 3, 'three windows');
       eq(opened, ['prices', 'item', 'craft'], 'which');
+      app.state = { ...app.state, overlay: true, copy_card: true };
+      await run('refresh()');
+      ok(look().includes(T('tools.item_auto')) && look().includes(T('tools.copy_hint')), 'copying alone shows the card, and that can be switched off');
+      app.state = { ...app.state, overlay: false };
       ok(!look().includes(T('tools.status_shown')), 'switched off it says nothing');
       app.state = { ...app.state, discord_status: true };
       await run('refresh()');
@@ -1075,6 +1079,18 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       await until(() => +doc.documentElement.style['--z'] === 0.85, 'small cards do not make the plan too small to read: ' + doc.documentElement.style['--z']);
       eq(doc.body.querySelectorAll('details').filter((x) => x.getAttribute('data-row') === 'sect' && x.open).length, 1, 'one at a time');
     },
+    'item card: the keys that lead on from it are on it, as long as the app has them': () => {
+      const src = file('overlay.js'), fn = (name) => new RegExp('function ' + name + '\\([\\s\\S]*?\\n}\\n').exec(src)[0];
+      const box = vm.createContext({ t: (k, v) => T(k, v), document: doc, langNow: 'en', keyText: (k) => k, KINDS: { price: { icon: 'x' } } });
+      vm.runInContext(fn('el') + fn('icon') + file('worth.js') + fn('priceCard') + ';this.card = priceCard', box);
+      const text = (e) => { const c = doc.createElement('div'); box.card({ price: { how: 'rare', name: 'Sol Trail' }, ...e }, c); return c.textContent; };
+      let s = text({ enter: true, craft_key: 'F3' });
+      for (const k of ['Sol Trail', 'Enter' + T('overlay.price.trade'), 'F3' + T('overlay.price.craft')]) ok(s.includes(k), k + ' in ' + s);
+      s = text({ enter: true, price: { how: 'unique', name: 'Belt', ex: 5, offers: true } });
+      ok(s.includes('Enter' + T('overlay.price.offers')) && !s.includes(T('overlay.price.craft')), 'a unique item: its offers, no crafting: ' + s);
+      s = text({});
+      ok(!s.includes('Enter'), 'no key named that the app does not have: ' + s);
+    },
     'crafting: the small card over the game says the next click, both ends of it and the keys': () => {
       const heard = [], src = file('overlay.js'), fn = (name) => new RegExp('function ' + name + '\\([\\s\\S]*?\\n}\\n').exec(src)[0];
       const box = vm.createContext({ t: (k, v) => T(k, v), document: doc, langNow: 'en', S: { lang: 'en' }, look: { corner: 'tr' }, ovKey: () => 'F3', window: { crewKlick: 1 }, crewKlick: { play: (k) => heard.push(k) }, setTimeout: () => 1, stack: () => doc.body });
@@ -1084,6 +1100,8 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       const c = { item: { base: 'Boots', kind: 'Boots', name: 'Sol Trail', level: 82, rarity: 2, lines: [{ text: '+25 to Life', goal: true }] }, goals: [{ text: '+(20-30) to Life', have: 0 }, { text: '+(20-30) to Fire' }], ways: [way('best'), way('cheap')], way: 'cheap', limit: 100, spent: 5, div: 300, keys: true };
       const text = (x) => box.card(x).map((n) => n.textContent).join(' ');
       let s = text(c);
+      const again = (auto) => text({ ...c, auto }).includes(T('item.copy_key') + (auto ? '' : 'F3') + T('craft.k_next'));
+      ok(again(true) && again(false), 'copying alone goes on, or the key after it');
       for (const k of ['Sol Trail', 'Orb', 'Omen A', T('craft.k_ok'), '25 of 100', '75 of 100', T('craft.k_again'), T('craft.k_missing'), T('craft.g_trade'), T('craft.g_plan'), T('craft.g_way'), T('craft.k_way', { n: 2, of: 2, name: T('craft.way_cheap') })]) ok(s.includes(k), k + ' in: ' + s);
       s = text({ ...c, keys: false });
       ok(!s.includes(T('craft.g_trade')) && s.includes(T('craft.key_back')), 'without the keys it says how they come back');

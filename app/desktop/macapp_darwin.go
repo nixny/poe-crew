@@ -292,7 +292,7 @@ const (
 	extraKeySlot                            = 20 // Shift+F8/F9/F10/F7/F6 and F3 next to the default keys (0–5 are hotkeyNames, 10–15 the menu's)
 )
 
-var macMenuKeyCodes = []int{0x7E, 0x7D, 0x7B, 0x7C, 0x24, 0x35} // in the order of menuKeyNames
+var macMenuKeyCodes = []int{0x7E, 0x7D, 0x7B, 0x7C, 0x24, 0x35} // in the order of menuKeyNames (craftmenu.go)
 
 // macKeyCodes are the Mac's key codes (kVK_…) for the keys the app knows. Letters and digits are places on the
 // keyboard, named as on a US keyboard, as the page records them (KeyboardEvent.code). A Mac has no F21–F24.
@@ -365,12 +365,10 @@ func registerMacKeys(a *app) {
 		}
 	}
 	a.mu.Lock()
-	open := a.keysHeld()
+	held := a.heldKeys()
 	a.mu.Unlock()
-	macMenuKeys(false) // the menu went with the overlay's window (menuOver): its keys go back too
-	if open {          // opened by a button of the app (handleOverlayTest)
-		macMenuKeys(true)
-	}
+	macMenuKeys(nil)  // the menu went with the overlay's window (menuOver): its keys go back too
+	macMenuKeys(held) // opened by a button of the app (handleOverlayTest), or a card has them
 }
 
 func init() {
@@ -420,10 +418,10 @@ func goMacOnMain() {
 	}
 }
 
-// macMenuKeys takes the menu keys while the overlay menu is open and gives them back when it closes.
-func macMenuKeys(on bool) {
+// macMenuKeys takes these of the menu keys (heldKeys) and gives the others back.
+func macMenuKeys(names []string) {
 	for i, code := range macMenuKeyCodes {
-		if on {
+		if slices.Contains(names, menuKeyNames[i]) {
 			macHotkey(menuKeySlot+i, menuKeyBase+i, code, 0)
 		} else {
 			macUnhotkey(menuKeySlot + i)
@@ -433,8 +431,6 @@ func macMenuKeys(on bool) {
 
 // The keys the open overlay menu holds, ids from menuKeyBase (as in tray_windows.go).
 const menuKeyBase = 10
-
-var menuKeyNames = []string{"up", "down", "left", "right", "enter", "esc"}
 
 // macKeyDown is the id of the menu key that is held now, 0 for none (menuKeyDown).
 var macKeyDown atomic.Int32
@@ -452,13 +448,13 @@ func goMacHotkey(id C.int) {
 	case n == hotkeyMenuID || n == hotkeyGlanceID:
 		a.hotkey(n)
 		a.mu.Lock()
-		open := a.keysHeld()
+		held := a.heldKeys()
 		a.mu.Unlock()
-		macMenuKeys(open)
+		macMenuKeys(held)
 	case n >= menuKeyBase && n < menuKeyBase+len(menuKeyNames):
 		macKeyDown.Store(int32(n))
 		if !a.menuKey(menuKeyNames[n-menuKeyBase]) {
-			macMenuKeys(false)
+			macMenuKeys(nil)
 		}
 	default:
 		go a.hotkey(n)

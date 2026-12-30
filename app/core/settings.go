@@ -87,6 +87,7 @@ type Settings struct {
 	CharIDs       map[string]string `json:"char_ids,omitempty"`   // id → name (lower case) of the profile's characters: a build follows a new name
 	MenuFold      string            `json:"menu_fold,omitempty"`  // the glance's row that was folded out last ("-": none)
 	DiscordStatus bool              `json:"discord_status,omitempty"`
+	CopyCardOff   bool              `json:"copy_card_off,omitempty"` // copying an item in the game does not show its card by itself (app/desktop/itemcopy.go)
 	Craft         []CraftPlan       `json:"craft,omitempty"` // what is wanted on which items, the one used last first (app/desktop/crafthelp.go)
 	// The overlay's settings and its overview were used once: until then each says large how its keys work.
 	MenuSeen   bool `json:"menu_seen,omitempty"`

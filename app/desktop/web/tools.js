@@ -306,20 +306,24 @@ function itemResult(x) {
 // The way to a price has one place: first how it goes, later the answer. So nothing jumps with the first one.
 function itemWay() {
   const step = (sign, name, text) => h('li', {}, h('span', { class: 'wt' }, sign), h('b', {}, name), h('small', {}, text));
+  const wrap = (k) => keyLabel(k).replace(/ /g, '\u00a0').replace(/\+/g, '+\u200b');
+  if (I.auto) return h('section', { class: 'card buehne' }, h('ol', { class: 'wege' },
+    step(h('kbd', {}, t('item.copy_key')), t('item.way1'), t('item.way1_text')), step(ic('muenzen'), t('item.auto2'), t('item.auto2_text')),
+    step(h('kbd', {}, 'Enter'), t('item.auto3'), t(I.craft_key ? 'item.auto3_text' : 'item.auto3_nocraft', { key: keyLabel(I.craft_key) }))), S.mac ? h('p', { class: 'hlp' }, t('craft.mac')) : '');
   return h('section', { class: 'card buehne' }, h('ol', { class: 'wege' },
-    step(h('kbd', {}, t('item.copy_key')), t('item.way1'), t('item.way1_text')), step(h('kbd', {}, keyLabel(I.key).replace(/ /g, '\u00a0').replace(/\+/g, '+\u200b') || '–'), t('item.way2'), t('item.way2_text')),
+    step(h('kbd', {}, t('item.copy_key')), t('item.way1'), t('item.way1_text')), step(h('kbd', {}, wrap(I.key) || '–'), t('item.way2'), t('item.way2_text')),
     step(ic('muenzen'), t('item.way3'), t(I.overlay ? 'item.step3' : 'item.step3_off'))), S.mac ? h('p', { class: 'hlp' }, t('item.mac')) : '');
 }
 
 function drawItem() {
-  draw(head(t('item.lead'), false, I.last ? h('div', { class: 'tasten' }, h('kbd', {}, t('item.copy_key')), ic('pfeil', 's'), h('kbd', {}, keyLabel(I.key) || '–')) : ''),
+  draw(head(t('item.lead'), false, I.last ? h('div', { class: 'tasten' }, h('kbd', {}, t('item.copy_key')), I.auto ? '' : [ic('pfeil', 's'), h('kbd', {}, keyLabel(I.key) || '–')]) : ''),
     I.slow ? h('section', { class: 'card buehne' }, h('p', { class: 'grund', role: 'status' }, t('prices.loading'))) : I.last ? itemResult(I.last) : itemWay(),
     h('section', { class: 'card einf' }, h('p', { class: 'ch' }, ic('kopie', 's'), t('item.paste'), h('button', { id: 'sample', type: 'button', class: 'lnk', onclick: sampleItem }, t('item.try'))), h('div', { class: 'tbar' },
       h('div', { class: 'feld' }, h('ul', { id: 'names', role: 'listbox', 'aria-label': t('item.names'), hidden: true }),
         h('textarea', { id: 'itemtext', class: 'inp', rows: 1, spellcheck: 'false', autocomplete: 'off', 'aria-autocomplete': 'list', 'aria-controls': 'names', 'aria-label': t('item.paste'), placeholder: t('item.paste_hint', { name: S.items === 'de' ? 'Göttliche' : 'Divine' }), value: I.text,
           onfocus: () => { if (!I.warm) { I.warm = true; api('GET', '/api/item/names?q='); } }, // the prices, for the first letter
           oninput: (e) => { I.text = e.target.value; askNames(); }, onkeydown: nameKeys, onblur: closeNames })))),
-    foot(t('item.once')));
+    foot(t(I.auto ? 'item.once_auto' : 'item.once')));
   fillNames();
 }
 
@@ -430,7 +434,7 @@ async function look() {
   else if (TOOL === 'builds') loadBuilds(); // given to somebody else, a level more, or another character asked for
   else if (TOOL === 'item' && !I.busy) {
     const d = await api('GET', '/api/item');
-    if (!d.error && JSON.stringify([d.last, d.key, d.overlay]) !== JSON.stringify([I.last, I.key, I.overlay])) { Object.assign(I, d); drawItem(); }
+    if (!d.error && JSON.stringify([d.last, d.key, d.craft_key, d.overlay, d.auto]) !== JSON.stringify([I.last, I.key, I.craft_key, I.overlay, I.auto])) { Object.assign(I, d); drawItem(); }
   }
 }
 

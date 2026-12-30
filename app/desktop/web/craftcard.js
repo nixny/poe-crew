@@ -29,7 +29,7 @@ function drawCraft(c) {
   const old = c.wait && CC.last && CC.last.item.base === c.item.base && CC.last;
   const now = JSON.stringify([c, look.corner, look.keys, langNow]);
   if (now === CC.was) return;
-  if (!box) { box = el('div'); box.id = 'ocraft'; document.body.appendChild(box); }
+  if (!box) { box = el('div'); box.id = 'ocraft'; document.body.appendChild(box); dropPrice(); } // the value's card has led here
   box.className = 'omenu addon crc ' + look.corner;
   box.lang = langNow;
   box.replaceChildren(...craftCard(c, old));
@@ -126,7 +126,7 @@ function craftCard(c, old) {
 
   // The keys as long as the card has them; after that only the one that brings them back.
   const foot = el('div', 'crfoot'), cap = (k, text, cls) => { const s = el('span', cls); s.append(el('kbd', '', k), text); foot.append(s); return s; };
-  if (!c.done && c.err !== 'goals') cap(t('item.copy_key'), '').append(el('kbd', '', key), t('craft.k_next'));
+  if (!c.done && c.err !== 'goals') cap(t('item.copy_key'), c.auto ? t('craft.k_next') : '').append(...(c.auto ? [] : [el('kbd', '', key), t('craft.k_next')]));
   if (c.keys) {
     cap('Enter', t(c.err === 'goals' ? 'craft.g_goal' : 'craft.g_trade'));
     if (c.err !== 'goals') cap('↓', t('craft.g_plan'));

@@ -3916,7 +3916,7 @@ function apTools(st) {
   const card = (icon, key, ...kids) => h('section', { class: 'card' }, h('p', { class: 'ch' }, ic(icon, 's'), t(key)), ...kids);
   loadBuilds();
   const has = !B.list || buildGood().length > 0; // not known yet: most have one, and the window can add one as well
-  const tool = (id, icon, vars) => h('section', { class: 'card einl' }, h('span', { class: 'mk' }, ic(icon)), h('div', {}, h('b', {}, t('tools.' + id)), h('span', {}, t('tools.' + id + (id === 'builds' && B.list && !has ? '_none' : vars && vars.key === '–' ? '_nokey' : '_text'), vars))),
+  const tool = (id, icon, vars) => h('section', { class: 'card einl' }, h('span', { class: 'mk' }, ic(icon)), h('div', {}, h('b', {}, t('tools.' + id)), h('span', {}, t('tools.' + id + (id === 'builds' && B.list && !has ? '_none' : vars && vars.auto ? '_auto' : vars && vars.key === '–' ? '_nokey' : '_text'), vars))),
     h('button', { class: 'btn ter', 'aria-label': t(id === 'builds' && !has ? 'builds.add' : 'tools.open') + ': ' + t('tools.' + id), onclick: () => (id === 'builds' ? (has ? openBuild('') : goBuilds()) : opened(api('POST', '/api/tools/open', { tool: id }))) }, t(id === 'builds' && !has ? 'builds.add' : 'tools.open')));
   // The language of the names from the game (itemlang.go): English, or German for who plays in it (nixny, 29.12.).
   const names = h('section', { class: 'card wide' }, h('div', { class: 'setrow' },
@@ -3924,7 +3924,7 @@ function apTools(st) {
     h('div', { class: 'seg', role: 'group', 'aria-label': t('tools.names') }, ...[['en', 'English'], ['de', 'Deutsch']].map(([v, txt]) =>
       h('button', { type: 'button', 'data-k': 'names ' + v, 'aria-pressed': String(st.items === v), onclick: () => setSetting({ item_lang: v }) }, ic('check', 's'), txt)))));
   return [h('h2', {}, t('ap.tools')), h('p', { class: 'lead' }, t('tools.lead')),
-    h('div', { class: 'cards2 addon' }, tool('prices', 'muenzen'), tool('item', 'suche', { key: keyName('item') }),
+    h('div', { class: 'cards2 addon' }, tool('prices', 'muenzen'), tool('item', 'suche', { key: keyName('item'), auto: st.copy_card && st.overlay }),
       // A build stands at its character in the profile. Who has none there (no crew, no character yet) has it here.
       buildAtChar(st) || !B.list ? tool('builds', 'plan') : h('section', { class: 'card wide' }, buildPart('')), tool('craft', 'amboss', { key: keyName('craft') }),
       h('section', { class: 'card' }, h('p', { class: 'ch' }, ic('chat', 's'), t('tools.status')),
@@ -3934,7 +3934,8 @@ function apTools(st) {
       names,
       // Their keys and what they show in the overlay stand here, not among the overlay's own (nixny, 29.12.).
       ...(st.overlay ? [
-        card('schluessel', 'ovt.g_keys', h('div', { class: 'keys addon' }, ...[['glance', 'ap.key_glance'], ['item', 'ap.key_item'], ['craft', 'ap.key_craft']].map(keyField)), h('p', { class: 'hlp' }, t('tools.keys_front') + ' ' + t('tools.keys_hint'))),
+        card('schluessel', 'ovt.g_keys', tgl([h('b', {}, t('tools.copy_on')), h('small', {}, t('tools.copy_hint'))], st.copy_card, (on) => setSetting({ copy_card: on })),
+          h('div', { class: 'keys addon' }, ...[['glance', 'ap.key_glance'], ['item', 'ap.key_item'], ['craft', 'ap.key_craft']].map(keyField)), h('p', { class: 'hlp' }, t('tools.keys_front') + ' ' + t('tools.keys_hint'))),
         card('play', 'ovt.g_try', h('div', { class: 'proben' }, ...[['glance', 'ovt.try_glance'], ['price', 'ovt.try_price'], ['craft', 'ovt.try_craft']].map(([k, label]) => h('div', { class: 'addon' }, tryBtn(k, t(label))))),
           h('p', { class: 'hlp' }, t((st.overlay_look || {}).hidden ? 'tools.try_hidden' : 'ovt.try_hint')))]
         : [card('schluessel', 'ovt.g_keys', h('p', { class: 'hlp' }, t('tools.over_off')))])),

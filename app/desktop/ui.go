@@ -546,6 +546,7 @@ func (a *app) handleState(w http.ResponseWriter, r *http.Request) any {
 		"overlay_look":    a.overlayLookView(),
 		"any_time":        a.set.OverlayAnyTime,
 		"discord_status":  a.set.DiscordStatus, // status.go
+		"copy_card":       !a.set.CopyCardOff,  // itemcopy.go
 		"welcome_seen":    a.set.WelcomeSeen,
 		"support":         supportURL != "", // the developer's Discord invitation (report.go)
 		"last_char":       a.set.LastChar,
@@ -843,6 +844,7 @@ func (a *app) handleSettings(w http.ResponseWriter, r *http.Request) any {
 		Autostart    *bool             `json:"autostart"`
 		WelcomeSeen  *bool             `json:"welcome_seen"`
 		Status       *bool             `json:"discord_status"`
+		CopyCard     *bool             `json:"copy_card"`
 		ItemLang     *string           `json:"item_lang"` // of the names from the game: de or en
 	}
 	if !readBody(r, &in) {
@@ -883,6 +885,9 @@ func (a *app) handleSettings(w http.ResponseWriter, r *http.Request) any {
 	}
 	if in.Status != nil {
 		a.set.DiscordStatus = *in.Status
+	}
+	if in.CopyCard != nil {
+		a.set.CopyCardOff = !*in.CopyCard
 	}
 	if in.Hotkeys != nil {
 		a.keysDone()

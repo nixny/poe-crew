@@ -199,18 +199,18 @@ const menuKeyBase = 10
 
 const craftTooID = 30 // the crafting key with Ctrl still down from copying (craftToo)
 
-var menuKeyNames = []string{"up", "down", "left", "right", "enter", "esc"}
+// In the order of menuKeyNames (craftmenu.go).
 var menuKeyCodes = []uintptr{0x26, 0x28, 0x25, 0x27, 0x0D, 0x1B}
 
-// menuKeys takes the arrow keys, Enter and Esc while the menu is open and gives them back when it closes. Runs on
-// the tray's thread, which owns the window the keys are registered for.
-func menuKeys(hwnd uintptr, on bool) {
+// menuKeys takes these of the menu keys (heldKeys) and gives the others back. Runs on the tray's thread, which owns the window the keys are registered for.
+func menuKeys(hwnd uintptr, names []string) {
+	on := slices.Contains(names, "enter")
 	if menuHeld.Swap(on) && !on {
 		menuLet.Store(time.Now().UnixMilli())
 	}
 	for i, vk := range menuKeyCodes {
 		id := uintptr(menuKeyBase + i)
-		if on {
+		if slices.Contains(names, menuKeyNames[i]) {
 			pRegisterHotKey.Call(hwnd, id, modNoRepeat, vk)
 		} else {
 			pUnregisterHotKey.Call(hwnd, id)
@@ -300,12 +300,10 @@ func winKey(k hotkey) (mods, vk uintptr) {
 // registerHotkeys takes the overlay's keys (the player's choice or the default), and gives back the old ones first.
 func registerHotkeys(a *app, hwnd uintptr) {
 	a.mu.Lock()
-	keys, menu := a.hotkeysHeld(), a.keysHeld()
+	keys, held := a.hotkeysHeld(), a.heldKeys()
 	a.mu.Unlock()
-	menuKeys(hwnd, false) // closed by the app itself (menuOver)
-	if menu {             // opened by a button of the app (handleOverlayTest)
-		menuKeys(hwnd, true)
-	}
+	menuKeys(hwnd, nil)  // closed by the app itself (menuOver)
+	menuKeys(hwnd, held) // opened by a button of the app (handleOverlayTest), or a card has them
 	var watched []watchedKey
 	for i, name := range hotkeyNames {
 		id := uintptr(hotkeyShowID + i)
@@ -361,14 +359,14 @@ func trayProc(hwnd, msg, wp, lp uintptr) uintptr {
 		case id == hotkeyMenuID || id == hotkeyGlanceID:
 			a.hotkey(id)
 			a.mu.Lock()
-			open := a.keysHeld()
+			held := a.heldKeys()
 			a.mu.Unlock()
-			menuKeys(hwnd, open)
+			menuKeys(hwnd, held)
 		case id == craftTooID:
 			go a.hotkey(hotkeyCraftID)
 		case id >= menuKeyBase:
 			if !a.menuKey(menuKeyNames[id-menuKeyBase]) {
-				menuKeys(hwnd, false)
+				menuKeys(hwnd, nil)
 			}
 		default:
 			go a.hotkey(id)
