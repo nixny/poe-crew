@@ -16,6 +16,7 @@ You need only one of these two files: [how to install it](https://github.com/nix
 - **Exchange prices**, and how they changed.
 - **Your status in Discord**, only if you switch it on.
 - The overlay's cards show the character's level.
+- On Windows a letter or digit alone can be an overlay key, often asked for. It works only in the game, and the game gets it too.
 - Your build is in your profile, right at your character. The prices and the status are under "Tools". Crew types nothing into the game.
 
-*Deutsch:* Neu sind die Werkzeuge: dein Build über dem Spiel (Shift+F6, am Mac ⌃⌥B), der Preis eines kopierten Gegenstands (Shift+F7, am Mac ⌃⌥W), die Kurse der Währungsbörse und auf Wunsch dein Status in Discord. Deinen Build fügst du im Profil direkt bei deinem Charakter hinzu, alles andere steht unter „Werkzeuge“. Jeder Charakter kann einen eigenen Build haben, und die Karten im Overlay zeigen sein Level. Crew tippt nichts ins Spiel.
+*Deutsch:* Neu sind die Werkzeuge: dein Build über dem Spiel (Shift+F6, am Mac ⌃⌥B), der Preis eines kopierten Gegenstands (Shift+F7, am Mac ⌃⌥W), die Kurse der Währungsbörse und auf Wunsch dein Status in Discord. Deinen Build fügst du im Profil direkt bei deinem Charakter hinzu, alles andere steht unter „Werkzeuge“. Jeder Charakter kann einen eigenen Build haben, und die Karten im Overlay zeigen sein Level. Unter Windows geht jetzt auch ein Buchstabe oder eine Zahl allein als Taste fürs Overlay, nur im Spiel. Crew tippt nichts ins Spiel.

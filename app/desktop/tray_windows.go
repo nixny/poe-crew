@@ -256,7 +256,7 @@ func watchKeys(a *app, hwnd uintptr, run int64, keys []watchedKey) {
 	w := &keyWatch{keys: keys, enter: watchedKey{code: 0x0D}, esc: watchedKey{code: 0x1B}, alt: 0x0001,
 		pressed: func(vk uintptr) bool { return down(vk, 0x8001) },
 		held: func() (mods uintptr) {
-			for _, m := range [][2]uintptr{{0x12, 0x0001}, {0x11, 0x0002}, {0x10, modShift}} { // VK_MENU, VK_CONTROL, VK_SHIFT
+			for _, m := range [][2]uintptr{{0x12, 0x0001}, {0x11, 0x0002}, {0x10, modShift}, {0x5B, 0x0008}, {0x5C, 0x0008}} { // VK_MENU, VK_CONTROL, VK_SHIFT; the Windows keys: Win+G is not G
 				if down(m[0], 0x8000) {
 					mods |= m[1]
 				}
