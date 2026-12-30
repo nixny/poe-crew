@@ -560,6 +560,12 @@ func (a *app) cardKey(pick string) {
 	st.copied.Store(n)
 	seq, text := st.seq.Add(1), clipboard() // read right now: a moment later something else may have been copied
 	st.took(n, text, now)
+	if pick != pickCraft {
+		if worn := a.gearTook(text); worn != nil {
+			a.itemWorn(text, seq, now, worn)
+			return
+		}
+	}
 	a.itemAsk(text, seq, now, pick, again)
 }
 

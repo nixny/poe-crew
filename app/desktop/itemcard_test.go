@@ -1006,6 +1006,12 @@ func TestCardWorn(t *testing.T) {
 	if a.tools.craft.item != nil {
 		t.Error("a piece that is worn is crafted")
 	}
+	a.cardShut()
+	copies(gearItem("Rings", "Doom Loop", "Iron Ring"))
+	a.cardKey("") // the player's own key does the same as copying
+	if c = nextCard(t, a); c["worn"] == nil || len(a.set.Worn[""]) != 2 {
+		t.Errorf("with the key it is not noted: %v, %d pieces", c["worn"], len(a.set.Worn[""]))
+	}
 }
 
 // The example from the settings: there without the game, for a while, and asked for again it goes.

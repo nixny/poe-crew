@@ -557,6 +557,11 @@ func (a *app) craftAsk() {
 			answer(craftResult{Err: craftError(err)})
 			return
 		}
+		if i := slices.IndexFunc(ways, func(w *craft.Way) bool { return w.Kind == "cheap" }); i > 0 { // it comes first: it is followed without a choice
+			cheap := ways[i]
+			copy(ways[1:i+1], ways[:i])
+			ways[0] = cheap
+		}
 		answer(craftResult{Ways: ways, prices: p})
 	}()
 }

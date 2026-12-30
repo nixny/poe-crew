@@ -95,9 +95,9 @@ const craftPinOff = (d) => (!d.overlay ? 'item.over_off' : !d.auto && !d.key ? '
 function craftPin(d) {
   if (!d.item) return '';
   if (d.demo) return h('p', { class: 'crmerk crbsp' }, ic('nadel'), h('span', {}, t('craft.pin_demo')));
-  const off = craftPinOff(d), say = !d.pin ? 'craft.pin_text' : !d.goals.length ? 'craft.pinned_goals' : d.auto || !d.key ? 'craft.pinned_text' : 'craft.pinned_key';
+  const off = craftPinOff(d), say = !d.pin ? (d.goals.length ? 'craft.pin_text' : 'craft.pin_goals') : !d.goals.length ? 'craft.pinned_goals' : d.auto || !d.key ? 'craft.pinned_text' : 'craft.pinned_key';
   return h('section', { class: 'card crmsg crpin' + (d.pin ? ' an' : '') }, ic('nadel'), h('div', {}, h('b', {}, t(d.pin ? 'craft.pinned' : 'craft.pin_ask', { name: d.item.name || d.item.kind })), h('span', {}, t(say, { key: keyLabel(d.key) })), off ? h('span', { class: 'warnt' }, ic('warn', 's'), t(off)) : ''),
-    h('button', { type: 'button', class: 'btn ' + (d.pin || K.step === 1 && d.last ? 'ter' : 'pri'), 'data-k': 'pin', onclick: () => setCraft({ pin: !d.pin }) }, d.pin ? '' : ic('nadel', 's'), t(d.pin ? 'craft.pin_off' : 'craft.pin'))); // beside an item to be taken that comes first
+    h('button', { type: 'button', class: 'btn ' + (d.pin || !d.goals.length || K.step === 1 && d.last ? 'ter' : 'pri'), 'data-k': 'pin', onclick: () => setCraft({ pin: !d.pin }) }, d.pin ? '' : ic('nadel', 's'), t(d.pin ? 'craft.pin_off' : 'craft.pin'))); // choosing a goal and taking an item come first
 }
 
 function takeBase(base) {
@@ -290,7 +290,7 @@ const craftOrBuy = (d, w) => (!w || !(w.mean[1] > 0) ? '' : h('section', { class
 
 // craftWays: all ways there are, one to choose. They are always there (nixny, 30.12.: "alle wege da immer anzeigen").
 const craftWays = (d, w, cost) => h('div', { class: 'crpick', role: 'group', 'aria-label': t('craft.ways') }, d.ways.map((x) => h('button', { type: 'button', 'data-k': 'way ' + x.kind, 'aria-pressed': String(x === w), onclick: () => { K.sect = ''; setCraft({ way: x.kind }); } },
-  h('b', {}, t('craft.way_' + x.kind)), h('strong', {}, cost(x.mean[1])), h('small', {}, x.works < 0.995 ? h('b', {}, t('craft.hit', { odds: craftOdds(x.works) })) : t('craft.n_clicks', { n: craftCount(x.steps, S.lang) })), h('small', {}, t('craft.hint_' + x.kind)))));
+  h('b', {}, t('craft.way_' + x.kind)), h('strong', {}, x.works < 0.995 ? craftOdds(x.works) : cost(x.mean[1])), h('small', {}, x.works < 0.995 ? t('craft.hit_cost', { cost: cost(x.mean[1]) }) : t('craft.n_clicks', { n: craftCount(x.steps, S.lang) })), h('small', {}, t('craft.hint_' + x.kind)))));
 
 // craftBefore: while something is worked out the answer before stays, paler.
 const craftBefore = (d) => (d.wait && K.last && d.item && K.last.item.base === d.item.base ? { ...K.last, limit: d.limit, spent: d.spent, new: d.new, way: d.way, news: d.news, ticks: d.ticks, done: false, err: '', wait: false } : d);
@@ -522,7 +522,7 @@ function craftPlanPage(d) {
   const cost = craftColumn(w.mean[1], d.div, lang); // one unit for all that this way costs
   const num = (label, big, small) => h('div', {}, h('small', { class: 'crl' }, t(label)), h('strong', {}, big), h('small', {}, small));
   const many = d.ways.length > 1; // all of them are there, and they say it all themselves (nixny, 30.12.: "alle wege immer anzeigen")
-  const top = h('section', { class: 'card crkopfz' }, many && CRAFT_OVER ? '' : h('div', { class: 'crz' }, h('div', { class: 'crname' }, h('b', {}, t(many ? 'craft.ways_ask' : 'craft.w_' + w.kind)), h('small', {}, t(many ? (d.ticks ? 'craft.ways_copy' : 'craft.ways_now') : 'craft.hint_' + w.kind)))),
+  const top = h('section', { class: 'card crkopfz' }, many && CRAFT_OVER ? '' : h('div', { class: 'crz' }, h('div', { class: 'crname' }, h('b', {}, t(many ? 'craft.ways_ask' : 'craft.w_one')), h('small', {}, t(many ? (d.ticks ? 'craft.ways_copy' : 'craft.ways_now') : 'craft.hint_one')))),
     many ? craftWays(d, w, cost)
       : h('div', { class: 'crzahl' }, num('craft.cost', cost(w.mean[1]), t(d.ticks ? 'craft.n_cost_copy' : 'craft.n_cost')), num('craft.clicks', craftCount(w.steps, lang), t('craft.n_clicks2')),
       w.works < 0.995 ? num('craft.l_odds', craftOdds(w.works), t('craft.n_works')) : d.limit > 0 && w.within !== undefined ? num('craft.l_odds', craftOdds(w.within), t('craft.n_within', { cost: cost(Math.max(0, d.limit - d.spent), true) })) : ''),
