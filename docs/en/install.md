@@ -78,6 +78,7 @@ You can close the app's window. The app keeps running in the notification area a
 | Shift+F10 | menu: volume, size, corner, dashboard |
 | Shift+F6 | overview: gear, skills and passive tree of your build |
 | Shift+F7 | price of the item you copied in the game with Ctrl+C |
+| F3 | crafting helper for the item you copied in the game with Ctrl+C (only while the game is in front) |
 
 You can set other keys in the app under "Overlay & sounds".
 

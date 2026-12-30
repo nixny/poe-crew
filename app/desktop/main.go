@@ -128,6 +128,7 @@ func main() {
 	go a.heartbeatLoop()
 	go a.updateLoop()
 	go a.eventLoop()
+	go a.craftFront() // the crafting key is Crew's only while the game is in front (craftkey.go)
 	go a.statusLoop() // the status in Discord, off unless the player switches it on (status.go)
 	a.mainLoop()      // runs until the user quits: the window closes without the tray icon, or "Quit" in its menu
 }

@@ -13,7 +13,8 @@ type Goal struct {
 	Mod *Mod // the least tier that is good enough
 }
 
-func (g *Goal) reached(m *Mod) bool {
+// Reached says whether this modifier is good enough.
+func (g *Goal) Reached(m *Mod) bool {
 	return m.Type == g.Mod.Type && m.Suffix == g.Mod.Suffix && m.Desecrated == g.Mod.Desecrated && m.Level >= g.Mod.Level
 }
 
@@ -204,7 +205,7 @@ func side(suf bool) int {
 
 // goalOf is the goal that this modifier reaches; below 0: none.
 func (b *bench) goalOf(m *Mod) int {
-	return slices.IndexFunc(b.goals, func(g Goal) bool { return g.reached(m) })
+	return slices.IndexFunc(b.goals, func(g Goal) bool { return g.Reached(m) })
 }
 
 func (b *bench) sum(may func(*Mod) bool) *levels {

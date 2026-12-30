@@ -193,3 +193,33 @@ func TestReadTraps(t *testing.T) {
 		t.Errorf("a hidden modifier: %v", err)
 	}
 }
+
+// What stands in the way of the goals: a lower tier of one, and what takes the last place of its side.
+func TestInTheWay(t *testing.T) {
+	head := "Item Class: Boots\nRarity: Rare\nSol Trail\nSekhema Sandals\n--------\nItem Level: 82\n--------\n"
+	life := "{ Prefix Modifier \"Robust\" (Tier: 4) — Life }\n+92(85-99) to maximum Life\n"
+	fire := "{ Suffix Modifier \"of Magma\" (Tier: 2) — Elemental, Fire, Resistance }\n+38(36-40)% to Fire Resistance\n"
+	cold := "{ Suffix Modifier \"of the Penguin\" (Tier: 7) — Elemental, Cold, Resistance }\n+12(11-15)% to Cold Resistance\n"
+	for _, c := range []struct {
+		name, text string
+		goals      []string
+		want       []bool
+	}{
+		{"room for all", life + fire, []string{"MovementVelocity5", "FireResist5"}, []bool{false, false}},
+		{"a lower tier", life + fire + cold, []string{"FireResist5", "ColdResist5"}, []bool{false, false, true}},
+		{"the last place", life + fire, []string{"ColdResist5", "LightningResist5", "ChaosResist4"}, []bool{false, true}},
+		{"no goals", life + fire, nil, []bool{false, false}},
+	} {
+		f, err := Read(head + c.text)
+		if err != nil {
+			t.Fatal(c.name, err)
+		}
+		var goals []Goal
+		for _, id := range c.goals {
+			goals = append(goals, Goal{Mod: mod(t, id)})
+		}
+		if got := f.InTheWay(goals); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+}

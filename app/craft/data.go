@@ -7,6 +7,7 @@
 package craft
 
 import (
+	"cmp"
 	_ "embed"
 	"slices"
 	"strconv"
@@ -110,6 +111,23 @@ func FindBase(name string) *Base {
 	}
 	return nil
 }
+
+// ByID finds a modifier by its id in the game's files, nil: none.
+func ByID(id string) *Mod { return lists().byID[id] }
+
+// Bases are all kinds of items the helper knows, by their names.
+var Bases = sync.OnceValue(func() []*Base {
+	seen, out := map[*Base]bool{}, []*Base{}
+	for _, bs := range lists().bases {
+		for _, b := range bs {
+			if !seen[b] {
+				seen[b], out = true, append(out, b)
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b *Base) int { return cmp.Or(strings.Compare(a.En, b.En), strings.Compare(a.Class, b.Class)) })
+	return out
+})
 
 // fits says whether the modifier can be on an item with these tags: the first one it knows decides.
 func (m *Mod) fits(tags []string) bool {

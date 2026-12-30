@@ -144,7 +144,7 @@ func (b *Base) Can(m *Mod) bool {
 func (q *Ask) essences(b *bench) []essence {
 	return slices.DeleteFunc(q.Item.Base.essences(), func(e essence) bool {
 		return !slices.ContainsFunc(e.mods, func(m *Mod) bool {
-			return m.Level <= q.Item.Level && slices.ContainsFunc(b.goals, func(g Goal) bool { return g.reached(m) })
+			return m.Level <= q.Item.Level && slices.ContainsFunc(b.goals, func(g Goal) bool { return g.Reached(m) })
 		})
 	})
 }

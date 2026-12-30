@@ -21,7 +21,7 @@ func TestLanguageFiles(t *testing.T) {
 	}
 	en, de := load("en"), load("de")
 	var js []byte
-	for _, f := range []string{"web/app.js", "web/overlay.js", "web/overlay-demo.js", "web/tools.js"} {
+	for _, f := range []string{"web/app.js", "web/overlay.js", "web/overlay-demo.js", "web/tools.js", "web/craftwords.js", "web/craftcard.js", "web/crafting.js"} {
 		b, err := webFS.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)

@@ -2,7 +2,7 @@ package main
 
 // The overlay's keys can be chosen by the player (wish from the Mac test, 21.12., as in version 1): "show"
 // (overlay on/off), "sound" (sound on/off), "menu" (the overlay menu), "item" (what the copied item is worth),
-// "glance" (the quick look at build and prices). A key is written "Ctrl+Alt+Shift+Cmd+K":
+// "glance" (the quick look at build and prices), "craft" (the crafting helper, craftkey.go). A key is written "Ctrl+Alt+Shift+Cmd+K":
 // modifiers in that order, then a letter, a digit, F1 to F24 or one of soloKeys. Cmd exists on the Mac only. Not set means the
 // system's default.
 
@@ -19,7 +19,7 @@ import (
 )
 
 // hotkeyNames are the overlay's keys, in the order of their ids (hotkeyShowID …).
-var hotkeyNames = []string{"show", "sound", "menu", "item", "glance"}
+var hotkeyNames = []string{"show", "sound", "menu", "item", "glance", "craft"}
 
 // hotkey is one key with its modifiers.
 type hotkey struct {
@@ -110,15 +110,16 @@ func parseHotkey(s string) (hotkey, error) {
 // defaultHotkeys are the keys without a choice of the player: Shift+F8/F9/F10, F7 and F6; on a Mac ⌘⌥O/M/P, because the
 // F-keys of a MacBook need fn there (the Mac version also takes Shift+F8 … while the keys are the default), and ⌃⌥W and
 // ⌃⌥B for what an item is worth and the build: many letters with ⌘⌥ are taken in drawing programs, and four keys at
-// once are too many (nixny, 29.12.).
+// once are too many (nixny, 29.12.). The crafting helper has the simplest, F3 and ⌥C: it is Crew's only while the game is
+// in front (craftkey.go).
 func defaultHotkeys() map[string]string {
 	if runtime.GOOS == "darwin" {
-		return map[string]string{"show": "Alt+Cmd+O", "sound": "Alt+Cmd+M", "menu": "Alt+Cmd+P", "item": "Ctrl+Alt+W", "glance": "Ctrl+Alt+B"}
+		return map[string]string{"show": "Alt+Cmd+O", "sound": "Alt+Cmd+M", "menu": "Alt+Cmd+P", "item": "Ctrl+Alt+W", "glance": "Ctrl+Alt+B", "craft": "Alt+C"}
 	}
-	if sideName != "" { // the installed app beside it has the others; it knows no key for an item or the glance
-		return map[string]string{"show": "Ctrl+Shift+F8", "sound": "Ctrl+Shift+F9", "menu": "Ctrl+Shift+F10", "item": "Shift+F7", "glance": "Shift+F6"}
+	if sideName != "" { // the installed app beside it has the others; it knows no key of the tools
+		return map[string]string{"show": "Ctrl+Shift+F8", "sound": "Ctrl+Shift+F9", "menu": "Ctrl+Shift+F10", "item": "Shift+F7", "glance": "Shift+F6", "craft": "F3"}
 	}
-	return map[string]string{"show": "Shift+F8", "sound": "Shift+F9", "menu": "Shift+F10", "item": "Shift+F7", "glance": "Shift+F6"}
+	return map[string]string{"show": "Shift+F8", "sound": "Shift+F9", "menu": "Shift+F10", "item": "Shift+F7", "glance": "Shift+F6", "craft": "F3"}
 }
 
 // hotkeysNow are the keys in use: the player's choice, else the default. A default the player gave to something else
@@ -194,12 +195,17 @@ func (a *app) keyTaken(k string) {
 	}
 }
 
-// hotkeysHeld are the keys the app takes from the system now: hotkeysNow, or none while one is chosen. a.mu is held.
+// hotkeysHeld are the keys the app takes from the system now: hotkeysNow, the crafting key only while the game is in front
+// (craftkey.go), or none while one is chosen. a.mu is held.
 func (a *app) hotkeysHeld() map[string]string {
 	if a.keysFree {
 		return nil
 	}
-	return a.hotkeysNow()
+	keys := a.hotkeysNow()
+	if !a.tools.craft.front.Load() {
+		keys["craft"] = ""
+	}
+	return keys
 }
 
 // hotkeysChanged registers the keys again after the player chose new ones; set by the system's part

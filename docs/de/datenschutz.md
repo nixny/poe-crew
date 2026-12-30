@@ -22,9 +22,10 @@ Beispiel Level, Tode, Gebiete, Maps, Spielzeit und Abstürze.
 Dabei können auch Charakternamen von Mitspielern stehen. Chat wertet die App nicht aus und schickt ihn nicht an die
 Crew.
 
-Die Zwischenablage liest die App nur, wenn du die Taste für den kopierten Gegenstand drückst oder auf „Einfügen“
-klickst. Der Text des Gegenstands bleibt auf deinem Computer. Schaltest du den Status in Discord ein, sehen alle, die
-dein Discord-Profil sehen können, Klasse, Level, Gebiet und wie lange du schon spielst, solange das Spiel läuft.
+Die Zwischenablage liest die App nur, wenn du die Taste für den kopierten Gegenstand oder für die Crafting-Hilfe
+drückst oder auf „Einfügen“ klickst. Der Text des Gegenstands bleibt auf deinem Computer. Schaltest du den Status in
+Discord ein, sehen alle, die dein Discord-Profil sehen können, Klasse, Level, Gebiet und wie lange du schon spielst,
+solange das Spiel läuft.
 
 ## Crew mit Server
 

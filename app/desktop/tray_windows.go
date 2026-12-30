@@ -181,7 +181,7 @@ func showRunningApp() bool {
 }
 
 // Global keys (design, „Overlay & Töne“; the player may choose others, hotkeys.go): Shift+F8 shows or hides the
-// overlay, Shift+F9 switches its sound, Shift+F10 opens its menu, Shift+F6 the glance. They reach the app wherever the focus is, also in
+// overlay, Shift+F9 switches its sound, Shift+F10 opens its menu, Shift+F6 the glance, F3 the crafting helper (only while the game is in front). They reach the app wherever the focus is, also in
 // the game. A key another program holds is reported once on the overlay.
 const (
 	wmHotkey    = 0x0312

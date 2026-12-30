@@ -884,15 +884,15 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
     'tools: each opens its window, and the status says what Discord shows': async () => {
       const opened = [];
       let conn = '';
-      await at({ onboarded: true, discord_status: false, overlay_look: { keys: { item: 'Shift+F7' } } }, 'werk', {
+      await at({ onboarded: true, discord_status: false, overlay_look: { keys: { item: 'Shift+F7', craft: 'F3' } } }, 'werk', {
         'POST /api/tools/open': (b) => { opened.push(b.tool); return { ok: true }; },
         'POST /api/settings': (b) => { app.state = { ...app.state, ...b }; return { ok: true }; },
         'GET /api/status': () => ({ game: true, conn, lines: ['Titan, Level 87', 'Clearfell'] }),
       });
-      ok(run("keyName('item')") && look().includes(run("keyName('item')")), 'the key to press');
-      for (const b of [...doc.querySelectorAll('button')].filter((b) => b.textContent === T('tools.open')).slice(0, 2)) b.click();
-      await until(() => opened.length === 2, 'two windows');
-      eq(opened, ['prices', 'item'], 'which');
+      for (const k of ['item', 'craft']) ok(run(`keyName('${k}')`) && look().includes(run(`keyName('${k}')`)), 'the key to press');
+      for (const b of [...doc.querySelectorAll('button')].filter((b) => b.textContent === T('tools.open'))) b.click();
+      await until(() => opened.length === 3, 'three windows');
+      eq(opened, ['prices', 'item', 'craft'], 'which');
       ok(!look().includes(T('tools.status_shown')), 'switched off it says nothing');
       app.state = { ...app.state, discord_status: true };
       await run('refresh()');

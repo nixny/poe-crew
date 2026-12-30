@@ -79,6 +79,7 @@ Das Fenster der App kannst du schließen. Sie läuft unten rechts im Infobereich
 | Shift+F10 | Menü: Lautstärke, Größe, Ecke, Dashboard |
 | Shift+F6 | Überblick: Ausrüstung, Fertigkeiten und Passivbaum deines Builds |
 | Shift+F7 | Preis des Gegenstands, den du im Spiel mit Strg+C kopiert hast |
+| F3 | Crafting-Hilfe für den Gegenstand, den du im Spiel mit Strg+C kopiert hast (nur solange das Spiel vorne ist) |
 
 Andere Tasten stellst du in der App unter „Overlay & Töne“ ein.
 

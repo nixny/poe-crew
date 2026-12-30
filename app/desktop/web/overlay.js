@@ -906,7 +906,7 @@ function applyLook(d) {
   if (!before.known) { // the first answer: no notices for how things already were
     look.known = true;
     s.style.display = look.hidden ? 'none' : '';
-    drawMenu(d.menu || {}); // its key may be what opened this window: there at once, not a second later
+    drawMenu(d.menu || {}); drawCraft(d.craft); // its key may be what opened this window: there at once, not a second later
     return;
   }
   if (look.hidden !== before.hidden) {
@@ -918,6 +918,7 @@ function applyLook(d) {
   if (look.muted !== before.muted) ovShow({ kind: 'info', key: look.muted ? 'muted' : 'sound', arg: ovKey('sound') }, true);
   if (look.muted && window.speechSynthesis) speechSynthesis.cancel();
   drawMenu(d.menu || {});
+  drawCraft(d.craft); // craftcard.js
 }
 
 // drawMenu shows the overlay menu (Shift+F10) over the stack: ↑↓ choose a row, ←→ change it, Enter, Esc closes. With

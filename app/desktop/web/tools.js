@@ -1,4 +1,4 @@
-// The tools' windows: exchange prices, what a copied item is worth, builds (tools.go). One page for all, the window says
+// The tools' windows: exchange prices, what a copied item is worth, builds, crafting (tools.go). One page for all, the window says
 // which (?w=). Like the app page it talks only to the app itself; the app fetches what comes from outside.
 'use strict';
 
@@ -62,7 +62,7 @@ function msg(text, bad) {
 const time = (unix) => new Date(unix * 1000).toLocaleTimeString(S.lang === 'de' ? 'de-DE' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
 const card = (icon, title, ...kids) => h('section', { class: 'card' }, h('p', { class: 'ch' }, ic(icon, 's'), title), ...kids);
 // head: the tool's sign and name, one line about it, and on the right what holds for the whole window.
-const SIGN = { prices: 'muenzen', item: 'suche', builds: 'plan' };
+const SIGN = { prices: 'muenzen', item: 'suche', builds: 'plan', craft: 'amboss' };
 const head = (sub, warn, ...right) => h('div', { class: 'thead' }, h('span', { class: 'marke' }, h('img', { src: 'logo.svg', alt: 'Crew', 'data-cw-target': true })), h('span', { class: 'mk' }, ic(SIGN[TOOL])),
   h('div', {}, h('h2', {}, t('tools.' + TOOL)), sub ? h('p', { class: 'sub' + (warn ? ' warnt' : '') }, sub) : ''), ...right);
 const foot = (text) => h('p', { class: 'fuss' }, text ? text + ' ' : '', t('tools.ggg'));
@@ -391,7 +391,7 @@ function drawBuilds() {
 
 // ── Start ──
 
-const TOOLS = { prices: [loadPrices, drawPrices], item: [loadItem, drawItem], builds: [() => loadBuilds(true), drawBuilds] };
+const TOOLS = { prices: [loadPrices, drawPrices], item: [loadItem, drawItem], builds: [() => loadBuilds(true), drawBuilds], craft: [loadCrafting, drawCrafting] };
 
 // welcome runs the welcome animation once for each window that opens, as in the dashboard (nixny, 29.12.); loaded anew, the
 // window shows itself at once. What it shows is fetched behind the animation; a click or a key ends it.
@@ -424,6 +424,7 @@ async function look() {
   if (first) { TOOLS[TOOL][1](); welcome(st); }
   if (first || other) TOOLS[TOOL][0](); // names come from the app in its language
   else if (TOOL === 'builds') loadBuilds(); // given to somebody else, a level more, or another character asked for
+  if (first || other || TOOL === 'craft') TOOLS[TOOL][0](); // names come from the app in its language
   else if (TOOL === 'item' && !I.busy) {
     const d = await api('GET', '/api/item');
     if (!d.error && JSON.stringify([d.last, d.key, d.overlay]) !== JSON.stringify([I.last, I.key, I.overlay])) { Object.assign(I, d); drawItem(); }

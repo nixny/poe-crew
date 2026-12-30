@@ -53,6 +53,14 @@ func (w *Way) Within(cost float64) float64 {
 	return float64(n) / float64(len(w.Costs))
 }
 
+// Done is the cost below which this share of the tries that ended with what was wanted were done.
+func (w *Way) Done(share float64) float64 {
+	if len(w.done) == 0 {
+		return 0
+	}
+	return w.done[min(int(share*float64(len(w.done))), len(w.done)-1)]
+}
+
 // Ask is a question to the helper.
 type Ask struct {
 	Item  *Item
@@ -103,7 +111,7 @@ func (q *Ask) Check() error {
 	}
 	for _, h := range q.Item.Mods { // what is fractured keeps its place
 		if h.Fractured {
-			i := slices.IndexFunc(q.Goals, func(g Goal) bool { return g.reached(h.Mod) })
+			i := slices.IndexFunc(q.Goals, func(g Goal) bool { return g.Reached(h.Mod) })
 			if i < 0 {
 				n[side(h.Suffix)]++
 				if b.ward(h.Mod).blocks() != 0 {

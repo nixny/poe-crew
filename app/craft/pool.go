@@ -176,3 +176,31 @@ func (it *Item) Chance(g Guess, wanted func(*Mod) bool) float64 {
 	}
 	return hit / all
 }
+
+// InTheWay tells for each line whether it keeps a goal from coming: it is of the same group as a missing one (a lower tier
+// of it), or the goals of its side need the place it takes.
+func (f *Found) InTheWay(goals []Goal) []bool {
+	out := make([]bool, len(f.Lines))
+	room, missing := f.slots(Rare), []*Mod{}
+	for _, g := range goals {
+		room[side(g.Mod.Suffix)]--
+		if !slices.ContainsFunc(f.Mods, func(h Have) bool { return !h.Hidden && g.Reached(h.Mod) }) {
+			missing = append(missing, g.Mod)
+		}
+	}
+	for i, l := range f.Lines {
+		switch {
+		case !l.Hidden && slices.ContainsFunc(goals, func(g Goal) bool { return g.Reached(l.Mod) }):
+		case !l.Hidden && slices.ContainsFunc(missing, l.shares):
+			out[i] = true // its place is the goal's
+		default:
+			room[side(l.Suffix)]--
+		}
+	}
+	for i, l := range f.Lines {
+		if room[side(l.Suffix)] < 0 && (l.Hidden || !slices.ContainsFunc(goals, func(g Goal) bool { return g.Reached(l.Mod) })) {
+			out[i] = true
+		}
+	}
+	return out
+}
