@@ -1058,7 +1058,13 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       ok(look().includes(T('craft.tick_ok')) && !on(0), 'one that can fail asks whether it worked');
       eq(press2(0), { ticks: 1, at: '7 best' }, 'ticked off');
       d = { ...two, ticks: 1 };
+      // The window on a Mac goes to the top when a long page is drawn anew.
+      win.run(`var went = [], forgets = document.getElementById('main'), fills = forgets.replaceChildren; window.scrollY = 400;
+        forgets.replaceChildren = (...x) => { fills.apply(forgets, x); window.scrollY = 0; }; scrollTo = (o) => { went.push(o.top + ' ' + o.behavior); window.scrollY = o.top; }`);
       await win.poll();
+      await until(() => on(0), 'drawn anew');
+      eq(win.run('delete forgets.replaceChildren; went[0] + "|" + window.scrollY'), '400 instant|400', 'the page stays where it was read');
+      win.run('window.scrollY = 0');
       await until(() => on(0) && box(1) && !on(1), 'on to the next one');
       ok(look().includes(T('craft.ticked')) && look().includes(T('craft.tick') + T('craft.tick_text')), 'who said so, and this one always works');
       ok(look().includes(T('craft.n_cost_copy')), 'the costs are from the last copy on');
@@ -1377,6 +1383,10 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       eq(heard.join(' '), 'main back ok main', 'heard like the menus, and silent when it goes by itself');
       at({ ...rare, pick: 'trade' });
       eq(heard.pop(), 'step', 'another way on is heard');
+      const hits = [], got = (on, gained, more) => ({ ...rare, n: 9, fresh: true, craft: { ...c, goals: [0, 1, 2].map((i) => ({ id: 'g' + i, text: 'G' + i, ...(i < on ? { have: i } : {}) })), item: { ...c.item, lines: [0, 1, 2].slice(0, on).map((i) => ({ text: 'L' + i, goal: true })).concat({ text: 'x' }) }, news: { gained }, ...more } });
+      box.window.crewKlick = { set() {}, play: (k, x) => hits.push(k + (x === undefined ? '' : ' ' + x)) };
+      for (const x of [got(1, [0]), null, got(1, [0]), got(1, [1], { item: { ...c.item, lines: [{ text: 'L0', goal: true }, { text: 'y' }] } }), got(2, [1]), got(3, [2], { done: true })]) at(x);
+      eq(hits.join(), 'hit 0,main,main,hit 0.5,hit 1', 'each goal that comes is heard, a step higher; what is shown again or is none of them is not');
     },
     'builds: two pictures are asked for at a time, and what is opened last comes first': async () => {
       const src = file('art.js'), asked = [], open = [], box = vm.createContext({});

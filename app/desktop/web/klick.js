@@ -130,9 +130,23 @@
     bad: (t) => { wood(t, 360, 0.08, 0.3); wood(t + 0.11, 300, 0.1, 0.3); },
     // Exactly as it was chosen on the listening page: the knock and the strings clean, without the touch.
     done: (t) => { tone(t, 1230, 820, 0.012, 0.06, 0.26); [[A4, 0.03], [E5, 0.13], [A5, 0.24]].forEach(([f, dt]) => string(t + dt, f, 0.5, 0.13)); },
+    // hit: a goal that has come onto the item in crafting (nixny, 30.12.: "einzigartig und belohnend, besonders satisfying"). A
+    // hammer on the anvil: the blow, the steel ringing after it, three sparks. Each hit of an item stands a step higher
+    // on the tune's scale than the one before, x is how far it is (0 to 1); with the last goal the tune is played out.
+    hit: (t, x) => {
+      const f = [A4, 493.88, 554.37, E5, 739.99, A5][Math.round((x === undefined ? 1 : x) * 5)];
+      tone(t, 190, 70, 0.05, 0.18, 0.3);
+      touch(t, 3600, 0.24, 20);
+      for (const [m, w] of [[1, 1], [2.76, 0.4], [5.4, 0.2]]) tone(t, f * m, f * m, 0, 1.3 / Math.pow(m, 0.7), 0.15 * w); // a bar's overtones, not a string's
+      [2, 3, 4].forEach((m, i) => tone(t + 0.07 + i * 0.045, f * m, f * m, 0, 0.6 - i * 0.08, 0.08 - i * 0.017));
+      if (x !== 1) return;
+      [A4, 554.37, E5, A5].forEach((n, i) => string(t + [0.2, 0.28, 0.36, 0.46][i], n, i === 3 ? 1.3 : 0.7, 0.12));
+      tone(t + 0.46, 150, 62, 0.06, 0.24, 0.26);
+      [1760, 2637, 3520].forEach((n, i) => tone(t + 0.54 + i * 0.05, n, n, 0, 0.5, 0.035));
+    },
   };
 
-  function play(kind) {
+  function play(kind, x) {
     const k = KINDS[kind];
     if (!k || !cfg.sound || !(cfg.volume * cfg.own > 0) || document.hidden) return;
     const now = performance.now();
@@ -150,7 +164,7 @@
     // sounds were first balanced at (0.41). Measured at 1.2: the loudest kind, the main button, peaks at 0.44 of full scale,
     // a big success with a press and a page change on top at 0.58; with both at 100 % that is 0.69 and 0.91.
     out.gain.value = 1.875 * Math.min(cfg.volume, 1) * Math.min(cfg.own, 1);
-    const go = () => { try { k(c.currentTime + 0.004); } catch (e) { /* a sound is never worth an error */ } };
+    const go = () => { try { k(c.currentTime + 0.004, x); } catch (e) { /* a sound is never worth an error */ } };
     if (c.state === 'suspended' && c.resume) c.resume().then(go, () => {}); else go();
     clearTimeout(idle);
     idle = setTimeout(() => { try { if (c.state !== 'closed' && c.suspend) c.suspend().catch(() => {}); } catch (e) { /* stays awake */ } }, 5000);
@@ -251,7 +265,7 @@
   }, true);
 
   window.crewKlick = {
-    play(kind) { play(kind); if (kind === 'ok' || kind === 'done') pulse('level'); else if (kind === 'bad') pulse('generic'); },
+    play(kind, x) { play(kind, x); if (kind === 'ok' || kind === 'done' || kind === 'hit') pulse('level'); else if (kind === 'bad') pulse('generic'); },
     pulse,
     set(o) { for (const k of ['sound', 'haptic', 'volume', 'own']) if (o && o[k] !== undefined) cfg[k] = o[k]; },
     kinds: Object.keys(KINDS),

@@ -257,15 +257,20 @@ window.addEventListener('resize', () => { // the window comes to its size
 });
 
 // cardSound: heard like the overlay's menus: it opens, another way on is chosen, all goals are on, a key closes it (shut goes up).
+// A goal that has come onto the item has a sound of its own, higher with each; the same item shown again has not.
 // By itself it goes without a sound, and so it comes back with the game.
 function cardSound(d) {
   const c = d.card, k = window.crewKlick, was = P.card, done = !!(c && c.craft && c.craft.done);
   if (k) k.set({ sound: !!d.ui_sound, haptic: false, volume: (d.volume || 80) / 100, own: (d.ui_volume || 70) / 100 });
-  const kind = c && c.fresh ? (done && !P.done ? 'ok' : 'main') : c && was && c.n === was.n && was.pick && c.pick !== was.pick && (c.picks || []).length > 1 ? 'step' : was && d.shut !== P.shut ? 'back' : '';
+  const goals = (c && c.craft && c.craft.goals) || [], lines = (c && c.craft && c.craft.item && c.craft.item.lines) || [];
+  const on = goals.filter((g) => g.have !== undefined).length, what = c && c.craft ? JSON.stringify(lines) : P.hit;
+  const hit = !!c && c.fresh && on > 0 && what !== P.hit && ((c.craft.news || {}).gained || []).some((i) => (lines[i] || {}).goal);
+  P.hit = what;
+  const kind = hit ? 'hit' : c && c.fresh ? (done && !P.done ? 'ok' : 'main') : c && was && c.n === was.n && was.pick && c.pick !== was.pick && (c.picks || []).length > 1 ? 'step' : was && d.shut !== P.shut ? 'back' : '';
   P.card = c;
   P.done = done;
   P.shut = d.shut;
-  if (k && kind) k.play(kind);
+  if (k && kind) k.play(kind, hit ? (goals.length < 2 ? 1 : (on - 1) / (goals.length - 1)) : undefined);
 }
 
 async function poll() {

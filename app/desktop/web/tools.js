@@ -70,13 +70,14 @@ const local = () => (S.lang === 'de' ? 'de-DE' : 'en-US');
 
 // draw puts the page up anew. What had the focus has it again after that, with the cursor where it was.
 function draw(...nodes) {
-  const main = document.getElementById('main'), had = document.activeElement;
+  const main = document.getElementById('main'), had = document.activeElement, down = window.scrollY;
   const key = (el) => el.tagName + '|' + (el.id || el.getAttribute('data-k') || el.getAttribute('aria-label') || el.textContent);
   const was = had && had !== main && main.contains(had) ? key(had) : '', field = was && /^(TEXTAREA|INPUT)$/.test(had.tagName);
   const at = field ? [had.selectionStart, had.selectionEnd] : null;
   main.className = 'wrap tools w-' + TOOL;
   const page = main.querySelector(':scope > .ap'), next = h('div', { class: 'ap' }, ...nodes);
   if (page) page.replaceChildren(...next.childNodes); else main.replaceChildren(next); // the same element: it fades in only once
+  if (window.scrollY !== down) scrollTo({ top: down, behavior: 'instant' }); // the window on a Mac forgets it on a long page (nixny, 30.12.)
   const now = was && [...main.querySelectorAll('button,input,select,textarea,a,summary')].find((el) => key(el) === was);
   if (!now) return;
   now.focus({ preventScroll: true });

@@ -54,7 +54,7 @@ async function craftGot(d, anew) {
   }
   if (other || K.took) { // chosen: on to what is asked next, there is no button for it; the example shows its plan
     K.step = !d.item ? 1 : d.demo ? 4 : 2;
-    if (!CRAFT_OVER) scrollTo(0, 0);
+    if (!CRAFT_OVER) scrollTo({ top: 0, behavior: 'instant' });
   }
   K.took = false;
   if (craftStart) {
@@ -131,7 +131,7 @@ function goStep(n) {
   if (n < 3) loadGear();
   loadLadder();
   drawCrafting();
-  scrollTo(0, 0);
+  scrollTo({ top: 0, behavior: 'instant' });
 }
 
 // craftSteps is the bar at the top: where one is, what was said in each step, and the way from one to the other. None of
@@ -489,7 +489,7 @@ function craftTrack(d, w) {
   // The player can tick a step off instead of copying the item, and take that back (nixny, 30.12.). Over the game there is no mouse for it.
   const done = Math.min(d.ticks || 0, w.path.length), x = w.path[done];
   // The next box stands almost where this one was: a double click ticks off one step, not two.
-  const tick = (i, label) => h('input', { type: 'checkbox', class: 'crhak', 'data-k': 'tick ' + i, checked: i < done, disabled: CRAFT_OVER || !!K.d.wait, 'aria-label': label || null, onclick: (e) => { if (Math.abs(Date.now() - (K.ticked || 0)) < 500) e.preventDefault(); else K.ticked = Date.now(); }, onchange: () => { K.sect = ''; setCraft({ ticks: i < done ? i : i + 1, at: d.at }); } }), said = x && t(x.do === 'new' || craftSure(x) || !(x.gets || []).length ? 'craft.tick' : 'craft.tick_ok');
+  const tick = (i, label) => h('input', { type: 'checkbox', class: 'crhak', 'data-k': 'tick ' + i, checked: i < done, disabled: CRAFT_OVER || !!K.d.wait, 'aria-label': label || null, onclick: (e) => { if (Math.abs(Date.now() - (K.ticked || 0)) < 500) e.preventDefault(); else K.ticked = Date.now(); }, onchange: () => { K.sect = ''; K.tick = i < done ? 'back' : 'on'; setCraft({ ticks: i < done ? i : i + 1, at: d.at }); } }), said = x && t(x.do === 'new' || craftSure(x) || !(x.gets || []).length ? 'craft.tick' : 'craft.tick_ok');
   const ticked = (i) => h('li', { class: 'abgehakt' }, h('i', { class: 'crnr' }, String(i + 1)), h('label', { class: 'crschon' }, tick(i), h('span', { class: 'crwas' }, h('b', {}, craftTitle(w.path[i])), h('small', {}, t('craft.ticked')))));
   const now = !x ? h('li', { class: 'jetzt' }, h('i', { class: 'crnr' }, ic('kopie')), h('section', { class: 'card' }, h('div', { class: 'crkopf' }, h('div', {}, h('h3', {}, t('craft.ticked_all')), h('p', {}, t('craft.ticked_all_text')))))) : h('li', { class: 'jetzt' }, h('i', { class: 'crnr' }, String(done + 1)), h('section', { class: 'card' }, h('p', { class: 'crjetzt' }, t('craft.now')),
     h('div', { class: 'crkopf' }, x.pic ? itemPic(x.pic, 'big') : '', h('div', {}, h('h3', { class: x.do === 'new' ? 'crr0' : 'crw' }, craftStepName(x)), h('p', {}, craftDoes(x))), h('div', { class: 'crpreis' }, h('b', {}, money(x.price)), x.do === 'new' ? '' : h('small', {}, each(x)), h('small', {}, craftTimes(x)))),
@@ -543,7 +543,7 @@ function craftTurn(e) {
   e.preventDefault();
   const it = e.currentTarget.parentNode, y = it.getBoundingClientRect().top;
   craftOnly(it.getAttribute('data-row'), it.open ? '' : it.getAttribute('data-id'));
-  scrollBy(0, it.getBoundingClientRect().top - y);
+  scrollBy({ top: it.getBoundingClientRect().top - y, behavior: 'instant' });
 }
 function craftOnly(row, id) {
   K[row] = id;
@@ -580,13 +580,27 @@ function drawCrafting() {
   if (CRAFT_OVER) return drawOver();
   const d = K.d, key = d && keyLabel(d.key);
   if (!d) return draw(head(t('craft.lead')));
-  const list = document.getElementById('crmods'), top = list ? list.scrollTop : 0;
+  const list = document.getElementById('crmods'), top = list ? list.scrollTop : 0, from = K.tick ? craftFrom(d) : null;
   const sample = h('button', { class: 'btn ter', onclick: () => { K.step = 4; setCraft({ demo: true }); } }, t('item.try'));
   const page = K.step === 1 || !d.item ? craftItemPage(d) : K.step === 2 ? craftWishPage(d) : [h('div', { class: 'crplan' + (d.wait ? ' crbusy' : ''), 'aria-busy': d.wait ? 'true' : null }, K.step === 3 ? craftBuyPage(d) : craftPlanPage(d))];
   draw(head(d.demo ? t('craft.demo') : t('craft.lead'), false, (d.auto || key) && d.item && K.step < 4 ? h('div', { class: 'tasten' }, h('kbd', {}, d.auto ? t('item.copy_key') : key), t(d.auto ? 'craft.copy_over' : 'craft.key_over')) : '', d.demo ? '' : sample), craftSteps(d), craftPin(d), ...page,
     d.item ? h('p', { class: 'fuss' }, t(d.auto ? 'item.once_auto' : key ? 'item.once' : 'item.once_none') + ' ' + t('tools.ggg')) : foot());
   const now = document.getElementById('crmods');
   if (now) now.scrollTop = top;
+  if (from !== null) craftStay(from);
+  if (!d.wait) K.tick = '';
+}
+// craftFrom and craftStay: ticked off, the next box is where the one before was, under the pointer, and a step taken back opens
+// in its own place; but the head of the step is always to be seen (nixny, 30.12.). It holds until the plan is worked out.
+const craftTick = () => document.querySelector('#main .crab') || document.querySelector('#main .jetzt');
+function craftFrom(d) {
+  const was = K.tick === 'back' ? document.querySelectorAll('#main .abgehakt')[d.ticks || 0] : craftTick();
+  return was ? was.getBoundingClientRect().top : null;
+}
+function craftStay(y) {
+  const now = document.querySelector('#main .jetzt'), at = K.tick === 'back' ? now : craftTick();
+  if (now) scrollBy({ top: Math.min(at.getBoundingClientRect().top - y, now.getBoundingClientRect().top - 12), behavior: 'instant' });
+  K.tick = 'on';
 }
 
 for (const ev of ['pointerdown', 'pointerup', 'pointercancel']) window.addEventListener(ev, () => {
