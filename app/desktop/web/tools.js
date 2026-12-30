@@ -443,6 +443,7 @@ async function look() {
 for (const [on, ev] of [[document, 'visibilitychange'], [window, 'focus']]) on.addEventListener(ev, () => {
   if (document.hidden) return;
   look();
+  if (TOOL === 'craft' && ev === 'focus' && !CRAFT_OVER) api('GET', '/api/craft?here=1'); // also where nothing has changed: from here the pinned card has its keys at once
   if (TOOL === 'prices' && P.data && Date.now() / 1000 > P.data.hour + 7200 && Date.now() - P.at > 60000) loadPrices();
   if (TOOL === 'builds' && B.list) loadBuilds(); // a build saved meanwhile is simply there
 });

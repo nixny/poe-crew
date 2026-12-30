@@ -817,6 +817,18 @@ func TestPinnedCardHasKeysInGame(t *testing.T) {
 	if front(true); !slices.Equal(a.heldKeys(), wayKeys) {
 		t.Errorf("back from the window: keys %v", a.heldKeys())
 	}
+	time.Sleep(time.Millisecond)
+	click = time.Now()
+	a.lookEnter()
+	a.itemKeys(time.Now())
+	known := core.GameFocused // the window came to the front a moment ago, and the watch has not looked since
+	core.GameFocused = func() (bool, bool) { return false, true }
+	a.handleCraft(nil, httptest.NewRequest("GET", "/api/craft?here=1", nil))
+	core.GameFocused = known
+	front(false)
+	if front(true); !slices.Equal(a.heldKeys(), wayKeys) {
+		t.Errorf("at the window only for a moment: keys %v", a.heldKeys())
+	}
 	if a.itemKeys(time.Now().Add(cardLook + time.Second)); !slices.Equal(a.heldKeys(), []string{"esc"}) {
 		t.Errorf("the game never gets its keys back: %v", a.heldKeys())
 	}

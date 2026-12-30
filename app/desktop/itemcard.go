@@ -526,7 +526,8 @@ func (a *app) cardLoose() {
 // its keys at once, for as long as after a copy; nobody has to copy the item again first (nixny, 30.12.). From any other program
 // it comes without them: the chat may be open.
 func (a *app) cardReady() {
-	if a.tools.craft.front.Load() { // it was the plan over the game
+	front, known := core.GameFocused()                          // asked anew: the watch may still have the game in front when the window has just come
+	if front && known || !known && a.tools.craft.front.Load() { // it was the plan over the game
 		return
 	}
 	st := &a.tools.item
