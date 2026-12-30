@@ -1223,6 +1223,18 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       const pale = box.card(guide({ ways: null, wait: true }), c).flatMap((n) => [n, ...(n.all ? n.all('.alt') : n.querySelectorAll('.alt'))]).filter((n) => /\balt\b/.test(n.className));
       ok(new Set(pale).size === 1 && pale[0].textContent.includes(T('card.nth', { n: 8 })), 'all from before the click is pale');
       has(craft({ news: { gained: [0] }, tries: 0 }), T('craft.news_hit'));
+      // Short: what the list below says is not said twice; a lost goal keeps its name.
+      const both = c.item.lines.slice(0, 1).concat({ text: '+30 to Speed', goal: true }), hit2 = { item: { ...c.item, lines: both }, tries: 0 };
+      s = craft({ ...hit2, news: { gained: [0, 1] } });
+      has(s, T('craft.news_hit') + ' ' + T('card.hits', { n: 2 }));
+      s = craft({ ...hit2, news: { gained: [0, 1], lost: [{ text: 'Old Goal', goal: true }] } });
+      has(s, T('craft.news_lost'), 'Old Goal'); not(s, T('card.hits', { n: 2 }));
+      s = craft({ news: { same: true }, tries: 0 });
+      has(s, T('craft.news_same')); not(s, T('craft.news_same_text'));
+      has(craft({ news: { same: true }, tries: 3 }), T('craft.news_same') + ' ' + T('card.tries', { n: 3 }));
+      not(craft({ limit: 0, spent: 5 }), T('craft.spent')); has(craft({ limit: 100, spent: 5 }), T('craft.spent') + '5\u00a0Ex');
+      const shines = (more) => box.card(guide(more)).some((n) => n.classList.contains('crkd') && !n.classList.contains('ruhig'));
+      eq([shines({}), shines({ ways: null, err: 'stuck' }), shines({ ways: null, err: 'noway' }), shines({ ways: null, err: 'hidden' })], [true, false, false, true], 'only what there is to do shines');
       const kind = (k, lines) => craft({ item: { ...c.item, lines }, ways: [way('cheap', { next: { ...step, do: k, names: [k] } })] }), one = [...c.item.lines], two = [...one, { text: 'Rage' }];
       kind('exalt', one);
       ok(!kind('exalt', two).includes(T('craft.k_other')) && kind('chaos', one).includes(T('craft.k_other')) && kind('chaos', one).includes(T('craft.k_other')), 'another click than before: it says so, and keeps saying it');

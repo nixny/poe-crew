@@ -109,7 +109,12 @@ function craftOther(c, w) {
 function guideCard(c, old) {
   const d = c.craft, it = d.item, out = [el('div', 'crkh klein', el('b', 'crr' + it.rarity, it.name || it.kind), el('small', '', t('craft.s2_have', { n: d.goals.filter((g) => g.have !== undefined).length, of: d.goals.length })))];
   const news = d.done ? ['gut', t('card.reached'), d.spent > 0 ? t('craft.done_spent', { cost: craftColumn(d.spent, d.div, langNow)(d.spent, true) }) : ''] : craftNews(d);
-  if (news && !d.done && d.tries > 1) news[2] += (/[.!]$/.test(news[2]) ? ' ' : '. ') + t('card.tries', { n: d.tries });
+  if (news && !d.done) { // short: what is on it now is in the list below
+    const hits = (d.news.gained || []).filter((i) => (d.item.lines[i] || {}).goal).length;
+    if (d.news.same) news[2] = '';
+    else if (news[0] === 'gut' && hits > 1) news[2] = t('card.hits', { n: hits });
+    if (d.tries > 1) news[2] = (news[2] && news[2] + (/[.!]$/.test(news[2]) ? ' ' : '. ')) + t('card.tries', { n: d.tries });
+  }
   if (news) out.push(cardNews(...news));
   if (!d.done) out.push(...cardNow(c, d, old));
   out.push(cardGoals(d), ...cardFoot(c, c.pick && t(c.pick === 'trade' ? 'card.k_worth' : 'card.k_plan')));
@@ -147,13 +152,14 @@ const cardList = (out) => el('ol', 'crks', ...out.map((x) => el('li', '', el('sp
 // cardNow is the next click: which one, what to read before it, what the hands do, how likely it works and what is left to pay.
 function cardNow(c, d, old) {
   const title = (text, more, cls) => el('div', 'crkj', el('b', cls || '', text), more && el('b', '', more)), p = (text) => el('p', '', text), box = (...kids) => [el('div', 'crkd', ...kids)];
+  const still = (...kids) => [el('div', 'crkd ruhig', ...kids)]; // nothing to click: it does not shine
   if (d.err) {
     const miss = d.goals.filter((g) => g.have === undefined).map((g) => craftText(g.text)).join(', ');
     if (d.err === 'hidden') return box(title(t('craft.e_hidden')), cardList([[t('craft.e_hidden_text') + (miss ? ' ' + t('craft.e_hidden_take', { names: miss }) : '')], cardCopy(c)]));
-    return box(title(t('craft.e_' + d.err)), p(t('craft.e_' + d.err + '_text')));
+    return still(title(t('craft.e_' + d.err)), p(t('craft.e_' + d.err + '_text')));
   }
   const x = old ? { ...old, spent: d.spent, limit: d.limit } : d, w = craftWay(x);
-  if (!w || !w.next) return box(p(t(d.wait ? 'craft.wait' : 'craft.e_noway')));
+  if (!w || !w.next) return still(p(t(d.wait ? 'craft.wait' : 'craft.e_noway')));
   if (x.ticked) return box(title(t('craft.ticked_all')), p(t('craft.ticked_all_text')));
   const s = w.next, first = w.path && w.path[0], cost = craftColumn(w.mean[1], x.div, langNow), say = [], stats = [], out = [];
   const warn = (text) => out.push(el('p', 'warnt', icon('warn'), el('span', '', text)));
@@ -170,7 +176,7 @@ function cardNow(c, d, old) {
     else stats.push([t('card.l_odds'), cardOdds(first.hit)]);
   }
   if (!x.ticks && w.works >= 0.995) stats.push([t('card.l_left'), t('craft.about', { cost: cost(w.mean[1]) })]);
-  if (d.spent > 0) stats.push([t('craft.spent'), cost(d.spent, true)]);
+  if (d.spent > 0 && d.limit > 0) stats.push([t('craft.spent'), cost(d.spent, true)]);
   if (say.length) out.push(el('p', 'crkq', say.filter(Boolean).join(' ')));
   if (stats.length) out.push(el('div', 'crkv', ...stats.map(([label, value]) => el('div', '', el('small', '', label), el('b', '', value)))));
   return [el('div', 'crkd' + (old ? ' alt' : ''), ...out)]; // paler: all of it is from before the click
