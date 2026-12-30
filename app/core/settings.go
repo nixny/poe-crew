@@ -17,6 +17,12 @@ import (
 // the crew's server address; a solo mode without any server is planned (v2/FRAGEN.md, F).
 const DefaultServer = ""
 
+// WornItem is a piece a character wears: the text the game copied, and when.
+type WornItem struct {
+	Text string `json:"text"`
+	At   int64  `json:"at"`
+}
+
 // CraftPlan is what the player wants on a kind of item, and what it may cost, in exalted orbs.
 type CraftPlan struct {
 	Base  string   `json:"base"`            // its English name
@@ -92,6 +98,8 @@ type Settings struct {
 	CardUsed      bool              `json:"card_used,omitempty"`     // the card of a copied item was shown once: its window comes with the game (app/desktop/itemcard.go)
 	CopyCardOff   bool              `json:"copy_card_off,omitempty"` // copying an item in the game does not show its card by itself (app/desktop/itemcopy.go)
 	Craft         []CraftPlan       `json:"craft,omitempty"`         // what is wanted on which items, the one used last first (app/desktop/crafthelp.go)
+	// Worn is what the characters (lower case) wear, as far as the player has copied it (app/desktop/gear.go).
+	Worn map[string][]WornItem `json:"worn,omitempty"`
 	// The overlay's settings and its overview were used once: until then each says large how its keys work.
 	MenuSeen   bool `json:"menu_seen,omitempty"`
 	GlanceSeen bool `json:"glance_seen,omitempty"`

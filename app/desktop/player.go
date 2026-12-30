@@ -97,7 +97,18 @@ func (a *app) renamedChars(ids map[string]string) {
 		}
 	}
 	maps.Copy(of, moved)
-	a.set.BuildOf, a.set.CharIDs = of, ids
+	worn := maps.Clone(a.set.Worn)
+	for id, name := range ids { // two may have swapped their names: only what was there before counts
+		if was := a.set.CharIDs[id]; was != "" && was != name {
+			delete(worn, was)
+		}
+	}
+	for id, name := range ids {
+		if was := a.set.CharIDs[id]; was != "" && was != name && a.set.Worn[was] != nil {
+			worn[name] = a.set.Worn[was]
+		}
+	}
+	a.set.BuildOf, a.set.CharIDs, a.set.Worn = of, ids, worn
 	a.save()
 }
 

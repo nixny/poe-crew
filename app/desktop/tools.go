@@ -65,6 +65,7 @@ type toolState struct {
 	find     findState   // itemfind.go
 	status   statusState // status.go
 	craft    craftState  // crafthelp.go
+	gear     gearState   // gear.go
 }
 
 func (a *app) toolRoutes(mux *http.ServeMux) {
@@ -98,6 +99,9 @@ func (a *app) toolRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/builds/site", a.api(a.handleBuildSite))
 	mux.HandleFunc("GET /api/craft", a.api(a.handleCraft))
 	mux.HandleFunc("POST /api/craft", a.api(a.handleCraftSet))
+	mux.HandleFunc("GET /api/craft/gear", a.api(a.handleGear))
+	mux.HandleFunc("POST /api/craft/gear", a.api(a.handleGearSet))
+	mux.HandleFunc("GET /api/craft/ladder", a.api(a.handleLadder))
 	mux.HandleFunc("GET /api/craft/over", a.api(a.handleCraftOver))
 	mux.HandleFunc("POST /api/craft/trade", a.api(a.handleCraftTrade))
 	mux.HandleFunc("GET /api/craft/bases", a.api(a.handleCraftBases))
