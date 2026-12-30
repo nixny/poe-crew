@@ -62,6 +62,25 @@ const (
 	omenAnnulDark = cur + "OmenOnAnnulRemoveAbyssMod"
 )
 
+// OmenDoes says in a word what an omen changes: "prefix" and "suffix": only this side; "two": two at once; "low": the
+// modifier with the lowest level goes; "echo": three others can be shown once; "dark": only the desecrated one goes;
+// "lord": the exclusive modifier is one of a certain lord's. "": it is none.
+func OmenDoes(id string) string {
+	for _, o := range [][2]string{omenExalt, omenChaos, omenAnnul, omenEssence, omenBone} {
+		if id == o[prefix] {
+			return "prefix"
+		} else if id == o[suffix] {
+			return "suffix"
+		}
+	}
+	for _, o := range omenLord {
+		if id == o {
+			return "lord"
+		}
+	}
+	return map[string]string{idWhittling: "low", idExaltTwo: "two", idEchoes: "echo", omenAnnulDark: "dark"}[id]
+}
+
 // kind is which of the materials made for some kinds of items this one takes.
 func (b *Base) kind() string {
 	switch b.Class {

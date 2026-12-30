@@ -29,6 +29,7 @@ type Way struct {
 	done  []float64  // of those that ended with what was wanted
 	Uses  []Use      // what is used up on average, the most expensive first
 	Path  []Stage    // how it goes from here when it works, Next first
+	Fresh []Stage    // and with a new plain item, if the way can come to that and Path does not
 }
 
 // Stage is one step of the way as it goes when each step works, for somebody who wants to see the whole of it.
@@ -37,6 +38,8 @@ type Stage struct {
 	Hit  float64 // the chance that it works: that it brings one of Gets or, where it brings none, gets on at all
 	Gets []int   // the goals it can bring
 	Wins int     // and how many of them at once
+	Have int     // how many are there afterwards
+	Lose float64 // the chance that it takes one that is there away
 	Else *Step   // what to do if it does not; the same step: again. nil: it always works, or nothing is left then
 }
 
@@ -389,7 +392,11 @@ func (p *plan) way(kind string, pick []int, each float64) *Way {
 	if pick[0] == giveUp {
 		return w
 	}
-	w.Path = p.path(pick, each)
+	w.Path = p.path(0, pick, each)
+	anew := slices.ContainsFunc(w.Uses, func(u Use) bool { return u.Do == "new" && u.Times >= 0.05 })
+	if p.hub != 0 && anew && !slices.ContainsFunc(w.Path, func(s Stage) bool { return s.Do == "new" }) {
+		w.Fresh = p.path(p.hub, pick, each)
+	}
 	o := &p.opts[0][pick[0]]
 	w.Next = o.step
 	for g := range p.other {
@@ -410,7 +417,7 @@ func (p *plan) way(kind string, pick []int, each float64) *Way {
 // room, or the item magic); it goes with the one of the two that saves more of what is still to be paid, weighed with the
 // chances, and there with what is most likely, not with the luckiest. What is to be paid goes down with every step, so the
 // path never comes back to a situation. each is what a click counts, as when the policy was chosen.
-func (p *plan) path(pick []int, each float64) (out []Stage) {
+func (p *plan) path(from int, pick []int, each float64) (out []Stage) {
 	const stop = 1e9
 	value := make([]float64, len(p.opts))
 	for i := range value {
@@ -419,23 +426,30 @@ func (p *plan) path(pick []int, each float64) (out []Stage) {
 		}
 	}
 	p.evaluate(value, pick, stop, func(s *Step) float64 { return s.Price + max(each, 0.001) })
-	for i := 0; !p.done[i] && pick[i] != giveUp; {
+	for i := from; !p.done[i] && pick[i] != giveUp; {
 		o := &p.opts[i][pick[i]]
 		wins := func(to int) bool { return p.closer(i, to) && !p.lost(i, to) }
+		anew := false
 		on := func(to int) bool { // where the next step is another item, this one got nowhere
-			return value[to] < value[i] && (p.done[to] || pick[to] != giveUp && p.opts[to][pick[to]].step.Do != "new")
+			return value[to] < value[i] && (p.done[to] || pick[to] != giveUp && (anew || p.opts[to][pick[to]].step.Do != "new"))
 		}
 		saves, best, to := [2]float64{}, [2]float64{}, [2]int{giveUp, giveUp}
-		for _, x := range o.out {
-			k := 0
-			if wins(x.to) {
-				k = 1
-			}
-			if d := x.p * (value[i] - value[x.to]); on(x.to) {
-				if saves[k] += d; x.p > best[k] {
-					best[k], to[k] = x.p, x.to
+		look := func() {
+			for _, x := range o.out {
+				k := 0
+				if wins(x.to) {
+					k = 1
+				}
+				if d := x.p * (value[i] - value[x.to]); on(x.to) {
+					if saves[k] += d; x.p > best[k] {
+						best[k], to[k] = x.p, x.to
+					}
 				}
 			}
+		}
+		if look(); to == [2]int{giveUp, giveUp} { // unless that is so whatever comes of it: then the way goes over another item
+			anew = true
+			look()
 		}
 		brings := saves[1] >= saves[0]
 		next := to[0]
@@ -448,6 +462,9 @@ func (p *plan) path(pick []int, each float64) (out []Stage) {
 		s := Stage{Step: o.step}
 		other, mass := map[*Step]float64{}, 0.0
 		for _, x := range o.out {
+			if p.lost(i, x.to) {
+				s.Lose += x.p
+			}
 			if wins(x.to) || !brings && on(x.to) {
 				s.Hit += x.p
 				for g := range p.goals {
@@ -470,6 +487,11 @@ func (p *plan) path(pick []int, each float64) (out []Stage) {
 				if !has(p.at[i].goal[g]) && has(p.at[next].goal[g]) {
 					s.Wins++
 				}
+			}
+		}
+		for g := range p.goals {
+			if has(p.at[next].goal[g]) {
+				s.Have++
 			}
 		}
 		slices.Sort(s.Gets)

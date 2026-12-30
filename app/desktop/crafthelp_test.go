@@ -454,3 +454,60 @@ func TestCraftBuild(t *testing.T) {
 		t.Errorf("rarity twice: %v", got)
 	}
 }
+
+// The first thing after a click: did it work?
+func TestCraftNews(t *testing.T) {
+	a := craftTest(t)
+	st := &a.tools.craft
+	see := func(text string) map[string]any {
+		t.Helper()
+		a.craftPressed(text, true)
+		craftWaits(t, a)
+		return a.craftView(false)
+	}
+	set := func(body string) {
+		t.Helper()
+		if _, ok := a.handleCraftSet(nil, httptest.NewRequest("POST", "/api/craft", strings.NewReader(body))).(map[string]any); !ok {
+			t.Fatalf("%s refused", body)
+		}
+		craftWaits(t, a)
+	}
+	const cold = "{ Suffix Modifier \"of the Walrus\" (Tier: 4) — Elemental, Cold, Resistance }\n+28(26-30)% to Cold Resistance\n"
+	if v := see(bootsText(t)); v["news"] != nil {
+		t.Fatalf("news of an item never seen: %+v", v["news"])
+	}
+	set(`{"goals":["FireResist5","ColdResist5"]}`)
+	if n := see(bootsText(t))["news"].(*craftNews); !n.Same || n.Missed {
+		t.Errorf("nothing changed: %+v", n)
+	}
+	v := see(bootsText(t, cold))
+	if n := v["news"].(*craftNews); n.Same || !slices.Equal(n.Gained, []int{3}) || len(n.Lost) != 0 || !v["item"].(map[string]any)["lines"].([]craftLine)[3].Goal {
+		t.Errorf("cold resistance came: %+v", n)
+	}
+	if n := see(bootsText(t))["news"].(*craftNews); len(n.Lost) != 1 || !n.Lost[0].Goal || !strings.Contains(n.Lost[0].Text, "Cold") || !n.Missed {
+		t.Errorf("and went: %+v", n)
+	}
+	if n := see(strings.Replace(bootsText(t), "Sol Trail", "Doom Hoof", 1))["news"]; n != nil {
+		t.Errorf("another pair is no news: %+v", n)
+	}
+
+	// Only this one: no way says to take another.
+	set(`{"alone":true}`)
+	if st.res.Err != "" || len(st.res.Ways) == 0 {
+		t.Fatalf("with this one alone: %+v", st.res)
+	}
+	for _, w := range st.res.Ways {
+		for _, s := range w.Path {
+			if s.Do == "new" || s.Else != nil && s.Else.Do == "new" {
+				t.Errorf("%s takes another", w.Kind)
+			}
+		}
+	}
+	set(`{"alone":false}`)
+	if got := craftNew(a.craftPlan(craft.FindBase("Sekhema Sandals"))); got != 1 {
+		t.Errorf("another one again: %v", got)
+	}
+	if l := a.handleCraft(nil, nil).(map[string]any)["recent"].([]craftRecent); len(l) != 1 || l[0].Goals != 2 {
+		t.Errorf("looked at last: %+v", l)
+	}
+}

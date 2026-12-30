@@ -43,7 +43,7 @@ func (a *app) startChild(kind, url string) (*exec.Cmd, error) {
 	err = cmd.Start()
 	if err == nil {
 		perfNote(cmd.Process.Pid, kind) // which window this process is
-		if kind != "overlay" {          // the overlay never takes the focus from the game
+		if !overlayKind(kind) {         // the overlay never takes the focus from the game
 			allowForeground(cmd.Process.Pid)
 		}
 	}
@@ -309,6 +309,9 @@ func (a *app) hotkey(id int) {
 			a.menu.try = true
 			a.trySet = *a.set
 		}
+		if a.menu.Open {
+			defer a.craftClose()
+		}
 	default:
 		a.mu.Unlock()
 		return
@@ -411,6 +414,12 @@ func (a *app) handleOverlayMenu(w http.ResponseWriter, r *http.Request) any {
 // menuKey handles a key while the menu is open: up, down, left, right, enter, esc. It returns whether the menu is
 // still open.
 func (a *app) menuKey(key string) bool {
+	a.mu.Lock()
+	menu := a.menu.Open
+	a.mu.Unlock()
+	if !menu && a.tools.craft.held.Load() {
+		return a.craftMenuKey(key)
+	}
 	a.gate.seen(&a.gate.show) // used: its window stays (live.go)
 	a.mu.Lock()
 	a.menuPress++
@@ -1000,13 +1009,15 @@ func (a *app) handleOverlayTest(w http.ResponseWriter, r *http.Request) any {
 	if in.Kind == "craft" { // pressed again it closes, as its key does
 		st := &a.tools.craft
 		st.mu.Lock()
-		open := st.open && st.demo != nil && time.Since(st.at) < craftShown
+		open := st.demo != nil && st.shown(time.Now())
 		st.mu.Unlock()
 		f, text, plan := craftSample(a.itemLang())
 		st.mu.Lock()
 		st.item, st.text, st.note, st.demo, st.open, st.at = f, text, "", plan, !open, time.Now()
+		st.plan, st.try, st.until = false, !open, time.Now().Add(craftHold)
 		st.mu.Unlock()
 		a.craftAsk()
+		a.craftKeys(time.Now())
 		return map[string]bool{"ok": true}
 	}
 	if overlayExamples[in.Kind] {

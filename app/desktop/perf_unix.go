@@ -89,7 +89,7 @@ func groupProcs(self int, all []psLine) []procInfo {
 		switch {
 		case strings.Contains(p.cmd, " -webwin app "):
 			group[p.pid] = "window"
-		case strings.Contains(p.cmd, " -webwin overlay "):
+		case strings.Contains(p.cmd, " -webwin overlay "), strings.Contains(p.cmd, " -webwin "+planKind+" "):
 			group[p.pid] = "overlay"
 		case strings.Contains(p.cmd, " -webwin dash "):
 			group[p.pid] = "dash"

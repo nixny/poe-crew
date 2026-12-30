@@ -287,7 +287,8 @@ function trendView(x) {
 function itemResult(x) {
   const priced = x.how === 'exchange' || x.how === 'unique', tr = priced && x.trend;
   const top = h('div', { class: 'itop' }, x.pic ? itemPic(x.pic, 'big') : '', h('div', {}, x.name ? h('h3', {}, x.name) : '', h('p', { class: 'sub' }, [x.base, x.league].filter(Boolean).join(' · '))),
-    ['unique', 'rare', 'none'].includes(x.how) ? h('button', { class: 'btn ter', onclick: () => api('POST', '/api/item/trade', {}) }, ic('pfeil', 's'), t('item.trade')) : '');
+    ['unique', 'rare', 'none'].includes(x.how) || x.craft ? h('div', { class: 'itun' }, x.craft ? h('button', { class: 'btn sec', onclick: async () => { const r = await api('POST', '/api/item/craft'); if (r.error) msg(t('err.' + r.error), true); } }, ic('amboss', 's'), t('item.craft')) : '',
+      h('button', { class: 'btn ter', onclick: () => api('POST', '/api/item/trade', {}) }, ic('pfeil', 's'), t('item.trade'))) : '');
   if (!priced) return h('section', { class: 'card buehne' }, x.name ? top : '', h('p', { class: x.how === 'offline' ? 'hlp warnt' : 'grund' }, x.how === 'offline' ? ic('warn', 's') : '', t('item.' + x.how)));
   const known = tr ? tr.points.filter((p) => p !== null) : [];
   const worth = (p) => trendWorth(p, x, S.lang); // each day in the money of today, so the numbers fit the price
@@ -412,7 +413,7 @@ async function look() {
   const first = S.n < 0;
   S.n = c.n;
   S.mac = st.platform === 'darwin';
-  crewKlick.set({ sound: st.ui_sound, haptic: false, volume: st.volume / 100 });
+  crewKlick.set({ sound: st.ui_sound && !CRAFT_OVER, haptic: false, volume: st.volume / 100 });
   // The game's names have a language of their own (itemlang.go): what shows them is fetched anew when it changes.
   const lang = st.lang || 'en', words = first || lang !== S.lang, other = words || st.items !== S.items;
   S.items = st.items;
@@ -421,7 +422,7 @@ async function look() {
     await loadLang(lang);
     document.title = 'Crew – ' + t('tools.' + TOOL);
   }
-  if (first) { TOOLS[TOOL][1](); welcome(st); }
+  if (first) { TOOLS[TOOL][1](); if (CRAFT_OVER) overStart(); else welcome(st); }
   if (first || other || TOOL === 'craft') TOOLS[TOOL][0](); // names come from the app in its language
   else if (TOOL === 'builds') loadBuilds(); // given to somebody else, a level more, or another character asked for
   else if (TOOL === 'item' && !I.busy) {

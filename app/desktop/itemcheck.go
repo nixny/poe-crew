@@ -26,6 +26,8 @@ import (
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
+
+	"poecrew/app/craft"
 )
 
 const itemTextMax = 16 << 10 // an item's text has about 1 KB
@@ -139,6 +141,8 @@ type itemAnswer struct {
 	Old    bool    `json:"old,omitempty"`  // the newest prices could not be had: these are from hours or days ago
 
 	Trend *priceTrend `json:"trend,omitempty"` // the last days (trend.go)
+	Craft bool        `json:"craft,omitempty"` // the crafting helper can take it on
+	text  string      // as it was copied, for that
 	of    trendOf
 	n     *gameName // which one it is, if that is certain
 }
@@ -346,7 +350,11 @@ func (a *app) priceItem(it *gameItem, now time.Time) *itemAnswer {
 func (a *app) checkText(text string) *itemAnswer {
 	return a.check(func(now time.Time) *itemAnswer {
 		if it, ok := parseItem(text); ok && len(text) <= itemTextMax {
-			return a.priceItem(it, now)
+			x := a.priceItem(it, now)
+			if _, err := craft.Read(text); x != nil && err == nil {
+				x.Craft, x.text = true, text
+			}
+			return x
 		}
 		return nil
 	})
@@ -462,6 +470,25 @@ func (a *app) handleItemTrade(w http.ResponseWriter, r *http.Request) any {
 	}
 	a.tools.item.mu.Unlock()
 	openBrowser(tradeURL(league))
+	return map[string]bool{"ok": true}
+}
+
+// handleItemCraft gives the item checked last to the crafting helper and shows its window (nixny, 30.12.).
+func (a *app) handleItemCraft(w http.ResponseWriter, r *http.Request) any {
+	text := ""
+	a.tools.item.mu.Lock()
+	if x := a.tools.item.last; x != nil {
+		text = x.text
+	}
+	a.tools.item.mu.Unlock()
+	f, err := craft.Read(text)
+	if err != nil {
+		return map[string]string{"error": "craft." + craftError(err)}
+	}
+	a.craftTake(f, text, nil)
+	a.craftAsk()
+	a.bump()
+	a.openTool("craft")
 	return map[string]bool{"ok": true}
 }
 

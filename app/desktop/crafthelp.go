@@ -26,10 +26,11 @@ import (
 )
 
 const (
-	craftShown = 3 * time.Minute // how long the card stays after the last press
-	craftNoted = 7 * time.Second // and one that only says why there is no item
-	craftKept  = 30              // kinds of items whose plan is remembered
-	craftFound = 30              // kinds of items shown while searching
+	craftShown  = 3 * time.Minute // how long the card stays after the last press
+	craftNoted  = 7 * time.Second // and one that only says why there is no item
+	craftKept   = 30              // kinds of items whose plan is remembered
+	craftFound  = 30              // kinds of items shown while searching
+	craftLately = 5               // and of those looked at last
 )
 
 type craftState struct {
@@ -37,6 +38,7 @@ type craftState struct {
 	front  atomic.Bool  // the game is in front: the key is Crew's (craftkey.go)
 	calc   sync.Mutex   // one working out at a time
 	copied atomic.Int64 // the clipboard's count at the last press (copyCount)
+	held   atomic.Bool  // the card has the menu keys (craftmenu.go)
 
 	mu     sync.Mutex
 	n      int64 // goes up with every question: the answer to an older one is dropped
@@ -48,6 +50,66 @@ type craftState struct {
 	noteAt time.Time       //
 	demo   *core.CraftPlan // the example's plan: never kept
 	res    craftResult
+	news   *craftNews  // what the last click did
+	last   *craft.Step // the click that was counted last
+	tries  int         // how often in a row, without a goal
+
+	until     time.Time // how long the card has the menu keys
+	try       bool      // shown from the settings to try it out: the keys work without the game
+	plan      bool      // the full plan is open over the game
+	planSeen  time.Time // since when its window is drawn
+	row, rows int       // the row of it the keys are on, and how many there are
+}
+
+// craftNews is what changed on the item since the press before, for the first thing the player wants to know: did it work?
+type craftNews struct {
+	Same   bool       `json:"same,omitempty"`   // copied again, and nothing is different
+	Gained []int      `json:"gained,omitempty"` // lines of the item
+	Fixed  []int      `json:"fixed,omitempty"`  // fractured now
+	Lost   []craftOff `json:"lost,omitempty"`
+	Missed bool       `json:"missed,omitempty"` // more than the one click: not counted as spent
+}
+
+type craftOff struct {
+	Text string `json:"text"`
+	Goal bool   `json:"goal,omitempty"` // it was one of the goals
+}
+
+// craftChange compares the same item before and after; nil: it is another one.
+func craftChange(old, now *craft.Found, goals []craft.Goal) *craftNews {
+	if old.Base != now.Base || old.Level != now.Level || old.Rarity > now.Rarity || old.Rarity == craft.Rare && old.Name != now.Name || len(old.Lines) == 0 && len(now.Lines) == 0 {
+		return nil
+	}
+	n, left := &craftNews{}, map[string]int{}
+	for _, l := range old.Lines {
+		left[strings.Join(l.Text, ", ")]++
+	}
+	for i, l := range now.Lines {
+		if k := strings.Join(l.Text, ", "); left[k] > 0 {
+			left[k]--
+			if l.Fractured && !slices.ContainsFunc(old.Lines, func(o craft.Line) bool { return o.Fractured && strings.Join(o.Text, ", ") == k }) {
+				n.Fixed = append(n.Fixed, i)
+			}
+		} else {
+			n.Gained = append(n.Gained, i)
+		}
+	}
+	for _, l := range old.Lines {
+		k := strings.Join(l.Text, ", ")
+		if left[k] == 0 {
+			continue
+		}
+		if left[k]--; l.Hidden { // revealed
+			continue
+		}
+		n.Lost = append(n.Lost, craftOff{k, !l.Hidden && slices.ContainsFunc(goals, func(g craft.Goal) bool { return g.Reached(l.Mod) })})
+	}
+	n.Same = len(n.Gained)+len(n.Lost)+len(n.Fixed) == 0 && old.Rarity == now.Rarity
+	return n
+}
+
+func sameStep(a, b *craft.Step) bool {
+	return a != nil && b != nil && a.Do == b.Do && slices.Equal(a.Uses, b.Uses)
 }
 
 // craftResult is the answer to the last question.
@@ -159,17 +221,17 @@ func (a *app) craftPressed(text string, fresh bool) {
 	defer a.bump()
 
 	st.mu.Lock()
-	shown := st.open && now.Sub(st.at) < craftShown
+	shown := st.shown(now)
 	if f == nil {
 		if shown && note == "noitem" {
-			st.open = false
+			st.open, st.plan = false, false
 		} else {
 			st.note, st.noteAt = note, now
 		}
 		st.mu.Unlock()
 		return
 	}
-	old, same, res := st.item, st.item != nil && st.text == text, st.res
+	old, same, copied, res := st.item, st.item != nil && st.text == text, st.text != "", st.res
 	st.note = ""
 	if st.text != text {
 		st.demo = nil // the example's plan is not for the player's own item
@@ -179,26 +241,51 @@ func (a *app) craftPressed(text string, fresh bool) {
 	plan := a.planNow(f.Base)
 	if same && shown && !fresh {
 		st.mu.Lock()
-		st.open = false
+		st.open, st.plan = false, false
 		st.mu.Unlock()
 		if len(craftGoals(plan, f.Base)) == 0 {
 			a.openTool("craft")
 		}
 		return
 	}
+	goals := craftGoals(plan, f.Base)
+	var news *craftNews
+	var last *craft.Step
+	if old != nil && copied && (!same || shown) { // looked at again later, the same item is no news; one chosen in the window never was in the game
+		news = craftChange(old, f, goals)
+	}
 	if !same {
-		was, done := plan, craftDone(f, craftGoals(plan, f.Base))
+		was, done := plan, craftDone(f, goals)
 		if w := craftChosen(res.Ways, plan.Way); w != nil && old != nil && craftClicked(old, f, w.Next) {
 			plan.Spent += w.Next.Price
-		} else if plan.Done && !done { // the next one, whatever was looked at in between
-			plan.Spent = 0
+			last = w.Next
+		} else {
+			if news != nil {
+				news.Missed = !craftRevealed(old, f)
+			}
+			if plan.Done && !done { // the next one, whatever was looked at in between
+				plan.Spent = 0
+			}
 		}
 		if plan.Done = done; plan.Spent != was.Spent || done != was.Done {
 			a.keepPlan(plan)
 		}
 	}
 	st.mu.Lock()
-	st.item, st.text, st.open, st.at = f, text, true, now
+	st.item, st.text, st.open, st.at, st.until, st.try = f, text, true, now, now.Add(craftHold), false
+	if st.news = news; !same {
+		hit := news != nil && slices.ContainsFunc(news.Gained, func(i int) bool {
+			return !f.Lines[i].Hidden && slices.ContainsFunc(goals, func(g craft.Goal) bool { return g.Reached(f.Lines[i].Mod) })
+		})
+		switch {
+		case last == nil || hit:
+			st.last, st.tries = nil, 0
+		case sameStep(last, st.last):
+			st.tries++
+		default:
+			st.last, st.tries = last, 1
+		}
+	}
 	st.mu.Unlock()
 	if !same || res.Err != "" || len(res.Ways) == 0 || time.Since(res.prices.At) > time.Hour {
 		a.craftAsk()
@@ -272,6 +359,20 @@ func craftClicked(old, now *craft.Found, step *craft.Step) bool {
 	return false
 }
 
+// craftRevealed tells whether a hidden modifier was revealed at the Well of Souls and nothing else happened: that costs nothing.
+func craftRevealed(old, now *craft.Found) bool {
+	hidden := func(l craft.Line) bool { return l.Hidden }
+	if !slices.ContainsFunc(old.Lines, hidden) || slices.ContainsFunc(now.Lines, hidden) || len(old.Lines) != len(now.Lines) {
+		return false
+	}
+	for _, l := range old.Lines {
+		if !l.Hidden && !slices.ContainsFunc(now.Lines, func(x craft.Line) bool { return slices.Equal(x.Text, l.Text) }) {
+			return false
+		}
+	}
+	return true
+}
+
 // ── The answer ──
 
 // craftPrices are the prices an answer was worked out with.
@@ -329,7 +430,10 @@ func (a *app) craftAsk() {
 		st.mu.Unlock()
 		a.bump()
 	}
-	q := &craft.Ask{Item: &f.Item, Goals: craftGoals(plan, f.Base), New: max(craftNew(plan), 0.01)} // for nothing at all it would never use anything else
+	q := &craft.Ask{Item: &f.Item, Goals: craftGoals(plan, f.Base), New: craftNew(plan)}
+	if q.New >= 0 {
+		q.New = max(q.New, 0.01) // for nothing at all it would never use anything else
+	}
 	if err := q.Check(); err != nil {
 		answer(craftResult{Err: craftError(err)})
 		return
@@ -364,9 +468,13 @@ func (a *app) craftAsk() {
 	}()
 }
 
-// craftNew is what another plain item costs. Nobody publishes that; one exalted orb until the player says otherwise.
+// craftNew is what another plain item costs, below 0: there is none. Nobody publishes that; one exalted orb until the player says otherwise. Below
+// 0: the player has only this one.
 func craftNew(p core.CraftPlan) float64 {
-	if p.New != nil {
+	switch {
+	case p.Alone:
+		return -1
+	case p.New != nil:
 		return *p.New
 	}
 	return 1
@@ -382,7 +490,9 @@ type craftLine struct {
 	Suffix    bool   `json:"suffix,omitempty"`
 	Goal      bool   `json:"goal,omitempty"` // it is what one of the goals wants
 	Fractured bool   `json:"fractured,omitempty"`
-	Bad       bool   `json:"bad,omitempty"` // it takes the place of a goal
+	Hidden    bool   `json:"hidden,omitempty"` // not revealed at the Well of Souls yet
+	Stays     bool   `json:"stays,omitempty"`  // forgemarks cannot take its place
+	Bad       bool   `json:"bad,omitempty"`    // it takes the place of a goal
 }
 
 type craftGoal struct {
@@ -398,6 +508,7 @@ type craftStep struct {
 	Do    string   `json:"do"`
 	Names []string `json:"names"`           // the currency first, then the omens that have to be active
 	Count int      `json:"count,omitempty"` // how many of the currency at once, if more than one
+	Omens []string `json:"omens,omitempty"` // what each omen changes, see craft.OmenDoes
 	Pic   string   `json:"pic,omitempty"`
 	Price float64  `json:"price"`
 }
@@ -408,6 +519,8 @@ type craftStage struct {
 	Hit   float64    `json:"hit"`
 	Gets  []int      `json:"gets,omitempty"` // which of the goals it can bring
 	Wins  int        `json:"wins,omitempty"`
+	Have  int        `json:"have"`           // how many goals are there afterwards
+	Lose  float64    `json:"lose,omitempty"` // the chance that it takes a goal away
 	Else  *craftStep `json:"else,omitempty"`
 	Again bool       `json:"again,omitempty"` // if it does not work: the same once more
 	Times float64    `json:"times"`           // how often it is needed on the whole way, on average
@@ -424,6 +537,7 @@ type craftWay struct {
 	Kind   string       `json:"kind"`
 	Next   *craftStep   `json:"next,omitempty"`
 	Path   []craftStage `json:"path,omitempty"`
+	Fresh  []craftStage `json:"fresh,omitempty"` // with a new plain item, if it can come to that
 	Hit    [3]float64   `json:"hit"`
 	Lose   float64      `json:"lose"`
 	Mean   [3]float64   `json:"mean"`
@@ -479,6 +593,9 @@ func craftStepOf(s *craft.Step, b *craft.Base, lang string) *craftStep {
 	}
 	for _, id := range uses {
 		out.Names = append(out.Names, partName(id, lang))
+		if does := craft.OmenDoes(id); does != "" {
+			out.Omens = append(out.Omens, does)
+		}
 	}
 	if s.Do == "new" {
 		out.Names = []string{baseName(b, lang)}
@@ -493,8 +610,8 @@ func craftWayOf(w *craft.Way, b *craft.Base, p *craftPrices, plan core.CraftPlan
 	if w.Next != nil {
 		out.Next = craftStepOf(w.Next, b, lang)
 	}
-	for _, s := range w.Path {
-		x := craftStage{craftStep: *craftStepOf(s.Step, b, lang), Hit: s.Hit, Gets: s.Gets, Wins: s.Wins, Again: s.Else == s.Step}
+	stage := func(s craft.Stage) craftStage {
+		x := craftStage{craftStep: *craftStepOf(s.Step, b, lang), Hit: s.Hit, Gets: s.Gets, Wins: s.Wins, Have: s.Have, Lose: s.Lose, Again: s.Else == s.Step}
 		if s.Else != nil && !x.Again {
 			x.Else = craftStepOf(s.Else, b, lang)
 		}
@@ -503,7 +620,13 @@ func craftWayOf(w *craft.Way, b *craft.Base, p *craftPrices, plan core.CraftPlan
 				x.Times = u.Times
 			}
 		}
-		out.Path = append(out.Path, x)
+		return x
+	}
+	for _, s := range w.Path {
+		out.Path = append(out.Path, stage(s))
+	}
+	for _, s := range w.Fresh {
+		out.Fresh = append(out.Fresh, stage(s))
 	}
 	buy, at := []craftBuy{}, map[string]int{}
 	for _, u := range w.Uses {
@@ -547,7 +670,7 @@ func craftWayOf(w *craft.Way, b *craft.Base, p *craftPrices, plan core.CraftPlan
 func (a *app) craftView(all bool) map[string]any {
 	st, lang := &a.tools.craft, a.itemLang()
 	st.mu.Lock()
-	f, res, demo := st.item, st.res, st.demo != nil
+	f, res, demo, news, last, tries := st.item, st.res, st.demo != nil, st.news, st.last, st.tries
 	st.mu.Unlock()
 	out := map[string]any{"wait": res.Wait, "err": res.Err, "demo": demo}
 	if f == nil {
@@ -557,7 +680,7 @@ func (a *app) craftView(all bool) map[string]any {
 	goals := craftGoals(plan, f.Base)
 	lines := make([]craftLine, len(f.Lines))
 	for i, l := range f.Lines {
-		lines[i] = craftLine{Text: strings.Join(l.Text, ", "), Tier: l.Tier, Of: l.Of, Suffix: l.Suffix, Fractured: l.Fractured}
+		lines[i] = craftLine{Text: strings.Join(l.Text, ", "), Tier: l.Tier, Of: l.Of, Suffix: l.Suffix, Fractured: l.Fractured, Hidden: l.Hidden, Stays: l.Fractured || l.Made || l.Dark}
 		if l.Mod != nil && !l.Hidden {
 			lines[i].ID = l.Mod.ID
 		}
@@ -587,6 +710,12 @@ func (a *app) craftView(all bool) map[string]any {
 		}
 		out["ways"], out["div"], out["hour"], out["league"] = ways, p.Div, p.Hour, p.Name
 	}
+	if news != nil {
+		out["news"] = news
+	}
+	if w := craftChosen(res.Ways, plan.Way); w != nil && tries > 0 && sameStep(last, w.Next) {
+		out["tries"] = tries
+	}
 	return out
 }
 
@@ -594,7 +723,7 @@ func (a *app) craftView(all bool) map[string]any {
 func (a *app) craftCard(now time.Time) map[string]any {
 	st := &a.tools.craft
 	st.mu.Lock()
-	open, note := st.open && now.Sub(st.at) < craftShown, st.note
+	open, plan, row, note := st.shown(now), st.plan && !st.planSeen.IsZero(), st.row, st.note
 	if note != "" && now.Sub(st.noteAt) >= craftNoted {
 		note = ""
 	}
@@ -605,7 +734,18 @@ func (a *app) craftCard(now time.Time) map[string]any {
 	if !open {
 		return nil
 	}
-	return a.craftView(false)
+	out := a.craftView(false)
+	out["keys"], out["plan"], out["row"] = st.held.Load(), plan, row
+	return out
+}
+
+// craftRecent is a kind of item the player made plans for.
+type craftRecent struct {
+	Base  string  `json:"base"`
+	Name  string  `json:"name"`
+	Class string  `json:"class"`
+	Goals int     `json:"goals"`
+	Spent float64 `json:"spent"`
 }
 
 // handleCraft is what the window "Crafting" shows.
@@ -613,8 +753,25 @@ func (a *app) handleCraft(w http.ResponseWriter, r *http.Request) any {
 	out := a.craftView(true)
 	a.mu.Lock()
 	out["key"], out["overlay"] = a.hotkeysNow()["craft"], a.set.Overlay
+	plans := slices.Clone(a.set.Craft)
 	a.mu.Unlock()
+	recent := []craftRecent{}
+	for _, p := range plans {
+		if b := craft.FindBase(p.Base); b != nil && len(p.Goals) > 0 && len(recent) < craftLately {
+			recent = append(recent, craftRecent{p.Base, baseName(b, a.itemLang()), b.Class, len(p.Goals), p.Spent})
+		}
+	}
+	out["recent"] = recent
 	return out
+}
+
+// craftTake puts an item into the window; demo: the example's plan.
+func (a *app) craftTake(f *craft.Found, text string, demo *core.CraftPlan) {
+	st := &a.tools.craft
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	st.item, st.text, st.note, st.demo = f, text, "", demo
+	st.news, st.last, st.tries = nil, nil, 0
 }
 
 // handleCraftSet takes an item (copied text, or a kind and a level) or a change of the plan, and answers like handleCraft.
@@ -628,18 +785,14 @@ func (a *app) handleCraftSet(w http.ResponseWriter, r *http.Request) any {
 		Goals *[]string `json:"goals"`
 		Way   *string   `json:"way"`
 		New   *float64  `json:"new"`
+		Alone *bool     `json:"alone"` // there is only this one: the plan never says to take another
 		Limit *float64  `json:"limit"`
 		Spent *float64  `json:"spent"`
 	}
 	if !readBody(r, &in) {
 		return map[string]string{"error": "input.invalid"}
 	}
-	st := &a.tools.craft
-	show := func(f *craft.Found, text string, demo *core.CraftPlan) {
-		st.mu.Lock()
-		st.item, st.text, st.note, st.demo = f, text, "", demo
-		st.mu.Unlock()
-	}
+	st, show := &a.tools.craft, a.craftTake
 	switch {
 	case in.Demo:
 		show(craftSample(a.itemLang()))
@@ -687,9 +840,12 @@ func (a *app) handleCraftSet(w http.ResponseWriter, r *http.Request) any {
 	if v := 0.0; money(&v, in.New) {
 		plan.New, again = &v, true
 	}
+	if in.Alone != nil {
+		plan.Alone, again = *in.Alone, true
+	}
 	money(&plan.Limit, in.Limit)
 	money(&plan.Spent, in.Spent)
-	if in.Goals != nil || in.Way != nil || in.New != nil || in.Limit != nil || in.Spent != nil {
+	if in.Goals != nil || in.Way != nil || in.New != nil || in.Alone != nil || in.Limit != nil || in.Spent != nil {
 		a.keepPlan(plan)
 	}
 	if again {
@@ -755,6 +911,7 @@ func (a *app) handleCraftChoices(w http.ResponseWriter, r *http.Request) any {
 		Suffix bool     `json:"suffix,omitempty"`
 		From   string   `json:"from,omitempty"` // "bone": only from the Well of Souls, "essence"
 		Why    string   `json:"why,omitempty"`  // why it cannot be chosen
+		Not    string   `json:"not,omitempty"`  // the goal it cannot be beside
 		Tags   []string `json:"tags,omitempty"`
 		Find   string   `json:"find"`            // its text in both languages
 		Build  string   `json:"build,omitempty"` // the player's build has it: the tier there (craftbuild.go)
@@ -768,7 +925,8 @@ func (a *app) handleCraftChoices(w http.ResponseWriter, r *http.Request) any {
 	if f == nil {
 		return map[string]any{"choices": out}
 	}
-	choices := f.Choices()
+	choices, goals := f.Choices(), craftGoals(a.planNow(f.Base), f.Base)
+	plain := &craft.Item{Base: f.Base, Level: 100} // the level has its own word
 	wishes := a.buildWishes(f, choices)
 	for _, c := range choices {
 		m := c.Tiers[0]
@@ -781,6 +939,13 @@ func (a *app) handleCraftChoices(w http.ResponseWriter, r *http.Request) any {
 		}
 		if t := wishes[m]; t != nil {
 			x.Build = t.ID
+		}
+		for _, g := range goals {
+			q := &craft.Ask{Item: plain, Goals: []craft.Goal{g, {Mod: m}}}
+			if !slices.Contains(c.Tiers, g.Mod) && errors.Is(q.Check(), craft.ErrTogether) {
+				x.Not = g.Mod.ID
+				break
+			}
 		}
 		for _, t := range c.Tiers {
 			x.Tiers = append(x.Tiers, tier{t.ID, modText(t, lang), t.Level})

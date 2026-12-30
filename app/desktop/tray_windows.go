@@ -312,7 +312,7 @@ func winKey(k hotkey) (mods, vk uintptr) {
 // registerHotkeys takes the overlay's keys (the player's choice or the default), and gives back the old ones first.
 func registerHotkeys(a *app, hwnd uintptr) {
 	a.mu.Lock()
-	keys, menu := a.hotkeysHeld(), a.menu.Open
+	keys, menu := a.hotkeysHeld(), a.keysHeld()
 	a.mu.Unlock()
 	menuKeys(hwnd, false) // closed by the app itself (menuOver)
 	if menu {             // opened by a button of the app (handleOverlayTest)
@@ -373,7 +373,7 @@ func trayProc(hwnd, msg, wp, lp uintptr) uintptr {
 		case id == hotkeyMenuID || id == hotkeyGlanceID:
 			a.hotkey(id)
 			a.mu.Lock()
-			open := a.menu.Open
+			open := a.keysHeld()
 			a.mu.Unlock()
 			menuKeys(hwnd, open)
 		case id == craftTooID:

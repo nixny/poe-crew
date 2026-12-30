@@ -201,7 +201,8 @@ func runWebWindow(kind, url, dataDir string) error {
 	// Sounds must play without a click in the page (the overlay never gets clicked). POECREW_WEBVIEW_ARGS adds more
 	// for diagnosis, e.g. --remote-debugging-port=9222.
 	os.Setenv("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", strings.TrimSpace("--autoplay-policy=no-user-gesture-required "+os.Getenv("POECREW_WEBVIEW_ARGS")))
-	if kind == "overlay" {
+	over := overlayKind(kind)
+	if over {
 		os.Setenv("WEBVIEW2_DEFAULT_BACKGROUND_COLOR", "00000000") // transparent page background
 	}
 
@@ -212,7 +213,7 @@ func runWebWindow(kind, url, dataDir string) error {
 	cls, _ := windows.UTF16PtrFromString(windowClass(kind))
 	cursor, _, _ := pLoadCursorW.Call(0, 32512) // IDC_ARROW
 	wc := wndClassEx{wndProc: windows.NewCallback(wndProc), instance: inst, cursor: windows.Handle(cursor), className: cls}
-	if kind != "overlay" {
+	if !over {
 		// The app's sign in the title bar and on the taskbar button; without it Windows shows its placeholder.
 		wc.icon, wc.iconSm = windows.Handle(appIcon(11)), windows.Handle(appIcon(49)) // SM_CXICON, SM_CXSMICON
 		// The app's dark ground (#04061A) from the first moment (design §48): without a brush the window shows
@@ -239,7 +240,7 @@ func runWebWindow(kind, url, dataDir string) error {
 		title, _ = windows.UTF16PtrFromString("Crew – " + name)
 		w, h = opens()
 	}
-	if kind == "overlay" {
+	if over {
 		exStyle, style = overlayStyles()
 		// A column along the chosen side, as high as the screen above the taskbar: the cards stack at its top or
 		// bottom (overlay.css). Wider with the size setting. Click-through, so its empty part never gets in the way.
@@ -257,6 +258,9 @@ func runWebWindow(kind, url, dataDir string) error {
 		w, h = px(uintptr(420*size/100+16)), bottom-top
 		y = top
 		switch c := os.Getenv("POECREW_OVERLAY_CORNER"); {
+		case kind == planKind: // wide, in the middle (craftmenu.go)
+			w = uintptr(planWidth(int(right-left), int(h), size, float64(px(1000))/1000))
+			x = left + (right-left-w)/2
 		case strings.HasSuffix(c, "l"):
 			x = left + px(8)
 		case strings.HasSuffix(c, "c"): // the middle of the screen's width
@@ -299,12 +303,12 @@ func runWebWindow(kind, url, dataDir string) error {
 
 	// The window must be shown before WebView2 is put into it, else WebView2 stays white (seen on Windows 11 26H2).
 	show := uintptr(swShow)
-	if kind == "overlay" {
+	if over {
 		show = swShowNoActivate // never steal the focus from the game
 	}
 	pShowWindow.Call(hwnd, show)
 	pUpdateWindow.Call(hwnd)
-	if kind != "overlay" {
+	if !over {
 		windowToFront(hwnd) // opened again from the tray or by a second start, it came up behind the other windows
 	}
 
@@ -320,10 +324,10 @@ func runWebWindow(kind, url, dataDir string) error {
 		settings.PutAreDevToolsEnabled(os.Getenv("POECREW_DEVTOOLS") == "1")
 		settings.PutAreDefaultContextMenusEnabled(false)
 		settings.PutIsStatusBarEnabled(false)
-		settings.PutIsZoomControlEnabled(kind != "overlay")
+		settings.PutIsZoomControlEnabled(!over)
 	}
 	if c2 := chromium.GetController().GetICoreWebView2Controller2(); c2 != nil {
-		if kind == "overlay" {
+		if over {
 			c2.PutDefaultBackgroundColor(edge.COREWEBVIEW2_COLOR{}) // fully transparent
 		} else {
 			c2.PutDefaultBackgroundColor(edge.COREWEBVIEW2_COLOR{A: 255, R: 4, G: 6, B: 26}) // dark before the page draws (design §48)
@@ -333,7 +337,7 @@ func runWebWindow(kind, url, dataDir string) error {
 		log.Printf("links open in a window of the app: %v", err)
 	}
 	chromium.Navigate(url)
-	if fg, _, _ := pGetForegroundWindow.Call(); kind != "overlay" && fg == hwnd { // it came to the front before its page was there (wmSetFocus)
+	if fg, _, _ := pGetForegroundWindow.Call(); !over && fg == hwnd { // it came to the front before its page was there (wmSetFocus)
 		chromium.Focus()
 	}
 

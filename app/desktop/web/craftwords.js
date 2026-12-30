@@ -33,3 +33,34 @@ const craftStepName = (s) => (s.do === 'new' ? t('craft.new', { name: s.names[0]
 // The fast way starts anew to save clicks, even where that costs more.
 const craftNewNote = (w) => t(w.kind === 'fast' ? 'craft.new_fast' : 'craft.new_text');
 const craftStepNote = (w) => (w.next.do === 'new' ? craftNewNote(w) : (craftPrepares(w) ? t('craft.prep') + ' ' : '') + (w.lose >= 0.005 ? t('craft.lose', { odds: craftOdds(w.lose) }) : t('craft.safe')));
+// craftHands is what the hands do for one step of the way, one after the other: [what, how]. now: it is the next click, so
+// the lines of the item itself can be named.
+function craftHands(c, x, now) {
+  if (x.do === 'new') return [[t('craft.h_new', { name: x.names[0] }), t('craft.h_new_text', { n: c.item.level })]];
+  const names = (list) => list.map(craftLeast).join(', '), want = (x.gets || []).map((g) => c.goals[g].text);
+  // An omen for one side decides what comes, or with what takes something away, what goes.
+  const omen = (id) => (id ? t('craft.om_' + id + (/fix$/.test(id) && ['exalt', 'bone'].includes(x.do) ? '_add' : '')) + (x.do === 'chaos' && /fix$/.test(id) ? ' ' + t('craft.om_free') : '') : '');
+  const out = x.names.slice(1).map((name, i) => [t('craft.h_omen', { name }), t('craft.h_omen_text') + ' ' + omen((x.omens || [])[i])]);
+  const off = x.do === 'forge' && now ? c.item.lines.filter((l) => !l.goal && !l.stays).map((l) => l.text) : [];
+  out.push([x.count ? t('craft.h_use_n', { n: x.count, name: x.names[0] }) : t('craft.h_use', { name: x.names[0] }), off.length ? t('craft.h_forge_text', { names: names(off) }) : t('craft.h_use_text')]);
+  if (x.do === 'bone') out.push([t('craft.h_well'), want.length ? t('craft.h_well_take', { names: names(want) }) : t('craft.h_well_text')]);
+  return out;
+}
+const craftTimes = (x) => (x.times < 0.5 ? t('craft.times_few') : x.times < 1.5 ? t('craft.times_one') : t(x.do === 'new' ? 'craft.times_new' : 'craft.times', { n: craftCount(x.times, S.lang) }));
+const craftSure = (x) => x.hit >= 0.995;
+// craftDoes says what the step does to the item.
+const craftDoes = (x) => t('craft.do_' + x.do + (x.do === 'exalt' && (x.omens || []).includes('two') ? '2' : ''));
+// craftWay is the way the player follows: the chosen one, else the recommended one.
+const craftWay = (d) => (d.ways || []).find((x) => x.kind === d.way) || (d.ways || [])[0];
+// craftNews says what the last click did, the first thing one wants to know: [kind, title, text]. null: there is nothing to say.
+function craftNews(c) {
+  const n = c.news;
+  if (!n) return null;
+  if (n.same) return ['', t('craft.news_same'), t('craft.news_same_text')];
+  const came = (n.gained || []).map((i) => c.item.lines[i]).filter(Boolean), lost = n.lost || [];
+  const list = (l) => l.map((x) => x.text).join(', ');
+  if (came.some((l) => l.hidden)) return ['', t('craft.news_well'), ''];
+  const hit = came.filter((l) => l.goal), gone = lost.filter((l) => l.goal), rest = came.filter((l) => !l.goal), off = lost.filter((l) => !l.goal), fixed = (n.fixed || []).map((i) => c.item.lines[i]).filter(Boolean);
+  const say = [gone.length && (hit.length ? t('craft.news_lost') + ' ' : '') + list(gone), hit.length && gone.length && t('craft.news_new') + ' ' + list(hit), hit.length && !gone.length && list(hit), rest.length && t('craft.news_new') + ' ' + list(rest), off.length && t('craft.news_gone') + ' ' + list(off), fixed.length && t('craft.news_fixed') + ' ' + list(fixed)].filter(Boolean);
+  return [gone.length ? 'weg' : hit.length ? 'gut' : '', t(gone.length ? 'craft.news_lost' : hit.length ? 'craft.news_hit' : 'craft.news_miss'), say.join(' · ')];
+}

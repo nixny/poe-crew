@@ -43,6 +43,9 @@ class El {
   set className(v) { this.attrs.class = v; }
   get disabled() { return 'disabled' in this.attrs; }
   set disabled(v) { if (v) this.attrs.disabled = ''; else delete this.attrs.disabled; }
+  get open() { return 'open' in this.attrs; }
+  set open(v) { if (v) this.attrs.open = ''; else delete this.attrs.open; }
+  get parentNode() { return this.parentElement; }
   get src() { return this.attrs.src || ''; }
   set src(v) { this.attrs.src = v; }
   get elements() { return this.querySelectorAll('input, select, textarea, button'); }
@@ -153,7 +156,7 @@ const wiz = (w) => { ctx.W = { active: true, began: true, again: true, ...w }; r
 // tool opens a tool's window (web/tools.js) on the same document, with its own scripts: gives its run.
 async function tool(name) {
   doc.body.children.find((x) => x.id === 'main').replaceChildren();
-  const win = world({ location: { hash: '#key', search: '?w=' + name }, URLSearchParams, sessionStorage: { getItem: () => '1', setItem() {} }, scrollTo() {}, crewKlick: { set() {}, play() {} } });
+  const win = world({ location: { hash: '#key', search: '?w=' + name }, URLSearchParams, sessionStorage: { getItem: () => '1', setItem() {} }, scrollTo() {}, scrollBy() {}, crewKlick: { set() {}, play() {} } });
   win.window = win;
   const go = (code) => vm.runInContext(code, win), from = tickers.length;
   app.answers['GET /api/tools'] = { lang: 'en', items: 'en', platform: 'darwin', volume: 50 };

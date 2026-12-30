@@ -365,7 +365,7 @@ func registerMacKeys(a *app) {
 		}
 	}
 	a.mu.Lock()
-	open := a.menu.Open
+	open := a.keysHeld()
 	a.mu.Unlock()
 	macMenuKeys(false) // the menu went with the overlay's window (menuOver): its keys go back too
 	if open {          // opened by a button of the app (handleOverlayTest)
@@ -452,7 +452,7 @@ func goMacHotkey(id C.int) {
 	case n == hotkeyMenuID || n == hotkeyGlanceID:
 		a.hotkey(n)
 		a.mu.Lock()
-		open := a.menu.Open
+		open := a.keysHeld()
 		a.mu.Unlock()
 		macMenuKeys(open)
 	case n >= menuKeyBase && n < menuKeyBase+len(menuKeyNames):

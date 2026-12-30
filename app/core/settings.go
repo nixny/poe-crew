@@ -23,6 +23,7 @@ type CraftPlan struct {
 	Goals []string `json:"goals,omitempty"` // modifiers by their ids in the game's files, in the least tier that is good enough
 	Way   string   `json:"way,omitempty"`   // the way chosen; "": the recommended one
 	New   *float64 `json:"new,omitempty"`   // what another plain item costs; nil: not said
+	Alone bool     `json:"alone,omitempty"` // there is only this one
 	Limit float64  `json:"limit,omitempty"` // 0: none
 	Spent float64  `json:"spent,omitempty"`
 	Done  bool     `json:"done,omitempty"` // the last one had all of it: with the next one the spending starts anew

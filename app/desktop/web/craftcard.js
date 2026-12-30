@@ -1,5 +1,4 @@
-// The crafting helper's card in the overlay (crafthelp.go): the copied item, what to click next, how likely it works and
-// what the way costs.
+// The crafting helper's card in the overlay (crafthelp.go), for a quick look while crafting; its keys are in craftmenu.go.
 'use strict';
 
 const CC = { open: false, done: false, was: '', soon: 0 };
@@ -13,8 +12,9 @@ function craftOver(box) {
 function craftSound(c) {
   const open = !!c && !c.note, done = open && !!c.done;
   const kind = !CC.known ? (open ? 'main' : '') : c && c.note && !CC.note ? 'bad' : done && !CC.done ? 'ok' : open !== CC.open && !(c && c.note) ? (open ? 'main' : 'back') : '';
-  Object.assign(CC, { known: true, open: c && c.note ? CC.open : open, done, note: !!(c && c.note) });
-  if (kind && window.crewKlick) crewKlick.play(kind);
+  const step = !kind && open && CC.open ? (!!c.plan !== !!CC.plan ? (c.plan ? 'main' : 'back') : c.way !== CC.way ? 'step' : c.plan && c.row !== CC.row ? 'nav' : '') : '';
+  Object.assign(CC, { plan: open && c.plan, way: open && c.way, row: open && c.row, known: true, open: c && c.note ? CC.open : open, done, note: !!(c && c.note) });
+  if ((kind || step) && window.crewKlick) crewKlick.play(kind || step);
 }
 
 function drawCraft(c) {
@@ -22,93 +22,108 @@ function drawCraft(c) {
   let box = document.getElementById('ocraft');
   if (!c || document.getElementById('omenu')) return craftOver(box); // the menu has the place
   if (!CC.soon) CC.soon = setTimeout(() => { CC.soon = 0; poll(); }, c.wait ? 120 : 250); // seen at once after the next click
+  if (c.plan) return craftOver(box); // the full plan lies over the game (crafting.js)
   stack().classList.add('menuopen');
+  // While the next way is worked out the card keeps its form: the item as it is now, and the click from before, paler.
+  if (c.ways && c.ways.length) CC.last = c;
+  const old = c.wait && CC.last && CC.last.item.base === c.item.base && CC.last;
   const now = JSON.stringify([c, look.corner, look.keys, langNow]);
   if (now === CC.was) return;
   if (!box) { box = el('div'); box.id = 'ocraft'; document.body.appendChild(box); }
   box.className = 'omenu addon crc ' + look.corner;
   box.lang = langNow;
-  box.replaceChildren(...craftCard(c));
+  box.replaceChildren(...craftCard(c, old));
   CC.was = now;
 }
 
-function craftCard(c) {
+// craftOther tells whether the click changed with the last one: then the card says so, or the hand would go on as before.
+function craftOther(c, w) {
+  const step = JSON.stringify([w.next.do, w.next.names]), way = c.item.base + w.kind, lines = JSON.stringify(c.item.lines);
+  if (step !== CC.step || lines !== CC.lines || way !== CC.for) CC.other = !!CC.step && step !== CC.step && way === CC.for;
+  Object.assign(CC, { step, lines, for: way });
+  return CC.other;
+}
+
+// craftCard, from top to bottom: what the last click did, the click now with both ends it can take, what is still missing,
+// and what the way costs. All else is in the full plan, one key away.
+function craftCard(c, old) {
   const key = ovKey('craft'), lang = langNow;
-  const money = (x) => craftMoney(x, c.div, lang);
   const big = (sign, title, text, cls) => { const d = el('div', 'crbig ' + (cls || '')), m = el('div'); m.append(el('b', '', title), el('span', '', text)); d.append(icon(sign), m); return d; };
   if (c.note) return [big('warn', t('craft.note_' + c.note), t('craft.note_' + c.note + '_text', { key }))];
   const it = c.item, goals = c.goals || [], have = goals.filter((g) => g.have !== undefined).length, out = [];
+  const x = old ? { ...old, spent: c.spent, limit: c.limit } : c, w = craftWay(x), ready = w && w.next && !c.done && !c.err;
 
+  const n = craftNews(c);
+  if (n) {
+    const p = el('p', 'crnews ' + n[0]), m = el('span');
+    m.append(el('b', '', n[1]), n[2]);
+    if (c.tries > 1) m.append(' ' + t('craft.news_tries', { n: c.tries }));
+    p.append(icon(n[0] === 'gut' ? 'check' : n[0] === 'weg' ? 'warn' : 'nochmal'), m);
+    out.push(p);
+  }
   const head = el('div', 'crtop'), name = el('div'), count = el('div', 'crcount');
-  name.append(el('b', '', it.name || it.kind), el('small', '', [it.name && it.kind, t('craft.rarity' + it.rarity), t('craft.level', { n: it.level })].filter(Boolean).join(' · ')));
-  if (goals.length) count.append(el('b', '', t('craft.of', { n: have, of: goals.length })), el('small', '', t('craft.reached')));
+  name.append(el('b', '', it.name || it.kind), el('small', '', [it.name && it.kind, t('craft.rarity' + it.rarity), t('craft.level_short', { n: it.level })].filter(Boolean).join(' · ')));
+  if (goals.length) {
+    const dots = el('span', 'crpkt');
+    goals.forEach((_, i) => dots.append(el('i', i < have ? 'an' : '')));
+    count.append(el('b', '', t('craft.of', { n: have, of: goals.length })), dots);
+  }
   head.append(name, count);
   out.push(head);
 
-  const list = el('div', 'crmods');
-  const rank = (x) => (x.of > 1 ? t('craft.tier', { n: x.tier, of: x.of }) : '');
-  const row = (sign, text, right, cls) => { const r = el('div', cls || ''); r.append(sign, el('span', '', text.replace(/ %/g, '\u00a0%')), el('small', '', right)); list.append(r); };
-  for (const g of goals) {
-    if (g.have !== undefined) { const l = it.lines[g.have]; row(icon('check'), l.text, rank(l), 'da'); }
-    else row(el('i', 'cro'), craftLeast(g.text), t('craft.missing'), 'fehlt');
-  }
-  for (const l of it.lines) {
-    if (l.bad) row(icon('warn'), l.text, t('craft.in_way'), 'stoert');
-    else if (!l.goal) row(el('i', 'crp'), l.text, [l.fractured && t('craft.fractured'), rank(l)].filter(Boolean).join(' · '), 'rest');
-  }
-  if (list.firstChild) out.push(list);
-
-  const w = (c.ways || []).find((x) => x.kind === c.way) || (c.ways || [])[0];
-  if (c.done) out.push(big('check', t('craft.done'), c.spent > 0 ? t('craft.done_spent', { cost: money(c.spent) }) : t('craft.done_text'), 'gut'));
-  else if (c.wait) out.push(el('p', 'crwait', t('craft.wait')));
+  if (c.done) out.push(big('check', t('craft.done'), c.spent > 0 ? t('craft.done_spent', { cost: craftMoney(c.spent, c.div, lang) }) : t('craft.done_text'), 'gut'));
   else if (c.err === 'goals') out.push(big('amboss', t('craft.no_goals'), t('craft.no_goals_text', { key }), 'wahl'));
-  else if (c.err || !w || !w.next) out.push(big('warn', t('craft.e_' + (c.err || 'noway')), t('craft.e_' + (c.err || 'noway') + '_text')));
+  else if (c.err) out.push(big('warn', t('craft.e_' + c.err), t('craft.e_' + c.err + '_text')));
+  else if (!ready) out.push(c.wait ? el('p', 'crwait', t('craft.wait')) : big('warn', t('craft.e_noway'), t('craft.e_noway_text')));
   else {
-    const n = w.next, box = el('div', 'crnext'), top = el('div', 'crlab'), main = el('div', 'crwhat'), free = it.free;
-    top.append(el('span', '', t('craft.next')), el('span', '', it.rarity === 2 ? t('craft.free', { p: free[0], s: free[1] }) : ''));
-    main.append(el('b', '', craftStepName(n)), el('b', '', money(n.price)));
-    box.append(top, main);
-    if (n.do !== 'new' && n.names.length > 1) box.append(el('p', '', t('craft.omens', { names: n.names.slice(1).join(t('craft.and')) })));
-    const say = el('div', 'crodds');
-    if (n.do !== 'new' && w.hit[1] >= 0.0005 && !craftPrepares(w)) say.append(el('b', '', t('craft.hit', { odds: craftOdds(w.hit[1]) })));
-    if (n.do === 'new') say.append(el('span', '', craftNewNote(w)));
-    else {
-      if (craftPrepares(w)) say.append(el('span', '', t('craft.prep')));
-      say.append(w.lose >= 0.005 ? el('span', 'warnt', t('craft.risk', { odds: craftOdds(w.lose) })) : el('span', '', t('craft.keeps')));
+    const cost = craftColumn(w.mean[1], x.div, lang), s = w.next, first = w.path && w.path[0], other = !old && craftOther(c, w), box = el('div', 'crnext' + (old ? ' crbusy' : other ? ' anders' : ''));
+    const main = el('div', 'crwhat');
+    main.append(el('b', '', craftStepName(s)), el('b', '', craftMoney(s.price, x.div, lang)));
+    box.append(el('div', 'crlab', t(old ? 'craft.wait' : other ? 'craft.k_other' : 'craft.now')), main);
+    if (s.do !== 'new' && s.names.length > 1) box.append(el('p', '', t('craft.omens', { names: s.names.slice(1).join(t('craft.and')) })));
+    if (s.do === 'new') box.append(el('p', '', craftNewNote(w)));
+    else if (first) {
+      const fork = (sign, title, odds, text, cls) => { const r = el('div', cls || ''), m = el('span'); m.append(el('b', '', title), text); r.append(icon(sign), m, el('strong', '', odds)); return r; };
+      const gets = (first.gets || []).map((g) => craftLeast(x.goals[g].text)), forks = el('div', 'crgabel');
+      forks.append(fork('check', craftSure(first) ? t('craft.b_sure') : t('craft.k_ok'), craftSure(first) ? '' : craftOdds(first.hit), gets.length > 1 ? t('craft.k_one', { n: gets.length }) : gets[0] || t('craft.k_step'), 'ok'));
+      if (!craftSure(first)) forks.append(fork('nochmal', t('craft.k_no'), craftOdds(1 - first.hit), first.again ? t('craft.k_again') : first.else ? craftStepName(first.else) : t('craft.k_stop')));
+      box.append(forks);
     }
-    box.append(say);
+    if (w.lose >= 0.005) { const p = el('p', 'warnt'); p.append(icon('warn'), t('craft.risk', { odds: craftOdds(w.lose) })); box.append(p); }
     out.push(box);
+  }
 
-    // One unit for the whole column: 700 exalted beside 2 divine orbs is hard to compare.
-    const cost = craftColumn(w.mean[1], c.div, lang), ways = el('div', 'crways'), cap = el('div', 'crlab');
-    cap.append(el('span', '', t('craft.to_goal')), el('span', '', t('craft.cost')), el('span', '', t('craft.clicks')));
-    ways.append(cap);
-    for (const x of c.ways) {
-      const r = el('div', x === w ? 'on' : ''), what = el('span', '', t('craft.way_' + x.kind));
-      const count = el('small', '', craftCount(x.steps, lang));
-      count.append(el('i', '', ' ' + t('craft.clicks_unit')));
-      if (x.works < 0.995) what.append(el('em', '', t('craft.hit', { odds: craftOdds(x.works) })));
-      r.append(what, el('b', '', cost(x.mean[1])), count);
-      ways.append(r);
-    }
-    out.push(ways);
-    if (w.works >= 0.995) out.push(el('p', 'crsay', t('craft.luck_short', { half: cost(w.half), bad: cost(w.bad) })));
-    if (c.limit > 0) {
-      const over = c.spent + n.price > c.limit, line = el('div', 'crlimit' + (over ? ' voll' : '')), bar = el('span', 'crbar'), i = el('i');
-      i.style.width = Math.min(100, c.spent / c.limit * 100) + '%';
+  if (!c.done && goals.length) { // what is there is counted above
+    const list = el('div', 'crmods'), row = (sign, text, cls) => { const r = el('div', cls); r.append(sign, el('span', '', text.replace(/ %/g, '\u00a0%'))); list.append(r); };
+    for (const g of goals) if (g.have === undefined) row(el('i', 'cro'), craftLeast(g.text), 'fehlt');
+    for (const l of it.lines) if (l.bad) row(icon('warn'), t('craft.in_way') + ': ' + l.text, 'stoert');
+    if (list.firstChild) out.push(el('div', 'crlab', t('craft.k_missing')), list);
+  }
+
+  if (ready) {
+    const cost = craftColumn(w.mean[1], x.div, lang), all = x.ways, sum = el('div', 'crrest');
+    sum.append(el('b', '', t('craft.k_left', { cost: cost(w.mean[1]) })), el('span', '', all.length > 1 ? t('craft.k_way', { n: all.indexOf(w) + 1, of: all.length, name: t('craft.way_' + w.kind) }) : t('craft.way_' + w.kind)));
+    out.push(sum);
+    if (w.works < 0.995) out.push(el('p', 'crsay', t('craft.once', { odds: craftOdds(w.works) })));
+    if (x.limit > 0) {
+      const over = x.spent + w.next.price > x.limit, line = el('div', 'crlimit' + (over ? ' voll' : '')), bar = el('span', 'crbar'), i = el('i');
+      i.style.width = Math.min(100, x.spent / x.limit * 100) + '%';
       bar.append(i);
       if (over) { const say = el('b', ''); say.append(icon('warn'), t('craft.over')); line.append(say); }
-      line.append(el('span', '', t('craft.spent')), bar, el('span', '', craftOf(cost(c.spent, true), cost(c.limit, true))));
+      line.append(el('span', '', t('craft.spent')), bar, el('span', '', craftOf(cost(x.spent, true), cost(x.limit, true))));
       out.push(line);
-      if (!over && w.within !== undefined) out.push(el('p', 'crsay', t('craft.within', { odds: craftOdds(w.within) })));
-    } else if (c.spent > 0) out.push(el('p', 'crsay', t('craft.spent') + ': ' + cost(c.spent, true)));
+    } else if (x.spent > 0) out.push(el('p', 'crsay', t('craft.spent') + ': ' + cost(x.spent, true)));
   }
-  const foot = el('div', 'crfoot');
-  foot.append(el('kbd', '', key), el('span', '', t(c.err === 'goals' ? 'craft.key_open' : 'craft.key_close')));
-  if (!c.done) { // the words with the key for copying as a key
-    const [a, b] = t('craft.key_again').split('{copy}');
-    foot.append(el('span', '', a), el('kbd', '', t('item.copy_key')), el('span', '', b));
-  }
+
+  // The keys as long as the card has them; after that only the one that brings them back.
+  const foot = el('div', 'crfoot'), cap = (k, text) => { const s = el('span'); s.append(el('kbd', '', k), text); foot.append(s); return s; };
+  if (!c.done && c.err !== 'goals') cap(t('item.copy_key'), '').append(el('kbd', '', key), t('craft.k_next'));
+  if (c.keys) {
+    cap('Enter', t(c.err === 'goals' ? 'craft.g_goal' : 'craft.g_trade'));
+    if (c.err !== 'goals') cap('↓', t('craft.g_plan'));
+    if (ready && x.ways.length > 1) cap('← →', t('craft.g_way'));
+    cap('Esc', t('craft.g_close'));
+  } else cap(key, t(c.err === 'goals' ? 'craft.key_open' : 'craft.key_close'));
   out.push(foot);
   return out;
 }

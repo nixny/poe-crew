@@ -22,10 +22,12 @@ func (a *app) craftFront() {
 	for {
 		if running, known := a.gameNow(); running || !known {
 			a.craftFrontNow(core.GameFocused())
+			a.craftKeys(time.Now())
 			time.Sleep(craftLook)
 			continue
 		}
 		a.craftFrontNow(false, true)
+		a.craftKeys(time.Now())
 		time.Sleep(craftSleep)
 	}
 }
@@ -61,7 +63,9 @@ func (a *app) craftKey() {
 		return
 	}
 	defer a.tools.craft.busy.Store(false)
+	a.menuOver() // only one of the three cards is open
 	n := copyCount()
 	a.craftPressed(clipboard(), a.tools.craft.copied.Swap(n) != n)
+	a.craftKeys(time.Now())
 	a.awaitOverlay()
 }

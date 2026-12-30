@@ -225,13 +225,21 @@ static void crewDashIcon(void) {
 // Page areas of the app window (winsize.go): the one it opens in, and the limits it can be dragged between.
 typedef struct { int stdW, stdH, minW, minH, maxW, maxH; } crewSizes;
 
+// crewScreen is the size of the screen the overlay is on.
+static void crewScreen(int *w, int *h) {
+	NSScreen *sc = NSScreen.screens.firstObject ?: NSScreen.mainScreen;
+	*w = sc.frame.size.width;
+	*h = sc.frame.size.height;
+}
+
 // crewRunWindow shows url in a window of the given kind and returns when the window process ends.
 // overlay: size in percent (50–200) and side (1 = left edge, 2 = centre, else right edge). app: its sizes.
-// tool: the title of a tool's window ("" for the others); pageW, pageH: the page area the dashboard or a tool opens in (tools.go).
-static void crewRunWindow(const char *kind, const char *url, int size, int side, crewSizes app, const char *tool, int pageW, int pageH, int devtools) {
+// ov: a window over the game; with a pageW it is that wide and in the middle (craftmenu.go). tool: the title of a tool's window
+// ("" for the others); pageW, pageH: the page area the dashboard or a tool opens in (tools.go).
+static void crewRunWindow(const char *kind, const char *url, BOOL ov, int size, int side, crewSizes app, const char *tool, int pageW, int pageH, int devtools) {
 	@autoreleasepool {
 		NSString *k = nsstr(kind);
-		BOOL ov = [k isEqual:@"overlay"], dash = [k isEqual:@"dash"], tl = strlen(tool) > 0;
+		BOOL dash = [k isEqual:@"dash"], tl = strlen(tool) > 0;
 		[NSApplication sharedApplication];
 		[NSApp setActivationPolicy:(ov ? NSApplicationActivationPolicyAccessory : NSApplicationActivationPolicyRegular)];
 		if (dash) crewDashIcon();
@@ -250,6 +258,10 @@ static void crewRunWindow(const char *kind, const char *url, int size, int side,
 			// A column along the chosen side or in the middle, as high as the screen below the menu bar (like Windows).
 			CGFloat w = MIN(420.0 * size / 100.0 + 16, va.size.width);
 			CGFloat x = side == 1 ? va.origin.x + 8 : side == 2 ? round(NSMidX(va) - w / 2) : NSMaxX(va) - w - 8;
+			if (pageW > 0) {
+				w = pageW;
+				x = round(NSMidX(va) - w / 2);
+			}
 			crewWin = [[CrewOverlayWindow alloc] initWithContentRect:NSMakeRect(x, va.origin.y, w, va.size.height)
 				styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
 			crewWin.opaque = NO;
@@ -448,7 +460,15 @@ func macRunWindow(kind, url string, size, side int, devtools bool) {
 	defer C.free(unsafe.Pointer(ct))
 	app := C.crewSizes{stdW: appStdW, stdH: appStdH, minW: appMinW, minH: appMinH, maxW: appMaxW, maxH: appMaxH}
 	pageW, pageH := winSize(kind)
-	C.crewRunWindow(ck, cu, C.int(size), C.int(side), app, ct, C.int(pageW), C.int(pageH), cBool(devtools))
+	switch kind {
+	case "overlay":
+		pageW = 0
+	case planKind:
+		var w, h C.int
+		C.crewScreen(&w, &h)
+		pageW = planWidth(int(w), int(h), size, 1)
+	}
+	C.crewRunWindow(ck, cu, C.BOOL(overlayKind(kind)), C.int(size), C.int(side), app, ct, C.int(pageW), C.int(pageH), cBool(devtools))
 }
 
 func macFront() { C.crewFront() }
