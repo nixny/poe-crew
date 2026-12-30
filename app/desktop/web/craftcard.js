@@ -71,7 +71,7 @@ function craftCard(c) {
     if (n.do !== 'new' && n.names.length > 1) box.append(el('p', '', t('craft.omens', { names: n.names.slice(1).join(t('craft.and')) })));
     const say = el('div', 'crodds');
     if (n.do !== 'new' && w.hit[1] >= 0.0005 && !craftPrepares(w)) say.append(el('b', '', t('craft.hit', { odds: craftOdds(w.hit[1]) })));
-    if (n.do === 'new') say.append(el('span', '', t('craft.new_text')));
+    if (n.do === 'new') say.append(el('span', '', craftNewNote(w)));
     else {
       if (craftPrepares(w)) say.append(el('span', '', t('craft.prep')));
       say.append(w.lose >= 0.005 ? el('span', 'warnt', t('craft.risk', { odds: craftOdds(w.lose) })) : el('span', '', t('craft.keeps')));
@@ -104,7 +104,11 @@ function craftCard(c) {
     } else if (c.spent > 0) out.push(el('p', 'crsay', t('craft.spent') + ': ' + money(c.spent)));
   }
   const foot = el('div', 'crfoot');
-  foot.append(el('kbd', '', key), el('span', '', t(c.done ? 'craft.key_done' : c.err === 'goals' ? 'craft.key_open' : 'craft.key_next')));
+  foot.append(el('kbd', '', key), el('span', '', t(c.err === 'goals' ? 'craft.key_open' : 'craft.key_close')));
+  if (!c.done) { // the words with the key for copying as a key
+    const [a, b] = t('craft.key_again').split('{copy}');
+    foot.append(el('span', '', a), el('kbd', '', t('item.copy_key')), el('span', '', b));
+  }
   out.push(foot);
   return out;
 }

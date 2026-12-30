@@ -1000,7 +1000,7 @@ func (a *app) handleOverlayTest(w http.ResponseWriter, r *http.Request) any {
 	if in.Kind == "craft" { // pressed again it closes, as its key does
 		st := &a.tools.craft
 		st.mu.Lock()
-		open := st.open && st.demo != nil
+		open := st.open && st.demo != nil && time.Since(st.at) < craftShown
 		st.mu.Unlock()
 		f, text, plan := craftSample(a.itemLang())
 		st.mu.Lock()

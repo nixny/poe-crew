@@ -422,9 +422,8 @@ async function look() {
     document.title = 'Crew – ' + t('tools.' + TOOL);
   }
   if (first) { TOOLS[TOOL][1](); welcome(st); }
-  if (first || other) TOOLS[TOOL][0](); // names come from the app in its language
-  else if (TOOL === 'builds') loadBuilds(); // given to somebody else, a level more, or another character asked for
   if (first || other || TOOL === 'craft') TOOLS[TOOL][0](); // names come from the app in its language
+  else if (TOOL === 'builds') loadBuilds(); // given to somebody else, a level more, or another character asked for
   else if (TOOL === 'item' && !I.busy) {
     const d = await api('GET', '/api/item');
     if (!d.error && JSON.stringify([d.last, d.key, d.overlay]) !== JSON.stringify([I.last, I.key, I.overlay])) { Object.assign(I, d); drawItem(); }

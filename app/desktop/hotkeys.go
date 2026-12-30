@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"runtime"
 	"slices"
@@ -206,6 +207,26 @@ func (a *app) hotkeysHeld() map[string]string {
 		keys["craft"] = ""
 	}
 	return keys
+}
+
+// craftToo is the crafting key with Ctrl (on a Mac ⌘ as well): it follows right after the copying, whose key may still be
+// down. Only where nothing else is on that key. A mouse button has none.
+func craftToo(keys map[string]string) (out []hotkey) {
+	k, err := parseHotkey(keys["craft"])
+	if err != nil || k.mouse() || k.Ctrl || k.Cmd {
+		return nil
+	}
+	ctrl, cmd := k, k
+	ctrl.Ctrl, cmd.Cmd = true, true
+	for _, x := range []hotkey{ctrl, cmd} {
+		if x.Cmd && runtime.GOOS != "darwin" {
+			continue
+		}
+		if _, err := parseHotkey(x.String()); err == nil && !slices.Contains(slices.Collect(maps.Values(keys)), x.String()) {
+			out = append(out, x)
+		}
+	}
+	return out
 }
 
 // hotkeysChanged registers the keys again after the player chose new ones; set by the system's part

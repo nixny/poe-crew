@@ -150,6 +150,7 @@ in the **menu bar** at the top: it keeps running there when you close the window
 | ⌘⌥P | menu: volume, size, corner, dashboard |
 | ⌃⌥B | overview: gear, skills and passive tree of your build |
 | ⌃⌥W | price of the item you copied in the game |
+| ⌥C | crafting helper for the item you copied in the game (only while the game is in front) |
 
 ⌥ is the Option key. Shift+F8, F9 and F10 work as well, as long as you have not chosen keys of your own.
 

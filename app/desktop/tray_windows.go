@@ -197,6 +197,8 @@ var (
 // The keys the open overlay menu holds (no modifier), ids from menuKeyBase.
 const menuKeyBase = 10
 
+const craftTooID = 30 // the crafting key with Ctrl still down from copying (craftToo)
+
 var menuKeyNames = []string{"up", "down", "left", "right", "enter", "esc"}
 var menuKeyCodes = []uintptr{0x26, 0x28, 0x25, 0x27, 0x0D, 0x1B}
 
@@ -334,6 +336,11 @@ func registerHotkeys(a *app, hwnd uintptr) {
 			a.keyTaken(k.String())
 		}
 	}
+	pUnregisterHotKey.Call(hwnd, craftTooID)
+	for _, k := range craftToo(keys) {
+		mods, vk := winKey(k)
+		pRegisterHotKey.Call(hwnd, craftTooID, mods|modNoRepeat, vk) // silent: an extra
+	}
 	if run := mouseRun.Add(1); len(mouse) > 0 {
 		go watchMouse(a, hwnd, run, mouse)
 	}
@@ -369,6 +376,8 @@ func trayProc(hwnd, msg, wp, lp uintptr) uintptr {
 			open := a.menu.Open
 			a.mu.Unlock()
 			menuKeys(hwnd, open)
+		case id == craftTooID:
+			go a.hotkey(hotkeyCraftID)
 		case id >= menuKeyBase:
 			if !a.menuKey(menuKeyNames[id-menuKeyBase]) {
 				menuKeys(hwnd, false)

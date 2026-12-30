@@ -36,7 +36,7 @@ Jeder von euch installiert nur die App. Einen Server braucht ihr nicht.
    App sitzt unten rechts im Infobereich und ruht, solange das Spiel nicht läuft.
 
 Tasten im Spiel: `Shift+F8` Overlay, `Shift+F9` Ton, `Shift+F10` Menü, `Shift+F6` dein Build, `Shift+F7` Preis des
-kopierten Gegenstands. Alle lassen sich in der App ändern.
+kopierten Gegenstands, `F3` Crafting-Hilfe dafür. Alle lassen sich in der App ändern.
 
 ### Mac
 

@@ -14,6 +14,7 @@ var (
 	clipKernel32     = windows.NewLazySystemDLL("kernel32.dll")
 	pOpenClipboard   = clipUser32.NewProc("OpenClipboard")
 	pCloseClipboard  = clipUser32.NewProc("CloseClipboard")
+	pClipboardCount  = clipUser32.NewProc("GetClipboardSequenceNumber")
 	pGetClipboard    = clipUser32.NewProc("GetClipboardData")
 	pGlobalLock      = clipKernel32.NewProc("GlobalLock")
 	pGlobalUnlock    = clipKernel32.NewProc("GlobalUnlock")
@@ -59,4 +60,10 @@ func clipboardText(limit int) string {
 		}
 	}
 	return string(utf16.Decode(buf))
+}
+
+// clipboardCount goes up whenever something is copied, without telling what.
+func clipboardCount() int64 {
+	n, _, _ := pClipboardCount.Call()
+	return int64(uint32(n))
 }

@@ -33,9 +33,10 @@ const (
 )
 
 type craftState struct {
-	busy  atomic.Bool // the key is being answered
-	front atomic.Bool // the game is in front: the key is Crew's (craftkey.go)
-	calc  sync.Mutex  // one working out at a time
+	busy   atomic.Bool  // the key is being answered
+	front  atomic.Bool  // the game is in front: the key is Crew's (craftkey.go)
+	calc   sync.Mutex   // one working out at a time
+	copied atomic.Int64 // the clipboard's count at the last press (copyCount)
 
 	mu     sync.Mutex
 	n      int64 // goes up with every question: the answer to an older one is dropped
@@ -144,9 +145,10 @@ func craftDone(f *craft.Found, goals []craft.Goal) bool {
 
 // ── The key ──
 
-// craftPressed shows what was copied. The same item once more closes the card; if nothing is wanted on it yet, it opens
-// the window to choose. Without a copied item the key closes the card too.
-func (a *app) craftPressed(text string) {
+// craftPressed shows what was copied. Where nothing was copied since the last press (fresh) the key closes the card; if
+// nothing is wanted on the item yet, it opens the window to choose. The same item copied again stays: a click may have
+// changed nothing on it. Without a copied item the key closes the card too.
+func (a *app) craftPressed(text string, fresh bool) {
 	st, now := &a.tools.craft, time.Now()
 	var f *craft.Found
 	var err error
@@ -169,10 +171,13 @@ func (a *app) craftPressed(text string) {
 	}
 	old, same, res := st.item, st.item != nil && st.text == text, st.res
 	st.note = ""
+	if st.text != text {
+		st.demo = nil // the example's plan is not for the player's own item
+	}
 	st.mu.Unlock()
 
 	plan := a.planNow(f.Base)
-	if same && shown {
+	if same && shown && !fresh {
 		st.mu.Lock()
 		st.open = false
 		st.mu.Unlock()
@@ -181,21 +186,19 @@ func (a *app) craftPressed(text string) {
 		}
 		return
 	}
-	if !same && old != nil && old.Base.En == plan.Base {
-		goals := craftGoals(plan, f.Base)
-		if w := craftChosen(res.Ways, plan.Way); w != nil && craftClicked(old, f, w.Next) {
+	if !same {
+		was, done := plan, craftDone(f, craftGoals(plan, f.Base))
+		if w := craftChosen(res.Ways, plan.Way); w != nil && old != nil && craftClicked(old, f, w.Next) {
 			plan.Spent += w.Next.Price
-			a.keepPlan(plan)
-		} else if craftDone(old, goals) && !craftDone(f, goals) && plan.Spent > 0 { // the next one
+		} else if plan.Done && !done { // the next one, whatever was looked at in between
 			plan.Spent = 0
+		}
+		if plan.Done = done; plan.Spent != was.Spent || done != was.Done {
 			a.keepPlan(plan)
 		}
 	}
 	st.mu.Lock()
 	st.item, st.text, st.open, st.at = f, text, true, now
-	if st.demo != nil && st.demo.Base != f.Base.En {
-		st.demo = nil
-	}
 	st.mu.Unlock()
 	if !same || res.Err != "" || len(res.Ways) == 0 || time.Since(res.prices.At) > time.Hour {
 		a.craftAsk()
@@ -252,7 +255,7 @@ func craftClicked(old, now *craft.Found, step *craft.Step) bool {
 	case "regal":
 		return became(craft.Magic, craft.Rare) && gained == 1 && lost == 0
 	case "alchemy":
-		return became(craft.Normal, craft.Rare)
+		return old.Rarity < craft.Rare && now.Rarity == craft.Rare
 	case "exalt":
 		return stayed && gained >= 1 && gained <= 2 && lost == 0
 	case "annul":
@@ -326,7 +329,7 @@ func (a *app) craftAsk() {
 		st.mu.Unlock()
 		a.bump()
 	}
-	q := &craft.Ask{Item: &f.Item, Goals: craftGoals(plan, f.Base), New: craftNew(plan)}
+	q := &craft.Ask{Item: &f.Item, Goals: craftGoals(plan, f.Base), New: max(craftNew(plan), 0.01)} // for nothing at all it would never use anything else
 	if err := q.Check(); err != nil {
 		answer(craftResult{Err: craftError(err)})
 		return
@@ -363,8 +366,8 @@ func (a *app) craftAsk() {
 
 // craftNew is what another plain item costs. Nobody publishes that; one exalted orb until the player says otherwise.
 func craftNew(p core.CraftPlan) float64 {
-	if p.New > 0 {
-		return p.New
+	if p.New != nil {
+		return *p.New
 	}
 	return 1
 }
@@ -532,7 +535,8 @@ func (a *app) craftView(all bool) map[string]any {
 		wants = append(wants, x)
 	}
 	pre, suf := f.Free()
-	out["item"] = map[string]any{"base": f.Base.En, "kind": baseName(f.Base, lang), "class": f.Base.Class, "name": f.Name, "level": f.Level,
+	room := f.Slots()
+	out["item"] = map[string]any{"slots": room, "base": f.Base.En, "kind": baseName(f.Base, lang), "class": f.Base.Class, "name": f.Name, "level": f.Level,
 		"rarity": int(f.Rarity), "stuck": f.Stuck, "free": [2]int{pre, suf}, "lines": lines}
 	out["goals"], out["done"] = wants, craftDone(f, goals)
 	out["way"], out["new"], out["limit"], out["spent"] = plan.Way, craftNew(plan), plan.Limit, plan.Spent
@@ -580,6 +584,7 @@ func (a *app) handleCraftSet(w http.ResponseWriter, r *http.Request) any {
 		Base  string    `json:"base"`
 		Level int       `json:"level"`
 		Demo  bool      `json:"demo"`
+		Again bool      `json:"again"` // the same once more, after the prices could not be reached
 		Goals *[]string `json:"goals"`
 		Way   *string   `json:"way"`
 		New   *float64  `json:"new"`
@@ -617,7 +622,7 @@ func (a *app) handleCraftSet(w http.ResponseWriter, r *http.Request) any {
 	if f == nil {
 		return map[string]string{"error": "input.invalid"}
 	}
-	plan, again := a.planNow(f.Base), in.Demo || in.Text != "" || in.Base != ""
+	plan, again := a.planNow(f.Base), in.Again || in.Demo || in.Text != "" || in.Base != ""
 	was := plan
 	money := func(to *float64, v *float64) bool {
 		if v == nil || math.IsNaN(*v) || *v < 0 || *v > 1e9 {
@@ -633,12 +638,15 @@ func (a *app) handleCraftSet(w http.ResponseWriter, r *http.Request) any {
 				plan.Goals = append(plan.Goals, g)
 			}
 		}
+		plan.Done = craftDone(f, craftGoals(plan, f.Base)) // wanting more on it goes on with the same one
 		again = again || !slices.Equal(was.Goals, plan.Goals)
 	}
 	if in.Way != nil && len(*in.Way) < 10 {
 		plan.Way = *in.Way
 	}
-	again = money(&plan.New, in.New) || again
+	if v := 0.0; money(&v, in.New) {
+		plan.New, again = &v, true
+	}
 	money(&plan.Limit, in.Limit)
 	money(&plan.Spent, in.Spent)
 	if in.Goals != nil || in.Way != nil || in.New != nil || in.Limit != nil || in.Spent != nil {

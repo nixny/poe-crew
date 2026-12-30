@@ -47,6 +47,9 @@ func (it *Item) slots(r Rarity) [2]int {
 	return [2]int{max(0, n+more[prefix]), max(0, n+more[suffix])}
 }
 
+// Slots is how many prefixes and suffixes a rare item of this kind has: three each, a jewel two.
+func (it *Item) Slots() [2]int { return it.slots(Rare) }
+
 // Free is how many more prefixes and suffixes a rare item of this kind can take.
 func (it *Item) Free() (pre, suf int) {
 	n := it.slots(Rare)

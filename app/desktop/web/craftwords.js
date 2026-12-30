@@ -18,7 +18,11 @@ const craftOdds = (p) => (p > 0 && p < 0.01 ? t('craft.odds_rare') : t('craft.od
 // craftText: a modifier with its range as "26–30"; craftLeast: "at least +26 to …", the lower end only.
 const craftText = (s) => s.replace(/\((-?[\d.]+)-(-?[\d.]+)\)/g, '$1–$2');
 const craftLeast = (s) => s.replace(/\((-?[\d.]+)-(-?[\d.]+)\)/g, '$1').replace(/[+-]?\d/, (n) => t('craft.least') + n);
+// craftTier: "tier 3 or better: 26–30", its values without the words around them.
+const craftTier = (n, s) => { const r = [...s.matchAll(/\((-?[\d.]+)-(-?[\d.]+)\)/g)].map((m) => m[1] + '–' + m[2]).join(' / ') || (/[\d.]+%?/.exec(s) || [''])[0]; return t(n > 1 ? 'craft.tier_or' : 'craft.tier_best', { n }) + (r ? ': ' + r : ''); };
 // A click that only prepares: hardly ever a hit by itself, and yet the way is short.
 const craftPrepares = (w) => w.hit[1] < 0.2 && w.steps * w.hit[1] < 0.5 && w.works > 0.5;
 const craftStepName = (s) => (s.do === 'new' ? t('craft.new', { name: s.names[0] }) : s.names[0]);
-const craftStepNote = (w) => (w.next.do === 'new' ? t('craft.new_text') : (craftPrepares(w) ? t('craft.prep') + ' ' : '') + (w.lose >= 0.005 ? t('craft.lose', { odds: craftOdds(w.lose) }) : t('craft.safe')));
+// The fast way starts anew to save clicks, even where that costs more.
+const craftNewNote = (w) => t(w.kind === 'fast' ? 'craft.new_fast' : 'craft.new_text');
+const craftStepNote = (w) => (w.next.do === 'new' ? craftNewNote(w) : (craftPrepares(w) ? t('craft.prep') + ' ' : '') + (w.lose >= 0.005 ? t('craft.lose', { odds: craftOdds(w.lose) }) : t('craft.safe')));

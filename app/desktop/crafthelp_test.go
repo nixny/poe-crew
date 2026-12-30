@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -83,6 +84,30 @@ func TestCraftKeyInFront(t *testing.T) {
 	}
 }
 
+// Ctrl may still be down from copying: the key works with it too, but takes nothing another function has.
+func TestCraftKeyWithCtrl(t *testing.T) {
+	names := func(keys map[string]string) (out []string) {
+		for _, k := range craftToo(keys) {
+			out = append(out, k.String())
+		}
+		return out
+	}
+	want := []string{"Ctrl+F3"} // ⌘ and one key alone belong to the Mac's menus
+	if runtime.GOOS == "darwin" {
+		if got := names(map[string]string{"craft": "Alt+C"}); !slices.Equal(got, []string{"Ctrl+Alt+C", "Alt+Cmd+C"}) {
+			t.Errorf("on a Mac: %v", got)
+		}
+	}
+	if got := names(map[string]string{"craft": "F3"}); !slices.Equal(got, want) {
+		t.Errorf("F3: %v", got)
+	}
+	for _, keys := range []map[string]string{{"craft": ""}, {}, {"craft": "F3", "item": "Ctrl+F3"}, {"craft": "Ctrl+F3"}} {
+		if got := names(keys); len(got) != 0 {
+			t.Errorf("%v: %v", keys, got)
+		}
+	}
+}
+
 // One press reads the clipboard once and shows what the player copied there.
 func TestCraftKeyReads(t *testing.T) {
 	a := craftTest(t)
@@ -102,7 +127,7 @@ func TestCraftCard(t *testing.T) {
 	if card() != nil {
 		t.Fatal("a card before anything was pressed")
 	}
-	a.craftPressed("")
+	a.craftPressed("", true)
 	if c := card(); c == nil || c["note"] != "noitem" {
 		t.Fatalf("without an item: %v", c)
 	}
@@ -112,7 +137,7 @@ func TestCraftCard(t *testing.T) {
 
 	// Nothing is wanted yet: the item, and what to do.
 	boots := bootsText(t)
-	a.craftPressed(boots)
+	a.craftPressed(boots, true)
 	if r := craftWaits(t, a); r.Err != "goals" || card()["item"] == nil {
 		t.Fatalf("without goals: %+v %v", r, card())
 	}
@@ -149,33 +174,91 @@ func TestCraftCard(t *testing.T) {
 	if r.Ways[0].Next.Do == "new" {
 		t.Fatalf("the example starts anew: %+v", r.Ways[0].Next)
 	}
-	a.craftPressed(after)
+	a.craftPressed(after, true)
 	if got := a.set.Craft[0].Spent; got != price {
 		t.Fatalf("spent %v, want %v", got, price)
 	}
 	craftWaits(t, a)
-	a.craftPressed(after) // the same again: closed
+	a.craftPressed(after, true) // copied again, but nothing has changed: it stays
+	if card() == nil {
+		t.Fatal("a click that changed nothing closes the card")
+	}
+	a.craftPressed(after, false) // nothing copied since: closed
 	if card() != nil {
 		t.Fatal("the same item once more does not close the card")
 	}
-	a.craftPressed(after)
+	a.craftPressed(after, true)
 	if c := card(); c == nil || c["wait"] == true || a.set.Craft[0].Spent != price {
 		t.Fatalf("opened again: %v, spent %v", c, a.set.Craft[0].Spent)
 	}
-	a.craftPressed("") // nothing copied: closed
+	a.craftPressed("", true) // nothing copied: closed
 	if card() != nil {
 		t.Fatal("without an item the card stays")
 	}
 
 	// All there.
-	a.craftPressed(bootsText(t, "{ Suffix Modifier \"of the Walrus\" (Tier: 4) — Elemental, Cold, Resistance }\n+28(26-30)% to Cold Resistance\n"))
+	a.craftPressed(bootsText(t, "{ Suffix Modifier \"of the Walrus\" (Tier: 4) — Elemental, Cold, Resistance }\n+28(26-30)% to Cold Resistance\n"), true)
 	craftWaits(t, a)
 	if c := card(); c["done"] != true {
 		t.Fatalf("all goals reached: %v", c)
 	}
-	a.craftPressed(boots) // the next pair
+	a.craftPressed(boots, true) // the next pair
 	if a.set.Craft[0].Spent != 0 {
 		t.Errorf("the next one starts at %v", a.set.Craft[0].Spent)
+	}
+	craftWaits(t, a)
+}
+
+// What the window and the example leave behind must not get in the way of the player's own item.
+func TestCraftOwnItem(t *testing.T) {
+	a := craftTest(t)
+	set := func(body string) {
+		t.Helper()
+		if v, ok := a.handleCraftSet(nil, httptest.NewRequest("POST", "/api/craft", strings.NewReader(body))).(map[string]any); !ok {
+			t.Fatalf("%s refused: %v", body, v)
+		}
+	}
+	plan := func() core.CraftPlan { return a.set.Craft[0] }
+
+	// The prices could not be reached: asking again keeps the item.
+	boots := bootsText(t)
+	a.craftPressed(boots, true)
+	set(`{"goals":["LightningResist5"],"limit":50,"spent":48}`)
+	set(`{"again":true}`)
+	if f := a.tools.craft.item; f.Rarity != craft.Rare || len(f.Lines) != 3 {
+		t.Fatalf("asking again leaves %+v", f)
+	}
+
+	// The example has a plan of its own; the player's boots have theirs.
+	set(`{"demo":true}`)
+	own := bootsText(t, "{ Suffix Modifier \"of the Thunderstorm\" (Tier: 4) — Elemental, Lightning, Resistance }\n+28(26-30)% to Lightning Resistance\n")
+	a.craftPressed(own, true)
+	if a.tools.craft.demo != nil {
+		t.Fatal("the player's own boots get the example's goals")
+	}
+
+	// Finished. Something else in between, and Crew started again: the next pair starts at nothing.
+	if !plan().Done || plan().Spent != 48 {
+		t.Fatalf("finished: %+v", plan())
+	}
+	a.craftPressed("Item Class: Rings\nRarity: Normal\nRuby Ring\n--------\nItem Level: 80\n", true)
+	a.tools.craft.mu.Lock()
+	a.tools.craft.item, a.tools.craft.text = nil, ""
+	a.tools.craft.mu.Unlock()
+	a.craftPressed(boots, true)
+	for _, p := range a.set.Craft {
+		if p.Base == "Sekhema Sandals" && (p.Spent != 0 || p.Done || p.Limit != 50) {
+			t.Errorf("the next pair: %+v", p)
+		}
+	}
+
+	// Bases the player picks up cost nothing, and that is not the same as not said.
+	set(`{"new":0}`)
+	if got := craftNew(a.craftPlan(craft.FindBase("Sekhema Sandals"))); got != 0 {
+		t.Errorf("a new one for nothing costs %v", got)
+	}
+	if got := craftNew(core.CraftPlan{}); got != 1 {
+		t.Errorf("not said: %v", got)
 	}
 	craftWaits(t, a)
 }
@@ -203,6 +286,8 @@ func TestCraftClicked(t *testing.T) {
 		{"augment", magic, item(craft.Magic, "b"), false}, // another item
 		{"regal", magic, item(craft.Rare, "a", "b"), true},
 		{"alchemy", normal, item(craft.Rare, "a", "b", "c", "d"), true},
+		{"alchemy", magic, item(craft.Rare, "w", "x", "y", "z"), true},
+		{"alchemy", rare, item(craft.Rare, "w", "x", "y", "z"), false},
 		{"exalt", rare, item(craft.Rare, "a", "b", "c", "d"), true},
 		{"exalt", rare, item(craft.Rare, "a", "b", "c", "d", "e"), true},
 		{"exalt", rare, item(craft.Rare, "a", "b"), false},
@@ -361,5 +446,11 @@ func TestCraftBuild(t *testing.T) {
 		if got := wishes(c.base, c.level); got != c.want {
 			t.Errorf("%s, level %d: %s, want %s", c.base, c.level, got, c.want)
 		}
+	}
+
+	// Rarity is a prefix and a suffix with the same words: two lines are two wishes.
+	write(`{"inventory_id":"Ring1","additional_text":"Ruby Ring\n1. 12% increased Rarity of Items found\n2. 9% increased Rarity of Items found"}`)
+	if got := strings.Fields(wishes("Ruby Ring", 82)); len(got) != 2 || strings.Contains(got[0], "Prefix") == strings.Contains(got[1], "Prefix") {
+		t.Errorf("rarity twice: %v", got)
 	}
 }

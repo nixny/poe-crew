@@ -17,6 +17,9 @@ static char *crewClipboard(int max) {
 		return strdup(s.UTF8String);
 	}
 }
+
+// crewClipboardCount goes up whenever something is copied; it does not look at what.
+static long crewClipboardCount(void) { @autoreleasepool { return (long)NSPasteboard.generalPasteboard.changeCount; } }
 */
 import "C"
 
@@ -32,3 +35,6 @@ func clipboardText(limit int) string {
 	defer C.free(unsafe.Pointer(c))
 	return C.GoString(c)
 }
+
+// clipboardCount goes up whenever something is copied, without telling what.
+func clipboardCount() int64 { return int64(C.crewClipboardCount()) }

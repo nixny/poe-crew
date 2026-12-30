@@ -890,7 +890,7 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
         'GET /api/status': () => ({ game: true, conn, lines: ['Titan, Level 87', 'Clearfell'] }),
       });
       for (const k of ['item', 'craft']) ok(run(`keyName('${k}')`) && look().includes(run(`keyName('${k}')`)), 'the key to press');
-      for (const b of [...doc.querySelectorAll('button')].filter((b) => b.textContent === T('tools.open'))) b.click();
+      for (const k of ['prices', 'item', 'craft']) [...doc.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === T('tools.open') + ': ' + T('tools.' + k)).click();
       await until(() => opened.length === 3, 'three windows');
       eq(opened, ['prices', 'item', 'craft'], 'which');
       ok(!look().includes(T('tools.status_shown')), 'switched off it says nothing');

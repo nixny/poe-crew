@@ -288,6 +288,7 @@ func goMacMenu(cmd C.int) {
 const (
 	macCmd, macShift, macOption, macControl = 0x0100, 0x0200, 0x0800, 0x1000 // Carbon modifier bits
 	menuKeySlot                             = 10
+	craftKeySlot                            = 30 // the crafting key with ⌃ or ⌘ still down from copying
 	extraKeySlot                            = 20 // Shift+F8/F9/F10/F7/F6 and F3 next to the default keys (0–5 are hotkeyNames, 10–15 the menu's)
 )
 
@@ -352,6 +353,15 @@ func registerMacKeys(a *app) {
 				mods = 0
 			}
 			macHotkey(extraKeySlot+i, i+1, code, mods) // silent: these are extra
+		}
+	}
+	too := craftToo(keys)
+	for i := range 2 {
+		macUnhotkey(craftKeySlot + i)
+		if i < len(too) {
+			if code, mods, ok := macKey(too[i]); ok {
+				macHotkey(craftKeySlot+i, hotkeyCraftID, code, mods) // silent: extra as well
+			}
 		}
 	}
 	a.mu.Lock()

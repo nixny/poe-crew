@@ -166,6 +166,7 @@ oben in der **Menüleiste**: Dort läuft es weiter, wenn du das Fenster schließ
 | ⌘⌥P | Menü: Lautstärke, Größe, Ecke, Dashboard |
 | ⌃⌥B | Überblick: Ausrüstung, Fertigkeiten und Passivbaum deines Builds |
 | ⌃⌥W | Preis des Gegenstands, den du im Spiel kopiert hast |
+| ⌥C | Crafting-Hilfe für den Gegenstand, den du im Spiel kopiert hast (nur solange das Spiel vorne ist) |
 
 ⌥ ist die Wahltaste (Option). Shift+F8, F9 und F10 gehen auch, solange du keine eigenen Tasten gewählt hast.
 

@@ -6,6 +6,7 @@ package main
 // belongs to other programs too: Crew takes it from the system only while the game is in front.
 
 import (
+	"os"
 	"time"
 
 	"poecrew/app/core"
@@ -43,12 +44,24 @@ func (a *app) craftFrontNow(front, known bool) {
 	}
 }
 
+// copyCount tells apart copies of the same text; a test copy (itemcheck.go, clipboard) has a file for it.
+func copyCount() int64 {
+	if f := os.Getenv("POECREW_DEV_CLIP"); f != "" {
+		if i, err := os.Stat(f); err == nil {
+			return i.ModTime().UnixNano()
+		}
+		return 0
+	}
+	return clipboardCount()
+}
+
 // craftKey reads what the player copied, right now: a moment later something else may be in the clipboard.
 func (a *app) craftKey() {
 	if !a.tools.craft.busy.CompareAndSwap(false, true) {
 		return
 	}
 	defer a.tools.craft.busy.Store(false)
-	a.craftPressed(clipboard())
+	n := copyCount()
+	a.craftPressed(clipboard(), a.tools.craft.copied.Swap(n) != n)
 	a.awaitOverlay()
 }

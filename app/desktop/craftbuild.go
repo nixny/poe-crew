@@ -65,13 +65,13 @@ func wishesOf(b *buildFile, level int, f *craft.Found, choices []craft.Choice) m
 	out := map[*craft.Mod]*craft.Mod{}
 	for _, line := range worn {
 		shape, have := craftShape(craftListed.ReplaceAllString(line, ""))
-		same := func(special bool) bool {
+		same := func(special, twice bool) bool {
 			for _, c := range choices {
 				m := c.Tiers[0]
 				if c.Why != "" || (m.Desecrated || m.Crafted) != special || len(m.En) != 1 {
 					continue
 				}
-				if s, _ := craftShape(m.En[0]); s != shape {
+				if s, _ := craftShape(m.En[0]); s != shape || !twice && out[m] != nil { // two may read the same, a prefix and a suffix
 					continue
 				}
 				best := (*craft.Mod)(nil) // the best tier that is no better than the author's, else the lowest
@@ -91,9 +91,7 @@ func wishesOf(b *buildFile, level int, f *craft.Found, choices []craft.Choice) m
 			}
 			return false
 		}
-		if !same(false) {
-			same(true)
-		}
+		_ = same(false, false) || same(true, false) || same(false, true)
 	}
 	return out
 }
