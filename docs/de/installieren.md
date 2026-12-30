@@ -83,15 +83,16 @@ Das Fenster der App kannst du schließen. Sie läuft unten rechts im Infobereich
 Auf der Wertkarte wählst du mit ↑ ↓ Crafting oder Handel, Enter öffnet es, Esc schließt sie. Diese Tasten gehören nur
 kurz ihr, höchstens bis du ins Spiel klickst; kopierst du den Gegenstand noch einmal, sind sie wieder da. Crafting
 öffnet das Fenster, das du auch in der App unter „Werkzeuge“ findest. Mit einem Build stehen dort seine Teile, sonst
-suchst du dir einen Gegenstand aus. Dann wählst du, was drauf sein soll, siehst, was das kostet und was du einkaufen
-musst, und mit „Im Overlay anpinnen“ hast du es im Spiel dabei. Die Karte sagt dir dann, was du als Nächstes klickst,
-woran du einen Treffer erkennst, wie die Chancen stehen und was noch fehlt; Enter öffnet den ganzen Plan im Fenster. Kopieren
-musst du nur, wenn die Karte es sagt, meist erst bei einem Treffer. Was du dazwischen klickst, sieht Crew nicht
-und schätzt darum, was es gekostet hat. Daneben steht, wie du gegen den Schnitt liegst: grün darunter, rot darüber.
-Das zeigt sie, solange alles gezählt ist: Dafür kopierst du auch die Versuche ohne Treffer. Die Karte bleibt, bis du sie löst (nach dem Kopieren mit ↓ und Enter, oder im Fenster) oder im Fenster etwas anderes nimmst; nach einem Neustart von Crew pinnst du sie neu an.
-So lange schließt Esc im Spiel zuerst die Karte, und Kopieren holt sie zurück. Soll sie beim Kopieren nicht aufgehen,
-schalte in der App unter „Werkzeuge“ „Wertkarte beim Kopieren“ aus. Wer sie lieber auf einer eigenen Taste hat, legt
-sie dort unter „Erweitert“ fest; sie wirkt nur, solange das Spiel vorne ist.
+suchst du dir einen Gegenstand aus. Dann wählst du, was drauf sein soll, siehst, was das kostet und was du im Schnitt
+brauchst, und mit „Im Overlay anpinnen“ hast du es im Spiel dabei. Die Karte sagt dir dann, was du als Nächstes
+klickst, woran du einen Treffer erkennst, wie die Chancen stehen und was noch fehlt; Enter öffnet den ganzen Plan im
+Fenster. Kopieren musst du nur, wenn die Karte es sagt, meist erst bei einem Treffer. Was du dazwischen klickst, sieht
+Crew nicht und schätzt darum, was es gekostet hat. Daneben steht, wie du gegen den Schnitt liegst: grün darunter, rot
+darüber. Das zeigt sie, solange alles gezählt ist: Dafür kopierst du auch die Versuche ohne Treffer. Die Karte bleibt,
+bis du sie löst (nach dem Kopieren mit ↓ und Enter, oder im Fenster) oder im Fenster etwas anderes nimmst; nach einem
+Neustart von Crew pinnst du sie neu an. So lange schließt Esc im Spiel zuerst die Karte, und Kopieren holt sie zurück.
+Soll sie beim Kopieren nicht aufgehen, schalte in der App unter „Werkzeuge“ „Wertkarte beim Kopieren“ aus. Wer sie
+lieber auf einer eigenen Taste hat, legt sie dort unter „Erweitert“ fest; sie wirkt nur, solange das Spiel vorne ist.
 
 Andere Tasten stellst du in der App unter „Overlay & Töne“ ein, die der Werkzeuge unter „Werkzeuge“.
 
