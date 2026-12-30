@@ -53,9 +53,11 @@ type craftState struct {
 
 	goOn int // goes up when the window is to go to what is asked next (craftGoOn)
 
+	pin  bool // its card is in the overlay: only where the player has pinned it in the window (nixny, 30.12.)
+	away bool // but Esc has closed it, until the item is copied again
+
 	plan      bool      // the full plan is open over the game; over another program it is hidden
 	shown     bool      // and its page is there: until then nothing is to be seen
-	try       bool      // for the example: without the game
 	chat      bool      // its keys are the game's until the item is copied again
 	at        time.Time // the last key on it, or the last copy
 	row, rows int       // the row of it the keys are on, and how many there are
@@ -254,6 +256,9 @@ func (a *app) craftPressed(f *craft.Found, text string) {
 	if st.text != text {
 		st.demo = nil // the example's plan is not for the player's own item
 	}
+	st.pin = st.pin && old != nil && old.Base == f.Base // pinned was the other one
+	hidden, was := same && st.pin && st.away, st.news
+	st.away = st.away && same
 	st.mu.Unlock()
 
 	plan := a.planNow(f.Base)
@@ -262,6 +267,9 @@ func (a *app) craftPressed(f *craft.Found, text string) {
 	var last *craft.Step
 	if old != nil && copied && (!same || shown) { // looked at again later, the same item is no news; one chosen in the window never was in the game
 		news = craftChange(old, f, goals)
+	}
+	if hidden { // closed with Esc and copied again: that only brings its card back, with what it said
+		news = was
 	}
 	if !same {
 		was, w := plan, craftChosen(ways, plan.Way)
@@ -812,7 +820,7 @@ func (a *app) craftItem(f *craft.Found, goals []craft.Goal) (map[string]any, []c
 		"rarity": int(f.Rarity), "stuck": f.Stuck, "free": [2]int{pre, suf}, "lines": lines}, wants
 }
 
-// craftGoOn has a window that is open already go to what is asked next: the player comes from the item's card or the window "Check
+// craftGoOn has a window that is open already go to what is asked next: the player comes from the key in the game or the window "Check
 // an item". One opened from the app begins with the item (handleToolOpen).
 func (a *app) craftGoOn() {
 	st := &a.tools.craft
@@ -839,7 +847,14 @@ func (a *app) handleCraft(w http.ResponseWriter, r *http.Request) any {
 	plans := slices.Clone(a.set.Craft)
 	a.mu.Unlock()
 	out["auto"] = a.copyCards()
-	out["follow"] = out["auto"] == true && a.craftFollows(time.Now())
+	out["follow"], out["pin"] = out["auto"] == true && a.craftFollows(time.Now()), a.craftPinned()
+	if x := a.craftLast(); x != nil {
+		name, base := x.Name, x.Base
+		if f, err := craft.Read(x.text); err == nil {
+			name, base = f.Name, baseName(f.Base, a.itemLang()) // as the window names it, whatever the game's language is
+		}
+		out["last"] = map[string]string{"name": name, "base": base, "rarity": x.Rarity}
+	}
 	recent := []craftRecent{}
 	for _, p := range plans {
 		if b := craft.FindBase(p.Base); b != nil && len(p.Goals) > 0 && len(recent) < craftLately {
@@ -850,12 +865,35 @@ func (a *app) handleCraft(w http.ResponseWriter, r *http.Request) any {
 	return out
 }
 
+// craftLast is the item copied or checked last, where the window could take it and has not: one click, and it is there.
+func (a *app) craftLast() *itemAnswer {
+	a.tools.craft.mu.Lock()
+	text := a.tools.craft.text
+	a.tools.craft.mu.Unlock()
+	a.tools.item.mu.Lock()
+	x := a.tools.item.last
+	a.tools.item.mu.Unlock()
+	if x == nil || !x.Craft || x.text == text {
+		return nil
+	}
+	return x.in(a.itemLang())
+}
+
+// craftPinned: the card of the item that is crafted belongs into the overlay.
+func (a *app) craftPinned() bool {
+	st := &a.tools.craft
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.pin && st.item != nil
+}
+
 // craftTake puts an item into the window; demo: the example's plan.
 func (a *app) craftTake(f *craft.Found, text string, demo *core.CraftPlan) {
 	st := &a.tools.craft
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	st.item, st.text, st.demo = f, text, demo
+	st.pin = st.pin && demo == nil && st.item != nil && st.item.Base == f.Base // pinned was the other one
+	st.item, st.text, st.demo, st.away = f, text, demo, false
 	st.news, st.last, st.tries, st.kept, st.ticks = nil, nil, 0, nil, nil
 }
 
@@ -875,9 +913,16 @@ func (a *app) handleCraftSet(w http.ResponseWriter, r *http.Request) any {
 		Spent *float64  `json:"spent"`
 		Ticks *int      `json:"ticks"` // so many steps of the way are ticked off
 		At    string    `json:"at"`    // where the page was then (craftAt)
+		Last  bool      `json:"last"`  // the item copied last (craftLast)
+		Pin   *bool     `json:"pin"`   // its card into the overlay, or out of it
 	}
 	if !readBody(r, &in) {
 		return map[string]string{"error": "input.invalid"}
+	}
+	if in.Last {
+		if x := a.craftLast(); x != nil {
+			in.Text = x.text
+		}
 	}
 	st, show := &a.tools.craft, a.craftTake
 	switch {
@@ -908,7 +953,6 @@ func (a *app) handleCraftSet(w http.ResponseWriter, r *http.Request) any {
 	if in.Text != "" || in.Base != "" {
 		a.craftFresh(f)
 	}
-	a.cardFollows()
 	plan, again := a.planNow(f.Base), in.Again || in.Demo || in.Text != "" || in.Base != ""
 	was := plan
 	money := func(to *float64, v *float64) bool {
@@ -963,6 +1007,14 @@ func (a *app) handleCraftSet(w http.ResponseWriter, r *http.Request) any {
 		st.mu.Unlock()
 		a.craftAsk()
 	}
+	some := len(craftGoals(plan, f.Base)) > 0
+	st.mu.Lock()
+	if in.Pin != nil {
+		st.pin, st.away = *in.Pin && st.demo == nil, false
+	}
+	st.pin = st.pin && some // nothing is wanted: nothing to say in the overlay
+	st.mu.Unlock()
+	a.cardFollows()
 	a.bump()
 	return a.handleCraft(w, r)
 }

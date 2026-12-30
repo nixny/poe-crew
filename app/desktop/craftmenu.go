@@ -1,7 +1,7 @@
 package main
 
 // The full plan of the crafting helper over the game (nixny, 30.12.: for those who want all of it the same page as in the
-// window, over the game), in a wide overlay window of its own. It is opened from the card of the item (itemcard.go) and used
+// window, over the game), in a wide overlay window of its own. It is opened from the pinned card (itemcard.go) and used
 // with the keys of the overlay's menus, ↑ ↓ ← → Enter Esc, which it holds while it is open and the game is in front.
 
 import (
@@ -15,7 +15,7 @@ import (
 
 const (
 	planKind = "plan"           // the wide overlay's window kind ("-webwin plan")
-	planTry  = 20 * time.Second // how long the plan has the keys after the last one; the example, which has them everywhere, goes then
+	planTry  = 20 * time.Second // how long the plan has the keys after the last one
 )
 
 // overlayKind: a window that lies over the game, lets clicks through and never takes the focus.
@@ -36,17 +36,11 @@ func (a *app) planKeys(now time.Time) {
 	}
 	st, click := &a.tools.craft, a.tools.item.clickAt.Load()
 	st.mu.Lock()
-	if st.front.Load() {
-		st.try = false // from here on as in the game
-	}
-	if (st.try || st.demo != nil) && now.Sub(st.at) >= planTry { // an example nobody goes through is not left lying
-		st.plan, st.try = false, false
-	}
-	seen := st.plan && on && (st.front.Load() || st.try)
+	seen := st.plan && on && st.front.Load()
 	if !seen {
 		st.shown = false
 	}
-	if !seen || menu || !st.try && click > st.at.UnixNano() {
+	if !seen || menu || click > st.at.UnixNano() {
 		st.chat = true
 	}
 	held := seen && !st.chat && !choosing && now.Sub(st.at) < planTry
@@ -91,17 +85,14 @@ func (a *app) planLeave() {
 
 var menuKeyNames = []string{"up", "down", "left", "right", "enter", "esc"}
 
-// heldKeys are the menu keys the app holds now: all of them while one of the two menus is open or the plan has them, up to four
-// for the card of a copied item, and Esc alone for what only waits to be closed. a.mu is held.
+// heldKeys are the menu keys the app holds now: all of them while one of the two menus is open or the plan has them, Enter
+// and Esc for the card of a copied item, and Esc alone for what only waits to be closed. a.mu is held.
 func (a *app) heldKeys() []string {
 	st := &a.tools.craft
 	if a.menu.Open && !a.menu.Rest && !a.menu.away || st.held.Load() {
 		return menuKeyNames
 	}
 	it, keys := &a.tools.item, []string(nil)
-	if it.named.Load() && it.choice.Load() {
-		keys = append(keys, "up", "down")
-	}
 	if it.held.Load() { // only Enter waits (itemGrace): it could have been meant for the chat
 		keys = append(keys, "enter")
 	}
@@ -113,11 +104,11 @@ func (a *app) heldKeys() []string {
 
 func (a *app) keysHeld() bool { return len(a.heldKeys()) > 0 }
 
-// planShow opens the plan; try: without the game, for the example.
-func (a *app) planShow(try bool) {
+// planShow opens the plan.
+func (a *app) planShow() {
 	st, now := &a.tools.craft, time.Now()
 	st.mu.Lock()
-	st.plan, st.shown, st.try, st.chat, st.at, st.row, st.rows = true, false, try, false, now, 0, 0
+	st.plan, st.shown, st.chat, st.at, st.row, st.rows = true, false, false, now, 0, 0
 	st.mu.Unlock()
 	a.planKeys(now)
 }
@@ -127,7 +118,7 @@ func (a *app) planShut() bool {
 	st := &a.tools.craft
 	st.mu.Lock()
 	was := st.plan
-	st.plan, st.try = false, false
+	st.plan = false
 	st.mu.Unlock()
 	if was {
 		a.planKeys(time.Now())
@@ -153,7 +144,6 @@ func (a *app) planMenuKey(key string) bool {
 		st.row = max(st.row-1, 0)
 	case "enter": // the browser comes to the front, and with it the keys go back
 		st.chat = true
-		st.plan = !st.try
 	case "esc":
 		st.plan = false
 	}
@@ -174,6 +164,9 @@ func (a *app) planMenuKey(key string) bool {
 	a.planKeys(time.Now())
 	if key == "esc" && had {
 		a.menuGoesOn()
+	}
+	if key == "esc" {
+		a.pinBack()
 	}
 	a.bump()
 	return st.held.Load()
@@ -219,6 +212,7 @@ func (a *app) planOpen() {
 		if mine { // it ended by itself
 			log.Printf("crafting plan over the game ended: %v", err)
 			a.planShut()
+			a.pinBack()
 		}
 	}()
 }

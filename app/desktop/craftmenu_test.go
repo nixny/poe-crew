@@ -16,7 +16,7 @@ func TestPlanKeys(t *testing.T) {
 	st, opened := &a.tools.craft, opens(t)
 	a.pressed(t, bootsText(t))
 	setCraft(t, a, `{"goals":["FireResist5","ColdResist5"]}`)
-	show := func() { t.Helper(); aWindow(t, a, planKind); a.planShow(false) }
+	show := func() { t.Helper(); aWindow(t, a, planKind); a.planShow() }
 	show()
 	if a.planKeys(time.Now().Add(10 * time.Minute)); !st.plan || strings.Join(a.heldKeys(), " ") != "esc" {
 		t.Error("the plan goes while it is read, or keeps the game's keys")
@@ -81,26 +81,6 @@ func TestPlanKeys(t *testing.T) {
 	if a.cardsClose(); st.plan || a.keysHeld() || handed.Load() == before {
 		t.Error("the plan stays without the overlay, or nobody heard that the keys are free again")
 	}
-
-	// The example from the settings, without the game: nobody goes through it, so it goes; in the game it is like any other.
-	st.front.Store(false)
-	aWindow(t, a, planKind)
-	if a.planShow(true); !st.plan {
-		t.Fatal("the example opens no plan")
-	}
-	if a.planKeys(time.Now().Add(planTry - time.Second)); !st.plan {
-		t.Error("the example's plan goes while it is read")
-	}
-	if a.planKeys(time.Now().Add(planTry + time.Second)); st.plan || a.keysHeld() {
-		t.Error("the example's plan stays for good")
-	}
-	aWindow(t, a, planKind)
-	a.planShow(true)
-	st.front.Store(true)
-	if a.planKeys(time.Now()); st.try {
-		t.Error("in the game it is still an example")
-	}
-	a.planShut()
 }
 
 // The plan covers neither stash nor inventory on usual screens, and can always be read.

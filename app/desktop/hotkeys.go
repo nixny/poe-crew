@@ -2,7 +2,7 @@ package main
 
 // The overlay's keys can be chosen by the player (wish from the Mac test, 21.12., as in version 1): "show"
 // (overlay on/off), "sound" (sound on/off), "menu" (the overlay menu), "item" (the card of the copied item),
-// "glance" (the quick look at build and prices), "craft" (the same with Crafting chosen, itemcard.go). A key is written "Ctrl+Alt+Shift+Cmd+K":
+// "glance" (the quick look at build and prices), "craft" (hands the copied item to the window "Crafting", or gives the pinned card its keys back, itemcard.go). A key is written "Ctrl+Alt+Shift+Cmd+K":
 // modifiers in that order, then a letter, a digit, F1 to F24 or one of soloKeys. Cmd exists on the Mac only. Not set means the
 // system's default.
 

@@ -1088,6 +1088,37 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       await win.poll();
       await until(() => look().includes(T('craft.news_hit') + '+25 to Rage'), 'the news of the new line');
       ok(look().includes(T('craft.cost')), 'the plan stays meanwhile');
+      // The overlay has it only once the player pins it here; the example cannot be pinned, and nothing without a goal.
+      d = { ...known, auto: true };
+      await win.poll();
+      b('step 3').click();
+      await until(() => b('pin') && look().includes(T('craft.pin_text')), 'to be pinned');
+      b('pin').click();
+      await until(() => sent().pin === true, 'pinned');
+      await wait(50); // its answer
+      d = { ...d, pin: true };
+      await win.poll();
+      await until(() => look().includes(T('craft.pinned')) && b('pin').textContent.includes(T('craft.pin_off')), 'says that it is, and how it goes');
+      b('pin').click();
+      await until(() => sent().pin === false, 'unpinned');
+      await wait(50);
+      d = { ...d, auto: false };
+      await win.poll();
+      await until(() => look().includes(T('craft.pinned_key', { key: 'F3' })), 'copying alone is not enough there');
+      d = { ...d, overlay: false };
+      await win.poll();
+      await until(() => look().includes(T('item.over_off')), 'pinned, but the overlay is off');
+      for (const more of [{ demo: true }, { goals: [], err: 'goals', ways: undefined }]) {
+        d = { ...known, ...more };
+        await win.poll();
+        await until(() => !b('pin'), 'nothing to pin: ' + JSON.stringify(more));
+      }
+      d = { ...known, last: { name: 'Doom Loop', base: 'Ring', rarity: 'rare' } };
+      await win.poll();
+      b('step 1').click();
+      await until(() => b('last') && look().includes('Doom Loop · Ring'), 'the item copied last');
+      b('last').click();
+      await until(() => sent().last === true, 'taken with one click');
       d = { ...known }; // it asks no more: the next test has the page to itself
       await win.poll();
       await wait(300);
@@ -1117,71 +1148,80 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       await until(() => +doc.documentElement.style['--z'] === 0.85, 'small cards do not make the plan too small to read: ' + doc.documentElement.style['--z']);
       eq(doc.body.querySelectorAll('details').filter((x) => x.getAttribute('data-row') === 'sect' && x.open).length, 1, 'one at a time');
     },
-    'item card: its worth, what it rolled, what is free, and the two ways on with their keys': () => {
+    'item card: its worth, what it rolled, what is free, and the way to the trade site; pinned, what to do now': () => {
       const asked = [], doc2 = { ...doc, documentElement: { hasAttribute: () => true } };
       const box = vm.createContext({ document: Object.assign(Object.create(doc), { documentElement: doc2.documentElement }), window: { addEventListener() {}, innerHeight: 900 }, location: { hash: '' }, setTimeout, clearTimeout });
       vm.runInContext(file('worth.js') + file('craftwords.js') + file('card.js') + ';langNow = "en"; this.words = (d) => { dict = fallback = d; }; this.card = itemCard; this.sound = cardSound; this.S = S; this.CC = CC;', box);
       box.words(new Proxy({}, { get: (_, k) => (typeof k === 'string' ? T(k) : undefined) }));
       const text = (c, old) => box.card(c, old).map((n) => n.textContent).join(' '), has = (s, ...l) => l.forEach((k) => ok(s.includes(k), k + ' in: ' + s)), not = (s, ...l) => l.forEach((k) => ok(!s.includes(k), k + ' is in: ' + s));
       const item = { base: 'Boots', kind: 'Boots', name: 'Sol Trail', level: 82, rarity: 2, slots: [3, 3], free: [1, 2], lines: [{ text: '+38% to Fire', tier: 2, suffix: true }, { text: '+25 to Life', tier: 5 }, { text: 'Rage' }] };
-      const rare = { n: 1, price: { how: 'rare', name: 'Sol Trail', league: 'Test' }, picks: ['trade', 'craft'], pick: 'trade', keys: true, esc: true, item };
+      const rare = { n: 1, price: { how: 'rare', name: 'Sol Trail', league: 'Test' }, pick: 'trade', keys: true, esc: true, item };
       let s = text(rare);
-      has(s, 'Sol Trail', 'Boots', T('overlay.price.rare'), T('craft.tier_best', { n: 2 }), T('card.prefixes') + T('card.free', { n: 1 }), T('card.suffixes') + T('card.free', { n: 2 }), T('card.trade') + T('card.search', { what: 'Boots, ' + T('craft.rarity2').toLowerCase() }) + 'Enter', T('card.craft') + T('card.no_goals') + '↓', T('craft.level_short', { n: 82 }).replace(' ', '\u00a0'), 'Esc' + T('card.k_close'));
+      has(s, 'Sol Trail', 'Boots', T('overlay.price.rare'), T('craft.tier_best', { n: 2 }), T('card.prefixes') + T('card.free', { n: 1 }), T('card.suffixes') + T('card.free', { n: 2 }), T('card.trade') + T('card.search', { what: 'Boots, ' + T('craft.rarity2').toLowerCase() }) + 'Enter', T('craft.level_short', { n: 82 }).replace(' ', '\u00a0'), 'Esc' + T('card.k_close'));
       ok(s.indexOf('Life') < s.indexOf('Fire'), 'prefixes first: ' + s);
-      not(text({ ...rare, keys: false, esc: false }), 'Enter', 'Esc', '↓');
+      not(s, '↓', '↑', T('tools.craft'));
+      not(text({ ...rare, keys: false, esc: false }), 'Enter', 'Esc');
       s = text({ ...rare, keys: false }); // one that stays while the game has the keys
       ok(s.endsWith(T('card.back', { key: T('item.copy_key') }) + 'Esc' + T('card.k_close')) && !s.includes(T('card.trade') + 'Enter'), 'how the keys come back: ' + s);
-      has(text({ ...rare, pick: 'craft' }), T('card.trade') + T('card.search', { what: 'Boots, ' + T('craft.rarity2').toLowerCase() }) + '↑', T('card.craft') + T('card.no_goals') + 'Enter');
-      has(text({ ...rare, aims: true }), T('card.craft') + T('card.click') + '↓'); // goals from before, none of them on it yet
       has(text({ ...rare, item: { ...item, free: [0, 0] } }), T('card.prefixes') + T('card.full'));
       not(text({ ...rare, item: { ...item, stuck: true } }), T('card.free', { n: 1 }));
-      has(text({ ...rare, item: undefined, why: 'short', picks: ['trade'] }), T('craft.note_short'), T('card.open'));
+      has(text({ ...rare, item: undefined, why: 'short' }), T('craft.note_short'), T('card.open'));
       has(text({ ...rare, price: { how: 'offline', name: 'Sol Trail' } }), T('overlay.price.offline'), T('card.open'));
       has(text({ ...rare, item: undefined, price: { how: 'rare', name: 'Waystone', white: true } }), T('card.white'));
       s = text({ ...rare, price: { ...rare.price, white: true }, item: { ...item, name: '', rarity: 0, lines: [], free: [3, 3] } });
       has(s, T('card.white'), T('card.free_rare', { n: 3 }), T('craft.rarity0').toLowerCase() + ', ' + T('card.search_level', { n: 82 }) + 'Enter');
       not(s, T('overlay.price.rare'));
-      s = text({ n: 2, price: { how: 'unique', rarity: 'unique', name: 'Belt', ex: 5, offers: true, league: 'Test' }, picks: ['trade'], pick: 'trade', keys: true });
+      s = text({ n: 2, price: { how: 'unique', rarity: 'unique', name: 'Belt', ex: 5, offers: true, league: 'Test' }, pick: 'trade', keys: true });
       has(s, 'Belt', '5 Ex', T('card.average'), T('card.trade') + T('card.offers') + 'Enter');
-      not(s, T('card.craft'), '↓');
-      s = text({ n: 3, price: { how: 'exchange', name: 'Orb', ex: 2, stack: 3 }, picks: null, pick: '', keys: false });
+      s = text({ n: 3, price: { how: 'exchange', name: 'Orb', ex: 2, stack: 3 }, pick: '', keys: false });
       has(s, 'Orb ×3', '6 Ex');
       not(s, T('card.trade'), 'Enter');
 
-      // Crafting: the next click, how likely, what it can take, and what is left to pay.
-      const step = { do: 'exalt', names: ['Orb', 'Omen A'], omens: ['two'], price: 2 }, path = (x) => [{ ...step, hit: 0.25, gets: [1], wins: 1, have: 2, again: true, ...x }];
+      // While it is crafted: what to do now, one thing after the other, the goals, how likely it works and what is left to pay.
+      const step = { do: 'exalt', names: ['Orb', 'Omen A'], omens: ['two'], price: 2 }, path = (x) => [{ ...step, hit: 0.13, gets: [1], wins: 1, have: 2, again: true, ...x }];
       const way = (kind, more) => ({ kind, next: step, lose: 0, mean: [40, 50, 60], hit: [0.05, 0.11, 0.2], works: 1, path: path(), ...more });
       const c = { item: { ...item, lines: [{ text: '+25 to Life', goal: true, tier: 5 }] }, goals: [{ text: '+(20-30) to Life', have: 0 }, { text: '+(20-30) to Fire' }], ways: [way('best'), way('cheap')], way: 'cheap', limit: 100, spent: 5, div: 300 };
-      const craft = (more, old) => text({ ...rare, pick: 'craft', item: undefined, craft: { ...c, ...more } }, old);
-      ok(craft({}, null).includes(T('card.trade')) && text({ ...rare, item: undefined, craft: c }).includes(T('card.odds', { odds: '25 of 100' })), 'the next click is to be seen with Trade chosen as well');
+      const guide = (more) => ({ ...rare, pick: 'craft', item: undefined, craft: { ...c, ...more } }), craft = (more, old) => text(guide(more), old);
+      const say = (k, name) => T(k, { name }), order = (s, ...l) => ok(l.every((k, i) => s.includes(k) && (!i || s.indexOf(l[i - 1]) < s.indexOf(k))), l.join(' < ') + ' in: ' + s);
       s = craft();
-      has(s, T('craft.least') + '+20 to Fire', 'Orb', 'Omen A', T('card.odds', { odds: '25 of 100' }), T('card.left', { cost: '50 Ex' }).replace('50 Ex', '50\u00a0Ex'), T('card.craft') + 'Enter', T('card.again', { key: T('item.copy_key') }));
-      not(s, T('craft.risk', { odds: '' }).slice(-20));
+      order(s, 'Sol Trail', T('craft.now') + 'Orb', say('card.s_omen', 'Omen A'), say('card.s_use', 'Orb'), T('card.s_copy', { key: T('item.copy_key') }), T('card.l_odds') + T('card.nth', { n: 8 }), T('card.l_left') + T('craft.about', { cost: '50\u00a0Ex' }), T('craft.spent') + '5\u00a0Ex', '+25 to Life', T('craft.least') + '+20 to Fire' + T('card.missing'), 'Enter ' + T('card.k_plan'), 'Esc' + T('card.k_close'));
+      not(s, T('card.trade'), T('card.prefixes'), T('craft.tier_best', { n: 5 }), T('overlay.price.rare'), '↑', '↓', T('craft.risk', { odds: '' }).slice(-20));
+      has(text({ ...guide(), copies: false, key: true }), T('card.s_copy_key', { key: T('item.copy_key') }));
+      has(text({ ...guide(), copies: false, key: false }), T('item.card_off')); // no key that is not there
+      s = text({ ...guide(), keys: false }); // the game has Enter
+      ok(s.endsWith(T('card.back', { key: T('item.copy_key') }) + 'Esc' + T('card.k_close')) && !s.includes(T('card.k_plan')), 'how Enter comes back: ' + s);
+      has(craft({ ways: [way('best', { path: path({ hit: 0.67 }) })] }), '67 of 100');
+      has(craft({ ways: [way('best', { path: path({ hit: 0.004 }) })] }), T('craft.odds_rare'));
+      has(craft({ item: { ...c.item, lines: [...c.item.lines, { text: 'Rage', bad: true }] } }), 'Rage' + T('card.goes'));
+      s = craft({ item: { ...c.item, lines: [...c.item.lines, { text: 'Hidden Suffix', bad: true, hidden: true }, { text: '+7 to Mana' }] } });
+      has(s, 'Hidden Suffix', '+7 to Mana'); not(s, T('card.goes')); // it is to be revealed, not to go
+      s = craft({ ways: [way('best', { works: 0.185 })] });
+      order(s, T('craft.once', { odds: '19 of 100' }), say('card.s_use', 'Orb')); not(s, T('card.l_left'));
       s = craft({ ticks: 1 }); // what a part of the way costs is not known
-      has(s, 'Orb'); not(s, T('card.left', { cost: '' }).slice(0, 12));
+      has(s, 'Orb'); not(s, T('card.l_left'));
       s = craft({ ticks: 1, ticked: true });
       has(s, T('craft.ticked_all'), T('craft.ticked_all_text')); not(s, 'Omen A');
       s = craft({ ways: [way('best', { next: { do: 'annul', names: ['Annul'], price: 2 }, lose: 0.67, path: path({ do: 'annul', names: ['Annul'], gets: [], hit: 0.67, again: false }) })], way: 'best' });
-      has(s, T('craft.prepares'), T('craft.k_prep_on', { odds: '67 of 100' }), T('craft.risk', { odds: '67 of 100' }));
+      order(s, T('craft.risk', { odds: '67 of 100' }), say('card.s_use', 'Annul'), T('craft.prepares'), T('craft.k_prep_on', { odds: '67 of 100' }));
+      s = craft({ ways: [way('best', { next: { do: 'bone', names: ['Rib'], price: 2 }, path: path({ do: 'bone', names: ['Rib'] }) })], way: 'best' });
+      order(s, say('card.s_use', 'Rib'), T('craft.h_well') + '.', '+20 to Fire', T('card.s_copy', { key: T('item.copy_key') }));
+      has(craft({ ways: [way('best', { next: { do: 'bone', names: ['Rib', 'Echoes'], omens: ['echo'], price: 2 }, path: path({ do: 'bone', names: ['Rib', 'Echoes'] }) })], way: 'best' }), T('card.s_echo'));
       s = craft({ ways: [way('best', { next: { do: 'new', names: ['Boots'], price: 1 }, lose: 1, path: path({ do: 'new', gets: [] }) })], way: 'best' });
-      has(s, T('craft.k_white', { n: 82 }));
+      has(s, T('card.s_new', { name: 'Boots', n: 82 }), T('card.s_copy_new', { key: T('item.copy_key') }));
       not(s, '100 of 100');
-      s = craft({ spent: 99 });
-      ok(s.indexOf('Orb') < s.indexOf(T('craft.over')) && s.indexOf(T('craft.over')) < s.indexOf(T('card.odds', { odds: '25 of 100' })), 'over the limit: read before the click');
+      order(craft({ spent: 99 }), T('craft.now') + 'Orb', T('craft.over'), say('card.s_use', 'Orb')); // over the limit: read before the click
       s = craft({ tries: 7, news: { gained: [], lost: [{ text: 'Rage' }] } });
       has(s, T('card.tries', { n: 7 }));
       not(s, T('craft.news_tries', { n: 7 }));
-      not(craft({ item: { ...c.item, stuck: true } }), T('craft.least') + '+20 to Fire');
-      has(craft({ ways: null, err: 'hidden' }), T('craft.e_hidden_text'), 'to Fire');
-      has(craft({ ways: undefined, err: 'goals', goals: [] }), T('card.no_goals'));
-      has(craft({ ways: undefined, err: 'goals', goals: [], news: { gained: [0] }, item: { ...item, lines: [{ text: '+25 to Life' }] } }), T('craft.news_new') + ' +25');
-      not(craft({ ways: undefined, err: 'goals', goals: [], news: { gained: [1] }, item: { ...item, lines: [{ text: 'A' }, { text: 'B' }] } }), T('craft.news_miss'));
+      has(craft({ ways: null, err: 'hidden' }), T('craft.e_hidden_text'), 'to Fire', T('card.s_copy', { key: T('item.copy_key') }));
+      has(text({ ...guide({ ways: null, err: 'stuck' }), pick: 'trade' }), T('craft.e_stuck'), T('card.k_worth'));
       has(craft({ news: { rolled: [0] } }), T('craft.news_rolled') + ' +25 to Life');
-      has(craft({ done: true, spent: 31 }), T('card.reached'), T('craft.done_spent', { cost: '31\u00a0Ex' }), T('card.done'));
+      s = text({ ...guide({ done: true, spent: 235 }), pick: 'trade' });
+      has(s, T('card.reached'), T('craft.done_spent', { cost: '235\u00a0Ex' }), 'Enter ' + T('card.k_worth')); not(s, T('craft.now'), say('card.s_use', 'Orb'));
       has(craft({ ways: null, wait: true }), T('craft.wait'));
       has(craft({ ways: null, wait: true }, c), T('craft.wait'), 'Orb');
-      const pale = box.card({ ...rare, pick: 'craft', item: undefined, craft: { ...c, ways: null, wait: true } }, c).flatMap((n) => n.all ? n.all('.alt') : [...n.querySelectorAll('.alt')]);
-      ok(pale.length === 1 && pale[0].textContent.includes(T('card.odds', { odds: '25 of 100' })), 'all from before the click is pale');
+      const pale = box.card(guide({ ways: null, wait: true }), c).flatMap((n) => [n, ...(n.all ? n.all('.alt') : n.querySelectorAll('.alt'))]).filter((n) => /\balt\b/.test(n.className));
+      ok(new Set(pale).size === 1 && pale[0].textContent.includes(T('card.nth', { n: 8 })), 'all from before the click is pale');
       has(craft({ news: { gained: [0] }, tries: 0 }), T('craft.news_hit'));
       const kind = (k, lines) => craft({ item: { ...c.item, lines }, ways: [way('cheap', { next: { ...step, do: k, names: [k] } })] }), one = [...c.item.lines], two = [...one, { text: 'Rage' }];
       kind('exalt', one);
@@ -1191,10 +1231,10 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       box.window.crewKlick = { set() {}, play: (k) => heard.push(k) };
       let shut = 0;
       const at = (card) => box.sound({ card, shut, ui_sound: true });
-      for (const x of [{ ...rare, fresh: true }, rare, { ...rare, pick: 'craft' }]) at(x);
+      for (const x of [{ ...rare, fresh: true }, rare, { ...guide() }]) at(x);
       shut++;
       for (const x of [null, null, { ...rare, n: 4, fresh: true, craft: { ...c, done: true } }, null, { ...rare, n: 4 }, { ...rare, pick: '', fresh: true }, rare]) at(x);
-      eq(heard.join(' '), 'main step back ok main', 'heard like the menus, and silent when it goes by itself');
+      eq(heard.join(' '), 'main back ok main', 'heard like the menus, and silent when it goes by itself');
     },
     'builds: two pictures are asked for at a time, and what is opened last comes first': async () => {
       const src = file('art.js'), asked = [], open = [], box = vm.createContext({});

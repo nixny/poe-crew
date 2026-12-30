@@ -1,5 +1,5 @@
 // The window "Crafting" (crafthelp.go): which item, what is wanted on it, and the ways there with their costs. The key in
-// the game shows its item here as well; the card in the overlay follows what is chosen here.
+// the game brings its item here as well; pinned, the card in the overlay follows what is chosen here.
 'use strict';
 
 // One step at a time: which item, what is wanted on it, the plan. Where goals are known already, the plan is what opens.
@@ -24,7 +24,7 @@ async function craftGot(d, anew) {
   const same = JSON.stringify(d) === JSON.stringify(K.d);
   if (K.d && JSON.stringify((K.d.item || {}).lines) !== JSON.stringify((d.item || {}).lines)) K.before = 0; // another state of it: nothing to compare with
   const other = !K.d || (K.d.item || {}).base !== (d.item || {}).base;
-  if (K.d && K.d.go !== d.go) K.took = true; // from the item's card or from the window "Check an item"
+  if (K.d && K.d.go !== d.go) K.took = true; // from the key in the game or from the window "Check an item"
   K.d = d;
   if (other) { // the filters were for another kind of item
     K.find = K.kind = K.side = '';
@@ -64,6 +64,18 @@ async function setCraft(change) {
   craftGot(d, change.ticks !== undefined); // the box is drawn as it is, also where the tick was for a plan from before
 }
 const craftIDs = () => K.d.goals.map((g) => g.id);
+
+// craftPin puts the card of this item into the overlay, or takes it out (nixny, 30.12.): the crafting is to be seen in the game only
+// where the player has asked for it here.
+const craftPinButton = (d) => h('button', { type: 'button', class: 'btn ' + (d.pin ? 'ter' : 'pri'), 'data-k': 'pin', onclick: () => setCraft({ pin: !d.pin }) }, d.pin ? '' : ic('nadel', 's'), t(d.pin ? 'craft.pin_off' : 'craft.pin'));
+const craftPins = (d) => !CRAFT_OVER && !d.demo && !!d.item && d.goals.length > 0;
+// craftPinOff is why the pinned card is not to be seen in the game, or does not go on there.
+const craftPinOff = (d) => (!d.overlay ? 'item.over_off' : !d.auto && !d.key ? 'item.card_off' : '');
+function craftPin(d) {
+  if (!craftPins(d)) return '';
+  const off = craftPinOff(d);
+  return h('section', { class: 'card crmsg crpin' + (d.pin ? ' an' : '') }, ic('nadel'), h('div', {}, h('b', {}, t(d.pin ? 'craft.pinned' : 'craft.pin_ask')), h('span', {}, t(!d.pin ? 'craft.pin_text' : d.auto || !d.key ? 'craft.pinned_text' : 'craft.pinned_key', { key: keyLabel(d.key) })), off ? h('span', { class: 'warnt' }, ic('warn', 's'), t(off)) : ''), craftPinButton(d));
+}
 
 function takeBase(base) {
   K.base = '';
@@ -120,11 +132,13 @@ function craftItemPage(d) {
   const found = !K.bases ? '' : h('div', { class: 'crlist kurz' }, K.bases.length ? K.bases.map((b) => row(b, craftClass(b.class), () => takeBase(b.base))) : h('p', { class: 'hlp' }, t('item.unnamed')));
   const step = (sign, title, text) => h('li', {}, h('span', { class: 'wt' }, sign), h('b', {}, t(title)), h('small', {}, t(text)));
   const lately = (d.recent || []).filter((x) => !it || x.base !== it.base);
-  return [
+  const last = d.last && h('section', { class: 'card crmsg crpin' }, ic('kopie'), h('div', {}, h('b', { class: { magic: 'crr1', rare: 'crr2' }[d.last.rarity] || 'crr0' }, [d.last.name, d.last.base].filter(Boolean).join(' · ')), h('span', {}, t('craft.last'))),
+    h('button', { type: 'button', class: 'btn pri', 'data-k': 'last', onclick: () => { K.took = true; setCraft({ last: true }); } }, t('craft.last_take')));
+  return [last || '',
     it ? card('amboss', t('craft.item'), h('div', { class: 'critem' }, h('div', {}, h('b', { class: 'crr' + it.rarity }, it.name || it.kind), h('small', {}, [it.name && it.kind, craftClass(it.class), t('craft.rarity' + it.rarity)].filter(Boolean).join(' · '))),
       h('label', {}, h('small', {}, t('craft.level_label')), h('input', { id: 'crlevel', class: 'inp', type: 'number', min: 1, max: 100, value: K.level ?? it.level, disabled: it.lines.length > 0, oninput: (e) => { K.level = e.target.value; }, onchange: (e) => { K.level = null; setCraft({ base: it.base, level: Math.max(1, Math.min(100, Math.round(+e.target.value) || 82)) }); } }))),
       h('p', { class: 'hlp' }, t(it.lines.length ? 'craft.level_what' : 'craft.level_ask')))
-      : h('section', { class: 'card buehne' }, h('ol', { class: 'wege' }, step(ic('suche'), 'craft.way1', 'craft.way1_text'), d.auto || !key ? step(h('kbd', {}, '→ Enter'), 'craft.way2', d.auto ? 'craft.way2_auto' : d.overlay ? 'item.card_off' : 'item.over_off') : step(h('kbd', {}, key), 'item.way2', 'item.way2_text'), step(ic('plan'), 'craft.way3', d.overlay ? 'craft.way3_text' : 'craft.way3_off')),
+      : h('section', { class: 'card buehne' }, h('ol', { class: 'wege' }, step(ic('suche'), 'craft.way1', 'craft.way1_text'), d.auto || !key ? step(ic('amboss'), 'craft.way2', d.auto ? 'craft.way2_auto' : d.overlay ? 'item.card_off' : 'item.over_off') : step(h('kbd', {}, key), 'item.way2', 'item.way2_text'), step(ic('plan'), 'craft.way3', d.overlay ? 'craft.way3_text' : 'craft.way3_off')),
         h('p', { class: 'hlp' }, t(d.auto ? 'item.once_auto' : key ? 'item.once' : 'item.once_none') + (S.mac && (d.auto || key) ? ' ' + t('craft.mac') : ''))),
     card('suche', t(it ? 'craft.other' : 'craft.or_find'), h('div', { class: 'tbar' }, field), found, h('p', { class: 'hlp' }, t('craft.paste'))),
     lately.length ? card('zeit', t('craft.lately'), h('div', { class: 'crlist' }, lately.map((x) => row(x, t('craft.n_goals', { n: x.goals }), () => takeBase(x.base)))), h('p', { class: 'hlp' }, t('craft.lately_text'))) : ''];
@@ -202,7 +216,8 @@ function craftPriceBar(d) {
   const cost = w && craftColumn(w.mean[1], x.div, S.lang), undo = K.undo && h('button', { class: 'btn ter', 'data-k': 'undo', onclick: () => { const back = K.undo; setGoals(back); } }, t('craft.undo'));
   const say = !n ? h('span', {}, t('craft.want_none')) : d.done ? h('span', {}, t('craft.want_done')) : d.err && d.err !== 'goals' ? h('span', { class: 'warnt' }, ic('warn'), t('craft.e_' + d.err) + '. ' + t('craft.e_' + d.err + '_text'))
     : w ? h('span', { class: stale ? 'crbusy' : null }, h('b', {}, t('craft.about', { cost: cost(w.mean[1]) }) + ', ' + t('craft.n_clicks', { n: craftCount(w.steps, S.lang) })), h('small', {}, [t(w.works < 0.995 ? 'craft.sum_hit' : 'craft.sum_goals', { n, odds: craftOdds(w.works) }), !stale && K.before > 0 && cost(K.before) !== cost(w.mean[1]) && t('craft.was', { cost: cost(K.before) })].filter(Boolean).join(' · '))) : h('span', {}, t('craft.wait'));
-  return h('div', { class: 'card crprice', role: 'status' }, say, d.err && d.err !== 'goals' && d.err !== 'prices' ? undo || '' : '');
+  if (d.pin && craftPins(d) && craftPinOff(d) && w && !d.err) say.append(h('small', { class: 'warnt' }, ic('warn', 's'), t(craftPinOff(d))));
+  return h('div', { class: 'card crprice', role: 'status' }, say, d.err && d.err !== 'goals' && d.err !== 'prices' ? undo || '' : craftPins(d) ? craftPinButton(d) : '');
 }
 
 // ── 3: the plan ──
@@ -389,7 +404,7 @@ function drawCrafting() {
   if (!d) return draw(head(t('craft.lead')));
   const list = document.getElementById('crmods'), top = list ? list.scrollTop : 0;
   const sample = h('button', { class: 'btn ter', onclick: () => { K.step = 3; setCraft({ demo: true }); } }, t('item.try'));
-  const page = K.step === 1 || !d.item ? craftItemPage(d) : K.step === 2 ? craftGoalPage(d) : [h('div', { class: 'crplan' + (d.wait ? ' crbusy' : ''), 'aria-busy': d.wait ? 'true' : null }, craftPlanPage(d))];
+  const page = K.step === 1 || !d.item ? craftItemPage(d) : K.step === 2 ? craftGoalPage(d) : [craftPin(d), h('div', { class: 'crplan' + (d.wait ? ' crbusy' : ''), 'aria-busy': d.wait ? 'true' : null }, craftPlanPage(d))];
   draw(head(d.demo ? t('craft.demo') : t('craft.lead'), false, (d.auto || key) && d.item && K.step < 3 ? h('div', { class: 'tasten' }, h('kbd', {}, d.auto ? t('item.copy_key') : key), t(d.auto ? 'craft.copy_over' : 'craft.key_over')) : '', d.demo ? '' : sample), craftSteps(d), ...page,
     d.item ? h('p', { class: 'fuss' }, t(d.auto ? 'item.once_auto' : key ? 'item.once' : 'item.once_none') + ' ' + t('tools.ggg')) : foot());
   const now = document.getElementById('crmods');

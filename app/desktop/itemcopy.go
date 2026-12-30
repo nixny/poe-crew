@@ -84,7 +84,7 @@ func (a *app) escWasGames() bool {
 var (
 	lastEnter = func() (time.Time, bool) { return time.Time{}, false }
 	enterLead time.Duration
-	// enterVague: where any key counts, a press may be an arrow of the card's own. So long that takes to reach cardPick.
+	// enterVague: where any key counts, a press may be a key of Crew's own. So long that takes to reach the app.
 	enterVague time.Duration
 	enterMods  = func() bool { return false } // Ctrl or Shift is held, or was since the last question: with them Enter answers a whisper, and no card gets that press
 	// replyWait: so long after a press with Ctrl or Shift it is decided whether it was Enter for the chat (lookEnter).
@@ -212,7 +212,7 @@ const craftWith = 15 * time.Minute
 
 // craftFollows tells whether the player is at the item of the crafting helper: then the card of the same one goes on with it.
 func (a *app) craftFollows(now time.Time) bool {
-	window := a.windowRuns("craft") || a.craftStays()
+	window := a.windowRuns("craft") || a.craftStays() || a.craftPinned()
 	st := &a.tools.craft
 	st.mu.Lock()
 	base, on := (*craft.Base)(nil), !st.with.IsZero() && (window || now.Sub(st.with) < craftWith) && st.demo == nil
@@ -235,11 +235,14 @@ func (a *app) craftSame(text string, now time.Time) bool {
 	}
 	a.craftKept(text, now)
 	st.mu.Lock()
-	ticked := len(st.ticks) > 0
+	ticked, again := len(st.ticks) > 0, st.res.Err == "prices"
 	st.ticks = nil // but what was ticked off is not on it
 	st.mu.Unlock()
 	if ticked {
 		a.bump()
+	}
+	if again { // they could not be reached
+		a.craftAsk()
 	}
 	if plan {
 		a.planMine(now)

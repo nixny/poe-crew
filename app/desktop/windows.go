@@ -445,7 +445,11 @@ func (a *app) menuGoesOn() {
 	a.mu.Lock()
 	lent := a.menu.lent
 	a.mu.Unlock()
-	if lent && a.tools.craft.front.Load() && !a.craftStays() {
+	st := &a.tools.craft
+	st.mu.Lock()
+	plan := st.plan
+	st.mu.Unlock()
+	if lent && st.front.Load() && !plan { // the pinned card only stands there
 		a.menuRest(false)
 	}
 }

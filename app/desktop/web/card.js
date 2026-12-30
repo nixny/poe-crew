@@ -1,5 +1,5 @@
 // The card of a copied item, at the overlay's place in the game (itemcard.go): what it is worth, what it rolled and what is free on
-// it, and below that the two ways on. The page draws what the app says; the keys are the app's.
+// it; or the pinned one of the item that is crafted. The page draws what the app says; the keys are the app's.
 'use strict';
 
 const SECRET = location.hash.slice(1);
@@ -33,40 +33,31 @@ function icon(name) {
 
 // ── What is on it ──
 
-// itemCard, from top to bottom: what it is and what it is worth; what the last click did, while it is crafted; its modifiers
-// by kind, with the free places; the ways on, and what the chosen one does. old: the crafting answer from before, while the
-// next is worked out.
+// itemCard, from top to bottom: what it is and what it is worth, its modifiers by kind with the free places, and the way to the
+// trade site. The pinned one of the item that is crafted is another card: guideCard. old: the answer from before, while the next is
+// worked out.
 function itemCard(c, old) {
-  const x = c.price || {}, it = (c.craft || c).item, goals = (c.craft || {}).goals || [], out = [], n = x.stack || 1;
+  if (c.craft) return guideCard(c, old);
+  const x = c.price || {}, it = c.item, out = [], n = x.stack || 1;
   const kind = it ? [it.name && it.kind, t('craft.rarity' + it.rarity), t('craft.level_short', { n: it.level }).replace(' ', '\u00a0')].filter(Boolean).join(' · ') : x.base || '';
   const name = it ? it.name || it.kind : x.name;
   const tone = it ? 'crr' + it.rarity : x.how === 'exchange' ? 'crw' : { normal: 'crr0', magic: 'crr1', rare: 'crr2', unique: 'crr3' }[x.rarity] || '';
   if (name) out.push(el('div', 'crkh', el('b', tone, name + (n > 1 ? ' ×' + n.toLocaleString(langNow === 'de' ? 'de-DE' : 'en-US') : '')), kind && el('small', '', kind)));
   out.push(cardWorth(x, n));
-
-  const done = !!(c.craft && c.craft.done), news = done ? ['gut', t('card.reached'), c.craft.spent > 0 ? t('craft.done_spent', { cost: craftMoney(c.craft.spent, c.craft.div, langNow).replace(/ (?=Ex$|Div$)/, '\u00a0') }) : ''] : c.craft && craftNews(c.craft);
-  if (news) {
-    const say = el('span', '', el('b', '', news[1]), ' ', news[2]);
-    if (!done && c.craft.tries > 1) say.append((/[.!]$/.test(news[2]) ? ' ' : '. ') + t('card.tries', { n: c.craft.tries }));
-    out.push(el('p', 'crnews ' + news[0], icon(craftNewsSign(news[0])), say));
-  }
-  if (it) out.push(...cardMods(it, goals));
+  if (it) out.push(...cardMods(it));
   else if (c.why) out.push(el('p', 'crkn', el('b', '', t('craft.note_' + c.why) + '. '), t('craft.note_' + c.why + '_text')));
-  if (c.pick) { // two full rows, the chosen one has Enter, the other one the arrow to it; each says itself what it does, so nothing jumps
-    const at = c.picks.indexOf(c.pick), ways = el('div', 'crkz');
-    c.picks.forEach((p, i) => {
-      const craft = p === 'craft', click = craft && c.craft && !done && c.craft.err !== 'goals';
-      const says = click ? '' : !craft ? (x.offers ? t('card.offers') : it && x.league ? t('card.search', { what: cardSearch(it) }) : t('card.open')) : t(done ? 'card.done' : c.aims ? 'card.click' : 'card.no_goals');
-      const way = click ? cardCraft(c.craft, old) : [], other = way[0] && way[0].className === 'anders' && way.shift(); // in the row itself: saves a line
-      ways.append(el('div', i === at ? 'an' : '', el('div', 'crkt', icon(craft ? 'amboss' : 'muenzen'), el('b', '', t(craft ? 'card.craft' : 'card.trade')), other || says && el('span', '', says), c.keys && el('kbd', '', i === at ? 'Enter' : i ? '↓' : '↑')),
-        click && el('div', 'crkd', ...way)));
-    });
-    out.push(ways);
-  }
-  // While the game has the arrows and Enter it says how they come back; the next click ends with copying anyway.
-  const again = c.copies === false ? '' : c.esc && !c.keys ? t('card.back', { key: t('item.copy_key') }) : c.pick && c.craft && !done && !c.craft.err && t('card.again', { key: t('item.copy_key') }), esc = c.esc;
-  if (again || esc) out.push(el('div', 'crkf', again && el('span', '', again), esc && el('kbd', '', 'Esc'), esc && t('card.k_close')));
+  if (c.pick) out.push(el('div', 'crkz', el('div', 'an', el('div', 'crkt', icon('muenzen'), el('b', '', t('card.trade')), el('span', '', x.offers ? t('card.offers') : it && x.league ? t('card.search', { what: cardSearch(it) }) : t('card.open')), c.keys && el('kbd', '', 'Enter')))));
+  out.push(...cardFoot(c));
   return out;
+}
+
+const cardNews = (kind, title, text) => el('p', 'crnews ' + kind, icon(craftNewsSign(kind)), el('span', '', el('b', '', title), ' ', text));
+
+// cardFoot: the keys. While the game has Enter it says how the card gets it back. enter: what it does, where no row says it.
+function cardFoot(c, enter) {
+  const back = c.copies !== false && c.esc && !c.keys && t('card.back', { key: t('item.copy_key') });
+  if (!back && !c.esc && !(enter && c.keys)) return [];
+  return [el('div', 'crkf', enter && c.keys ? el('span', '', el('kbd', '', 'Enter'), ' ', enter) : back && el('span', '', back), c.esc && el('kbd', '', 'Esc'), c.esc && t('card.k_close'))];
 }
 
 // cardSearch: what the trade site is asked for (tradeURL): below rare its level counts as well.
@@ -83,20 +74,18 @@ function cardWorth(x, n) {
 }
 
 // cardMods lists what is on the item, prefixes and suffixes for themselves, each with its places: the ones taken, and how many
-// are free. A goal that is still missing stands in its group.
-function cardMods(it, goals) {
-  const out = [], [pre, suf] = it.free || [0, 0], slots = it.slots || [0, 0];
-  const nice = (s) => s.replace(/ %/g, '\u00a0%');
-  for (const [i, free] of [pre, suf].entries()) {
-    const lines = it.lines.filter((l) => !!l.suffix === !!i), miss = goals.filter((g) => !it.stuck && g.have === undefined && !!g.suffix === !!i), places = el('span', 'crpkt');
-    if (!lines.length && !miss.length && !free) continue;
+// are free.
+function cardMods(it) {
+  const out = [], slots = it.slots || [0, 0], nice = (s) => s.replace(/ %/g, '\u00a0%');
+  for (const [i, free] of (it.free || [0, 0]).entries()) {
+    const lines = it.lines.filter((l) => !!l.suffix === !!i), places = el('span', 'crpkt');
+    if (!lines.length && !free) continue;
     for (let k = 0; k < slots[i]; k++) places.append(el('i', k < slots[i] - free ? 'an' : ''));
     const box = el('div', 'crkg', el('div', 'crkk', el('span', '', t(i ? 'card.suffixes' : 'card.prefixes')), places, !it.stuck && el('small', '', free ? t(it.rarity < 2 ? 'card.free_rare' : 'card.free', { n: free }) : t('card.full'))));
     for (const l of lines) {
       const rank = l.hidden ? '' : [l.fractured && t('card.fixed'), l.tier > 0 && t('craft.tier_best', { n: l.tier })].filter(Boolean).join(' · ');
-      box.append(el('div', l.goal ? 'da' : l.bad ? 'stoert' : '', l.goal ? icon('check') : l.bad ? icon('warn') : el('i', 'crp'), l.bad ? el('span', '', nice(l.text)) : el('span', '', ...modNodes(nice(l.text), el)), rank && el('small', '', rank)));
+      box.append(el('div', '', el('i', 'crp'), el('span', '', ...modNodes(nice(l.text), el)), rank && el('small', '', rank)));
     }
-    for (const g of miss) box.append(el('div', 'fehlt', el('i', 'cro'), el('span', '', ...modNodes(nice(craftLeast(g.text)), el)), g.tier > 0 && el('small', '', t(g.tier > 1 ? 'card.tier_least' : 'craft.tier_best', { n: g.tier }))));
     out.push(box);
   }
   if (it.stuck) out.push(el('p', 'crkn', el('b', '', t('craft.e_stuck') + '. '), t('craft.e_stuck_text')));
@@ -112,37 +101,83 @@ function craftOther(c, w) {
   return CC.other;
 }
 
-// cardCraft says what Crafting is about: the next click, how likely it works, what it can take, and what is left to pay until
-// all goals are on. Everything else is in the plan, one Enter away.
-function cardCraft(c, old) {
-  const title = (text, more, cls) => el('div', 'crkj', el('b', cls || '', text), more && el('b', '', more)), p = (text) => el('p', '', text);
-  if (c.err) {
-    const miss = c.err === 'hidden' ? c.goals.filter((g) => g.have === undefined).map((g) => craftText(g.text)).join(', ') : ''; // chosen for good there
-    return [title(t('craft.e_' + c.err)), p(t('craft.e_' + c.err + '_text') + (miss ? ' ' + t('craft.e_hidden_take', { names: miss }) : ''))];
+// ── While it is crafted ──
+
+// guideCard is made for the hand in the game (nixny, 30.12.: "keine ahnung was abgeht"): what the last click brought, what to do
+// now, one thing after the other, the odds, and what is on the item and what is missing. Tiers and the other ways are in the plan,
+// one Enter away.
+function guideCard(c, old) {
+  const d = c.craft, it = d.item, out = [el('div', 'crkh klein', el('b', 'crr' + it.rarity, it.name || it.kind), el('small', '', t('craft.s2_have', { n: d.goals.filter((g) => g.have !== undefined).length, of: d.goals.length })))];
+  const news = d.done ? ['gut', t('card.reached'), d.spent > 0 ? t('craft.done_spent', { cost: craftColumn(d.spent, d.div, langNow)(d.spent, true) }) : ''] : craftNews(d);
+  if (news && !d.done && d.tries > 1) news[2] += (/[.!]$/.test(news[2]) ? ' ' : '. ') + t('card.tries', { n: d.tries });
+  if (news) out.push(cardNews(...news));
+  if (!d.done) out.push(...cardNow(c, d, old));
+  out.push(cardGoals(d), ...cardFoot(c, c.pick && t(c.pick === 'trade' ? 'card.k_worth' : 'card.k_plan')));
+  return out;
+}
+
+// cardGoals: the goals that are on it, those that are missing, what is in their way, and what else it has.
+function cardGoals(d) {
+  const nice = (s) => modNodes(s.replace(/ %/g, '\u00a0%'), el), lines = d.item.lines;
+  const row = (cls, sign, text, more) => el('div', cls, sign, el('span', '', ...text), more && el('small', '', more));
+  const here = d.goals.filter((g) => g.have !== undefined), miss = d.goals.filter((g) => g.have === undefined);
+  const bad = (l) => l.bad && !l.hidden && !d.done;
+  const rest = lines.filter((l, i) => !bad(l) && !here.some((g) => g.have === i));
+  return el('div', 'crkg crkl', ...here.map((g) => row('da', icon('check'), nice((lines[g.have] || g).text))), ...miss.map((g) => row('fehlt', el('i', 'cro'), nice(craftLeast(g.text)), t('card.missing'))),
+    ...lines.filter(bad).map((l) => row('stoert', icon('warn'), [l.text], t('card.goes'))), ...rest.map((l) => row('rest', el('i', 'crp'), nice(l.text))));
+}
+
+// fill puts nodes into a text: what is clicked on stands out in it.
+const fill = (key, nodes) => t(key).split(/(\{\w+\})/).map((s) => nodes[s.slice(1, -1)] || s).filter(Boolean);
+
+// cardHands is what the hands do for the next click, one after the other; it ends with copying, which brings what comes then.
+function cardHands(c, d, s, first) {
+  const name = (n) => el('b', 'crw', n), out = s.do === 'new' ? [] : s.names.slice(1).map((n) => fill('card.s_omen', { name: name(n) }));
+  if (s.do === 'new') out.push(fill('card.s_new', { name: el('b', 'crr0', s.names[0]), n: String(d.item.level) }));
+  else out.push(fill('card.s_use', { name: name((s.count ? s.count + ' × ' : '') + s.names[0]) }));
+  const off = s.do === 'forge' && d.item.lines.filter((l) => !l.goal && !l.stays).map((l) => l.text).join(', ');
+  if (off) out.push([t('craft.h_forge_text', { names: off })]);
+  if (s.do === 'bone') { const want = ((first || {}).gets || []).map((g) => craftLeast(d.goals[g].text)); out.push([[t('craft.h_well') + '.', want.length && t('card.s_take', { names: want.join(t('card.or')) }), (s.omens || []).includes('echo') && t('card.s_echo')].filter(Boolean).join(' ')]); }
+  out.push(cardCopy(c, s.do === 'new'));
+  return cardList(out);
+}
+const cardCopy = (c, anew) => c.copies === false && !c.key ? [t('item.card_off')] : fill(c.copies === false ? 'card.s_copy_key' : anew ? 'card.s_copy_new' : 'card.s_copy', { key: el('kbd', '', t('item.copy_key')) });
+const cardList = (out) => el('ol', 'crks', ...out.map((x) => el('li', '', el('span', '', ...x))));
+
+// cardNow is the next click: which one, what to read before it, what the hands do, how likely it works and what is left to pay.
+function cardNow(c, d, old) {
+  const title = (text, more, cls) => el('div', 'crkj', el('b', cls || '', text), more && el('b', '', more)), p = (text) => el('p', '', text), box = (...kids) => [el('div', 'crkd', ...kids)];
+  if (d.err) {
+    const miss = d.goals.filter((g) => g.have === undefined).map((g) => craftText(g.text)).join(', ');
+    if (d.err === 'hidden') return box(title(t('craft.e_hidden')), cardList([[t('craft.e_hidden_text') + (miss ? ' ' + t('craft.e_hidden_take', { names: miss }) : '')], cardCopy(c)]));
+    return box(title(t('craft.e_' + d.err)), p(t('craft.e_' + d.err + '_text')));
   }
-  const x = old ? { ...old, spent: c.spent, limit: c.limit } : c, w = craftWay(x);
-  if (!w || !w.next) return [p(t(c.wait ? 'craft.wait' : 'craft.e_noway'))];
-  if (x.ticked) return [title(t('craft.ticked_all')), p(t('craft.ticked_all_text'))];
-  const s = w.next, first = w.path && w.path[0], cost = craftColumn(w.mean[1], x.div, langNow), out = [], say = [];
+  const x = old ? { ...old, spent: d.spent, limit: d.limit } : d, w = craftWay(x);
+  if (!w || !w.next) return box(p(t(d.wait ? 'craft.wait' : 'craft.e_noway')));
+  if (x.ticked) return box(title(t('craft.ticked_all')), p(t('craft.ticked_all_text')));
+  const s = w.next, first = w.path && w.path[0], cost = craftColumn(w.mean[1], x.div, langNow), say = [], stats = [], out = [];
   const warn = (text) => out.push(el('p', 'warnt', icon('warn'), el('span', '', text)));
-  const other = !old && craftOther(c, w);
-  if (other) out.push(el('small', 'anders', t('craft.k_other')));
+  out.push(el('small', !old && craftOther(d, w) ? 'anders' : '', t(old ? 'craft.wait' : CC.other ? 'craft.k_other' : 'craft.now')));
   out.push(title(craftStepName(s), craftMoney(s.price, x.div, langNow), s.do === 'new' ? 'crr0' : 'crw'));
   if (x.limit > 0 && x.spent + s.price > x.limit) warn(t('craft.over') + '. ' + craftTooMuch(s.price, x.spent, x.limit, cost, x.div, langNow)); // to be read before the click
-  if (s.do !== 'new' && s.names.length > 1) say.push(t('craft.omens', { names: s.names.slice(1).join(t('craft.and')) }) + '.');
-  if (s.do === 'new') say.push(t('craft.k_white', { n: c.item.level }), craftNewNote(w));
-  if (s.do === 'bone') say.push(t('craft.k_well'));
+  if (s.do !== 'new' && w.lose >= 0.005) warn(t('craft.risk', { odds: craftOdds(w.lose) }) + '.');
+  if (w.works < 0.995) warn(t('craft.once', { odds: craftOdds(w.works) }));
+  if (s.do === 'new') out.push(p(craftNewNote(w)));
+  out.push(cardHands(c, x, s, first));
   if (s.do !== 'new' && first) {
     if (craftTry(w.path, 0)) say.push(t('craft.try_first') + '.', t('craft.try_odds', { odds: craftOdds(w.hit[1]) }));
     else if (!(first.gets || []).length) say.push(t('craft.prepares') + '.', craftSure(first) ? '' : t('craft.k_prep_on', { odds: craftOdds(first.hit) }));
-    else say.push(craftSure(first) ? t('craft.b_sure') + '.' : t('card.odds', { odds: craftOdds(first.hit) }));
+    else stats.push([t('card.l_odds'), cardOdds(first.hit)]);
   }
-  out.push(p(say.filter(Boolean).join(' ')));
-  if (s.do !== 'new' && w.lose >= 0.005) warn(t('craft.risk', { odds: craftOdds(w.lose) }) + '.');
-  if (w.works < 0.995) out.push(p(t('craft.once', { odds: craftOdds(w.works) })));
-  if (!x.ticks) out.push(p(t('card.left', { cost: cost(w.mean[1]) })));
-  return old ? [el('small', '', t('craft.wait')), el('div', 'alt', ...out)] : out; // all of it is from before the click
+  if (!x.ticks && w.works >= 0.995) stats.push([t('card.l_left'), t('craft.about', { cost: cost(w.mean[1]) })]);
+  if (d.spent > 0) stats.push([t('craft.spent'), cost(d.spent, true)]);
+  if (say.length) out.push(el('p', 'crkq', say.filter(Boolean).join(' ')));
+  if (stats.length) out.push(el('div', 'crkv', ...stats.map(([label, value]) => el('div', '', el('small', '', label), el('b', '', value)))));
+  return [el('div', 'crkd' + (old ? ' alt' : ''), ...out)]; // paler: all of it is from before the click
 }
+
+// cardOdds: a small chance as "every 8th time", for that is how often one clicks.
+const cardOdds = (hit) => (hit >= 0.995 ? t('craft.b_sure') : hit > 0.35 || hit < 0.01 ? craftOdds(hit) : t('card.nth', { n: twoDigits(Math.round(1 / hit)) }));
 
 // ── The page ──
 
@@ -204,12 +239,12 @@ window.addEventListener('resize', () => { // the window comes to its size
   if (box) place(box);
 });
 
-// cardSound: heard like the overlay's menus: it opens, another way on is chosen, all goals are on, a key closes it (shut goes up).
+// cardSound: heard like the overlay's menus: it opens, all goals are on, a key closes it (shut goes up).
 // By itself it goes without a sound, and so it comes back with the game.
 function cardSound(d) {
   const c = d.card, k = window.crewKlick, was = P.card, done = !!(c && c.craft && c.craft.done);
   if (k) k.set({ sound: !!d.ui_sound, haptic: false, volume: (d.volume || 80) / 100, own: (d.ui_volume || 70) / 100 });
-  const kind = c && c.fresh ? (done && !P.done ? 'ok' : 'main') : c && was && was.pick && c.pick !== was.pick ? 'step' : !c && was && d.shut !== P.shut ? 'back' : '';
+  const kind = c && c.fresh ? (done && !P.done ? 'ok' : 'main') : was && d.shut !== P.shut ? 'back' : '';
   P.card = c;
   P.done = done;
   P.shut = d.shut;

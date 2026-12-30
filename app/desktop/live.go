@@ -303,6 +303,9 @@ func (a *app) netStep(n *netRun) {
 		a.menuOver()
 		a.cardsClose()
 		a.windowStop(cardKind)
+	} else if a.craftPinned() { // pinned before the game was there, or its window is gone
+		a.cardWindow()
+		a.pinBack()
 	}
 	if changed || up != n.wasUp {
 		if on {

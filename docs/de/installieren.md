@@ -78,14 +78,17 @@ Das Fenster der App kannst du schließen. Sie läuft unten rechts im Infobereich
 | Shift+F9 | Ton aus und an |
 | Shift+F10 | Menü: Lautstärke, Größe, Ecke, Dashboard |
 | Shift+F6 | Überblick: Ausrüstung, Fertigkeiten und Passivbaum deines Builds |
-| Strg+C über einem Gegenstand | kopiert ihn (das macht das Spiel), und im Overlay geht die Wertkarte auf: Wert, Eigenschaften und der Weg zu Handel oder Crafting |
+| Strg+C über einem Gegenstand | kopiert ihn (das macht das Spiel), und im Overlay geht die Wertkarte auf: Wert, Eigenschaften und der Weg zur Handelsseite |
 
-Auf der Wertkarte wählst du mit ↑ ↓ „Handel“ oder „Crafting“, Enter öffnet es, Esc schließt die Karte. Diese Tasten
-gehören nur kurz ihr, höchstens bis du ins Spiel klickst; kopierst du den Gegenstand noch einmal, sind sie wieder da.
-Beim Crafting bleibt die Karte offen, bis du Esc drückst oder einen anderen Gegenstand kopierst. So lange schließt Esc
-im Spiel zuerst die Karte. Soll sie beim Kopieren nicht aufgehen, schalte in der App unter „Werkzeuge“ „Wertkarte beim
-Kopieren“ aus. Wer sie lieber auf einer eigenen Taste hat, legt sie dort unter „Erweitert“ fest; sie wirkt nur, solange
-das Spiel vorne ist.
+Enter öffnet auf der Wertkarte die Handelsseite, Esc schließt sie. Diese Tasten gehören nur kurz ihr, höchstens bis du
+ins Spiel klickst; kopierst du den Gegenstand noch einmal, sind sie wieder da. Crafting fängst du in der App an, unter
+„Werkzeuge“: Dort suchst du aus, was auf dem Gegenstand sein soll, und mit „Im Overlay anpinnen“ hast du es im Spiel
+dabei. Die Karte sagt dir dann, was dein letzter Klick gebracht hat, was du als Nächstes tust, wie die Chancen stehen
+und was noch fehlt; Enter öffnet den ganzen Plan. Sie bleibt, bis du sie im Fenster löst oder dort etwas anderes
+nimmst; nach einem Neustart von Crew pinnst du sie neu an. So lange schließt Esc im Spiel zuerst die Karte, und
+Kopieren holt sie zurück. Soll sie beim Kopieren nicht aufgehen, schalte in der App unter „Werkzeuge“ „Wertkarte beim
+Kopieren“ aus. Wer sie lieber auf einer eigenen Taste hat, legt sie dort unter „Erweitert“ fest; sie wirkt nur,
+solange das Spiel vorne ist.
 
 Andere Tasten stellst du in der App unter „Overlay & Töne“ ein, die der Werkzeuge unter „Werkzeuge“.
 
@@ -171,9 +174,9 @@ oben in der **Menüleiste**: Dort läuft es weiter, wenn du das Fenster schließ
 | ⌘⌥M | Ton aus und an |
 | ⌘⌥P | Menü: Lautstärke, Größe, Ecke, Dashboard |
 | ⌃⌥B | Überblick: Ausrüstung, Fertigkeiten und Passivbaum deines Builds |
-| Gegenstand kopieren | im Overlay geht die Wertkarte auf: Wert, Eigenschaften und der Weg zu Handel oder Crafting |
+| Gegenstand kopieren | im Overlay geht die Wertkarte auf: Wert, Eigenschaften und der Weg zur Handelsseite |
 
-Auf der Karte wählen ↑ ↓, Enter öffnet, Esc schließt sie.
+Auf der Karte öffnet Enter die Handelsseite, Esc schließt sie.
 
 ⌥ ist die Wahltaste (Option). Shift+F8, F9 und F10 gehen auch, solange du keine eigenen Tasten gewählt hast.
 

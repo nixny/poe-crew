@@ -174,7 +174,6 @@ type itemState struct {
 	modsAt  atomic.Int64 // when Ctrl or Shift was seen last
 	clickAt atomic.Int64 // when a mouse button was pressed last
 	ownAt   atomic.Int64 // when Crew got one of the menu keys last
-	choice  atomic.Bool  // there is something to choose: it has the arrows too
 	esc     atomic.Bool  // Esc is the card's: as long as it names its keys, and one that stays as long as it can be seen
 	high    atomic.Int64 // how much of the overlay's column it takes (cardHigh)
 	pages   atomic.Int64 // questions of the card's page that wait for an answer: its window runs
@@ -191,7 +190,7 @@ type itemState struct {
 	lastText string
 	lastAt   time.Time
 	card     itemCard
-	under    itemCard // one that stays, while the price of an orb is looked at
+	under    itemCard // the pinned one, while another item is looked at
 
 	mu   sync.Mutex
 	last *itemAnswer
@@ -382,22 +381,32 @@ func (a *app) priceItem(it *gameItem, now time.Time) *itemAnswer {
 
 // checkText answers for a copied item's text and keeps the answer for the window.
 func (a *app) checkText(text string) *itemAnswer {
-	return a.check(func(now time.Time) *itemAnswer {
-		if it, ok := parseItem(text); ok && len(text) <= itemTextMax {
-			x := a.priceItem(it, now)
-			if f, err := craft.Read(text); err == nil {
-				x.Craft, x.text = true, text
-				if x.sold == (soldItem{}) { // no price of its own: what the site has of its kind
-					x.sold = soldItem{base: f.Base.En, rarity: soldRarity[f.Rarity]}
-					if f.Rarity != craft.Rare { // to craft on, its level decides; what a rare one is worth, its modifiers
-						x.sold.level = f.Level
-					}
-				}
-			}
-			return x
-		}
+	return a.check(func(now time.Time) *itemAnswer { return a.priceText(text, now) })
+}
+
+// priceText is what a copied item is worth; nil: that is none.
+func (a *app) priceText(text string, now time.Time) *itemAnswer {
+	it, ok := parseItem(text)
+	if !ok || len(text) > itemTextMax {
 		return nil
-	})
+	}
+	x := a.priceItem(it, now)
+	if f, err := craft.Read(text); err == nil {
+		x.Craft, x.text = true, text
+		if x.sold == (soldItem{}) { // no price of its own: what the site has of its kind
+			x.sold = soldLike(f)
+		}
+	}
+	return x
+}
+
+// soldLike is the search for items of this kind.
+func soldLike(f *craft.Found) soldItem {
+	s := soldItem{base: f.Base.En, rarity: soldRarity[f.Rarity]}
+	if f.Rarity != craft.Rare { // to craft on, its level decides; what a rare one is worth, its modifiers
+		s.level = f.Level
+	}
+	return s
 }
 
 // check keeps what price finds out; nil is no item.

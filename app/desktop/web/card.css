@@ -21,16 +21,22 @@
 .crkg .crkk .crpkt{display:flex;gap:4px}.crpkt i{width:8px;height:8px;border-radius:50%;box-shadow:inset 0 0 0 1.5px #A98BEE}.crpkt i.an{background:#C3A6FF;box-shadow:none}
 .crkg .fehlt>span{font-weight:600}.crkg .fehlt small{color:#C3A6FF;font-weight:600}
 .crkg .stoert,.crkg .stoert :is(span,small,.i){color:#F7C767}
-/* Handel und Crafting als zwei volle Zeilen: Jede sagt selbst, was sie tut. Darum springt beim Wechseln nichts, nur Farbe und Taste gehen mit. */
-.crkz{display:grid;gap:6px;margin-top:10px}
-.crkz>div{padding:5px 9px;border-radius:8px;box-shadow:inset 0 0 0 1px #6A4BB5}.crkz>.an{background:#452C90;box-shadow:inset 0 0 0 2px #C3A6FF}
-.crkt{display:flex;flex-wrap:wrap;align-items:center;gap:0 7px;min-height:22px}.crkt b{font-weight:600;color:#fff}.crkt span{flex:1 1 0;min-width:0;font-size:var(--t-xs);color:#D6CBF0;overflow-wrap:anywhere;hyphens:auto}#karte .crkt kbd{box-sizing:border-box;min-width:48px;padding:1px 6px;margin-left:auto;text-align:center}.crkt .anders{padding:1px 8px;border-radius:99px;background:#E6DBFF;font-size:var(--t-xs);color:#22104F}
+/* Der Weg zur Handelsseite, mit seiner Taste. */
+.crkz{margin-top:10px}.crkz>.an{padding:5px 9px;border-radius:8px;background:#452C90;box-shadow:inset 0 0 0 2px #C3A6FF}
+.crkt{display:flex;flex-wrap:wrap;align-items:center;gap:0 7px;min-height:22px}.crkt b{font-weight:600;color:#fff}.crkt span{flex:1 1 0;min-width:0;font-size:var(--t-xs);color:#D6CBF0;overflow-wrap:anywhere;hyphens:auto}#karte .crkt kbd{box-sizing:border-box;min-width:48px;padding:1px 6px;margin-left:auto;text-align:center}
 #karte kbd{padding:1px 7px;border-radius:5px;border:1px solid #8E68E8;background:#32205F;font:600 var(--t-xs)/1.4 var(--body);color:#fff;white-space:nowrap}.crkz .an kbd{border-color:#D9C8FF!important;background:#2A1760!important}
 .crkd{margin-top:1px}
 .crkd small{font-size:var(--t-xs);color:#C9BEE6}
-.crkj{display:flex;justify-content:space-between;align-items:baseline;gap:12px}.crkj b{font:600 1.05rem/1.25 var(--disp);color:#fff}.crkj b:last-child:not(:first-child){flex:none}.crkd .alt{opacity:.55}
+.crkj{display:flex;justify-content:space-between;align-items:baseline;gap:12px}.crkj b{font:600 1.05rem/1.25 var(--disp);color:#fff}.crkj b:last-child:not(:first-child){flex:none}
 .crkd .warnt{display:flex;gap:8px;color:#F7C767}.crkd .warnt .i{margin-top:1px}
 .crkf{display:flex;justify-content:flex-end;align-items:center;gap:6px;margin-top:8px;font-size:var(--t-xs);color:#C9BEE6}.crkf span{margin-right:auto}
-@container crk (max-width:290px){.crkt span,.crkt .anders{order:1}.crkt span{flex-basis:100%}.crkj{flex-wrap:wrap;gap:0 12px}}
+@container crk (max-width:290px){.crkt span{order:1}.crkt span{flex-basis:100%}.crkj{flex-wrap:wrap;gap:0 12px}}
 /* Zahlen in Eigenschaften nicht fett: Das bleibt den Zielen, die noch fehlen (Design, 30.12.). */
 .crkg .m-num{font-weight:inherit}.crkt span{hyphens:manual}
+/* Angepinntes Crafting (guideCard): Ergebnis, „Jetzt“ mit Handgriffen, Chance und Kosten, was drauf ist und was fehlt. Der nächste Klick ist der einzige Kasten, der leuchtet. */
+.crkh.klein b{font-size:.875rem}
+.crkh+.crkd,.crnews+.crkd{margin-top:10px;padding:9px 11px 10px;border-radius:8px;background:#452C90;box-shadow:inset 0 0 0 2px #C3A6FF;color:#F5F2FF}.crkd.alt>*{opacity:.6}.crkd>small:first-child{display:block;color:#D6CBF0}.crkd>small.anders{display:inline-block;margin-bottom:3px;padding:1px 8px;border-radius:99px;background:#E6DBFF;color:#22104F;font-weight:600}
+.crks{display:grid;gap:6px;margin:8px 0 0;padding:0;list-style:none;counter-reset:s}.crks li{display:grid;grid-template-columns:20px minmax(0,1fr);gap:8px;counter-increment:s}.crks li::before{content:counter(s);width:20px;height:20px;border-radius:50%;background:#2A1760;color:#fff;font:600 var(--t-xs)/20px var(--body);text-align:center}.crks span{overflow-wrap:anywhere}.crks b{font-weight:600}
+.crkd>.crkq{margin-top:8px!important;font-size:var(--t-xs);color:#D6CBF0}.crkd>.warnt{margin-top:4px!important}
+.crkv{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:9px;padding-top:8px;border-top:1px solid #6A4BB5}.crkv small{display:block;color:#D6CBF0}.crkv b{font:600 .95rem/1.25 var(--disp);color:#fff}
+.crkl .rest>span{color:#C9BEE6}

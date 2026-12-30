@@ -47,7 +47,7 @@ function craftHands(c, x, now) {
   const omen = (id) => (id ? t('craft.om_' + id + (/fix$/.test(id) && ['exalt', 'bone'].includes(x.do) ? '_add' : '')) + (x.do === 'chaos' && /fix$/.test(id) ? ' ' + t('craft.om_free') : '') : '');
   const out = x.names.slice(1).map((name, i) => [t('craft.h_omen', { name }), t('craft.h_omen_text') + ' ' + omen((x.omens || [])[i])]);
   const off = x.do === 'forge' && now ? c.item.lines.filter((l) => !l.goal && !l.stays).map((l) => l.text) : [];
-  out.push([x.count ? t('craft.h_use_n', { n: x.count, name: x.names[0] }) : t('craft.h_use', { name: x.names[0] }), off.length ? t('craft.h_forge_text', { names: names(off) }) : t('craft.h_use_text')]);
+  out.push([x.count ? t('craft.h_use_n', { n: x.count, name: x.names[0] }) : t('craft.h_use', { name: x.names[0] }), off.length ? t('craft.h_forge_text', { names: off.join(', ') }) : t('craft.h_use_text')]);
   if (x.do === 'bone') out.push([t('craft.h_well'), want.length ? t('craft.h_well_take', { names: names(want) }) : t('craft.h_well_text')]);
   return out;
 }
