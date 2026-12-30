@@ -7,8 +7,8 @@ package main
 // and does nothing without it.
 //
 // The card says what goes on from there: Enter opens the trade site, the crafting key the crafting helper. Enter opens the
-// game's chat as well, so Crew has it only from when the overlay's page has taken the card until the card goes, only while
-// the game is in front, and never for a card that does not name it.
+// game's chat as well, so Crew has it only from a moment after the overlay's page has taken the card (itemGrace) until the
+// card goes, only while the game is in front, and never for a card that does not name it.
 
 import (
 	"runtime"
@@ -24,6 +24,10 @@ const (
 	itemHold = 9 * time.Second // as long as the card stays (KINDS.price in overlay.js)
 	itemLate = 3 * time.Second // an answer that took longer does not take Enter: the player is on to something else, maybe the chat
 )
+
+// itemGrace: nobody answers to a card that has just appeared, so an Enter that early is for the chat, and it takes Enter off
+// the card (Windows test, 30.12.). A variable for the tests.
+var itemGrace = 300 * time.Millisecond
 
 // copyWatch finds a new copy. A held Ctrl+C and a program that writes in several steps count up more than once: it waits
 // until the number stands still.
@@ -47,7 +51,7 @@ func (w *copyWatch) look(n int64, front func() bool) bool {
 func (a *app) lookCopy(w *copyWatch) {
 	st := &a.tools.item
 	st.lookEnter()
-	if st.held.Load() || a.tools.craft.held.Load() { // what they hold is missed in another program at once
+	if st.named.Load() || a.tools.craft.held.Load() { // what they hold is missed in another program at once
 		a.craftFrontNow(core.GameFocused())
 		a.craftKeys(time.Now())
 		a.itemKeys(time.Now())
@@ -211,6 +215,7 @@ type itemCard struct {
 	x     *itemAnswer // where Enter leads; nil: nowhere
 	asked time.Time   // copied, or the key pressed
 	due   bool        // on its way to the overlay's page
+	from  time.Time   // since when it can have Enter
 	until time.Time   // how long it is there, or while it is due how long it is waited for
 }
 
@@ -268,15 +273,12 @@ func (a *app) itemSeen(now time.Time) bool {
 	st.lookEnter()
 	st.mu.Lock()
 	if st.card.due {
-		st.card.due, st.card.until = false, now.Add(itemHold)
-		if st.enterAt.Load() >= st.card.asked.Add(-enterLead).UnixNano() { // Enter was pressed since the copy: the chat is open, and it needs the next one
-			st.card.x = nil
-		}
+		st.card.due, st.card.from, st.card.until = false, now.Add(itemGrace), now.Add(itemHold)
 	}
 	st.mu.Unlock()
 	st.waits.Store(false)
 	a.itemKeys(now)
-	return st.held.Load()
+	return st.named.Load()
 }
 
 // tradeable: worth a look at the trade site. What the exchange trades is bought there, in the game.
@@ -300,14 +302,20 @@ func (a *app) itemKeys(now time.Time) {
 	a.mu.Unlock()
 	st := &a.tools.item
 	st.mu.Lock()
-	on := free && st.card.x != nil && !st.card.due && now.Before(st.card.until)
-	if !on && !st.card.due {
+	named := free && st.card.x != nil && !st.card.due && now.Before(st.card.until)
+	if named && !st.held.Load() && st.enterAt.Load() >= st.card.asked.Add(-enterLead).UnixNano() {
+		named = false // Enter was pressed since the copy: the chat is open, and it needs the next one
+	}
+	if !named && !st.card.due {
 		st.card.x = nil
 	}
-	changed := st.held.Swap(on) != on
+	on := named && !now.Before(st.card.from)
+	news, changed := st.named.Swap(named) != named, st.held.Swap(on) != on
 	st.mu.Unlock()
-	if changed {
+	if news || changed {
 		a.bump()
+	}
+	if changed {
 		hotkeysChanged(a)
 	}
 }
@@ -329,6 +337,7 @@ func (a *app) itemEnter() {
 	st.mu.Lock()
 	x := st.card.x
 	st.card.x = nil
+	st.named.Store(false)
 	st.held.Store(false) // the caller gives the key back
 	st.mu.Unlock()
 	a.bump()

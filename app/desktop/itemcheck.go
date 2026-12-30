@@ -166,7 +166,8 @@ type itemState struct {
 	reading atomic.Bool  // the clipboard is being read
 	waits   atomic.Bool  // a card is on its way
 	enterAt atomic.Int64 // when Enter was pressed last (UnixNano)
-	held    atomic.Bool  // it has Enter
+	named   atomic.Bool  // it says Enter
+	held    atomic.Bool  // and has it
 	seq     atomic.Int64 // goes up with every item a card was asked for, and when crafting takes over
 	copied  atomic.Int64 // the clipboard's count (copyCount) of the item it was asked for last
 

@@ -43,10 +43,11 @@ func copyTest(t *testing.T) (a *app, copies func(string)) {
 	a.overlayCmd = &exec.Cmd{}
 	a.gate.seen(&a.gate.polled)
 	a.tools.craft.front.Store(true)
-	front, changed := core.GameFocused, hotkeysChanged
+	front, changed, grace := core.GameFocused, hotkeysChanged, itemGrace
+	itemGrace = 0
 	core.GameFocused = func() (bool, bool) { return a.tools.craft.front.Load(), true }
 	hotkeysChanged = func(*app) {}
-	t.Cleanup(func() { core.GameFocused, hotkeysChanged = front, changed })
+	t.Cleanup(func() { core.GameFocused, hotkeysChanged, itemGrace = front, changed, grace })
 	f := filepath.Join(t.TempDir(), "clip.txt")
 	t.Setenv("POECREW_DEV_CLIP", f)
 	n := time.Now()
@@ -252,7 +253,28 @@ func TestCopyGivesEnterBack(t *testing.T) {
 		}
 		a.itemDone()
 	}
-	lastEnter = func() (time.Time, bool) { return time.Time{}, false }
+	// The card has just appeared: it says Enter and does not have it yet. Pressed then, it was for the chat.
+	itemGrace = time.Hour
+	for _, early := range []bool{false, true} {
+		lastEnter = func() (time.Time, bool) { return time.Time{}, false }
+		if e := card(); !e.Enter || a.keysHeld() {
+			t.Fatalf("a card that has just come: says Enter %v, has it %v", e.Enter, a.keysHeld())
+		}
+		w := copyWatch{at: copyCount()}
+		if early {
+			lastEnter = func() (time.Time, bool) { return time.Now(), true }
+		}
+		a.lookCopy(&w)
+		a.tools.item.mu.Lock()
+		a.tools.item.card.from = time.Now()
+		a.tools.item.mu.Unlock()
+		a.lookCopy(&w)
+		if _, _, says := a.page(last); says == early || a.keysHeld() == early {
+			t.Errorf("Enter pressed early %v: the card says it %v, has it %v", early, says, a.keysHeld())
+		}
+		a.itemDone()
+	}
+	itemGrace, lastEnter = 0, func() (time.Time, bool) { return time.Time{}, false }
 
 	// The game is left with the card there: the next look gives Enter back, and one pressed before that opens nothing.
 	opened, browser := make(chan string, 1), openBrowser

@@ -999,7 +999,7 @@ func (a *app) handleOverlayEvents(w http.ResponseWriter, r *http.Request) any {
 	if hidden { // it does not lie in the stack that is hidden, and has no keys now
 		craft = nil
 	}
-	return map[string]any{"events": events, "last": after, "seen": seen, "enter": a.tools.item.held.Load(), "lang": lang, "corner": corner, "size": size,
+	return map[string]any{"events": events, "last": after, "seen": seen, "enter": a.tools.item.named.Load(), "lang": lang, "corner": corner, "size": size,
 		"opacity": opacity, "volume": volume, "muted": muted, "ui_sound": clicks, "hidden": hidden, "menu": menu, "keys": keys,
 		"copies": a.copyCards(), "net": a.overlayNet(time.Now()), "craft": craft}
 }
