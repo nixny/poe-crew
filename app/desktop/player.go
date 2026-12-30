@@ -197,7 +197,7 @@ func (a *app) switchChar(step int) {
 	next := all[(i+step+len(all))%len(all)]
 	a.played(next.Name)
 	a.glanceKeys = glanceSteps{chars: all, who: next.Name, level: next.Level}
-	a.set.LastAct = 0
+	a.set.LastAct, a.set.ActFrom = 0, nil
 	a.menu.Level, a.menu.Act, a.menu.Set, a.menu.Page, a.menu.Who = 0, 0, 0, [6]int{}, next.Name
 }
 

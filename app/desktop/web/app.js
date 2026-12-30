@@ -886,8 +886,10 @@ function wizard(st) {
     if (!watch && w.build) { // chosen on the tools' page; until here it was only looked at
       const r = await addBuilds(w.build.what, (wizFor(w) || {}).name, wizChars(w).length > 1);
       if (r.error) lateErr = errText(r.error); else { w.build = null; S.hasBuildAt = 0; }
-    } else if (!watch && w.builds && w.buildFor && wizFor(w)) { // one that was there already, for another character
-      await api('POST', '/api/builds/give', { files: [wizBuildHas(w).builds[0].file], char: wizFor(w).name, chosen: true });
+    } else if (!watch && w.builds) { // one that was there already goes to whom the page named; nobody loses theirs unasked
+      const m = wizFor(w), of = w.builds.of || {}, file = wizBuildHas(w).builds[0].file;
+      const free = wizChars(w).length > 1 && m && !of[m.name] && !Object.values(of).includes(file);
+      if (m && (m.name === w.buildFor || free)) await api('POST', '/api/builds/give', { files: [file], char: m.name, chosen: true });
     }
     // Whom the player left off here is no news on the overview right after ("4 neue Charaktere entdeckt").
     if (!watch) for (const c of (w.chars || []).filter((x) => !x.on)) await api('POST', '/api/chars/seen', { name: c.name });
@@ -1093,35 +1095,26 @@ function wizFor(w) {
 }
 // wizForPick changes that.
 function wizForPick(w, name) {
-  wizLinkAlong(w, () => { w.buildFor = name; });
+  w.buildFor = name;
   refresh();
 }
-// wizLink is the build link of that character: typed here (w.links, for each their own), else the profile's, else the
-// one the build's file names.
+// wizLink is the build link of that character: typed here (w.links, for each their own), else the profile's, else what was
+// typed last for another one (the build is this one's now), else the one the build's file names.
+const wizLinkBy = (w, m) => { const l = w.links || {}, k = m.name.toLowerCase(); return l[k] !== undefined ? k : !m.build_url && l[w.linkBy] ? w.linkBy : ''; };
 function wizLink(w) {
-  const m = wizFor(w);
-  if (!m) return '';
-  const typed = (w.links || {})[m.name.toLowerCase()];
-  return typed !== undefined ? typed : m.build_url || (((w.build || {}).builds || []).find((b) => b.link) || {}).link || '';
+  const m = wizFor(w), by = m && wizLinkBy(w, m);
+  return !m ? '' : by ? w.links[by] : m.build_url || (((w.build || {}).builds || []).find((b) => b.link) || {}).link || '';
 }
 const wizLinkNew = (w) => { const m = wizFor(w); return !!m && wizLink(w) !== (m.build_url || ''); };
-const wizLinkSet = (w, link) => { const m = wizFor(w); if (m) (w.links = w.links || {})[m.name.toLowerCase()] = link; };
-// wizLinkAlong: what was typed goes along when the build is somebody else's now, but never over a link they have.
-function wizLinkAlong(w, change) {
-  const from = wizFor(w), links = w.links = w.links || {}, k = from && from.name.toLowerCase();
-  change();
-  const to = wizFor(w);
-  if (!from || !to || to.name === from.name || !links[k] || to.build_url || links[to.name.toLowerCase()]) return;
-  links[to.name.toLowerCase()] = links[k];
-  delete links[k];
-}
+const wizLinkSet = (w, link) => { const m = wizFor(w), k = m && m.name.toLowerCase(); if (!m) return; (w.links = w.links || {})[k] = link; if (link) w.linkBy = k; };
 const wizSite = (w) => { try { return new URL(wizLink(w)).hostname.replace(/^www\./, ''); } catch (e) { return wizLink(w); } };
 // wizLinkKeep makes a full address of what was typed; false if it is none.
 function wizLinkKeep(w) {
   if (!wizFor(w)) return true; // nobody to have one yet: the file's stays for whoever comes
   const typed = wizLink(w).trim(), link = !typed ? typed : 'https://' + typed.replace(/^https?:\/\//i, '');
   if (link && (link.length > 300 || !/^https:\/\/[^\s/<>"]+\.[^\s<>"]+$/.test(link))) { msg(t('err.character.build_url'), true); return false; }
-  if (wizLinkNew(w)) wizLinkSet(w, link);
+  const by = wizLinkBy(w, wizFor(w));
+  if (by) w.links[by] = link; // only what was typed: the file's goes with the file
   return true;
 }
 // wizBuildHas is the build chosen here, else the one that was there already.
@@ -1141,9 +1134,9 @@ async function wizBuildTake(w, what) {
   }
   if (error) msg(errText(error), true); else if (bad) msg(t('builds.many_bad', { bad }), true); else msg('');
   if (!good.length) return false;
-  wizLinkAlong(w, () => { w.build = { what: good, builds }; });
+  w.build = { what: good, builds };
   const m = wizFor(w), k = m && m.name.toLowerCase();
-  if (m && !m.build_url && w.links[k] === '') delete w.links[k]; // emptied for the file before: another file, another link
+  if (m && !m.build_url && (w.links || {})[k] === '') delete w.links[k]; // emptied for the file before: another file, another link
   w.buildCode = '';
   w.buildMore = false;
   const field = document.getElementById('wbcode');

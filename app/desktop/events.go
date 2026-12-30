@@ -213,6 +213,9 @@ func (a *app) eventLoop() {
 						a.bump()
 					}
 					if e.Kind == "level" && e.Character != "" && e.Level > 0 && !isFellow(e.Character) { // the profile banner shows it
+						if c := a.set.LastChar; c == nil || c.Name != e.Character {
+							a.set.ActFrom = nil // noted for the other one (glance.go actSeen)
+						}
 						a.set.LastChar = &core.CharSeen{Name: e.Character, Class: e.Class, Level: e.Level}
 						keep = true // written below, once the numbers and the place fit together again
 					}

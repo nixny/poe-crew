@@ -692,6 +692,52 @@ func TestNewInAnEarlyAct(t *testing.T) {
 	}
 }
 
+// What an act adds is new from the level the player came to it on, and what they had before is not (code review, 30.12.:
+// at level 34 in act 3 the card opened on something from act 1). A way back into an act changes nothing.
+func TestNewFromTheActsStart(t *testing.T) {
+	a := testApp(t)
+	a.set.Overlay, a.set.BuildDir, a.set.BuildOpen = true, t.TempDir(), "Act 1 - B.build"
+	for file, body := range map[string]string{
+		"Act 1 - B.build": `{"name":"Act 1 - B","ascendancy":"Titan","skills":["y/One",{"id":"y/Ten","level_interval":[10,100]}]}`,
+		"Act 2 - B.build": `{"name":"Act 2 - B","ascendancy":"Titan","skills":["y/One",{"id":"y/Ten","level_interval":[10,100]},"y/Any"]}`,
+	} {
+		os.WriteFile(filepath.Join(a.set.BuildDir, file), []byte(body), 0o600)
+	}
+	enter := func(level int, area string) {
+		a.set.LastChar = &core.CharSeen{Level: level}
+		a.actSeen(&core.LogEvent{Kind: "area_gen", AreaID: area})
+	}
+	is := func(level int, want string) {
+		t.Helper()
+		a.set.LastChar = &core.CharSeen{Level: level}
+		v := a.handleGlance(nil, httptest.NewRequest("GET", "/api/glance?what=build", nil)).(map[string]any)
+		s, got := v["skills"].([]builtPart), []int{}
+		for _, p := range s {
+			got = append(got, p.New)
+		}
+		if fmt.Sprint(v["act"], got) != want {
+			t.Errorf("level %d: act %v, new %v; want %s", level, v["act"], got, want)
+		}
+	}
+	enter(2, "G1_4")
+	is(12, "1 [0 10]")
+	enter(16, "G2_1")
+	is(16, "2 [0 0 16]")
+	is(21, "2 [0 0 16]")
+	enter(21, "G1_4")
+	enter(22, "G2_1")
+	is(22, "2 [0 0 16]")
+	b, _ := json.Marshal(a.set)
+	var kept core.Settings
+	if json.Unmarshal(b, &kept); kept.ActFrom[2] != 16 {
+		t.Errorf("kept: %v", kept.ActFrom)
+	}
+	a.switchChar(1)
+	if a.set.LastAct == 0 && a.set.ActFrom != nil {
+		t.Errorf("another character: %v", a.set.ActFrom)
+	}
+}
+
 // Without a build the overview says so: its key and the app's button open a card with the way to add one, and what
 // somebody takes for a build gets an answer that says why it is none (nixny, 29.12.).
 func TestNoBuild(t *testing.T) {

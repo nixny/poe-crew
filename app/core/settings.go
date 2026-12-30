@@ -82,8 +82,10 @@ type Settings struct {
 	// Played are the characters the log named or the player chose, the last one first (app/desktop/player.go).
 	Played []string `json:"played,omitempty"`
 	// LastAct is where the player is in the campaign, from the area they entered last: the act, 100 after the campaign.
-	LastAct  int  `json:"last_act,omitempty"`
-	TrayHint bool `json:"tray_hint,omitempty"`
+	LastAct int `json:"last_act,omitempty"`
+	// ActFrom are the levels on which their character first came to the acts (glance.go actSeen).
+	ActFrom  map[int]int `json:"act_from,omitempty"`
+	TrayHint bool        `json:"tray_hint,omitempty"`
 	// WelcomeSeen: the welcome animation with its tune ran in the app (only once, at the first start; 22.12.).
 	WelcomeSeen bool `json:"welcome_seen,omitempty"`
 	// Crew without a server (P2P-PLAN.md): data in <settings dir>/p2p, exchange over the tailnet.

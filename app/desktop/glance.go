@@ -5,6 +5,7 @@ package main
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"net/http"
 	"regexp"
@@ -57,10 +58,17 @@ func (a *app) actSeen(e *core.LogEvent) {
 	}
 	switch part, n, _ := gameplay.Part(e.AreaID); part {
 	case "":
+		return
 	case "act":
 		a.set.LastAct = n
 	default:
 		a.set.LastAct = actOver
+	}
+	if c := a.set.LastChar; c != nil && a.set.ActFrom[a.set.LastAct] == 0 { // the first time; a way back changes nothing
+		if a.set.ActFrom = maps.Clone(a.set.ActFrom); a.set.ActFrom == nil {
+			a.set.ActFrom = map[int]int{}
+		}
+		a.set.ActFrom[a.set.LastAct] = c.Level
 	}
 }
 
@@ -273,7 +281,7 @@ func markNew(v map[string]any, f *buildFile, level int, at func(level int) *buil
 // is in, or else the one their level fits. level and act are what they chose in the overview (0: nothing chosen).
 func (a *app) glanceBuild(level, act int) any {
 	a.mu.Lock()
-	inAct := a.set.LastAct
+	inAct, began := a.set.LastAct, a.set.ActFrom[a.set.LastAct]
 	a.mu.Unlock()
 	file, f, who, chars := a.buildNow()
 	a.mu.Lock()
@@ -346,7 +354,9 @@ func (a *app) glanceBuild(level, act int) any {
 		came = func(l int) *buildFile {
 			i := actOf(max(l, 2))
 			if inAct > 0 && (level == 0 || level >= own) && l <= own {
-				i = steps.own
+				if i = steps.own; l < began && i > 0 { // noted when it began: before that the act before
+					i = min(actOf(l), i-1)
+				}
 			}
 			return wornUntil(parts[i].f, parts[:i], l)
 		}

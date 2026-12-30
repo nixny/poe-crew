@@ -944,6 +944,7 @@ function menuSound(m, v) {
   menuSound.was = now;
   const other = (k) => now[k] !== was[k], defaults = !m.glance && MENU_ROWS[m.row] === 'defaults';
   const kind = !menuSound.on && now.open && m.sound ? m.sound // the window was made again for this key (windows.go menuKey)
+    : m.sound && now.open && (other('values') || other('corner')) ? '' // the old window, about to go: the new one plays it
     : other('open') || now.open && other('glance') ? (now.open ? 'main' : 'back')
     : !now.open ? ''
     : now.glance ? (other('what') ? 'tap' : other('fold') ? (now.fold ? 'tap' : 'back') : other('level') ? 'step' : other('page') ? 'nav' : other('row') ? 'nav' : '')

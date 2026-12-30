@@ -387,6 +387,37 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       ok(asked('POST', '/api/wizard/done').length === 1 && !asked('POST', '/api/builds/give').length, 'nobody left');
       eq(run('wizChars({ have: [], chars: [{ name: "One", on: true }, { name: "Two" }] }).length'), 1, 'one alone: nothing to pick');
     },
+    'wizard: a build link typed is neither lost nor left over (code review, 30.12.)': async () => {
+      const one = { name: 'HammerOne', class: 'Titan', on: true }, two = { name: 'FrostOne', class: 'Stormweaver', on: true };
+      const start = async (w, builds) => {
+        await at({ ...srv, me: me('a1', 'Anna') }, 'ueb', { 'GET /api/builds': builds || { builds: [], open: '' }, 'GET /api/log/characters': { characters: [] }, 'GET /api/crew/v2/me': me('a1', 'Anna', { characters: w.have || [] }) });
+        await wiz({ step: 7, addonDone: true, addonStep: true, testDone: true, menuPage: true, mode: 'server', applied: 'server', charsLoaded: true, have: [], chars: [], ...w });
+      };
+      const take = async (name, link) => { app.answers['POST /api/builds/import'] = { builds: [{ name, link }], bad: 0 }; await run("wizBuildTake(S.wiz, [{ text: 'CREWBUILD1:x' }])"); };
+      const saved = () => asked('POST', '/api/server/characters').slice(-1)[0][2].characters.map((c) => [c.name, c.build_url]);
+      await start({ step: 6, chars: [one] });
+      await take('First', 'https://first.example/');
+      ok(run('wizLinkKeep(S.wiz)'), 'an address');
+      await take('Second', 'https://second.example/');
+      eq(run('wizLink(S.wiz)'), 'https://second.example/', 'another file, another link');
+      await start({ chars: [{ ...one, on: false }, two], links: { hammerone: 'https://typed.example/' }, linkBy: 'hammerone' });
+      await next();
+      eq(saved(), [['FrostOne', 'https://typed.example/']], 'typed for one who was left off then');
+      await start({ step: 6, have: [{ ...one, id: '1', main: true, build_url: 'https://old.example/' }, { ...two, id: '2' }] });
+      run("wizLinkSet(S.wiz, 'https://new.example/'); wizForPick(S.wiz, 'FrostOne'); wizForPick(S.wiz, 'HammerOne')");
+      eq(run('wizLink(S.wiz)'), 'https://new.example/', 'to the other one and back');
+      // A build that lay in the folder already goes to whom the page names, but takes nobody's away.
+      const ice = [{ file: 'ice.build', name: 'Ice', classes: ['Stormweaver'] }], given = () => asked('POST', '/api/builds/give').map((c) => c[2].char);
+      const lying = async (of, buildFor) => {
+        await start({ chars: [one, two], buildFor, buildsAsked: true, builds: { all: ice, open: 'ice.build', of } });
+        await next();
+        return given();
+      };
+      eq(await lying({}), ['FrostOne'], 'nobody\'s so far');
+      eq(await lying({ FrostOne: 'own.build' }), [], 'they have their own');
+      eq(await lying({ Gone: 'ice.build' }), [], 'it is somebody\'s');
+      eq(await lying({ FrostOne: 'own.build' }, 'FrostOne'), ['FrostOne'], 'picked');
+    },
     'wizard: what was typed for one server is gone with "Back"': async () => {
       await at({ ...srv, me: me('a1', 'Anna', { crew: null }) });
       await wiz({ step: 4, mode: 'server', applied: 'server', jpick: 'join', jname: 'n', jcode: 'c', v1name: 'v', v1pin: 'p', v1code: 'k' });
@@ -830,6 +861,13 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       heard.length = 0;
       again({ ...menu(1), sound: 'step' }, look); again({ ...menu(1), sound: 'step' }, look);
       eq(heard.join(' '), 'step', 'the window was made again for another size');
+      heard.length = 0;
+      sound({ ...menu(1), sound: '' }, look); // a window that is open and gets the news before it goes: silent
+      heard.length = 0;
+      sound({ ...menu(1), sound: 'step' }, { ...look, size: 110 }); sound({ ...menu(4), sound: 'nav' }, { ...look, size: 110, corner: 'bc' });
+      eq(heard.join(' '), '', 'only the new window plays it');
+      sound({ ...menu(1), sound: '' }, { ...look, size: 110, corner: 'bc' });
+      eq(heard.join(' '), 'nav', 'and the next key is heard again');
       for (const page of ['overlay.html', 'tools.html']) ok(file(page).includes('klick.js'), page);
     },
     'overview: an act shows only the points it adds, and all where it adds none with a name': async () => {
