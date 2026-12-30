@@ -261,11 +261,14 @@ func (a *app) cardMenuKey(key string) bool {
 	switch {
 	case !card.there(now):
 	case key == "up" || key == "down":
-		if n := len(card.picks); n > 1 {
-			a.cardPick(card.picks[(slices.Index(card.picks, card.pick)+1)%n])
-		} else {
-			a.cardPick(card.pick)
+		if n := len(card.picks); n > 0 { // it stops at the ends: copy, down and Enter is the same way every time
+			i := slices.Index(card.picks, card.pick) + 1
+			if key == "up" {
+				i -= 2
+			}
+			card.pick = card.picks[max(0, min(i, n-1))]
 		}
+		a.cardPick(card.pick)
 	case key == "enter":
 		a.cardOpen(card)
 	default:

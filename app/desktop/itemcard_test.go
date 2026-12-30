@@ -221,8 +221,8 @@ func TestCardChooses(t *testing.T) {
 		return nextCard(t, a)
 	}
 	show()
-	for i, want := range []string{pickCraft, pickTrade, pickCraft} {
-		if !a.menuKey([]string{"down", "up", "up"}[i]) {
+	for i, want := range []string{pickCraft, pickCraft, pickTrade, pickTrade, pickCraft} { // nothing goes round
+		if !a.menuKey([]string{"down", "down", "up", "up", "down"}[i]) {
 			t.Fatal("choosing loses the keys")
 		}
 		if c := a.cardView(time.Now()); c["pick"] != want || c["craft"] == nil {
