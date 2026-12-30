@@ -106,7 +106,7 @@ func (q *Ask) Check() error {
 			i := slices.IndexFunc(q.Goals, func(g Goal) bool { return g.reached(h.Mod) })
 			if i < 0 {
 				n[side(h.Suffix)]++
-				if share, bar := b.blocks(h.Mod); share|bar != 0 {
+				if b.ward(h.Mod).blocks() != 0 {
 					return ErrTogether
 				}
 			}

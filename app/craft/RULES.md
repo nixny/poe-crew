@@ -81,7 +81,6 @@ game itself has copied; it sends the game no keys and no clicks.
 ## How far the numbers can be trusted
 
 A second program, written without looking at this one, played the ways click by click with the real modifiers. Rings,
-belts, boots, bows and swords came out within 4%, hidden modifiers from the Well of Souls up to 12% cheaper than said here, and
-wands between 11% cheaper and 20% dearer: there modifiers keep each other away by tags, which is only counted for the
-wanted ones. All that is less than what nobody knows, how rare the best tiers are: the three guesses lie much further
-apart.
+belts, boots, bows, swords and wands came out within about 4%, ways that lean on hidden modifiers from the Well of Souls
+up to 12% cheaper than said here. All that is less than what nobody knows, how rare the best tiers are: the three guesses
+lie much further apart.

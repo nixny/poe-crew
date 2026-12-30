@@ -564,3 +564,21 @@ func TestReadTogether(t *testing.T) { // two ways are worked out at once: they o
 		t.Error("something was worked out late")
 	}
 }
+
+// Physical spell levels keep Ignite away, but come all the same when Ignite is there already.
+func TestOneWay(t *testing.T) {
+	q := ask(t, "Attuned Wand", 82, Normal, nil, "IgniteChanceIncrease4")
+	b := newBench(q.Item, q.Goals, Even)
+	w := b.ward(mod(t, "GlobalPhysicalSpellGemsLevelWeaponPrefix1"))
+	if !w.bar.has(0) || w.kept != 0 {
+		t.Errorf("physical levels: %+v", w)
+	}
+	with := situation{rarity: uint8(Rare)}
+	with.goal[0] = there
+	if _, _, ok := b.put(with, w, prefix); !ok {
+		t.Error("physical levels do not come beside Ignite")
+	}
+	if t1, _, ok := b.put(situation{rarity: uint8(Rare)}, w, prefix); !ok || t1.goal[0] == missing {
+		t.Error("physical levels do not block Ignite")
+	}
+}

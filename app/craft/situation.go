@@ -80,10 +80,17 @@ type levels struct {
 
 // blocker is all unwanted modifiers that stand in the way of the same goals.
 type blocker struct {
-	share, bar goalSet // goals of its group; goals that it keeps away by a tag
-	side       int
-	w          float64
+	ward
+	side int
+	w    float64
 }
+
+// ward is how an unwanted modifier and the goals stand in each other's way. By a tag it can be in one direction only.
+type ward struct {
+	share, bar, kept goalSet // goals of its group; goals that it keeps away by a tag; goals that keep it away by one
+}
+
+func (w ward) blocks() goalSet { return w.share | w.bar }
 
 type goalSet uint8
 
@@ -123,7 +130,7 @@ func newBench(it *Item, goals []Goal, guess Guess) *bench {
 		}
 	}
 	for _, h := range it.Mods {
-		b.pair(b.blocks(h.Mod))
+		b.pair(b.ward(h.Mod))
 	}
 	b.dark[""] = b.sum(func(m *Mod) bool { return m.Desecrated })
 	for lord := range omenLord {
@@ -163,21 +170,26 @@ func (b *bench) fits(i int, there *Mod) bool {
 	return len(there.adds) == 0 || !b.goals[i].Mod.fits(b.base.Tags) || b.goals[i].Mod.fits(append(slices.Clone(b.base.Tags), there.adds...))
 }
 
-// blocks are the goals an unwanted modifier stands in the way of.
-func (b *bench) blocks(m *Mod) (share, bar goalSet) {
+// ward is what stands between an unwanted modifier and the goals.
+func (b *bench) ward(m *Mod) (w ward) {
 	for i := range b.goals {
 		if m.shares(b.goals[i].Mod) {
-			share |= 1 << i
-		} else if !b.fits(i, m) {
-			bar |= 1 << i
+			w.share |= 1 << i
+			continue
+		}
+		if !b.fits(i, m) {
+			w.bar |= 1 << i
+		}
+		if t := b.goals[i].Mod.adds; len(t) > 0 && m.fits(b.base.Tags) && !m.fits(append(slices.Clone(b.base.Tags), t...)) {
+			w.kept |= 1 << i
 		}
 	}
-	return share, bar
+	return w
 }
 
-func (b *bench) pair(share, bar goalSet) {
+func (b *bench) pair(w ward) {
 	for i := range b.goals {
-		if all := share | bar; all.has(i) {
+		if all := w.blocks(); all.has(i) {
 			b.pairs[i] |= all &^ (1 << i)
 		}
 	}
@@ -207,11 +219,11 @@ func (b *bench) sum(may func(*Mod) bool) *levels {
 		dark = dark || m.Desecrated
 		if i := b.goalOf(m); i >= 0 {
 			l.want[i] += b.guess.weight(b.base, m)
-		} else if share, bar := b.blocks(m); share|bar != 0 {
-			b.pair(share, bar)
-			k := slices.IndexFunc(l.block, func(o blocker) bool { return o.share == share && o.bar == bar && o.side == x })
+		} else if w := b.ward(m); w != (ward{}) {
+			b.pair(w)
+			k := slices.IndexFunc(l.block, func(o blocker) bool { return o.ward == w && o.side == x })
 			if k < 0 {
-				k, l.block = len(l.block), append(l.block, blocker{share, bar, x, 0})
+				k, l.block = len(l.block), append(l.block, blocker{w, x, 0})
 			}
 			l.block[k].w++
 		} else {
@@ -242,7 +254,7 @@ func (b *bench) sum(may func(*Mod) bool) *levels {
 		}
 		n := 0.0 // an item has one desecrated modifier at most: it is ordinary ones that keep these away
 		for _, m := range b.pool {
-			if share, bar := b.blocks(m); m.Desecrated || side(m.Suffix) != x || share|bar != 0 || b.goalOf(m) >= 0 {
+			if m.Desecrated || side(m.Suffix) != x || b.ward(m) != (ward{}) || b.goalOf(m) >= 0 {
 				continue
 			}
 			n++
@@ -320,15 +332,15 @@ func (b *bench) open(s *situation, i int) bool {
 }
 
 // put puts an unwanted modifier on the item, and says in which place it is. ok is false if it cannot come.
-func (b *bench) put(s situation, share, bar goalSet, x int) (t situation, place uint8, ok bool) {
+func (b *bench) put(s situation, w ward, x int) (t situation, place uint8, ok bool) {
 	place = uint8(1 + x)
 	for i := range b.goals {
-		if share.has(i) && s.goal[i] != missing || bar.has(i) && has(s.goal[i]) {
+		if w.share.has(i) && s.goal[i] != missing || w.kept.has(i) && has(s.goal[i]) {
 			return s, 0, false
 		}
 	}
 	for i := range b.goals {
-		if !(share | bar).has(i) || s.goal[i] != missing {
+		if !w.blocks().has(i) || s.goal[i] != missing {
 			continue
 		}
 		switch {
@@ -423,7 +435,7 @@ func (b *bench) add(s situation, l *levels, on int) spread {
 		}
 		for _, m := range l.block {
 			if m.side == x {
-				if t, _, ok := b.put(s, m.share, m.bar, x); ok {
+				if t, _, ok := b.put(s, m.ward, x); ok {
 					put(t, m.w)
 				}
 			}
@@ -559,9 +571,8 @@ func (b *bench) give(s situation, e *essence) spread {
 			}
 			t.goal[i], t.crafted = there, uint8(3+i)
 		} else {
-			share, bar := b.blocks(m)
 			var ok bool
-			if t, t.crafted, ok = b.put(s, share, bar, x); !ok {
+			if t, t.crafted, ok = b.put(s, b.ward(m), x); !ok {
 				return nil
 			}
 		}
@@ -592,7 +603,7 @@ func (b *bench) swap(s situation, on int, e *essence) spread {
 			}
 			from = x
 		}
-		share, _ := b.blocks(m)
+		share := b.ward(m).share
 		i := b.goalOf(m)
 		for j := range b.goals { // its group is on the item already
 			if s.goal[j] != missing && (j == i || share.has(j)) {
@@ -757,7 +768,7 @@ func (l *levels) side(b *bench, s *situation, x int) float64 {
 	}
 	for _, m := range l.block {
 		if m.side == x {
-			if _, _, ok := b.put(*s, m.share, m.bar, x); ok {
+			if _, _, ok := b.put(*s, m.ward, x); ok {
 				sum += m.w
 			}
 		}
@@ -846,8 +857,7 @@ func (b *bench) see(it *Item) (s situation) {
 	}
 	for _, h := range rest {
 		x := side(h.Suffix)
-		share, bar := b.blocks(h.Mod)
-		t, place, ok := b.put(s, share, bar, x)
+		t, place, ok := b.put(s, b.ward(h.Mod), x)
 		if !ok { // the game has let both on it
 			t, place = s, uint8(1+x)
 			t.junk[x]++
