@@ -1,0 +1,341 @@
+package craft
+
+import (
+	"errors"
+	"fmt"
+	"math"
+	"math/rand/v2"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// prices of an hour in the league of 1.0, 30.12.2026, in exalted orbs.
+var testPrices = map[string]float64{
+	"CurrencyUpgradeToMagic": 0.27, "CurrencyUpgradeToMagic2": 0.45, "CurrencyUpgradeToMagic3": 18.2,
+	"CurrencyAddModToMagic": 0.28, "CurrencyAddModToMagic2": 0.48, "CurrencyAddModToMagic3": 67.5,
+	"CurrencyUpgradeMagicToRare": 1.05, "CurrencyUpgradeMagicToRare2": 3.15, "CurrencyUpgradeMagicToRare3": 26.9,
+	"CurrencyAddModToRare": 1, "CurrencyAddModToRare2": 6.3, "CurrencyAddModToRare3": 992,
+	"CurrencyRerollRare": 30.8, "CurrencyRerollRare2": 86.6, "CurrencyRerollRare3": 1610,
+	"CurrencyUpgradeToRare": 1.3, "CurrencyRemoveMod": 214, "CurrencyFractureRare": 1460,
+	"OmenOnChaosLowestLevelMod": 2186, "OmenOnChaosPrefix": 2649, "OmenOnChaosSuffix": 2590,
+	"OmenOnExaltAddTwoMods": 6.6, "OmenOnExaltAddPrefixes": 23.6, "OmenOnExaltAddSuffixes": 13.2,
+	"OmenOnAnnulRemovePrefixes": 3328, "OmenOnAnnulRemoveSuffixes": 2895, "OmenOnAnnulRemoveAbyssMod": 7331,
+	"OmenOnAbyssRerollOptions": 1013, "OmenOnAbyssAddPrefixes": 127, "OmenOnAbyssAddSuffixes": 97,
+	"OmenOnAbyssGuarenteeLichTypeMod1": 2.5, "OmenOnAbyssGuarenteeLichTypeMod2": 4.9, "OmenOnAbyssGuarenteeLichTypeMod3": 16.2,
+	"OmenOnPerfectEssencePrefix": 76, "OmenOnPerfectEssenceSuffix": 161,
+	"AbyssalBenchTicketWeapon": 3.9, "AbyssalBenchTicketWeaponHigh": 2950, "AbyssalBenchTicketArmour": 6.5, "AbyssalBenchTicketArmourHigh": 947,
+	"AbyssalBenchTicketJewellery": 35.8, "AbyssalBenchTicketJewelleryHigh": 956,
+	"ConquerorsReforgeWeapon": 304, "ConquerorsReforgeWeaponHigh": 2434, "ConquerorsReforgeArmour": 148, "ConquerorsReforgeArmourHigh": 2498,
+	"ConquerorsReforgeJewellery": 692, "ConquerorsReforgeJewelleryHigh": 2502,
+	"CurrencyGreaterEssenceLife": 2.3, "CurrencyGreaterEssenceFireResist": 3.4, "CurrencyGreaterEssenceSpeed": 16.2, "CurrencyGreaterEssencePhysical": 2.7,
+	"CurrencyPerfectEssenceLife": 2.8, "CurrencyCorruptedEssenceHysteria": 239,
+}
+
+func testPrice(id string) float64 { return testPrices[id[len(cur):]] }
+
+func mod(t testing.TB, id string) *Mod {
+	m := lists().byID[id]
+	if m == nil {
+		t.Fatalf("no modifier %s", id)
+	}
+	return m
+}
+
+func ask(t testing.TB, base string, level int, r Rarity, have []Have, goals ...string) *Ask {
+	b := FindBase(base)
+	if b == nil {
+		t.Fatalf("no base %s", base)
+	}
+	q := &Ask{Item: &Item{Base: b, Level: level, Rarity: r, Mods: have}, Price: testPrice, New: 1}
+	for _, g := range goals {
+		q.Goals = append(q.Goals, Goal{mod(t, g)})
+	}
+	return q
+}
+
+// Every step in every situation leads somewhere with a chance of 1 in all, and no situation has more than it can.
+func TestChancesAddUp(t *testing.T) {
+	for _, q := range []*Ask{
+		ask(t, "Sapphire Ring", 82, Normal, nil, "IncreasedLife8", "FireResist6", "ColdResist6"),
+		ask(t, "Heavy Belt", 60, Rare, []Have{{Mod: mod(t, "IncreasedLife3")}, {Mod: mod(t, "Strength2"), Fractured: true}}, "IncreasedLife7", "FireResist5"),
+	} {
+		p := q.plan()
+		for i := range p.opts {
+			if f := p.free(&p.at[i]); f[0] < 0 || f[1] < 0 {
+				t.Fatalf("%+v holds too much: %v", p.at[i], f)
+			}
+			for _, o := range p.opts[i] {
+				for g := range p.other {
+					sum := 0.0
+					for _, x := range p.after(p.other[g][o.nr], p.at[i]) {
+						if x.p < 0 || x.p > 1+1e-9 {
+							t.Fatalf("%v %v: chance %v", p.at[i], o.step, x.p)
+						}
+						sum += x.p
+					}
+					if math.Abs(sum-1) > 1e-9 {
+						t.Fatalf("%v %v: chances add up to %v", p.at[i], o.step, sum)
+					}
+				}
+			}
+		}
+		t.Logf("%s: %d situations", q.Item.Base.En, len(p.at))
+	}
+}
+
+func show(t *testing.T, q *Ask) []*Way {
+	t.Helper()
+	began := time.Now()
+	ways, err := q.Ways()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("%s, level %d, %d goals: %v", q.Item.Base.En, q.Item.Level, len(q.Goals), time.Since(began).Round(time.Millisecond))
+	name := func(s *Step) string {
+		n := s.Do
+		for _, u := range s.Uses {
+			n += " " + u[len(cur):]
+		}
+		return n
+	}
+	for _, w := range ways {
+		t.Logf("  %s: works %.2f, mean %.0f, luck %.0f/%.0f/%.0f, clicks %.0f; next %s, hit %.3f, lose %.2f", w.Kind, w.Works, w.Mean,
+			w.Luck(0.1), w.Luck(0.5), w.Luck(0.9), w.Steps, name(w.Next), w.Hit, w.Lose)
+		for _, u := range w.Uses[:min(4, len(w.Uses))] {
+			t.Logf("      %.1f × %s (%.1f)", u.Times, name(u.Step), u.Price)
+		}
+	}
+	return ways
+}
+
+func TestWaysLook(t *testing.T) {
+	show(t, ask(t, "Sapphire Ring", 82, Normal, nil, "IncreasedLife8", "FireResist6", "ColdResist6"))
+	show(t, ask(t, "Heavy Belt", 80, Rare, []Have{{Mod: mod(t, "IncreasedLife8")}, {Mod: mod(t, "FireResist6")}, {Mod: mod(t, "Strength2")}}, "IncreasedLife8", "FireResist5", "ColdResist5", "LightningResist5"))
+	show(t, ask(t, "Sapphire Ring", 82, Normal, nil, "IncreasedLife8", "AddedFireDamage9", "IncreasedMana10", "FireResist6", "ColdResist6", "LightningResist6"))
+	show(t, ask(t, "Gemini Bow", 82, Normal, nil, "LocalIncreasedPhysicalDamagePercent7", "LocalAddedPhysicalDamage8", "LocalIncreasedAttackSpeed3"))
+}
+
+func near(t *testing.T, what string, got, want, by float64) {
+	t.Helper()
+	if math.Abs(got-want) > by*max(1, math.Abs(want)) {
+		t.Errorf("%s: %v, want %v", what, got, want)
+	}
+}
+
+// The solver against sums done by hand.
+func TestSolveByHand(t *testing.T) {
+	a, b, back := &Step{Do: "a", Price: 1}, &Step{Do: "b", Price: 10}, &Step{Do: "new", Price: 2}
+	// 0 -a-> done 1/4, else stays: 4 tries. -b-> always done: 10. So 4.
+	g := &graph{done: []bool{false, true}, opts: [][]option{{{step: a, out: []outcome{{0.75, 0}, {0.25, 1}}}, {step: b, out: []outcome{{1, 1}}}}, nil}}
+	v, pick := g.solve(0, 1e9, nil, nil)
+	near(t, "tries", v[0], 4, 1e-6)
+	if pick[0] != 0 {
+		t.Error("the dear step was taken")
+	}
+	// When a click counts 5 more: a is 4 × 6 = 24, b is 15.
+	if v, pick = g.solve(5, 1e9, nil, nil); pick[0] != 1 {
+		t.Error("the quick step was not taken")
+	}
+	near(t, "quick", v[0], 15, 1e-6)
+	// 0 -a-> 1; 1 -a-> done 1/10, else spoilt (2); 2 -new-> 0. V0 = 1+V1, V1 = 1+0.9·(2+V0): V0 = 38.
+	g = &graph{done: []bool{false, false, false, true}, opts: [][]option{
+		{{step: a, out: []outcome{{1, 1}}}}, {{step: a, out: []outcome{{0.9, 2}, {0.1, 3}}}}, {{step: back, out: []outcome{{1, 0}}}}, nil}}
+	v, pick = g.solve(0, 1e9, nil, nil)
+	near(t, "starting over", v[0], 38, 1e-6)
+	costs, _ := g.walk(pick, 1)
+	sum := 0.0
+	for _, c := range costs {
+		sum += c
+	}
+	near(t, "walked", sum/float64(len(costs)), 38, 0.08)
+	// Without a way back it ends in 2, and giving up costs 7: V0 = 2 + 0.9·7.
+	g.opts[2] = nil
+	v, pick = g.solve(0, 7, nil, nil)
+	near(t, "giving up", v[0], 7, 1e-6) // 8.3 to try, 7 to leave it
+	if v, pick = g.solve(0, 100, nil, nil); pick[0] != 0 {
+		t.Error("gave up too early")
+	}
+	near(t, "trying", v[0], 92, 1e-6)
+}
+
+// The best way against plain value iteration, which is slow but has no tricks.
+func TestSolvePlain(t *testing.T) {
+	q := ask(t, "Heavy Belt", 60, Magic, []Have{{Mod: mod(t, "IncreasedLife7")}}, "IncreasedLife6", "FireResist3")
+	p := q.plan()
+	value, _ := p.solve(0, 1e9, nil, nil)
+	plain := make([]float64, len(p.at))
+	for range 3000 {
+		for i := len(plain) - 1; i >= 0; i-- {
+			if p.done[i] {
+				continue
+			}
+			best := math.Inf(1)
+			for _, o := range p.opts[i] {
+				v := o.step.Price
+				for _, x := range o.out {
+					v += x.p * plain[x.to]
+				}
+				best = min(best, v)
+			}
+			plain[i] = best
+		}
+	}
+	for i := range plain {
+		near(t, "value", value[i], plain[i], 1e-3)
+	}
+	t.Logf("%d situations, %.1f from the start", len(plain), plain[0])
+}
+
+// The situations against single throws with real modifiers: groups, sides and levels one by one.
+func TestAddAgainstThrows(t *testing.T) {
+	r := rand.New(rand.NewPCG(1, 2))
+	for _, c := range []struct {
+		base  string
+		level int
+		have  []string
+		goals []string
+	}{
+		{"Sapphire Ring", 82, nil, []string{"IncreasedLife8", "FireResist6", "ColdResist6"}},
+		{"Sapphire Ring", 70, []string{"IncreasedLife3", "Strength2", "ColdResist7"}, []string{"IncreasedLife7", "FireResist4", "ColdResist6"}},
+		{"Gemini Bow", 82, []string{"LocalAddedFireDamage2", "LocalAddedColdDamage3", "LocalAddedLightningDamage5"}, []string{"LocalIncreasedAttackSpeed3"}},
+	} {
+		q := ask(t, c.base, c.level, Rare, nil, c.goals...)
+		for _, h := range c.have {
+			q.Item.Mods = append(q.Item.Mods, Have{Mod: mod(t, h)})
+		}
+		b := newBench(q.Item, q.Goals, Even)
+		want, got := b.add(b.see(q.Item), b.from(0), either), map[situation]float64{}
+		open := q.Item.Open()
+		const n = 200000
+		for range n {
+			it := *q.Item
+			it.Mods = append(slices.Clone(it.Mods), Have{Mod: open[r.IntN(len(open))]})
+			got[b.see(&it)] += 1.0 / n
+		}
+		for s := range got {
+			if want[s] == 0 {
+				t.Errorf("%s: %+v came up, but should not", c.base, s)
+			}
+		}
+		for s, p := range want { // what an unwanted modifier takes out of the pool is only known on average
+			near(t, c.base, got[s], p, 0.012)
+		}
+	}
+}
+
+func TestRules(t *testing.T) {
+	q := ask(t, "Sapphire Ring", 82, Rare, []Have{{Mod: mod(t, "IncreasedLife8")}, {Mod: mod(t, "Strength2")}, {Mod: mod(t, "Dexterity2")}, {Mod: mod(t, "AddedFireDamage2")}},
+		"IncreasedLife7", "FireResist6")
+	b := newBench(q.Item, q.Goals, Even)
+	s := b.see(q.Item)
+	if f := b.free(&s); f != [2]int{1, 1} {
+		t.Errorf("free: %v", f)
+	}
+	// Removing: one of four, the wanted one with 1/4.
+	d := b.remove(s, either)
+	near(t, "life lost", d[s.without(3)], 0.25, 1e-9)
+	near(t, "a suffix gone", d[s.without(1+suffix)], 0.5, 1e-9)
+	// A suffix omen never touches the life.
+	for x := range b.remove(s, suffix) {
+		if x.goal[0] != there {
+			t.Error("the omen for suffixes took a prefix")
+		}
+	}
+	// Four can be fractured: each with 1/4. With a desecrated one among them only three can: not possible.
+	near(t, "life fractured", b.fracture(s)[s.lock(3)], 0.25, 1e-9)
+	dark := s
+	dark.desecrated = 1 + suffix
+	if b.fracture(dark) != nil {
+		t.Error("three are not enough for a Fracturing Orb")
+	}
+	// Nothing takes away what is fractured.
+	for x := range b.remove(s.lock(3), either) {
+		if x.goal[0] != thereLocked {
+			t.Error("a fractured modifier is gone")
+		}
+	}
+	// One crafted modifier at most, and it stays the one when fractured.
+	life := []*Mod{mod(t, "IncreasedLife7")}
+	made := situation{rarity: uint8(Rare), junk: [2]uint8{1, 1}, crafted: 1 + suffix}
+	if b.give(made, life) != nil || b.swap(made, either, life) != nil {
+		t.Error("a second crafted modifier")
+	}
+	if b.give(made.lock(1+suffix), life) != nil {
+		t.Error("a second crafted modifier beside a fractured one")
+	}
+	// A full side makes a Perfect Essence take one of that side.
+	full := situation{rarity: uint8(Rare), junk: [2]uint8{3, 2}}
+	for x, p := range b.swap(full, either, life) {
+		if x.junk != [2]uint8{2, 2} || x.goal[0] != there || p != 1 {
+			t.Errorf("swap on a full side: %+v %v", x, p)
+		}
+	}
+	// The minimum level: tiers below it are out, but the best tier of a kind that has none above stays.
+	from := b.from(50)
+	for _, m := range b.pool {
+		if m.Type == "AllAttributes" && m.Level >= 50 {
+			t.Skip("the example has changed")
+		}
+	}
+	if from.want[0] == 0 || from.junk[0] >= b.from(0).junk[0] {
+		t.Error("the minimum level does nothing")
+	}
+	// Rings that have other places.
+	if n := (&Item{Base: FindBase("Penumbra Ring")}).slots(Rare); n != [2]int{5, 1} {
+		t.Errorf("Penumbra Ring: %v", n)
+	}
+	if n := (&Item{Base: FindBase("Penumbra Ring")}).slots(Magic); n != [2]int{3, 0} {
+		t.Errorf("a magic Penumbra Ring: %v", n)
+	}
+}
+
+func TestCheck(t *testing.T) {
+	ring := func(level int, goals ...string) *Ask { return ask(t, "Sapphire Ring", level, Normal, nil, goals...) }
+	for _, c := range []struct {
+		q    *Ask
+		want error
+	}{
+		{ring(82, "IncreasedLife7", "FireResist6"), nil},
+		{ring(82), ErrGoals},
+		{ring(82, "FireResist6", "FireResist5"), ErrTogether},
+		{ring(82, "FireResist6", "ColdResist5", "LightningResist5", "Strength2"), ErrTogether}, // four suffixes
+		{ring(10, "FireResist8"), ErrNever},
+		{ring(82, "LocalIncreasedAttackSpeed3"), ErrNever},
+	} {
+		if err := c.q.Check(); !errors.Is(err, c.want) || c.want == nil && err != nil {
+			t.Errorf("%v: %v, want %v", c.q.Goals, err, c.want)
+		}
+	}
+	q := ring(82, "FireResist6")
+	q.Item.Stuck = "corrupted"
+	if _, err := q.Ways(); !errors.Is(err, ErrStuck) {
+		t.Error("a corrupted item was crafted on")
+	}
+	q = ask(t, "Sapphire Ring", 82, Rare, []Have{{Mod: mod(t, "FireResist2"), Fractured: true}}, "FireResist6")
+	if _, err := q.Ways(); !errors.Is(err, ErrTogether) {
+		t.Error("a fractured lower tier is in the way")
+	}
+}
+
+// The same question gets the same answer, to the last digit.
+func TestSameAnswer(t *testing.T) {
+	ways := func() string {
+		w, err := ask(t, "Heavy Belt", 60, Normal, nil, "IncreasedLife6", "FireResist3").Ways()
+		if err != nil || len(w) == 0 {
+			t.Fatal(w, err)
+		}
+		var b strings.Builder
+		for _, x := range w {
+			b.WriteString(x.Kind)
+			for _, m := range append(x.Mean[:], x.Steps, x.Luck(0.5), x.Luck(0.9), x.Hit[1], x.Works) {
+				b.WriteString(fmt.Sprintf(" %v", m))
+			}
+		}
+		return b.String()
+	}
+	if a, b := ways(), ways(); a != b {
+		t.Errorf("%s\n%s", a, b)
+	}
+}

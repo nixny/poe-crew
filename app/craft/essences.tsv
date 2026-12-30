@@ -1,0 +1,164 @@
+CurrencyConquerorsBloodboundEssence	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Bows,Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans,Crossbows,Traps	EssenceVampireCorruptedBloodWithCriticalHits1
+CurrencyConquerorsSanguarEssence	Staves,Wands	EssenceVampireCorruptedBloodWithEmpoweredSpells1
+CurrencyCorruptedEssenceAbyss	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Bows,Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans,Crossbows,Staves,Wands,Sceptres,Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci,Belts,Rings,Amulets,Quivers	EssenceAbyssPrefix
+CurrencyCorruptedEssenceAbyss	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Bows,Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans,Crossbows,Staves,Wands,Sceptres,Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci,Belts,Rings,Amulets,Quivers	EssenceAbyssSuffix
+CurrencyCorruptedEssenceBreach	Rings,Amulets	EssenceBreach
+CurrencyCorruptedEssenceDelirium	Body Armours	EssenceGrantedPassive
+CurrencyCorruptedEssenceHorror	Gloves,Boots	EssenceLocalRuneAndSoulCoreEffect1
+CurrencyCorruptedEssenceHysteria	Amulets	DamageTakenGainedAsLife4_
+CurrencyCorruptedEssenceHysteria	Belts	StunThreshold10
+CurrencyCorruptedEssenceHysteria	Body Armours	AttackerTakesDamage6
+CurrencyCorruptedEssenceHysteria	Boots	MovementVelocity5
+CurrencyCorruptedEssenceHysteria	Foci	EnergyShieldRechargeRate5______
+CurrencyCorruptedEssenceHysteria	Gloves	CriticalMultiplier4
+CurrencyCorruptedEssenceHysteria	Helmets	GlobalMinionSpellSkillGemLevel1
+CurrencyCorruptedEssenceHysteria	Quivers	DamageWithBows5
+CurrencyCorruptedEssenceHysteria	Rings	ManaRegeneration5
+CurrencyCorruptedEssenceHysteria	Tower Shields,Crest Shields,Targes,Bucklers	LocalBlockChance2
+CurrencyCorruptedEssenceInsanity	Belts	EssenceCorruptForTwoEnchantments1
+CurrencyEssenceAlly	Sceptres	NearbyAlliesAllDamage4
+CurrencyEssenceAttack	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Bows,Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans,Crossbows,Traps	LocalIncreasedAccuracy5
+CurrencyEssenceAttribute	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Bows,Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans,Crossbows,Staves,Wands,Sceptres,Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci,Belts,Rings,Amulets,Quivers	Dexterity4
+CurrencyEssenceAttribute	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Bows,Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans,Crossbows,Staves,Wands,Sceptres,Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci,Belts,Rings,Amulets,Quivers	Intelligence4
+CurrencyEssenceAttribute	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Bows,Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans,Crossbows,Staves,Wands,Sceptres,Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci,Belts,Rings,Amulets,Quivers	Strength4
+CurrencyEssenceCaster	Foci	MoreSpellDamageOnFocus3
+CurrencyEssenceCaster	Staves	MoreSpellDamageOnTwoHandWeapon4
+CurrencyEssenceCaster	Wands	MoreSpellDamageOnWeapon4
+CurrencyEssenceChaos	Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci,Belts,Rings,Amulets	ChaosResist2
+CurrencyEssenceCold	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Bows	LocalAddedColdDamage5
+CurrencyEssenceCold	Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans,Crossbows,Traps	LocalAddedColdDamageTwoHand5
+CurrencyEssenceColdResist	Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci,Belts,Rings,Amulets	ColdResist4
+CurrencyEssenceCritical	Foci,Wands	SpellCriticalStrikeChance3
+CurrencyEssenceCritical	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Bows,Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans,Crossbows,Traps	LocalIncreasedCriticalStrikeChance3
+CurrencyEssenceCritical	Staves	SpellCriticalStrikeChanceTwoHand3
+CurrencyEssenceDefences	Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci	LocalIncreasedArmourAndEnergyShield4
+CurrencyEssenceDefences	Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci	LocalIncreasedArmourAndEvasion4
+CurrencyEssenceDefences	Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci	LocalIncreasedArmourAndEvasionAndEnergyShield4
+CurrencyEssenceDefences	Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci	LocalIncreasedEnergyShieldPercent4
+CurrencyEssenceDefences	Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci	LocalIncreasedEvasionAndEnergyShield4
+CurrencyEssenceDefences	Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci	LocalIncreasedEvasionRatingPercent4
+CurrencyEssenceDefences	Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci	LocalIncreasedPhysicalDamageReductionRatingPercent4
+CurrencyEssenceFire	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Bows	LocalAddedFireDamage5
+CurrencyEssenceFire	Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans,Crossbows,Traps	LocalAddedFireDamageTwoHand5
+CurrencyEssenceFireResist	Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci,Belts,Rings,Amulets	FireResist4
+CurrencyEssenceLife	Amulets,Rings,Boots,Gloves	IncreasedLife6
+CurrencyEssenceLife	Belts,Body Armours,Helmets,Tower Shields,Crest Shields,Targes,Bucklers	IncreasedLife7
+CurrencyEssenceLightning	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Bows	LocalAddedLightningDamage5
+CurrencyEssenceLightning	Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans,Crossbows,Traps	LocalAddedLightningDamageTwoHand5
+CurrencyEssenceLightningResist	Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci,Belts,Rings,Amulets	LightningResist4
+CurrencyEssenceMana	Belts,Boots,Gloves,Helmets	IncreasedMana6
+CurrencyEssenceMana	Rings,Amulets	IncreasedMana7
+CurrencyEssencePhysical	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Bows	LocalAddedPhysicalDamage5
+CurrencyEssencePhysical	Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans,Crossbows,Traps	LocalAddedPhysicalDamageTwoHand5
+CurrencyEssenceRarity	Helmets,Gloves,Boots,Rings,Amulets	ItemFoundRarityIncrease2
+CurrencyEssenceSpeed	Bows,Crossbows,Traps	LocalIncreasedAttackSpeed3
+CurrencyEssenceSpeed	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans	LocalIncreasedAttackSpeed5
+CurrencyEssenceSpeedCaster	Foci,Wands	IncreasedCastSpeed3
+CurrencyEssenceSpeedCaster	Staves	IncreasedCastSpeedTwoHand3
+CurrencyGreaterEssenceAlly	Sceptres	NearbyAlliesAllDamage6
+CurrencyGreaterEssenceAttack	Gloves,Quivers	IncreasedAccuracy7
+CurrencyGreaterEssenceAttack	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Bows,Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans,Crossbows,Traps	LocalIncreasedAccuracy7
+CurrencyGreaterEssenceAttribute	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Bows,Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans,Crossbows,Staves,Wands,Sceptres,Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci,Belts,Rings,Amulets,Quivers	Dexterity6
+CurrencyGreaterEssenceAttribute	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Bows,Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans,Crossbows,Staves,Wands,Sceptres,Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci,Belts,Rings,Amulets,Quivers	Intelligence6
+CurrencyGreaterEssenceAttribute	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Bows,Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans,Crossbows,Staves,Wands,Sceptres,Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci,Belts,Rings,Amulets,Quivers	Strength6
+CurrencyGreaterEssenceCaster	Foci	MoreSpellDamageOnFocus4
+CurrencyGreaterEssenceCaster	Staves	MoreSpellDamageOnTwoHandWeapon6
+CurrencyGreaterEssenceCaster	Wands	MoreSpellDamageOnWeapon6
+CurrencyGreaterEssenceChaos	Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci,Belts,Rings,Amulets	ChaosResist4
+CurrencyGreaterEssenceCold	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Bows	LocalAddedColdDamage7
+CurrencyGreaterEssenceCold	Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans,Crossbows,Traps	LocalAddedColdDamageTwoHand7
+CurrencyGreaterEssenceColdResist	Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci,Belts,Rings,Amulets	ColdResist6
+CurrencyGreaterEssenceCritical	Foci,Wands	SpellCriticalStrikeChance4
+CurrencyGreaterEssenceCritical	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Bows,Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans,Crossbows,Traps	LocalIncreasedCriticalStrikeChance4
+CurrencyGreaterEssenceCritical	Staves	SpellCriticalStrikeChanceTwoHand4
+CurrencyGreaterEssenceDefences	Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci	LocalIncreasedArmourAndEnergyShield5
+CurrencyGreaterEssenceDefences	Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci	LocalIncreasedArmourAndEvasion5
+CurrencyGreaterEssenceDefences	Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci	LocalIncreasedArmourAndEvasionAndEnergyShield5
+CurrencyGreaterEssenceDefences	Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci	LocalIncreasedEnergyShieldPercent5
+CurrencyGreaterEssenceDefences	Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci	LocalIncreasedEvasionAndEnergyShield5_
+CurrencyGreaterEssenceDefences	Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci	LocalIncreasedEvasionRatingPercent5
+CurrencyGreaterEssenceDefences	Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci	LocalIncreasedPhysicalDamageReductionRatingPercent5
+CurrencyGreaterEssenceFire	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Bows	LocalAddedFireDamage7
+CurrencyGreaterEssenceFire	Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans,Crossbows,Traps	LocalAddedFireDamageTwoHand7
+CurrencyGreaterEssenceFireResist	Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci,Belts,Rings,Amulets	FireResist6
+CurrencyGreaterEssenceLife	Amulets,Boots,Gloves	IncreasedLife7
+CurrencyGreaterEssenceLife	Belts,Body Armours,Helmets,Tower Shields,Crest Shields,Targes,Bucklers	IncreasedLife8
+CurrencyGreaterEssenceLightning	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Bows	LocalAddedLightningDamage7
+CurrencyGreaterEssenceLightning	Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans,Crossbows,Traps	LocalAddedLightningDamageTwoHand7
+CurrencyGreaterEssenceLightningResist	Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci,Belts,Rings,Amulets	LightningResist6
+CurrencyGreaterEssenceMana	Belts,Boots,Gloves,Helmets	IncreasedMana7
+CurrencyGreaterEssenceMana	Rings,Amulets	IncreasedMana8
+CurrencyGreaterEssencePhysical	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Bows	LocalAddedPhysicalDamage7
+CurrencyGreaterEssencePhysical	Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans,Crossbows,Traps	LocalAddedPhysicalDamageTwoHand7
+CurrencyGreaterEssenceRarity	Helmets,Gloves,Boots,Rings,Amulets	ItemFoundRarityIncrease3
+CurrencyGreaterEssenceSpeed	Bows,Crossbows,Traps	LocalIncreasedAttackSpeed4
+CurrencyGreaterEssenceSpeed	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans	LocalIncreasedAttackSpeed7
+CurrencyGreaterEssenceSpeedCaster	Foci,Wands	IncreasedCastSpeed5
+CurrencyGreaterEssenceSpeedCaster	Staves	IncreasedCastSpeedTwoHand5
+CurrencyLesserEssenceAlly	Sceptres	NearbyAlliesAllDamage2
+CurrencyLesserEssenceAttack	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Bows,Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans,Crossbows,Traps	LocalIncreasedAccuracy3
+CurrencyLesserEssenceAttribute	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Bows,Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans,Crossbows,Staves,Wands,Sceptres,Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci,Belts,Rings,Amulets,Quivers	Dexterity2
+CurrencyLesserEssenceAttribute	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Bows,Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans,Crossbows,Staves,Wands,Sceptres,Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci,Belts,Rings,Amulets,Quivers	Intelligence2
+CurrencyLesserEssenceAttribute	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Bows,Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans,Crossbows,Staves,Wands,Sceptres,Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci,Belts,Rings,Amulets,Quivers	Strength2
+CurrencyLesserEssenceCaster	Foci	MoreSpellDamageOnFocus2
+CurrencyLesserEssenceCaster	Staves	MoreSpellDamageOnTwoHandWeapon2
+CurrencyLesserEssenceCaster	Wands	MoreSpellDamageOnWeapon2
+CurrencyLesserEssenceChaos	Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci,Belts,Rings,Amulets	ChaosResist1
+CurrencyLesserEssenceCold	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Bows	LocalAddedColdDamage2
+CurrencyLesserEssenceCold	Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans,Crossbows,Traps	LocalAddedColdDamageTwoHand2
+CurrencyLesserEssenceColdResist	Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci,Belts,Rings,Amulets	ColdResist2
+CurrencyLesserEssenceCritical	Foci,Wands	SpellCriticalStrikeChance2
+CurrencyLesserEssenceCritical	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Bows,Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans,Crossbows,Traps	LocalIncreasedCriticalStrikeChance2
+CurrencyLesserEssenceCritical	Staves	SpellCriticalStrikeChanceTwoHand2
+CurrencyLesserEssenceDefences	Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci	LocalIncreasedArmourAndEnergyShield2
+CurrencyLesserEssenceDefences	Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci	LocalIncreasedArmourAndEvasion2
+CurrencyLesserEssenceDefences	Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci	LocalIncreasedArmourAndEvasionAndEnergyShield2
+CurrencyLesserEssenceDefences	Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci	LocalIncreasedEnergyShieldPercent2
+CurrencyLesserEssenceDefences	Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci	LocalIncreasedEvasionAndEnergyShield2
+CurrencyLesserEssenceDefences	Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci	LocalIncreasedEvasionRatingPercent2
+CurrencyLesserEssenceDefences	Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci	LocalIncreasedPhysicalDamageReductionRatingPercent2
+CurrencyLesserEssenceFire	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Bows	LocalAddedFireDamage2
+CurrencyLesserEssenceFire	Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans,Crossbows,Traps	LocalAddedFireDamageTwoHand2
+CurrencyLesserEssenceFireResist	Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci,Belts,Rings,Amulets	FireResist2
+CurrencyLesserEssenceLife	Helmets,Body Armours,Gloves,Boots,Belts,Tower Shields,Crest Shields,Targes,Bucklers,Foci	IncreasedLife3
+CurrencyLesserEssenceLife	Rings,Amulets	IncreasedLife2
+CurrencyLesserEssenceLightning	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Bows	LocalAddedLightningDamage2
+CurrencyLesserEssenceLightning	Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans,Crossbows,Traps	LocalAddedLightningDamageTwoHand2
+CurrencyLesserEssenceLightningResist	Helmets,Body Armours,Gloves,Boots,Tower Shields,Crest Shields,Targes,Bucklers,Foci,Belts,Rings,Amulets	LightningResist2
+CurrencyLesserEssenceMana	Belts,Boots,Gloves,Helmets,Amulets,Rings	IncreasedMana3
+CurrencyLesserEssencePhysical	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Bows	LocalAddedPhysicalDamage2
+CurrencyLesserEssencePhysical	Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans,Crossbows,Traps	LocalAddedPhysicalDamageTwoHand2
+CurrencyLesserEssenceRarity	Helmets,Gloves,Boots,Rings,Amulets	ItemFoundRarityIncrease1
+CurrencyLesserEssenceSpeed	Bows,Crossbows,Traps	LocalIncreasedAttackSpeed2
+CurrencyLesserEssenceSpeed	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans	LocalIncreasedAttackSpeed3
+CurrencyLesserEssenceSpeedCaster	Foci,Wands	IncreasedCastSpeed2
+CurrencyLesserEssenceSpeedCaster	Staves	IncreasedCastSpeedTwoHand2
+CurrencyPerfectEssenceAlly	Sceptres	EssenceAuraEffect1
+CurrencyPerfectEssenceAttack	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Bows	EssenceAttackSkillLevel1H1
+CurrencyPerfectEssenceAttack	Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans,Crossbows,Traps	EssenceAttackSkillLevel2H1
+CurrencyPerfectEssenceAttribute	Amulets	EssencePercentDexterity1
+CurrencyPerfectEssenceAttribute	Amulets	EssencePercentIntelligence1
+CurrencyPerfectEssenceAttribute	Amulets	EssencePercentStrength1
+CurrencyPerfectEssenceCaster	Staves	EssenceSpellSkillLevel2HPrefix1
+CurrencyPerfectEssenceCaster	Wands	EssenceSpellSkillLevel1H1
+CurrencyPerfectEssenceCaster	Wands	EssenceSpellSkillLevel1HPrefix1
+CurrencyPerfectEssenceChaos	Body Armours	EssencePhysicalDamageTakenAsChaos1
+CurrencyPerfectEssenceCold	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Bows	EssenceDamageasExtraCold1
+CurrencyPerfectEssenceCold	Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans,Crossbows,Traps	EssenceDamageasExtraCold2H
+CurrencyPerfectEssenceColdResist	Helmets	EssenceColdRecoupLife1
+CurrencyPerfectEssenceCritical	Body Armours	EssenceReducedCriticalDamageAgainstYou1
+CurrencyPerfectEssenceDefences	Amulets	EssenceGlobalDefences1
+CurrencyPerfectEssenceFire	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Bows	EssenceDamageasExtraFire1
+CurrencyPerfectEssenceFire	Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans,Crossbows,Traps	EssenceDamageasExtraFire2H
+CurrencyPerfectEssenceFireResist	Belts	EssenceFireRecoupLife1
+CurrencyPerfectEssenceLife	Body Armours	EssenceIncreasedLifePercent1
+CurrencyPerfectEssenceLightning	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Bows	EssenceDamageasExtraLightning1
+CurrencyPerfectEssenceLightning	Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans,Crossbows,Traps	EssenceDamageasExtraLightning2H
+CurrencyPerfectEssenceLightningResist	Gloves	EssenceLightningRecoupLife1
+CurrencyPerfectEssenceMana	Rings	EssenceIncreasedManaPercent1
+CurrencyPerfectEssencePhysical	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Bows	EssenceDamageasExtraPhysical1
+CurrencyPerfectEssencePhysical	Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans,Crossbows,Traps	EssenceDamageasExtraPhysical2H
+CurrencyPerfectEssenceRarity	Gloves	EssenceGoldDropped1
+CurrencyPerfectEssenceSpeed	One Hand Swords,One Hand Axes,One Hand Maces,Spears,Daggers,Flails,Bows,Two Hand Swords,Two Hand Axes,Two Hand Maces,Quarterstaves,Talismans,Crossbows,Traps	EssenceOnslaughtonKill1
+CurrencyPerfectEssenceSpeedCaster	Foci,Wands	EssenceManaCostReduction
+CurrencyPerfectEssenceSpeedCaster	Staves	EssenceManaCostReduction2H

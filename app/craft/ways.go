@@ -1,0 +1,552 @@
+package craft
+
+import (
+	"cmp"
+	"errors"
+	"math"
+	"slices"
+	"sync"
+)
+
+// Step is something to do with the item: a currency, perhaps with omens in the inventory.
+type Step struct {
+	Do    string   // what happens: "magic", "augment", "regal", "alchemy", "exalt", "chaos", "annul", "fracture", "essence", "swap", "bone", "forge", "new"
+	Uses  []string // ids of what is used up, the currency first
+	Adds  []*Mod   // the modifier an essence is sure to add; if there are several, one of them
+	Price float64  // of all of it, in exalted orbs
+}
+
+// Way is one way to the goals. Every number is an estimate: see Guess.
+type Way struct {
+	Kind  string     // "cheap", "on" (the cheapest that goes on with this item, if another one is cheaper), "fast", "safe"
+	Next  *Step      // what to do now; nil: nothing can be done
+	Hit   [3]float64 // the chance that it brings a goal closer, for each Guess
+	Lose  float64    // the chance that it takes something wanted away
+	Mean  [3]float64 // the average cost in exalted orbs, for each Guess
+	Works float64    // how often it ends with what was wanted, 0 to 1; below 1 it can end where nothing sensible is left
+	Steps float64    // clicks on the item, on average
+	Costs []float64  // of many tries, the lowest first
+	Uses  []Use      // what is used up on average, the most expensive first
+}
+
+// Use is how often a step is needed on average.
+type Use struct {
+	*Step
+	Times float64
+}
+
+// Luck is the cost that this share of all tries stays below: 0.5 is the middle one.
+func (w *Way) Luck(share float64) float64 {
+	if len(w.Costs) == 0 {
+		return 0
+	}
+	return w.Costs[min(int(share*float64(len(w.Costs))), len(w.Costs)-1)]
+}
+
+// Within is the chance to be done for no more than this.
+func (w *Way) Within(cost float64) float64 {
+	if len(w.Costs) == 0 {
+		return w.Works
+	}
+	n, _ := slices.BinarySearch(w.Costs, math.Nextafter(cost, math.Inf(1)))
+	return w.Works * float64(n) / float64(len(w.Costs))
+}
+
+// Ask is a question to the helper.
+type Ask struct {
+	Item  *Item
+	Goals []Goal
+	Price func(id string) float64 // in exalted orbs; 0: not known, then it is not used
+	New   float64                 // what another plain item of this kind costs; below 0: there is none
+}
+
+var (
+	ErrGoals    = errors.New("no goals, or too many")
+	ErrTogether = errors.New("these goals cannot be on one item")
+	ErrStuck    = errors.New("the item cannot be changed any more")
+	ErrNever    = errors.New("the item cannot have this")
+)
+
+// Check says whether the goals can be on one item of this kind and level.
+func (q *Ask) Check() error {
+	if len(q.Goals) == 0 || len(q.Goals) > maxGoals {
+		return ErrGoals
+	}
+	if q.Item.Stuck != "" {
+		return ErrStuck
+	}
+	n, dark, made := [2]int{}, 0, 0
+	for i, g := range q.Goals {
+		if !q.Item.Base.Can(g.Mod) || g.Mod.Level > q.Item.Level {
+			return ErrNever
+		}
+		for _, o := range q.Goals[:i] {
+			if g.Mod.shares(o.Mod) {
+				return ErrTogether
+			}
+		}
+		n[side(g.Mod.Suffix)]++
+		if g.Mod.Desecrated {
+			dark++
+		}
+		if g.Mod.Crafted {
+			made++
+		}
+	}
+	for _, h := range q.Item.Mods { // what is fractured keeps its place
+		if h.Fractured {
+			i := slices.IndexFunc(q.Goals, func(g Goal) bool { return g.reached(h.Mod) })
+			if i < 0 {
+				n[side(h.Suffix)]++
+				if slices.ContainsFunc(q.Goals, func(g Goal) bool { return g.Mod.shares(h.Mod) }) {
+					return ErrTogether
+				}
+			}
+		}
+	}
+	if most := q.Item.slots(Rare); n[0] > most[0] || n[1] > most[1] || dark > 1 || made > 1 {
+		return ErrTogether
+	}
+	return nil
+}
+
+// do is a step with what it makes of a situation; nothing: it cannot be used there.
+type do struct {
+	step *Step
+	on   func(s situation) spread
+}
+
+// Ways works out the ways: the cheapest, one with fewer steps, and one that never puts at risk what is there already.
+func (q *Ask) Ways() ([]*Way, error) {
+	if err := q.Check(); err != nil {
+		return nil, err
+	}
+	p := q.plan()
+	if p.done[0] {
+		return nil, nil
+	}
+	const never = 1e9
+	value, pick := p.solve(0, never, nil, nil)
+	if value[0] >= never*0.99 { // nothing leads there, or not for sure: then as far as it goes
+		value, pick = p.solve(0, 1e6, nil, nil)
+		if pick[0] == giveUp {
+			return nil, nil
+		}
+	}
+	cheap := p.way("cheap", pick)
+	out := []*Way{cheap}
+	if on := p.goOn(value, pick); on != nil {
+		out = append(out, p.way("on", on))
+	}
+
+	var fast, safe *Way
+	var both sync.WaitGroup
+	both.Go(func() {
+		// Every step counts as if it cost something, as much as it may without the whole getting out of hand.
+		for _, f := range []float64{30, 10, 3, 1} {
+			_, pick := p.solve(f*cheap.Mean[Middle]/cheap.Steps, never, nil, pick)
+			if mean, steps := p.mean(pick); mean <= 4*cheap.Mean[Middle] {
+				if steps < 0.7*cheap.Steps {
+					fast = p.way("fast", pick)
+				}
+				return
+			}
+		}
+	})
+	if p.has > 0 {
+		both.Go(func() { // it may end without the goals, so it does not pay any price for the last bit of luck
+			if _, pick := p.solve(0, 3*cheap.Mean[Middle], p.keeps, nil); pick[0] != giveUp {
+				safe = p.way("safe", pick)
+			}
+		})
+	}
+	both.Wait()
+	if fast != nil {
+		out = append(out, fast)
+	}
+	if safe != nil && safe.Works >= 0.1 { // below that it is a lottery ticket, not a way
+		out = append(out, safe)
+	}
+	return out, nil
+}
+
+// plan is every situation the item can come into, and every step in each, with the chances of the middle guess.
+type plan struct {
+	*bench
+	graph
+	at    []situation
+	index map[situation]int
+	other [3][]do // the steps with the chances of each guess
+	has   int     // goals the item has already
+}
+
+const maxSituations = 60000 // never reached with six goals; a stop all the same
+
+func (q *Ask) plan() *plan {
+	p := &plan{index: map[situation]int{}}
+	for g := range p.other {
+		b := newBench(q.Item, q.Goals, Guess(g))
+		p.other[g] = q.steps(b)
+		if Guess(g) == Middle {
+			p.bench = b
+		}
+	}
+	start := p.see(q.Item)
+	for i := range q.Goals {
+		if has(start.goal[i]) {
+			p.has++
+		}
+	}
+	p.put(start)
+	for i := 0; i < len(p.at); i++ {
+		s := p.at[i]
+		p.done, p.opts = append(p.done, p.met(&s)), append(p.opts, nil)
+		if p.done[i] || i >= maxSituations {
+			continue
+		}
+		for nr, d := range p.other[Middle] { // the cheapest first
+			o := option{step: d.step, nr: nr, out: p.after(d, s)}
+			if len(o.out) == 0 || len(o.out) == 1 && o.out[0].to == i ||
+				slices.ContainsFunc(p.opts[i], func(e option) bool { return slices.Equal(e.out, o.out) }) {
+				continue
+			}
+			p.opts[i] = append(p.opts[i], o)
+		}
+	}
+	p.hub = p.index[situation{}]
+	return p
+}
+
+func (p *plan) put(s situation) int {
+	n, ok := p.index[s]
+	if !ok {
+		n = len(p.at)
+		p.index[s] = n
+		p.at = append(p.at, s)
+	}
+	return n
+}
+
+// after is what a step makes of a situation, always in the same order.
+func (p *plan) after(d do, s situation) []outcome {
+	x := d.on(s)
+	to := make([]situation, 0, len(x))
+	for t, c := range x {
+		if c > 0 {
+			to = append(to, t)
+		}
+	}
+	slices.SortFunc(to, func(a, b situation) int { return cmp.Compare(a.key(), b.key()) })
+	out := make([]outcome, len(to))
+	for i, t := range to {
+		out[i] = outcome{x[t], p.put(t)}
+	}
+	return out
+}
+
+// keeps says whether an option leaves everything wanted where it is.
+func (p *plan) keeps(from int, o *option) bool {
+	if o.step.Do == "new" {
+		return false
+	}
+	for _, x := range o.out {
+		if p.lost(from, x.to) {
+			return false
+		}
+	}
+	return true
+}
+
+func (p *plan) lost(from, to int) bool {
+	for i := range p.goals {
+		if has(p.at[from].goal[i]) && !has(p.at[to].goal[i]) {
+			return true
+		}
+	}
+	return false
+}
+
+// goOn is the cheapest way that does not begin with another item, if the cheapest of all does.
+func (p *plan) goOn(value []float64, pick []int) []int {
+	if pick[0] == giveUp || p.opts[0][pick[0]].step.Do != "new" {
+		return nil
+	}
+	best, at := math.Inf(1), giveUp
+	for k := range p.opts[0] {
+		o, same := &p.opts[0][k], 0.0
+		if o.step.Do == "new" {
+			continue
+		}
+		v := o.step.Price
+		for _, x := range o.out {
+			if x.to == 0 {
+				same += x.p
+			} else {
+				v += x.p * value[x.to]
+			}
+		}
+		if same < 1 && v/(1-same) < best {
+			best, at = v/(1-same), k
+		}
+	}
+	if at == giveUp {
+		return nil
+	}
+	pick = slices.Clone(pick)
+	pick[0] = at
+	return pick
+}
+
+func price(s *Step) float64 { return s.Price }
+func one(*Step) float64     { return 1 }
+
+// mean is what a policy costs on average, and how many steps it takes.
+func (p *plan) mean(pick []int) (cost, steps float64) {
+	f, only := p.follow(pick, func(_ int, o *option) []outcome { return o.out })
+	return f.average(only, 0, price), f.average(only, 0, one)
+}
+
+// way is what is to be said about a policy. It was chosen with the middle chances and is the same with the others: the
+// player follows one way, whatever the chances really are.
+func (p *plan) way(kind string, pick []int) *Way {
+	w := &Way{Kind: kind}
+	for g := range p.other {
+		f, only := p.follow(pick, func(i int, o *option) []outcome {
+			if Guess(g) == Middle {
+				return o.out
+			}
+			return p.after(p.other[g][o.nr], p.at[i])
+		})
+		w.Mean[g] = f.average(only, 0, price)
+		if Guess(g) == Middle {
+			w.Steps = f.average(only, 0, one)
+			w.Works = 1 - f.average(only, 1, func(*Step) float64 { return 0 })
+			var uses map[*Step]float64
+			w.Costs, uses = f.walk(only, 1)
+			for s, n := range uses {
+				w.Uses = append(w.Uses, Use{s, n})
+			}
+		}
+	}
+	slices.SortFunc(w.Uses, func(a, b Use) int {
+		return cmp.Or(cmp.Compare(b.Times*b.Price, a.Times*a.Price), slices.Compare(a.Step.Uses, b.Step.Uses))
+	})
+	if pick[0] == giveUp {
+		return w
+	}
+	o := &p.opts[0][pick[0]]
+	w.Next = o.step
+	for g := range p.other {
+		for _, x := range p.after(p.other[g][o.nr], p.at[0]) {
+			if p.lost(0, x.to) {
+				if Guess(g) == Middle {
+					w.Lose += x.p
+				}
+			} else if p.closer(0, x.to) {
+				w.Hit[g] += x.p
+			}
+		}
+	}
+	return w
+}
+
+// closer says whether one more goal is there.
+func (p *plan) closer(from, to int) bool {
+	for i := range p.goals {
+		if !has(p.at[from].goal[i]) && has(p.at[to].goal[i]) {
+			return true
+		}
+	}
+	return false
+}
+
+// steps are all steps whose price is known, the cheapest first.
+func (q *Ask) steps(b *bench) []do {
+	var out []do
+	add := func(step Step, on func(s situation) spread) {
+		for _, id := range step.Uses {
+			p := q.Price(id)
+			if p <= 0 || math.IsNaN(p) {
+				return
+			}
+			step.Price += p
+		}
+		out = append(out, do{&step, on})
+	}
+	is := func(s situation, r Rarity) bool { return s.rarity == uint8(r) }
+	sides := func(plain string, omens [2]string, f func(on int, uses ...string)) {
+		f(either, plain)
+		f(prefix, plain, omens[prefix])
+		f(suffix, plain, omens[suffix])
+	}
+
+	for _, c := range transmutes {
+		if q.Item.Level < c.level {
+			continue
+		}
+		add(Step{Do: "magic", Uses: []string{c.id}}, func(s situation) spread {
+			if !is(s, Normal) {
+				return nil
+			}
+			s.rarity = uint8(Magic)
+			return b.add(s, b.from(c.level), either)
+		})
+	}
+	for _, c := range augments {
+		if q.Item.Level < c.level {
+			continue
+		}
+		add(Step{Do: "augment", Uses: []string{c.id}}, func(s situation) spread {
+			if !is(s, Magic) {
+				return nil
+			}
+			return b.add(s, b.from(c.level), either)
+		})
+	}
+	for _, c := range regals {
+		if q.Item.Level < c.level {
+			continue
+		}
+		add(Step{Do: "regal", Uses: []string{c.id}}, func(s situation) spread {
+			if !is(s, Magic) {
+				return nil
+			}
+			s.rarity = uint8(Rare)
+			return b.add(s, b.from(c.level), either)
+		})
+	}
+	add(Step{Do: "alchemy", Uses: []string{idAlchemy}}, func(s situation) spread {
+		if !is(s, Normal) {
+			return nil
+		}
+		d := spread{{rarity: uint8(Rare)}: 1}
+		for range 4 {
+			d = d.then(func(s situation) spread { return b.add(s, b.from(0), either) })
+		}
+		return d
+	})
+	for _, c := range exalts {
+		if q.Item.Level < c.level {
+			continue
+		}
+		sides(c.id, omenExalt, func(on int, uses ...string) {
+			once := func(s situation) spread {
+				if !is(s, Rare) {
+					return nil
+				}
+				return b.add(s, b.from(c.level), on)
+			}
+			add(Step{Do: "exalt", Uses: uses}, once)
+			add(Step{Do: "exalt", Uses: append(slices.Clone(uses), idExaltTwo)}, func(s situation) spread {
+				if f := b.free(&s); f[0]+f[1] < 2 || on != either && f[on] < 2 {
+					return nil
+				}
+				return once(s).then(once)
+			})
+		})
+	}
+	for _, c := range chaoses {
+		if q.Item.Level < c.level {
+			continue
+		}
+		swap := func(take func(s situation) spread, uses ...string) {
+			add(Step{Do: "chaos", Uses: uses}, func(s situation) spread {
+				if !is(s, Rare) {
+					return nil
+				}
+				return take(s).then(func(s situation) spread { return b.add(s, b.from(c.level), either) })
+			})
+		}
+		sides(c.id, omenChaos, func(on int, uses ...string) {
+			swap(func(s situation) spread { return b.remove(s, on) }, uses...)
+			swap(func(s situation) spread { return b.removeLowest(s, on) }, append(slices.Clone(uses), idWhittling)...)
+		})
+	}
+	sides(idAnnul, omenAnnul, func(on int, uses ...string) {
+		add(Step{Do: "annul", Uses: uses}, func(s situation) spread {
+			if is(s, Normal) {
+				return nil
+			}
+			return b.remove(s, on)
+		})
+	})
+	add(Step{Do: "annul", Uses: []string{idAnnul, omenAnnulDark}}, func(s situation) spread {
+		if s.desecrated == 0 {
+			return nil
+		}
+		return spread{s.without(s.desecrated): 1}
+	})
+	// Fractured modifiers multiply the situations by thirteen. With a cheap plain item they save nothing, with one for 200
+	// exalted orbs up to a fifth: worth it as long as the answer still comes in a second or two.
+	if len(q.Goals) <= 4 {
+		add(Step{Do: "fracture", Uses: []string{idFracture}}, b.fracture)
+	}
+	for _, e := range q.essences(b) {
+		if !e.swaps {
+			add(Step{Do: "essence", Uses: []string{e.id}, Adds: e.mods}, func(s situation) spread {
+				if !is(s, Magic) {
+					return nil
+				}
+				s.rarity = uint8(Rare)
+				return b.give(s, e.mods)
+			})
+			continue
+		}
+		sides(e.id, omenEssence, func(on int, uses ...string) {
+			add(Step{Do: "swap", Uses: uses, Adds: e.mods}, func(s situation) spread {
+				if !is(s, Rare) {
+					return nil
+				}
+				return b.swap(s, on, e.mods)
+			})
+		})
+	}
+	for _, c := range bones[q.Item.Base.boneKind()] {
+		if q.Item.Level < c.level || c.most > 0 && q.Item.Level > c.most {
+			continue
+		}
+		sides(c.id, omenBone, func(on int, uses ...string) {
+			for _, lord := range b.lords() {
+				for _, again := range []bool{false, true} {
+					use := slices.Clone(uses)
+					if lord != "" {
+						use = append(use, omenLord[lord])
+					}
+					if again {
+						use = append(use, idEchoes)
+					}
+					add(Step{Do: "bone", Uses: use}, func(s situation) spread {
+						if !is(s, Rare) || s.desecrated != 0 {
+							return nil
+						}
+						return b.desecrate(s, c.level, on, lord, again)
+					})
+				}
+			}
+		})
+	}
+	for _, c := range marks[q.Item.Base.kind()] {
+		if q.Item.Level < c.level || c.most > 0 && q.Item.Level > c.most || len(q.Goals) > 3 {
+			continue
+		}
+		for n := 1; n <= 6; n++ { // one of the material for each modifier it replaces
+			uses := slices.Repeat([]string{c.id}, n)
+			add(Step{Do: "forge", Uses: uses}, func(s situation) spread {
+				if !is(s, Rare) {
+					return nil
+				}
+				return b.forge(s, c.level, n)
+			})
+		}
+	}
+	if q.New >= 0 {
+		out = append(out, do{&Step{Do: "new", Price: q.New}, func(s situation) spread {
+			if is(s, Normal) {
+				return nil
+			}
+			return spread{situation{}: 1}
+		}})
+	}
+	slices.SortStableFunc(out, func(a, b do) int { return cmp.Compare(a.step.Price, b.step.Price) })
+	return out
+}
