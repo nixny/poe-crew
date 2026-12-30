@@ -525,7 +525,7 @@ func (a *app) handleItemCraft(w http.ResponseWriter, r *http.Request) any {
 	a.tools.craft.mu.Lock()
 	a.tools.craft.with = time.Now()
 	a.tools.craft.mu.Unlock()
-	a.craftGoOn()
+	a.craftGoOn(false)
 	a.craftAsk()
 	a.bump()
 	a.openTool("craft")

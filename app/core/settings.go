@@ -33,6 +33,17 @@ type CraftPlan struct {
 	Limit float64  `json:"limit,omitempty"` // 0: none
 	Spent float64  `json:"spent,omitempty"`
 	Done  bool     `json:"done,omitempty"` // the last one had all of it: with the next one the spending starts anew
+
+	Used   []CraftUse `json:"used,omitempty"`   // what Spent went into
+	Unseen bool       `json:"unseen,omitempty"` // there were clicks Crew cannot have seen: Spent is partly a guess
+	Mean   float64    `json:"mean,omitempty"`   // what all of it costs on average, from the first click on; 0: not known
+	Left   float64    `json:"left,omitempty"`   // and what was left of that at the last answer
+}
+
+// CraftUse is so many of one currency item; "new" is another plain item.
+type CraftUse struct {
+	ID string `json:"id"`
+	N  int    `json:"n"`
 }
 
 // Settings are everything the app remembers between starts.

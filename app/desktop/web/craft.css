@@ -72,7 +72,7 @@
 .crmerk{display:flex;align-items:center;gap:12px;margin:0 0 0 42px;color:#D6CEF2;font-size:var(--t-s);line-height:1.6}.crmerk .i{flex:none;width:20px;height:20px;color:var(--d4)}
 .crfalt .setrow{margin-top:12px}.crfalt .setrow>div{flex:1;min-width:0}.crfalt .setrow .inp{flex:none;width:96px;min-height:36px}.crfalt details[open]>div{margin-top:20px}
 .crnews{display:flex;align-items:center;gap:12px;margin:0;padding:12px 16px;border-radius:var(--r-card);background:var(--card);box-shadow:inset 0 0 0 1px var(--line2);font-size:var(--t-s);line-height:1.45}.crnews .i{flex:none;width:20px;height:20px;color:#C3A6FF}.crnews b{margin-right:8px}
-.crnews.gut{background:rgba(76,242,154,.12);box-shadow:inset 0 0 0 1px rgba(76,242,154,.55)}.crnews.gut .i{color:var(--ok)}.crnews.weg{box-shadow:inset 0 0 0 1px var(--warn)}.crnews.weg .i{color:var(--warn)}
+.crnews.gut{background:rgba(76,242,154,.12);box-shadow:inset 0 0 0 1px rgba(76,242,154,.55)}.crnews.gut .i{color:var(--ok)}.crnews.weg{background:rgba(255,166,61,.14);box-shadow:inset 0 0 0 1px #FFA63D}.crnews.weg .i{color:#FFA63D}
 .crfresh .crsay0{margin-bottom:12px}.crfresh :is(.crschon,.crschritt){background:var(--card2)}.crfalts>.card{margin:0}.crfalts{display:grid;gap:8px}.crgut>.i{color:var(--ok)}.crover{box-shadow:inset 0 0 0 1px var(--warn)}.crover>.i{color:var(--warn)}.crover>div{flex:1}.crneu{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;font-size:var(--t-s)}.crneu>span{flex:1 1 300px;min-width:0;line-height:1.45}.crneu label{display:flex;align-items:center;gap:8px}.crneu .inp{width:88px;min-height:36px}.crneu>.btn:last-child,.crprice>.btn:last-child,.crmsg>.btn:last-child{margin:0}
 /* Schritt 1: die Teile aus dem Build. Grüne Punkte sind Eigenschaften, die das getragene Teil schon hat. */
 .crteile,.crtreppe{display:grid;gap:6px;margin:12px 0 0;padding:0;list-style:none}.crteile li,.crtreppe li{margin:0}
@@ -106,3 +106,8 @@ html.ueber main.tools{box-sizing:border-box;width:auto;max-width:none;max-height
 .crsuch{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:0 14px;padding:12px 16px}.crsuch>.i{width:20px;height:20px;color:var(--mut)}.crsuch>.inp{width:100%;margin:0}.crsuch>.crlist{grid-column:1/-1}
 .crpin{align-items:center}.crpin>div{flex:1;min-width:0}.crpin>.btn{flex:none}.crpin.an{background:rgba(145,96,242,.3);box-shadow:inset 0 0 0 2px var(--acc,#C3A6FF)}.crpin .warnt{display:flex;gap:6px;margin-top:4px;color:var(--warn)}
 .crmerk.crbsp{margin-left:14px}
+/* Ein neuer Gegenstand statt weitermachen: Orange wie auf der Karte (nixny, 30.12.). */
+.jetzt.neu>.card{background:linear-gradient(160deg,rgba(255,166,61,.24),rgba(96,52,14,.4));box-shadow:inset 0 0 0 1px #FFA63D}.crweg>.jetzt.neu>.crnr{background:#FFA63D;box-shadow:0 0 0 4px rgba(255,166,61,.3);color:#2B1602}.jetzt.neu .crjetzt,.jetzt.neu .crkopf .warnt{color:#FFC27A}.crkopf .warnt .i{margin-right:6px;vertical-align:-3px;color:#FFA63D}
+.crkopier{margin:10px 0 0;color:var(--fg);font-size:var(--t-s)}
+/* Was ausgegeben ist und wie es zum Schnitt steht, wie auf der Karte (nixny, 31.12.). */
+.crpaid{display:flex;flex-wrap:wrap;gap:6px 32px}.crpaid small{display:block;color:#D6CEF2;font-size:var(--t-xs)}.crpaid b{font:600 1.1rem/1.3 var(--disp)}.crpaid p{flex:1 0 100%;margin:0;color:#D6CEF2;font-size:var(--t-s);line-height:1.45}.crpaid .drunter{color:#4CF29A}.crpaid .drueber{color:#FF8F87}

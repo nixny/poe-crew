@@ -231,7 +231,9 @@ func TestCardPinned(t *testing.T) {
 		return nextCard(t, a)
 	}
 	pinned := func(c map[string]any) bool { return c != nil && c["craft"] != nil }
-	window := func() map[string]any { return a.handleCraft(nil, nil).(map[string]any) }
+	window := func() map[string]any {
+		return a.handleCraft(nil, httptest.NewRequest("GET", "/api/craft", nil)).(map[string]any)
+	}
 
 	// The window takes the item copied last with one click.
 	again(bootsText(t))
@@ -260,7 +262,7 @@ func TestCardPinned(t *testing.T) {
 		t.Errorf("without a goal it does not follow the clicks: %v", c)
 	}
 	went := st.goOn
-	if a.menuKey("enter"); <-fronts != toolKind+"craft" || st.goOn == went || st.plan || !st.pin {
+	if a.menuKey("enter"); <-fronts != toolKind+"craft" || st.goOn == went || window()["plan"] != false || st.plan || !st.pin {
 		t.Error("without a goal Enter does not go to the window")
 	}
 	setCraft(t, a, `{"pin":false}`)
@@ -339,11 +341,18 @@ func TestCardPinned(t *testing.T) {
 		t.Error("after its time the other item's card does not make way for the pinned one")
 	}
 
-	// The plan takes the card's place and gives it back.
-	aWindow(t, a, planKind)
+	// Enter goes to the plan in the window, and the card stays pinned.
 	again(bootsText(t))
-	if !a.menuKey("enter") || !st.plan || !slices.Equal(a.heldKeys(), menuKeyNames) || a.cardView(time.Now()) != nil {
-		t.Fatal("Enter does not open the plan in the card's place")
+	at := st.goOn
+	if a.menuKey("enter"); <-fronts != toolKind+"craft" || st.goOn == at || window()["plan"] != true || st.plan || !st.pin || slices.Contains(a.heldKeys(), "enter") {
+		t.Fatalf("Enter does not open the window at the plan: %v, keys %v", window()["plan"], a.heldKeys())
+	}
+
+	// The plan over the game takes the card's place and gives it back.
+	aWindow(t, a, planKind)
+	a.itemDone()
+	if a.planShow(); !st.plan || !slices.Equal(a.heldKeys(), menuKeyNames) || a.cardView(time.Now()) != nil {
+		t.Fatal("the plan does not open in the card's place")
 	}
 	with := st.with
 	copies(bootsText(t, coldText))
@@ -728,17 +737,20 @@ func TestNoReplyToWhisper(t *testing.T) {
 	a.lookCopy(&w)
 	mods, pressed = false, time.Now()
 	a.lookCopy(&w) // seen before the key arrives
-	aWindow(t, a, planKind)
-	a.menuKey("enter")
-	if looks(150 * time.Millisecond); !a.keysHeld() || !planOpen() {
-		t.Error("Enter right after Ctrl was let go takes the keys away")
+	front := toolFront
+	toolFront = func(string) {}
+	defer func() { toolFront = front }()
+	aWindow(t, a, "craft")
+	went := st.goOn
+	if a.menuKey("enter"); st.goOn == went {
+		t.Error("Enter right after Ctrl was let go is not the card's")
 	}
-	a.planShut()
+	looks(150 * time.Millisecond)
 
 	card()
 	mods, pressed = true, time.Now()
 	if looks(150 * time.Millisecond); a.keysHeld() {
-		t.Error("the chat is open, and the card has its Enter")
+		t.Errorf("the chat is open, and the card has its Enter: %v", a.heldKeys())
 	}
 }
 
@@ -760,6 +772,60 @@ func TestCardComesBackWithoutEnter(t *testing.T) {
 		if a.itemKeys(time.Now().Add(later)); !slices.Equal(a.heldKeys(), []string{"esc"}) || a.cardView(time.Now())["craft"] == nil {
 			t.Fatalf("after %v: keys %v", later, a.heldKeys())
 		}
+	}
+}
+
+// Pinned in the window, then back to the game: the card has its keys without another copy (nixny, 30.12.: "obwohl es noch angezeigt
+// wird"). The click that led back does not take them, the next one does, and from another program it comes without them.
+func TestPinnedCardHasKeysInGame(t *testing.T) {
+	a, _ := cardTest(t)
+	click := time.Time{}
+	lastClick = func() time.Time { return click }
+	front := func(on bool) {
+		t.Helper()
+		a.tools.craft.front.Store(on)
+		a.lookEnter()
+		a.itemKeys(time.Now())
+		if !on && a.keysHeld() {
+			t.Fatal("it has keys outside the game")
+		}
+	}
+	a.pressed(t, bootsText(t))
+	front(false)
+	setCraft(t, a, `{"goals":["FireResist5","ColdResist5","LightningResist5"],"pin":true}`)
+	click = time.Now()
+	if front(true); !slices.Equal(a.heldKeys(), wayKeys) || a.cardView(time.Now())["keys"] != true {
+		t.Fatalf("pinned and back in the game: keys %v", a.heldKeys())
+	}
+	a.menuKey("down")
+	if c := a.cardView(time.Now()); c["pick"] != pickLoose || !slices.Equal(a.heldKeys(), wayKeys) {
+		t.Errorf("↓ goes to %v, keys %v", c["pick"], a.heldKeys())
+	}
+	time.Sleep(time.Millisecond)
+	click = time.Now()
+	a.lookEnter()
+	if a.itemKeys(time.Now()); !slices.Equal(a.heldKeys(), []string{"esc"}) {
+		t.Errorf("clicked in the game: keys %v", a.heldKeys())
+	}
+
+	front(false) // another program
+	if front(true); !slices.Equal(a.heldKeys(), []string{"esc"}) {
+		t.Errorf("back from another program: keys %v", a.heldKeys())
+	}
+	front(false) // the window again, only to look
+	a.handleCraft(nil, httptest.NewRequest("GET", "/api/craft?here=1", nil))
+	if front(true); !slices.Equal(a.heldKeys(), wayKeys) {
+		t.Errorf("back from the window: keys %v", a.heldKeys())
+	}
+	if a.itemKeys(time.Now().Add(cardLook + time.Second)); !slices.Equal(a.heldKeys(), []string{"esc"}) {
+		t.Errorf("the game never gets its keys back: %v", a.heldKeys())
+	}
+	time.Sleep(time.Millisecond)
+	click = time.Now()
+	a.lookEnter()
+	a.handleCraft(nil, httptest.NewRequest("GET", "/api/craft?here=1", nil)) // the window lies beside the game, which is in front
+	if a.itemKeys(time.Now()); !slices.Equal(a.heldKeys(), []string{"esc"}) {
+		t.Errorf("the window's question alone brings keys: %v", a.heldKeys())
 	}
 }
 
@@ -981,7 +1047,7 @@ func TestCopyGoesOnCrafting(t *testing.T) {
 		t.Error("nothing is wanted on it yet")
 	}
 	setCraft(t, a, `{"goals":["FireResist5","ColdResist5","LightningResist5"]}`)
-	if a.handleCraft(nil, nil).(map[string]any)["follow"] != true {
+	if a.handleCraft(nil, httptest.NewRequest("GET", "/api/craft", nil)).(map[string]any)["follow"] != true {
 		t.Error("the window does not say that copying is enough")
 	}
 	if goes(ringText, time.Now()) {

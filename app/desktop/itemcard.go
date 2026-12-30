@@ -74,6 +74,7 @@ type itemCard struct {
 	told   bool         // its page has it: a window made again shows it without a sound
 	over   bool         // one was there before it: until its page has it the crew's cards stay where they are
 	off    bool         // the pinned one is hidden: the game is not in front, or the overlay is off
+	ready  bool         // the player is at the window "Crafting": back in the game it has its keys, as after a copy (cardReady)
 }
 
 // stays: it does not go by itself.
@@ -156,7 +157,7 @@ func (a *app) craftGive(f *craft.Found, text string, now time.Time) {
 	}
 	a.itemDone()
 	a.cardFollows()
-	a.craftGoOn()
+	a.craftGoOn(false)
 	go a.openTool("craft")
 }
 
@@ -303,6 +304,12 @@ func (a *app) itemKeys(now time.Time) {
 	case card.off == free: // hidden or shown again; the keys do not come back by themselves, for the chat may be open
 		card.off, gone = !free, true
 		card.chat = card.chat || card.off
+		if free && card.ready {
+			card.mine(now.Add(enterLead)) // the click or the keys that led back to the game are no reason to leave the keys to it
+			card.hold(now)
+			card.from = now.Add(itemGrace)
+		}
+		card.ready = card.ready && !free
 	}
 	if menu && card.there(now) {
 		card.chat = true
@@ -469,7 +476,8 @@ func (a *app) cardMenuKey(key string) bool {
 	return a.keysHeld()
 }
 
-// cardOpen is Enter: the trade site, the window "Crafting" at what is wanted, or from the pinned card the plan over the game.
+// cardOpen is Enter: the trade site, or the window "Crafting" at what is wanted, from the pinned card at its plan (nixny, 30.12.:
+// the window of the app instead of one over the game, where nothing can be clicked).
 func (a *app) cardOpen(card itemCard) {
 	if front, known := core.GameFocused(); known && !front && !card.try { // the player has left the game a moment ago
 		a.craftFrontNow(false, true)
@@ -495,8 +503,9 @@ func (a *app) cardOpen(card itemCard) {
 			a.cardLeave()
 			a.craftGive(card.f, card.x.text, time.Now())
 		default:
-			a.itemDone() // the plan takes its place
-			a.planShow()
+			a.cardLeave() // the window comes to the front; cardReady has the keys back after it
+			a.craftGoOn(true)
+			go a.openTool("craft")
 		}
 	}
 }
@@ -511,6 +520,21 @@ func (a *app) cardLoose() {
 	a.cardFollows()
 	a.menuGoesOn()
 	a.bump()
+}
+
+// cardReady: the player is at the window "Crafting", to pin the item or to look at its plan. Back in the game the pinned card has
+// its keys at once, for as long as after a copy; nobody has to copy the item again first (nixny, 30.12.). From any other program
+// it comes without them: the chat may be open.
+func (a *app) cardReady() {
+	if a.tools.craft.front.Load() { // it was the plan over the game
+		return
+	}
+	st := &a.tools.item
+	st.mu.Lock()
+	for _, card := range []*itemCard{&st.card, &st.under} {
+		card.ready = card.stays() && !card.due
+	}
+	st.mu.Unlock()
 }
 
 // cardLeave: something else comes to the front, and with it the keys go.

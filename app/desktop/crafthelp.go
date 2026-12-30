@@ -38,20 +38,24 @@ type craftState struct {
 	held  atomic.Bool // the plan over the game has the menu keys (craftmenu.go)
 	esc   atomic.Bool // and Esc, as long as it can be seen
 
-	mu    sync.Mutex
-	n     int64 // goes up with every question: the answer to an older one is dropped
-	item  *craft.Found
-	text  string          // as it was copied; "": chosen in the window
-	with  time.Time       // when it was last worked on; zero: never (craftFollows)
-	demo  *core.CraftPlan // the example's plan: never kept
-	res   craftResult
-	news  *craftNews   // what the last click did
-	last  *craft.Step  // the click that was counted last
-	tries int          // how often in a row, without a goal
-	kept  []*craft.Way // the ways the card still shows while the next ones are worked out
-	ticks []string     // the steps of the way the player has ticked off without copying the item (nixny, 30.12.), from the first on
+	mu     sync.Mutex
+	n      int64 // goes up with every question: the answer to an older one is dropped
+	item   *craft.Found
+	text   string          // as it was copied; "": chosen in the window
+	with   time.Time       // when it was last worked on; zero: never (craftFollows)
+	demo   *core.CraftPlan // the example's plan: never kept
+	res    craftResult
+	news   *craftNews   // what the last click did
+	last   *craft.Step  // the click that was counted last
+	tries  int          // how often in a row, without a goal
+	moved  bool         // the item changed by clicking since the last answer, so what is left did as well (craftMean)
+	looked int          // copies of tries that brought no goal, where the card asks for none: from the second on the player copies them all
+	guess  *craftGuess  // clicks nobody copied, until the next answer
+	kept   []*craft.Way // the ways the card still shows while the next ones are worked out
+	ticks  []string     // the steps of the way the player has ticked off without copying the item (nixny, 30.12.), from the first on
 
-	goOn int // goes up when the window is to go to what is asked next (craftGoOn)
+	goOn   int  // goes up when the window is to go to what is asked next (craftGoOn)
+	toPlan bool // that is the plan: "The whole plan" on the pinned card
 
 	pin  bool // its card is in the overlay: only where the player has pinned it in the window (nixny, 30.12.)
 	away bool // but Esc has closed it, until the item is copied again
@@ -228,7 +232,98 @@ func craftDone(f *craft.Found, goals []craft.Goal) bool {
 // craftNext: after a finished item the money counts anew for the next one.
 func craftNext(plan *core.CraftPlan, f *craft.Found) {
 	if plan.Done && !craftDone(f, craftGoals(*plan, f.Base)) {
-		plan.Spent, plan.Done = 0, false
+		plan.Done = false
+		craftZero(plan)
+	}
+}
+
+// craftZero: nothing is spent yet.
+func craftZero(plan *core.CraftPlan) {
+	plan.Spent, plan.Used, plan.Unseen, plan.Mean, plan.Left = 0, nil, false, 0, 0
+}
+
+// craftUse counts what the steps used up (nixny, 31.12.: so that nobody loses sight of it).
+func craftUse(plan *core.CraftPlan, steps []*craft.Step) {
+	plan.Used = slices.Clone(plan.Used)
+	for _, s := range steps {
+		plan.Spent += s.Price
+		uses := s.Uses
+		if s.Do == "new" {
+			uses = []string{"new"}
+		}
+		for _, id := range uses {
+			i := slices.IndexFunc(plan.Used, func(u core.CraftUse) bool { return u.ID == id })
+			if i < 0 {
+				i, plan.Used = len(plan.Used), append(plan.Used, core.CraftUse{ID: id})
+			}
+			plan.Used[i].N++
+		}
+	}
+}
+
+// craftMean keeps what all of it costs on average from the first click on, so that the pages can say how the player is doing
+// against it: spent so far, and what is left on average. moved: by clicking; what is left changed with luck, and the average stays.
+// Anything else (other goals, another way, new prices, another item) moves the average along, and is neither good nor bad luck.
+func craftMean(plan *core.CraftPlan, w *craft.Way, moved bool) {
+	if w == nil || w.Works < 0.995 { // a way that may fail has no such average
+		plan.Mean, plan.Left = 0, 0
+		return
+	}
+	left := w.Mean[1]
+	if plan.Mean > 0 && !moved {
+		plan.Mean += left - plan.Left
+	}
+	if plan.Mean <= 0 {
+		plan.Mean = plan.Spent + left
+	}
+	plan.Left = left
+}
+
+// craftGuess stands for clicks nobody copied: what the way needed before them, and those of them that are known. The card asks for
+// a copy only when a goal has come, so there may have been any number of tries before it. As many are counted as it takes on
+// average: the odd guess is wrong, but all of them together are not, as they would be if the tries were left out.
+type craftGuess struct {
+	uses []craft.Use
+	seen []*craft.Step
+}
+
+// steps are the clicks that are to be counted on top. after: the way from here on; nil: there is nothing left to do.
+func (g *craftGuess) steps(after *craft.Way) (out []*craft.Step) {
+	for _, u := range g.uses {
+		n := u.Times
+		if after != nil {
+			for _, x := range after.Uses {
+				if sameStep(x.Step, u.Step) {
+					n -= x.Times
+				}
+			}
+		}
+		for _, s := range g.seen {
+			if sameStep(s, u.Step) {
+				n--
+			}
+		}
+		for range int(math.Round(min(max(n, 0), 9999))) {
+			out = append(out, u.Step)
+		}
+	}
+	return out
+}
+
+// craftMeanNow does that for the way that is followed now, or for the finished item, and counts what nobody copied.
+func (a *app) craftMeanNow(b *craft.Base, ways []*craft.Way, moved bool, guess *craftGuess) {
+	plan := a.planNow(b)
+	was, w := plan, craftChosen(ways, plan.Way)
+	if guess != nil {
+		craftUse(&plan, guess.steps(w))
+	}
+	if w == nil { // finished
+		plan.Left = 0
+	} else {
+		craftMean(&plan, w, moved)
+	}
+	if plan.Mean != was.Mean || plan.Left != was.Left || plan.Spent != was.Spent {
+		a.keepPlan(plan)
 	}
 }
 
@@ -249,7 +344,7 @@ func (a *app) craftPressed(f *craft.Found, text string) {
 	defer a.bump()
 	st.mu.Lock()
 	old, same, copied, res, ways := st.item, st.item != nil && st.text == text, st.text != "", st.res, st.res.Ways
-	shown, ticks := now.Sub(st.with) < craftWith, st.ticks
+	shown, ticks, looked, guess := now.Sub(st.with) < craftWith, st.ticks, st.looked, st.guess
 	if res.Wait { // clicked on before the next way was there
 		ways = st.kept
 	}
@@ -276,21 +371,41 @@ func (a *app) craftPressed(f *craft.Found, text string) {
 	}
 	if !same {
 		was, w := plan, craftChosen(ways, plan.Way)
-		cost, clicked := 0.0, false
+		var steps []*craft.Step
 		if w != nil && old != nil {
-			cost, clicked = craftPaid(old, f, w)
+			steps = craftSteps(old, f, w)
 		}
+		clicked := len(steps) > 0
 		ticked := craftTicked(w, ticks)
 		if ticked > 1 || ticked == 1 && !clicked { // several clicks at once: the player has said which
-			cost, clicked = 0, false
+			steps, clicked = nil, false
 			for _, s := range w.Path[:ticked] {
-				cost += s.Price
+				steps = append(steps, s.Step)
 			}
 		}
 		if !clicked || !craftDone(old, goals) { // else more was wanted on the finished one
 			craftNext(&plan, f)
 		}
-		if plan.Spent += cost; clicked && len(w.Path) > 0 {
+		hit := news != nil && craftHit(f, news, goals)
+		free := w != nil && old != nil && ticked == 0 && len(w.Path) > 0 && len(w.Path[0].Miss) > 0 // the card says to copy only a hit
+		missed := news != nil && w != nil && !clicked && ticked == 0 && !craftRevealed(old, f)
+		around := free && w.Path[0].Back >= 0 // and to begin again without a copy: nobody knows how often
+		plan.Unseen = plan.Unseen || missed || around && clicked && hit && looked < 2
+		switch {
+		case missed && free && !around: // one round, for after it the card says to copy
+			steps, looked = append([]*craft.Step{w.Path[0].Step}, w.Path[0].Miss...), 0
+		case missed:
+			looked = 0
+		case free && clicked && !hit && (len(steps) == 2 || steps[0].Do != "new"):
+			looked++
+		}
+		if guess == nil && (missed && len(steps) == 0 || around && clicked && hit && looked < 2) {
+			guess = &craftGuess{uses: w.Uses}
+		}
+		if guess != nil {
+			guess = &craftGuess{uses: guess.uses, seen: append(slices.Clone(guess.seen), steps...)}
+		}
+		if craftUse(&plan, steps); clicked && len(w.Path) > 0 {
 			if len(w.Path[0].Gets) > 0 {
 				if craftClicked(old, f, w.Next) { // else it is another one
 					last = w.Next
@@ -299,11 +414,16 @@ func (a *app) craftPressed(f *craft.Found, text string) {
 				news.Prep = len(w.Path) < 2 || w.Path[1].Do != "new"
 			}
 		}
-		if news != nil && w != nil && !clicked && ticked == 0 {
-			news.Missed = !craftRevealed(old, f)
+		if news != nil && w != nil && ticked == 0 {
+			news.Missed = missed
 		}
+		st.mu.Lock()
+		// Without a copy of every click a new one may look like quite another item: the average stays all the same.
+		st.moved = st.moved || len(steps) > 0 || news != nil && !news.Same || news == nil && plan.Unseen && plan.Spent > 0
+		st.looked, st.guess = looked, guess
+		st.mu.Unlock()
 		done := craftDone(f, goals)
-		if plan.Done = done; plan.Spent != was.Spent || done != was.Done {
+		if plan.Done = done; plan.Spent != was.Spent || plan.Unseen != was.Unseen || done != was.Done {
 			a.keepPlan(plan)
 		}
 	}
@@ -311,11 +431,8 @@ func (a *app) craftPressed(f *craft.Found, text string) {
 	st.item, st.text, st.with, st.row = f, text, now, 0
 	st.ticks = nil // from here on what is really on it counts
 	if st.news = news; !same {
-		hit := news != nil && slices.ContainsFunc(news.Gained, func(i int) bool {
-			return !f.Lines[i].Hidden && slices.ContainsFunc(goals, func(g craft.Goal) bool { return g.Reached(f.Lines[i].Mod) })
-		})
 		switch {
-		case last == nil || hit:
+		case last == nil || news != nil && craftHit(f, news, goals):
 			st.last, st.tries = nil, 0
 		case sameStep(last, st.last):
 			st.tries++
@@ -327,6 +444,13 @@ func (a *app) craftPressed(f *craft.Found, text string) {
 	if !same || res.Err != "" || len(res.Ways) == 0 || time.Since(res.prices.At) > time.Hour {
 		a.craftAsk()
 	}
+}
+
+// craftHit tells whether one of the goals came.
+func craftHit(f *craft.Found, news *craftNews, goals []craft.Goal) bool {
+	return slices.ContainsFunc(news.Gained, func(i int) bool {
+		return !f.Lines[i].Hidden && slices.ContainsFunc(goals, func(g craft.Goal) bool { return g.Reached(f.Lines[i].Mod) })
+	})
 }
 
 // craftChosen is the way the player follows: the one chosen in the window, else the cheap one (nixny, 30.12.: "würde immer
@@ -377,19 +501,19 @@ func craftAnew(w *craft.Way, rare bool) bool {
 	return false
 }
 
-// craftPaid is what the click from the way cost that made the item of the one before, and whether it was that click. Nobody
+// craftSteps are the clicks from the way that made the item of the one before; none: it was something else. Nobody
 // copies the new white item before its first click, so that one may be in it already, whatever the way said about the old one.
-func craftPaid(old, now *craft.Found, w *craft.Way) (float64, bool) {
+func craftSteps(old, now *craft.Found, w *craft.Way) []*craft.Step {
 	if craftClicked(old, now, w.Next) {
-		return w.Next.Price, true
+		return []*craft.Step{w.Next}
 	}
 	if old.Base == now.Base && old.Rarity >= now.Rarity {
 		white := &craft.Found{Item: craft.Item{Base: now.Base, Level: now.Level}, Name: now.Name}
 		if anew, first := craftStart(w); craftClicked(white, now, first) {
-			return anew.Price + first.Price, true
+			return []*craft.Step{anew, first}
 		}
 	}
-	return 0, false
+	return nil
 }
 
 // craftStart is where the way takes a new white item, and its first click; nil: it never does.
@@ -584,6 +708,16 @@ func (a *app) craftAsk() {
 			copy(ways[1:i+1], ways[:i])
 			ways[0] = cheap
 		}
+		st.mu.Lock()
+		moved, guess, late := st.moved, st.guess, st.n != n
+		if !late {
+			st.moved, st.guess = false, nil
+		}
+		st.mu.Unlock()
+		if late {
+			return
+		}
+		a.craftMeanNow(f.Base, ways, moved, guess)
 		answer(craftResult{Ways: ways, prices: p})
 	}()
 }
@@ -817,13 +951,21 @@ func craftWayOf(w *craft.Way, b *craft.Base, p *craftPrices, plan core.CraftPlan
 	return out
 }
 
+// craftUsed is one thing that was used up, and how many of it.
+type craftUsed struct {
+	Do   string `json:"do,omitempty"` // "new": a white item
+	Name string `json:"name,omitempty"`
+	N    int    `json:"n"`
+}
+
 // craftView is the item, the plan and the answer, as both places show them. all: with what only the window needs.
 func (a *app) craftView(all bool) map[string]any {
 	st, lang := &a.tools.craft, a.itemLang()
 	st.mu.Lock()
 	f, res, demo, news, last, tries, goOn, ticks, no := st.item, st.res, st.demo != nil, st.news, st.last, st.tries, st.goOn, st.ticks, st.n
+	toPlan := st.toPlan
 	st.mu.Unlock()
-	out := map[string]any{"wait": res.Wait, "err": res.Err, "demo": demo, "go": goOn}
+	out := map[string]any{"wait": res.Wait, "err": res.Err, "demo": demo, "go": goOn, "plan": toPlan}
 	if f == nil {
 		return out
 	}
@@ -853,6 +995,24 @@ func (a *app) craftView(all bool) map[string]any {
 			ways = append(ways, x)
 		}
 		out["ways"], out["div"], out["hour"], out["league"] = ways, p.Div, p.Hour, p.Name
+	}
+	if len(plan.Used) > 0 {
+		used := []craftUsed{}
+		for _, u := range plan.Used {
+			if u.ID == "new" {
+				used = append(used, craftUsed{Do: u.ID, N: u.N})
+			} else {
+				used = append(used, craftUsed{Name: partName(u.ID, lang), N: u.N})
+			}
+		}
+		out["used"], out["unseen"] = used, plan.Unseen
+	}
+	if done := out["done"] == true; plan.Mean > 0 && plan.Spent > 0 && n == 0 && (done || chosen != nil) {
+		left := plan.Left
+		if done {
+			left = 0
+		}
+		out["mean"], out["luck"] = plan.Mean, plan.Spent+left-plan.Mean
 	}
 	if news != nil {
 		out["news"] = news
@@ -892,11 +1052,12 @@ func (a *app) craftItem(f *craft.Found, goals []craft.Goal) (map[string]any, []c
 }
 
 // craftGoOn has a window that is open already go to what is asked next: the player comes from the key in the game or the window "Check
-// an item". One opened from the app begins with the item (handleToolOpen).
-func (a *app) craftGoOn() {
+// an item". plan: they want to see the plan. One opened from the app begins with the item (handleToolOpen).
+func (a *app) craftGoOn(plan bool) {
 	st := &a.tools.craft
 	st.mu.Lock()
 	st.goOn++
+	st.toPlan = plan
 	st.mu.Unlock()
 	a.bump()
 }
@@ -912,6 +1073,9 @@ type craftRecent struct {
 
 // handleCraft is what the window "Crafting" shows.
 func (a *app) handleCraft(w http.ResponseWriter, r *http.Request) any {
+	if r.URL.Query().Get("here") != "" {
+		a.cardReady()
+	}
 	out := a.craftView(true)
 	a.mu.Lock()
 	out["key"], out["overlay"] = a.hotkeysNow()["craft"], a.set.Overlay && !a.set.OverlayHidden
@@ -965,7 +1129,7 @@ func (a *app) craftTake(f *craft.Found, text string, demo *core.CraftPlan) {
 	defer st.mu.Unlock()
 	st.pin = st.pin && demo == nil && st.item != nil && st.item.Base == f.Base // pinned was the other one
 	st.item, st.text, st.demo, st.away = f, text, demo, false
-	st.news, st.last, st.tries, st.kept, st.ticks = nil, nil, 0, nil, nil
+	st.news, st.last, st.tries, st.kept, st.ticks, st.moved, st.looked, st.guess = nil, nil, 0, nil, nil, false, 0, nil
 }
 
 // handleCraftSet takes an item (copied text, or a kind and a level) or a change of the plan, and answers like handleCraft.
@@ -1028,7 +1192,7 @@ func (a *app) handleCraftSet(w http.ResponseWriter, r *http.Request) any {
 		show(&craft.Found{Item: craft.Item{Base: b, Level: in.Level}}, "", nil)
 	}
 	st.mu.Lock()
-	f := st.item
+	f, ways := st.item, st.res.Ways
 	if st.with = time.Now(); st.demo != nil {
 		st.with = time.Time{}
 	}
@@ -1086,13 +1250,20 @@ func (a *app) handleCraftSet(w http.ResponseWriter, r *http.Request) any {
 		st.mu.Unlock()
 	}
 	money(&plan.Limit, in.Limit)
-	money(&plan.Spent, in.Spent)
+	if money(&plan.Spent, in.Spent) { // the player knows better than what Crew has seen
+		if plan.Unseen = false; plan.Spent == 0 {
+			craftZero(&plan)
+			craftMean(&plan, craftChosen(ways, plan.Way), false)
+		}
+	} else if in.Way != nil && !again && len(ways) > 0 {
+		craftMean(&plan, craftChosen(ways, plan.Way), false)
+	}
 	if in.Goals != nil || in.Way != nil || in.New != nil || in.Alone != nil || in.Limit != nil || in.Spent != nil {
 		a.keepPlan(plan)
 	}
 	if again {
 		st.mu.Lock()
-		st.kept = nil // they were for other wishes
+		st.kept, st.guess = nil, nil // they were for other wishes
 		st.mu.Unlock()
 		a.craftAsk()
 	}
@@ -1102,6 +1273,7 @@ func (a *app) handleCraftSet(w http.ResponseWriter, r *http.Request) any {
 	}
 	st.mu.Unlock()
 	a.cardFollows()
+	a.cardReady()
 	a.bump()
 	return a.handleCraft(w, r)
 }

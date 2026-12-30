@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -270,7 +271,7 @@ func TestCraftClicked(t *testing.T) {
 		{"fracture", fixed, fixed, false},
 		{"forge", rare, rare, false},
 		{"new", rare, normal, true},
-		{"new", rare, magic, false}, // any other one: craftPaid tells
+		{"new", rare, magic, false}, // any other one: craftSteps tells
 		{"new", rare, item(craft.Rare, "a"), false},
 	} {
 		if got := craftClicked(c.old, c.now, &craft.Step{Do: c.do, Uses: []string{"x"}}); got != c.want {
@@ -485,7 +486,7 @@ func TestCraftNews(t *testing.T) {
 	if got := craftNew(a.craftPlan(craft.FindBase("Sekhema Sandals"))); got != 1 {
 		t.Errorf("another one again: %v", got)
 	}
-	if l := a.handleCraft(nil, nil).(map[string]any)["recent"].([]craftRecent); len(l) != 1 || l[0].Goals != 2 {
+	if l := a.handleCraft(nil, httptest.NewRequest("GET", "/api/craft", nil)).(map[string]any)["recent"].([]craftRecent); len(l) != 1 || l[0].Goals != 2 {
 		t.Errorf("looked at last: %+v", l)
 	}
 }
@@ -615,7 +616,7 @@ func TestCraftPaid(t *testing.T) {
 		cost float64
 		ok   bool
 	}{{item(craft.Normal), 5, true}, {item(craft.Magic, "x"), 6, true}, {item(craft.Magic, "x", "y"), 0, false}, {item(craft.Rare, "x"), 0, false}} {
-		if cost, ok := craftPaid(rare, c.now, w); cost != c.cost || ok != c.ok {
+		if cost, ok := paid(rare, c.now, w); cost != c.cost || ok != c.ok {
 			t.Errorf("%d lines: %v, %v", len(c.now.Lines), cost, ok)
 		}
 	}
@@ -627,11 +628,11 @@ func TestCraftPaid(t *testing.T) {
 		"later on the way":    {Next: exalt, Path: []craft.Stage{{Step: exalt, Back: -1}, {Step: anew, Miss: []*craft.Step{magic}, Back: 0}}},
 		"only with a new one": {Next: exalt, Path: []craft.Stage{{Step: exalt, Back: -1}}, Fresh: []craft.Stage{{Step: anew, Back: -1}, {Step: magic, Back: -1}}},
 	} {
-		if cost, ok := craftPaid(rare, item(craft.Magic, "x"), w); cost != 6 || !ok {
+		if cost, ok := paid(rare, item(craft.Magic, "x"), w); cost != 6 || !ok {
 			t.Errorf("%s: %v, %v", why, cost, ok)
 		}
 	}
-	if cost, ok := craftPaid(rare, item(craft.Magic, "x"), &craft.Way{Next: exalt, Path: []craft.Stage{{Step: exalt, Back: -1}}}); ok {
+	if cost, ok := paid(rare, item(craft.Magic, "x"), &craft.Way{Next: exalt, Path: []craft.Stage{{Step: exalt, Back: -1}}}); ok {
 		t.Errorf("a way without a new one: %v", cost)
 	}
 	// Two magic ones with nothing in common are two items; one that lost its only line is the same.
@@ -743,5 +744,66 @@ func TestCraftTicksPaid(t *testing.T) {
 			t.Errorf("%d ticked off: spent %v, want %v, news %+v", x.ticks, p.Spent-before, x.spent, st.news)
 		}
 		craftWaits(t, a)
+	}
+}
+
+// paid is what the clicks cost that craftSteps finds, and whether there are any.
+func paid(old, now *craft.Found, w *craft.Way) (sum float64, ok bool) {
+	steps := craftSteps(old, now, w)
+	for _, s := range steps {
+		sum += s.Price
+	}
+	return sum, len(steps) > 0
+}
+
+// What is spent stands against the average (nixny, 31.12.): a click without luck puts the player over it, a hit under it, and what
+// is no luck at all, other goals, another way or new prices, does neither.
+func TestCraftMean(t *testing.T) {
+	way := func(left, works float64) *craft.Way { return &craft.Way{Mean: [3]float64{0, left, 0}, Works: works} }
+	p := core.CraftPlan{}
+	luck := func() float64 { return p.Spent + p.Left - p.Mean }
+	for _, x := range []struct {
+		why               string
+		cost, left, works float64
+		moved             bool
+		luck, mean        float64
+	}{
+		{"the start", 0, 150, 1, false, 0, 150},
+		{"a miss", 6, 150, 1, true, 6, 150},
+		{"a hit", 6, 90, 1, true, -48, 150},
+		{"other goals", 0, 200, 1, false, -48, 260},
+		{"a loss", 10, 230, 1, true, -8, 260},
+		{"a way that may fail", 0, 50, 0.9, false, 22, 0},
+		{"and back", 0, 50, 1, false, 0, 72},
+	} {
+		p.Spent += x.cost
+		if craftMean(&p, way(x.left, x.works), x.moved); x.works == 1 && math.Abs(luck()-x.luck) > 1e-9 || math.Abs(p.Mean-x.mean) > 1e-9 {
+			t.Errorf("%s: luck %v, mean %v", x.why, luck(), p.Mean)
+		}
+	}
+	was := []core.CraftUse{{ID: "a", N: 1}}
+	p = core.CraftPlan{Used: was}
+	craftUse(&p, []*craft.Step{{Do: "new", Price: 5}, {Do: "exalt", Uses: []string{"a", "omen"}, Price: 2}})
+	if p.Spent != 7 || !slices.Equal(p.Used, []core.CraftUse{{ID: "a", N: 2}, {ID: "new", N: 1}, {ID: "omen", N: 1}}) || was[0].N != 1 {
+		t.Errorf("used: %+v, before %+v", p, was)
+	}
+}
+
+// Clicks nobody copied are counted as often as they are needed on average, less those that are known.
+func TestCraftGuess(t *testing.T) {
+	magic, anew, regal := &craft.Step{Do: "magic", Uses: []string{"m"}, Price: 1}, &craft.Step{Do: "new", Price: 5}, &craft.Step{Do: "regal", Uses: []string{"r"}, Price: 3}
+	g := &craftGuess{uses: []craft.Use{{Step: magic, Times: 12.4}, {Step: anew, Times: 11.4}, {Step: regal, Times: 2}}, seen: []*craft.Step{magic, anew, magic}}
+	count := func(after *craft.Way) map[string]int {
+		n := map[string]int{}
+		for _, s := range g.steps(after) {
+			n[s.Do]++
+		}
+		return n
+	}
+	if n := count(&craft.Way{Uses: []craft.Use{{Step: magic, Times: 4}, {Step: anew, Times: 4}, {Step: regal, Times: 3}}}); n["magic"] != 6 || n["new"] != 6 || n["regal"] != 0 {
+		t.Errorf("up to a hit: %v", n)
+	}
+	if n := count(nil); n["magic"] != 10 || n["new"] != 10 || n["regal"] != 2 {
+		t.Errorf("up to the end: %v", n)
 	}
 }

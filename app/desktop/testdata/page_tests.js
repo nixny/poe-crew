@@ -1132,8 +1132,15 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       d = { ...known, goals: [], err: 'goals', ways: undefined, auto: true, pin: true };
       await win.poll();
       await until(() => now() === 'step 2' && b('pin') && look().includes(T('craft.pinned_goals')), 'pinned without a goal');
+      // From the card: "The whole plan" goes to the plan, anything else to what is wanted.
+      for (const [go, plan, step] of [[1, true, 3], [2, false, 2], [3, true, 3]]) {
+        d = { ...known, auto: true, go, plan };
+        await win.poll();
+        await until(() => now() === 'step ' + step, 'from the card to step ' + step);
+      }
       d = { ...known, auto: true };
       await win.poll();
+      await until(() => now() === 'step 2', 'on to what is wanted');
       for (const n of [1, 2, 3]) {
         b('step ' + n).click();
         const bar = doc.body.querySelectorAll('.crpin').filter((x) => x.contains(b('pin')));
@@ -1362,7 +1369,7 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       has(text({ ...guide({ ways: null, err: 'stuck' }), picks: ['trade', 'loose'], pick: 'trade' }), T('craft.e_stuck'), T('card.k_worth'));
       has(craft({ news: { rolled: [0] } }), T('craft.news_rolled') + ' +25 to Life');
       s = text({ ...guide({ done: true, spent: 235 }), picks: ['trade', 'loose'], pick: 'trade' });
-      has(s, T('card.reached'), T('craft.done_spent', { cost: '235\u00a0Ex' }), T('card.k_worth') + 'Enter'); not(s, T('craft.now'), say('card.s_use', 'Orb'));
+      has(s, T('card.reached'), T('craft.spent') + T('craft.spent_least', { cost: '235\u00a0Ex' }), T('card.k_worth') + 'Enter'); not(s, T('craft.now'), say('card.s_use', 'Orb'));
       has(craft({ ways: null, wait: true }), T('craft.wait'));
       has(craft({ ways: null, wait: true }, c), T('craft.wait'), 'Orb');
       const pale = box.card(guide({ ways: null, wait: true }), c).flatMap((n) => [n, ...(n.all ? n.all('.alt') : n.querySelectorAll('.alt'))]).filter((n) => /\balt\b/.test(n.className));
@@ -1377,7 +1384,17 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       s = craft({ news: { same: true }, tries: 0 });
       has(s, T('craft.news_same')); not(s, T('craft.news_same_text'));
       has(craft({ news: { same: true }, tries: 3 }), T('craft.news_same') + ' ' + T('card.tries', { n: 3 }));
-      not(craft({ limit: 0, spent: 5 }), T('craft.spent')); has(craft({ limit: 100, spent: 5 }), T('craft.spent') + T('craft.spent_least', { cost: '5\u00a0Ex' })); // only what was copied is known
+      not(craft({ spent: 0 }), T('craft.spent')); has(craft({ limit: 0, spent: 5 }), T('craft.spent') + T('craft.spent_least', { cost: '5\u00a0Ex' })); // only what was copied is known
+      // Against the average: green below it, red above it, and what it went into.
+      const luck = (more) => box.card(guide({ spent: 64, mean: 150, ...more })).flatMap((n) => [n, ...n.querySelectorAll('b')]).filter((n) => /^dr(unt|\u00fcb|ueb)er$/.test(n.className)).map((n) => n.className + n.textContent).join();
+      ok(luck({ luck: 64 }) === 'drueber' + T('craft.luck_over', { cost: '64\u00a0Ex' }) && luck({ luck: -30 }) === 'drunter' + T('craft.luck_under', { cost: '30\u00a0Ex' }) && !luck({ luck: 1 }) && !luck({}), luck({ luck: 64 }) + ' ' + luck({ luck: -30 }) + ' ' + luck({ luck: 1 }));
+      has(craft({ spent: 64, mean: 150, luck: 1 }), T('craft.luck_even'), T('craft.luck_mean', { cost: '150\u00a0Ex' }));
+      ok(!luck({ luck: 64, unseen: true }), 'a guess is neither good nor bad');
+      s = craft({ spent: 64, mean: 150, luck: 40, unseen: true, used: [{ name: 'Orb', n: 3 }, { do: 'new', n: 2 }] });
+      has(s, T('craft.spent') + T('craft.about', { cost: '64\u00a0Ex' }), T('craft.luck_all') + '150\u00a0Ex', T('craft.used_n', { n: 3, name: 'Orb' }), T('craft.used_n', { n: 2, name: T('craft.used_new') }), T('craft.unseen'));
+      not(craft({ spent: 64, used: [{ name: 'Orb', n: 3 }] }), T('craft.unseen'), T('craft.luck_even'));
+      // A new one instead of going on stands out in orange.
+      ok(box.card(guide({ ways: [way('best', { next: anew, path: path(anew) })], way: 'best' })).some((n) => n.classList.contains('neu')) && !box.card(guide({})).some((n) => n.classList.contains('neu')), 'only a new one is orange');
 
       const shines = (more) => box.card(guide(more)).some((n) => n.classList.contains('crkd') && !n.classList.contains('ruhig'));
       s = craft({ goals: [], ways: null, err: 'goals', item: { ...c.item, lines: item.lines }, news: { gained: [1] }, tries: 0 }); // pinned before anything is wanted

@@ -96,6 +96,16 @@ const craftNext = (x) => {
 };
 // craftSpent: a click nobody copied is not counted, so it is always at least that.
 const craftSpent = (n, s) => (n > 0 ? t('craft.spent_least', { cost: s }) : s);
+// craftPaid is what was spent, against the average, and what it went into (nixny, 31.12.): { spent, luck: [class, text], mean, used, unseen }.
+// luck: spent so far and what is left on average, less what all of it costs on average. null: nothing is spent.
+function craftPaid(d, old) {
+  if (!(d.spent > 0)) return null;
+  const x = old || d, cost = craftColumn(Math.max(d.spent, x.mean || 0), d.div || x.div, S.lang), l = x.luck;
+  const even = l !== undefined && Math.abs(l) < Math.max(0.5, x.mean * 0.02), more = l > 0;
+  return { spent: d.unseen ? t('craft.about', { cost: cost(d.spent, true) }) : craftSpent(d.spent, cost(d.spent, true)), luck: l === undefined ? null : d.unseen ? ['', cost(x.mean, true)] : even ? ['', t('craft.luck_even')] : [more ? 'drueber' : 'drunter', t(more ? 'craft.luck_over' : 'craft.luck_under', { cost: cost(Math.abs(l), true) })],
+    mean: l === undefined ? '' : d.unseen ? t('craft.luck_all') : t('craft.luck_mean', { cost: cost(x.mean, true) }), unseen: d.unseen ? t('craft.unseen') : '',
+    used: (d.used || []).map((u) => t('craft.used_n', { n: u.n, name: u.do === 'new' ? t('craft.used_new') : u.name })) };
+}
 // craftNews says what the last click did, the first thing one wants to know: [kind, title, text]. null: there is nothing to say.
 function craftNews(c) {
   const n = c.news;

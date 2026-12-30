@@ -19,7 +19,7 @@ const craftClass = (c) => S.dict['craft.c.' + c] || c;
 
 async function loadCrafting() {
   if (!CRAFT_OVER && K.step < 3) loadGear();
-  const d = await api('GET', '/api/craft');
+  const d = await api('GET', '/api/craft' + (!CRAFT_OVER && document.hasFocus() ? '?here=1' : '')); // whoever goes from here to the game steers the pinned card at once
   if (!d.error) craftGot(d);
 }
 async function loadGear() {
@@ -43,6 +43,7 @@ async function craftGot(d, anew) {
   const same = JSON.stringify(d) === JSON.stringify(K.d);
   if (K.d && JSON.stringify((K.d.item || {}).lines) !== JSON.stringify((d.item || {}).lines)) K.before = 0; // another state of it: nothing to compare with
   const other = !K.d || (K.d.item || {}).base !== (d.item || {}).base;
+  const plan = d.plan && (!K.d || K.d.go !== d.go); // "The whole plan" on the card
   if (K.d && K.d.go !== d.go) K.took = true; // from the key in the game or from the window "Check an item"
   K.d = d;
   if (other) { // the filters were for another kind of item
@@ -55,7 +56,7 @@ async function craftGot(d, anew) {
     K.sect = K.sub = '';
   }
   if (other || K.took) { // chosen: on to what is asked next, there is no button for it; the example shows its plan
-    K.step = !d.item ? 1 : d.demo ? 3 : 2;
+    K.step = !d.item ? 1 : d.demo || plan ? 3 : 2;
     if (!CRAFT_OVER) scrollTo({ top: 0, behavior: 'instant' });
   }
   K.took = false;
@@ -484,8 +485,8 @@ function craftTrack(d, w) {
   // The next box stands almost where this one was: a double click ticks off one step, not two.
   const tick = (i, label) => h('input', { type: 'checkbox', class: 'crhak', 'data-k': 'tick ' + i, checked: i < done, disabled: CRAFT_OVER || !!K.d.wait, 'aria-label': label || null, onclick: (e) => { if (Math.abs(Date.now() - (K.ticked || 0)) < 500) e.preventDefault(); else K.ticked = Date.now(); }, onchange: () => { K.sect = ''; K.tick = i < done ? 'back' : 'on'; setCraft({ ticks: i < done ? i : i + 1, at: d.at }); } }), said = x && t(x.do === 'new' || craftSure(x) || !(x.gets || []).length ? 'craft.tick' : 'craft.tick_ok');
   const ticked = (i) => h('li', { class: 'abgehakt' }, h('i', { class: 'crnr' }, String(i + 1)), h('label', { class: 'crschon' }, tick(i), h('span', { class: 'crwas' }, h('b', {}, craftTitle(w.path[i])), h('small', {}, t('craft.ticked')))));
-  const now = !x ? h('li', { class: 'jetzt' }, h('i', { class: 'crnr' }, ic('kopie')), h('section', { class: 'card' }, h('div', { class: 'crkopf' }, h('div', {}, h('h3', {}, t('craft.ticked_all')), h('p', {}, t('craft.ticked_all_text')))))) : h('li', { class: 'jetzt' }, h('i', { class: 'crnr' }, String(done + 1)), h('section', { class: 'card' }, h('p', { class: 'crjetzt' }, t('craft.now')),
-    h('div', { class: 'crkopf' }, x.pic ? itemPic(x.pic, 'big') : '', h('div', {}, h('h3', { class: x.do === 'new' ? 'crr0' : 'crw' }, craftStepName(x)), h('p', {}, craftDoes(x))), h('div', { class: 'crpreis' }, h('b', {}, money(x.price)), x.do === 'new' ? '' : h('small', {}, each(x)), h('small', {}, craftTimes(x)))),
+  const now = !x ? h('li', { class: 'jetzt' }, h('i', { class: 'crnr' }, ic('kopie')), h('section', { class: 'card' }, h('div', { class: 'crkopf' }, h('div', {}, h('h3', {}, t('craft.ticked_all')), h('p', {}, t('craft.ticked_all_text')))))) : h('li', { class: 'jetzt' + (x.do === 'new' ? ' neu' : '') }, h('i', { class: 'crnr' }, String(done + 1)), h('section', { class: 'card' }, h('p', { class: 'crjetzt' }, t('craft.now')),
+    h('div', { class: 'crkopf' }, x.pic ? itemPic(x.pic, 'big') : '', h('div', {}, h('h3', { class: x.do === 'new' ? 'crr0' : 'crw' }, craftStepName(x)), x.do === 'new' ? h('p', { class: 'warnt' }, ic('warn', 's'), craftNewNote(w)) : h('p', {}, craftDoes(x))), h('div', { class: 'crpreis' }, h('b', {}, money(x.price)), x.do === 'new' ? '' : h('small', {}, each(x)), h('small', {}, craftTimes(x)))),
     h('div', { class: 'crzwei' }, h('ol', { class: 'crhand' }, craftHands(d, x, true).map(hand), key || d.follow ? h('li', {}, h('div', {}, h('b', {}, h('kbd', {}, t('item.copy_key')), d.follow ? '' : h('kbd', {}, key)), h('small', {}, t(craftFree(x) ? 'craft.h_again_hit' : 'craft.h_again') + (d.follow ? '' : ' ' + t('craft.h_again_key'))))) : ''), craftForks(d, w, w.path, done, done + 2)), x.do === 'new' ? '' : why(w.path, done, 'why'),
     CRAFT_OVER ? '' : h('label', { class: 'crab' }, tick(done, said + ': ' + craftStepName(x)), h('span', {}, h('b', {}, said), h('small', {}, t('craft.tick_text'))))));
   const end = () => h('li', { class: 'ziel' }, h('i', { class: 'crnr' }, ic('pokal')), h('div', { class: 'crschon' }, h('span', { class: 'crwas' }, h('b', {}, t('craft.end'))), dots(all)));
@@ -498,18 +499,24 @@ function craftTrack(d, w) {
     h('div', {}, h('p', { class: 'crsay0' }, t('craft.fresh_text')), h('ol', { class: 'crweg' }, w.fresh.map((_, i) => line(w.fresh, i, i + 1)), end()))))];
 }
 
+function craftPaidCard(d) {
+  const x = d.demo ? null : craftPaid(d);
+  return x ? h('section', { class: 'card crpaid' }, h('div', {}, h('small', {}, t('craft.spent')), h('b', {}, x.spent)), x.luck ? h('div', {}, h('small', {}, x.mean), h('b', { class: x.luck[0] }, x.luck[1])) : '', x.used.length ? h('p', {}, x.used.join(' · ')) : '', x.unseen ? h('p', {}, x.unseen) : '') : '';
+}
+
 function craftPlanPage(d) {
   const n = craftNews(d), tries = d.tries, missed = d.news && d.news.missed; // of the item as it is now, before the older answer
   d = craftBefore(d); // what is being changed must not vanish from under the hand
   const say = (icon, key, vars, ...more) => h('section', { class: 'card crmsg' }, ic(icon), h('div', {}, h('b', {}, t('craft.' + key)), h('span', {}, t('craft.' + key + '_text', vars)), ...more));
   const news = !n ? '' : h('p', { class: 'crnews ' + n[0], role: 'status' }, ic(craftNewsSign(n[0])), h('span', {}, h('b', {}, n[1]), n[2], tries > 1 ? ' ' + t('craft.news_tries', { n: tries }) : '', missed && !d.done && d.ways ? h('small', { class: 'hlp' }, ' ' + t('craft.news_missed')) : ''));
-  if (d.wait) return [news, h('section', { class: 'card crmsg', role: 'status' }, ic('zeit'), h('div', {}, h('b', {}, t('craft.wait'))))];
+  const paid = craftPaidCard(d);
+  if (d.wait) return [news, paid, h('section', { class: 'card crmsg', role: 'status' }, ic('zeit'), h('div', {}, h('b', {}, t('craft.wait'))))];
   const w = craftWayNow(d), lang = S.lang;
   const key = keyLabel(d.key);
-  if (d.done) return [news, h('section', { class: 'card crmsg crgut' }, ic('check'), h('div', {}, h('b', {}, t('craft.done')), h('span', {}, d.spent > 0 ? t('craft.done_spent', { cost: craftMoney(d.spent, d.div, lang) }) : t('craft.done_text')), key || d.follow ? h('span', {}, t(d.follow ? 'craft.done_next' : 'craft.done_next_key', { key })) : ''))];
+  if (d.done) return [news, paid, h('section', { class: 'card crmsg crgut' }, ic('check'), h('div', {}, h('b', {}, t('craft.done')), h('span', {}, t('craft.done_text')), key || d.follow ? h('span', {}, t(d.follow ? 'craft.done_next' : 'craft.done_next_key', { key })) : ''))];
   if (d.err || !w) {
     const miss = d.goals.filter((g) => g.have === undefined).map((g) => craftText(g.text)).join(', ');
-    return [news, say('warn', 'e_' + (d.err || 'noway'), {}, d.err === 'hidden' && miss ? h('span', {}, t('craft.e_hidden_take', { names: miss })) : ''), d.err === 'prices' ? h('button', { class: 'btn sec', onclick: () => setCraft({ again: true }) }, t('prices.again')) : '',
+    return [news, paid, say('warn', 'e_' + (d.err || 'noway'), {}, d.err === 'hidden' && miss ? h('span', {}, t('craft.e_hidden_take', { names: miss })) : '', d.err === 'hidden' && (key || d.follow) ? h('p', { class: 'crkopier' }, h('kbd', {}, d.follow ? t('item.copy_key') : key), ' ', t('craft.h_after')) : ''), d.err === 'prices' ? h('button', { class: 'btn sec', onclick: () => setCraft({ again: true }) }, t('prices.again')) : '',
       d.new < 0 && d.err !== 'prices' ? h('button', { class: 'btn sec', 'data-k': 'alone', onclick: () => setCraft({ alone: false }) }, t('craft.not_alone')) : ''];
   }
   const cost = craftColumn(w.mean[1], d.div, lang); // one unit for all that this way costs
@@ -526,7 +533,7 @@ function craftPlanPage(d) {
   const anew = CRAFT_OVER || d.new < 0 ? craftNewOne(d, w, cost) : ''; // else it stands with what is to be bought
   const mind = h('p', { class: 'crmerk' }, ic('idee'), h('span', {}, t('craft.no_undo')));
   const [track, fresh] = craftTrack(d, w);
-  return [news, unsafe, top, over, track, mind, anew, h('div', { class: 'crfalts' }, h('p', { class: 'crjetzt' }, t('craft.more_plan')), fresh || '', craftFolds(d, w, cost))];
+  return [news, paid, unsafe, top, over, track, mind, anew, h('div', { class: 'crfalts' }, h('p', { class: 'crjetzt' }, t('craft.more_plan')), fresh || '', craftFolds(d, w, cost))];
 }
 
 // Of the parts that open only one is open at a time (nixny, 30.12.); K keeps which, for the page drawn anew. The steps for a new

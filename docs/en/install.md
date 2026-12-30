@@ -84,8 +84,9 @@ moment, at most until you click into the game; copying the item again brings the
 is also in the app under "Tools". With a build it begins with its pieces, otherwise you look for an item. Then you
 choose what you want on it, see what that costs and what to buy, and with "Pin to the overlay" you have it with you in
 the game. The card then says what to click next, what a hit looks like, how the odds stand and what is missing; Enter
-opens the full plan. Copy the item only when the card says so, mostly not before a hit. Crew does not see the clicks
-in between, so what you have spent reads "at least". The card stays until you unpin it (after copying with ↓ and Enter, or in the window) or take something else in the window; after a restart
+opens the full plan in the window. Copy the item only when the card says so, mostly not before a hit. Crew does not see the clicks
+in between, so it guesses what they cost. Next to it stands how you are doing against the average: green below it, red
+above it. It shows that as long as everything is counted: for that, copy the tries without a hit as well. The card stays until you unpin it (after copying with ↓ and Enter, or in the window) or take something else in the window; after a restart
 of Crew, pin it again. For that time, Esc in the game closes the card first, and copying brings it back. If it should
 not open when you copy, switch off "Item card when copying" in the app under "Tools". If you would rather have the
 card on a key of its own, set one there under "Advanced"; it works only while the game is in front.
