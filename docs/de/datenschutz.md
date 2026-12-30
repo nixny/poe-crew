@@ -29,6 +29,14 @@ einmal nach, wo die Maus steht, und speichert das nicht. Der Text des Gegenstand
 Schaltest du den Status in Discord ein, sehen alle, die dein Discord-Profil sehen können, Klasse, Level, Gebiet und
 wie lange du schon spielst, solange das Spiel läuft.
 
+Die App fragt das System, ob einzelne Tasten gedrückt wurden, zum Beispiel Enter, Esc, Strg, Umschalt, die Maustasten
+und die Tasten, die du festgelegt hast. Das braucht sie, damit deine Tasten im Spiel wirken und die Wertkarte dem
+Spiel seine Tasten rechtzeitig zurückgibt. Was du tippst, liest sie nicht, und die Tastendrücke speichert und
+verschickt sie nicht.
+
+Sie merkt auch, wann du Maus, Tastatur oder Controller zuletzt benutzt hast. Deine Crew sieht daraus, ob du gerade
+abwesend bist (AFK), wie lange du es warst und womit du spielst.
+
 ## Crew mit Server
 
 Auf dem Server deiner Crew liegen Discord-ID, Name, Bild, Sprache, App-Version, Charaktere, Spielereignisse,

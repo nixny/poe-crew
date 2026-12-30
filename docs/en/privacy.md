@@ -28,6 +28,13 @@ switch the item card for copying off. To open it beside the mouse, the app looks
 store that. The item's text stays on your computer. If you switch on the status in Discord, everyone who can see your
 Discord profile sees class, level, area and how long you have been playing while the game runs.
 
+The app asks the system whether single keys were pressed, for example Enter, Esc, Ctrl, Shift, the mouse buttons and
+the keys you have set. It needs that so that your keys work in the game and the item card gives the game its keys back
+in time. It does not read what you type, and it neither stores nor sends the key presses.
+
+It also notices when you last used mouse, keyboard or controller. From that your crew sees whether you are away (AFK),
+how long you were and what you play with.
+
 ## Crew with a server
 
 Your crew's server keeps your Discord ID, name, picture, language, app version, characters, game events, statistics
