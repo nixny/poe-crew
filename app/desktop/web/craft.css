@@ -1,40 +1,7 @@
-/* Crafting-Hilfe: die Karte im Overlay (craftcard.js) und das Fenster (crafting.js). Farben der Erweiterungen aus addon.css, Bausteine
+/* Crafting-Hilfe: der Plan im Spiel und das Fenster (crafting.js), dazu die Zeichen auf der Wertkarte (card.js). Farben der Erweiterungen aus addon.css, Bausteine
    aus crew.css und overlay.css; alle eigenen Klassen beginnen mit „cr“. Kein Blur, kein color-mix(). Bewegt wird nichts. */
 .cro{display:block;width:10px;height:10px;margin:0 3px;border-radius:50%;box-shadow:inset 0 0 0 2px #C3A6FF}
 .crp{display:block;width:6px;height:6px;margin:0 5px;border-radius:50%;background:#8A78B8}
-/* ── Karte ── */
-.crc .crtop{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin:0 4px 8px}.crc .crtop>div:first-child{min-width:0}
-.crc .crtop b{display:block;font:600 1.05rem/1.25 var(--disp);overflow-wrap:anywhere}.crc .crtop small{display:block;font-size:var(--t-xs);line-height:1.4;color:#C9BEE6}.crc .crcount{flex:none;text-align:right}
-.crmods{display:grid;gap:3px;margin:0 4px 10px;font-size:.875rem;line-height:1.35}
-.crmods>div{display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:8px;align-items:center;color:#C9BEE6}.crmods .i{width:16px;height:16px;color:#4CF29A}
-.crmods .stoert{color:#F7C767}.crmods .stoert :is(small,.i){color:inherit}.crmods small{font-size:var(--t-xs);color:#C9BEE6;text-align:right}.crmods .da{color:#F5F2FF}.crmods .fehlt{color:#fff;font-weight:600}.crmods .fehlt small{color:#C3A6FF;font-weight:600}
-.crlab{display:flex;justify-content:space-between;gap:12px;font-size:var(--t-xs);color:#C9BEE6}
-.crnext{padding:12px;border-radius:8px;background:#32205F;box-shadow:inset 0 0 0 1px #9160F2}.crnext p{margin:2px 0 0;font-size:.875rem;line-height:1.4;color:#DDD5F3}
-.crwhat{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-top:2px;font:600 1.15rem/1.25 var(--disp)}.crwhat b{font-weight:600}.crwhat b:last-child{flex:none}
-.crbar{position:relative;height:6px;border-radius:3px;background:rgba(145,96,242,.22);overflow:hidden}.crbar i{position:absolute;inset:0 auto 0 0;border-radius:3px;background:#C3A6FF}
-.crsay{margin:8px 10px 0;font-size:var(--t-xs);line-height:1.45;color:#DDD5F3}
-.crlimit{display:grid;grid-template-columns:auto minmax(24px,1fr) auto;align-items:center;gap:2px 10px;margin:8px 10px 0;font-size:var(--t-xs);color:#DDD5F3}.crlimit b{grid-column:1/-1;display:flex;align-items:center;gap:8px;color:#F7C767;font-weight:600}.crlimit .i{flex:none;width:16px;height:16px}.crlimit.voll span{grid-column:1/-1}
-.crfoot{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:10px;padding:8px 4px 0;border-top:1px solid #513A90;font-size:var(--t-xs);color:#C9BEE6}
-.crfoot kbd{padding:1px 6px;border-radius:5px;border:1px solid #7F57DB;background:#32205F;font:600 var(--t-xs)/1.4 var(--body);color:#fff;white-space:nowrap}
-.crwait{margin:0;padding:14px 12px;border-radius:8px;background:#32205F;font-size:.875rem;color:#DDD5F3}
-.crbig{display:flex;align-items:center;gap:12px;padding:12px;border-radius:8px;background:rgba(66,36,120,.5)}.crbig .i{flex:none;width:28px;height:28px;color:#F7C767}.crbig b{display:block;font:600 1.1rem/1.25 var(--disp)}.crbig span{display:block;margin-top:2px;font-size:.875rem;line-height:1.4;color:#DDD5F3}
-.crbig.gut{background:rgba(76,242,154,.12);box-shadow:inset 0 0 0 1px rgba(76,242,154,.55)}.crbig.gut .i{color:#4CF29A}.crbig.wahl .i{color:#C3A6FF}
-/* Schnellansicht (craftcard.js): Ergebnis, der Klick von jetzt mit beiden Ausgängen, was fehlt, was es kostet, die Tasten. */
-.crc .crnews{margin:0 0 10px;padding:8px 10px;gap:10px;font-size:.875rem}.crc .crnews b{margin-right:6px}.crc .crnews{box-sizing:border-box;min-height:calc(2.9em + 16px);border-radius:8px}.crc .crnews.gut{background:#123B34}.crc .crnews.gut .i{color:#4CF29A}.crc>.crlab{margin:10px 4px 4px;color:#C3A6FF;font-weight:600}.crnext .crlab{color:#C3A6FF;font-weight:600}
-.crgabel{display:grid;gap:6px;margin-top:10px}.crgabel>div{display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:8px;align-items:start;padding:7px 9px;border-radius:7px;background:rgba(18,8,42,.5);font-size:.875rem;line-height:1.35;color:#DDD5F3}.crgabel .i{width:16px;height:16px;margin-top:1px;color:#C3A6FF}.crgabel b{display:block;color:#fff;font-weight:600}.crgabel strong{font-weight:600;color:#fff;white-space:nowrap}
-.crnext p.warnt{display:flex;gap:8px;margin-top:8px;color:#F7C767}.crnext p.warnt .i{flex:none;width:16px;height:16px;margin-top:2px}
-.crc .crmods{margin-bottom:0}.omenu.crc>.crmods{flex:0 1 auto;min-height:0;overflow:hidden}.crc .crmods>div{grid-template-columns:16px minmax(0,1fr)}
-.crrest{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 12px;margin:12px 4px 0;font-size:var(--t-xs);color:#DDD5F3}.crrest b{font:600 1.05rem/1.25 var(--disp);color:#fff}.crc .crsay,.crc .crlimit{margin-inline:4px}
-.crfoot span{display:inline-flex;align-items:center;gap:6px}
-.crc{container:crc/inline-size}
-@container crc (max-width:300px){.crc .crtop{flex-direction:column;gap:2px}.crc .crcount{display:flex;gap:6px;align-items:baseline;text-align:left}.crmods span{overflow-wrap:anywhere;hyphens:auto}.crnext{padding:10px}.crwhat{flex-direction:column;gap:0}.crgabel>div{grid-template-columns:16px minmax(0,1fr)}.crgabel strong{grid-column:2}.crlimit{grid-template-columns:1fr auto}.crlimit .crbar{grid-column:1/-1;grid-row:3}}
-/* Sehr schmal: Was fehlt, geht vor; diese beiden Tasten stehen auch unter dem großen Plan. */
-@container crc (max-width:230px){.crfoot .neben{display:none}}
-.crc .crpkt{display:flex;gap:5px;justify-content:flex-end;min-width:0;margin-top:5px}.crc .crpkt .an{background:#4CF29A}
-/* Ein anderer Klick als eben: einmal hell, und die Zeile sagt es. */
-.crnext.neu{animation:cranders 1s ease-out}.anders>.crlab{width:max-content;padding:1px 8px;border-radius:99px;background:#9160F2;color:#fff}@keyframes cranders{0%{background:#7A4CE0;box-shadow:inset 0 0 0 1px #C3A6FF,0 0 0 4px rgba(145,96,242,.55)}}
-@media (prefers-reduced-motion:reduce){.crnext.neu{animation:none}}
-.crfoot>span:first-child{flex:1 0 100%;color:#F5F2FF}
 /* ── Fenster ── */
 .crgrid{display:grid;grid-template-columns:minmax(300px,40%) minmax(0,1fr);gap:16px;align-items:start}.crgrid>div{display:grid;gap:16px;min-width:0}
 .tools .tasten{flex:none;display:flex;align-items:center;gap:8px;color:var(--mut);font-size:var(--t-s)}

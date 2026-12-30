@@ -1,5 +1,5 @@
 // What something is worth, in the currency players name for it: divine orbs from one on, else chaos orbs, else exalted
-// orbs. Used by the tools' windows and the overlay's price card.
+// orbs. Used by the tools' windows and the card of a copied item.
 'use strict';
 
 // worthNum writes an amount as short as it stays useful: 3,664 · 41.5 · 2.35 · 0.013.

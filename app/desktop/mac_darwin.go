@@ -30,6 +30,8 @@ extern void goMacMenu(int cmd);
 extern int goMacMenuState(void);
 extern void goMacReopen(void);
 extern void goMacOnMain(void);
+extern int goMacCardWidth(char *word);
+extern void goMacCardPlace(int mx, int my, int left, int top, int right, int bottom, int w, int *x, double *y);
 
 static NSString *nsstr(const char *s) { return s ? [NSString stringWithUTF8String:s] : @""; }
 
@@ -51,6 +53,22 @@ static int crewIsWeb(const char *s) { return crewWebURL([NSURL URLWithString:nss
 - (BOOL)canBecomeKeyWindow { return NO; }
 - (BOOL)canBecomeMainWindow { return NO; }
 @end
+
+// crewCardPlace puts the card's window beside the mouse, on the screen the mouse is on, and tells its page how far down that
+// is. The mouse is looked at once for that. w: the page's width, 0 = nothing was asked.
+static void crewCardPlace(int w) {
+	if (w <= 0 || ![crewWin.contentView isKindOfClass:WKWebView.class]) return;
+	NSPoint m = NSEvent.mouseLocation;
+	NSScreen *sc = NSScreen.screens.firstObject;
+	for (NSScreen *s in NSScreen.screens) if (NSMouseInRect(m, s.frame, NO)) sc = s;
+	if (!sc) return;
+	NSRect va = sc.visibleFrame;
+	int x = 0;
+	double y = 0;
+	goMacCardPlace(m.x, NSMaxY(va) - m.y, NSMinX(va), 0, NSMaxX(va), va.size.height, w, &x, &y);
+	[crewWin setFrame:NSMakeRect(x, NSMinY(va), w, va.size.height) display:NO];
+	[(WKWebView *)crewWin.contentView evaluateJavaScript:[NSString stringWithFormat:@"cardAt(%.4f)", y] completionHandler:nil];
+}
 
 @interface CrewDelegate : NSObject <NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, NSMenuDelegate, WKScriptMessageHandler>
 @property(assign) BOOL overlay;
@@ -154,6 +172,10 @@ static int crewIsWeb(const char *s) { return crewWebURL([NSURL URLWithString:nss
 // {haptic: "level" | "align" | "generic"} asks for a pulse on the trackpad for what the page just did (web/klick.js:
 // a switch that changed, a slider's step, a result). Only a Force Touch trackpad under the finger gives one.
 - (void)userContentController:(WKUserContentController *)u didReceiveScriptMessage:(WKScriptMessage *)m {
+	if (self.overlay) { // the card of a copied item (itemcard.go)
+		if ([m.body isKindOfClass:NSString.class]) crewCardPlace(goMacCardWidth((char *)((NSString *)m.body).UTF8String));
+		return;
+	}
 	if (![m.body isKindOfClass:NSDictionary.class]) return;
 	NSString *k = ((NSDictionary *)m.body)[@"haptic"];
 	if (![k isKindOfClass:NSString.class]) return;
@@ -248,7 +270,7 @@ static void crewRunWindow(const char *kind, const char *url, BOOL ov, int size, 
 		NSApp.delegate = crewDelegate;
 
 		WKWebViewConfiguration *cfg = [WKWebViewConfiguration new];
-		if (!ov) [cfg.userContentController addScriptMessageHandler:crewDelegate name:@"crew"];
+		if (!ov || [k isEqual:@"card"]) [cfg.userContentController addScriptMessageHandler:crewDelegate name:@"crew"];
 		cfg.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone; // sounds without a click
 		if (@available(macOS 14.0, *)) cfg.preferences.inactiveSchedulingPolicy = WKInactiveSchedulingPolicyNone; // never slowed down in the background
 
@@ -463,6 +485,8 @@ func macRunWindow(kind, url string, size, side int, devtools bool) {
 	switch kind {
 	case "overlay":
 		pageW = 0
+	case cardKind: // a column anywhere until its first card (crewCardPlace)
+		pageW = 420
 	case planKind:
 		var w, h C.int
 		C.crewScreen(&w, &h)

@@ -181,8 +181,8 @@ func showRunningApp() bool {
 }
 
 // Global keys (design, „Overlay & Töne“; the player may choose others, hotkeys.go): Shift+F8 shows or hides the
-// overlay, Shift+F9 switches its sound, Shift+F10 opens its menu, Shift+F6 the glance, F3 the crafting helper (only while the game is in front). They reach the app wherever the focus is, also in
-// the game. A key another program holds is reported once on the overlay.
+// overlay, Shift+F9 switches its sound, Shift+F10 opens its menu, Shift+F6 the glance. They reach the app wherever the focus is, also in the game; the two
+// a player may set for the card of a copied item only there. A key another program holds is reported once on the overlay.
 const (
 	wmHotkey    = 0x0312
 	modShift    = 0x0004
@@ -221,6 +221,12 @@ func menuKeys(hwnd uintptr, names []string) {
 func init() {
 	lastEnter = func() (time.Time, bool) { r, _, _ := pGetAsyncKeyState.Call(0x0D); return time.Now(), r&0x8001 != 0 }
 	enterLead = 200 * time.Millisecond
+	enterMods = func() bool {
+		ctrl, _, _ := pGetAsyncKeyState.Call(0x11)
+		shift, _, _ := pGetAsyncKeyState.Call(0x10)
+		return (ctrl|shift)&0x8000 != 0
+	}
+	escSeen = func() bool { r, _, _ := pGetAsyncKeyState.Call(0x1B); return r&0x8001 != 0 }
 	menuKeyDown = func(key string) bool {
 		i := slices.Index(menuKeyNames, key)
 		if i < 0 {
@@ -282,7 +288,7 @@ func watchKeys(a *app, hwnd uintptr, run int64, keys []watchedKey) {
 	if t := watchChat.Load(); t != 0 {
 		w.chat = time.UnixMilli(t)
 	}
-	w.start()
+	w.start(time.Now())
 	for watchRun.Load() == run {
 		wait, t := w.look(time.Now()), int64(0)
 		if !w.chat.IsZero() {
@@ -381,8 +387,11 @@ func trayProc(hwnd, msg, wp, lp uintptr) uintptr {
 		case id == craftTooID:
 			go a.hotkey(hotkeyCraftID)
 		case id >= menuKeyBase:
-			if !a.menuKey(menuKeyNames[id-menuKeyBase]) {
-				menuKeys(hwnd, nil)
+			if !a.menuKey(menuKeyNames[id-menuKeyBase]) { // the menu is closed; a card may have its keys
+				a.mu.Lock()
+				held := a.heldKeys()
+				a.mu.Unlock()
+				menuKeys(hwnd, held)
 			}
 		default:
 			go a.hotkey(id)

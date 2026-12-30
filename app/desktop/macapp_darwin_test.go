@@ -78,16 +78,17 @@ func TestMacBuildRefuses(t *testing.T) {
 
 func TestMacKeyDefaults(t *testing.T) {
 	for name, s := range defaultHotkeys() {
+		if s == "" { // the card of an item needs none
+			continue
+		}
 		k, err := parseHotkey(s)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 		code, mods, ok := macKey(k)
 		want := macCmd | macOption
-		if name == "item" || name == "glance" { // many letters with ⌥⌘ belong to drawing programs
+		if name == "glance" { // many letters with ⌥⌘ belong to drawing programs
 			want = macControl | macOption
-		} else if name == "craft" { // the simplest: it is Crew's only while the game is in front
-			want = macOption
 		}
 		if !ok || mods != want {
 			t.Errorf("%s = %s: code %#x mods %#x ok %v", name, s, code, mods, ok)

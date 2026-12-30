@@ -143,7 +143,9 @@ type itemAnswer struct {
 
 	Trend  *priceTrend `json:"trend,omitempty"`  // the last days (trend.go)
 	Offers bool        `json:"offers,omitempty"` // the trade site can be opened with the search for it
-	sold   [2]string   // that search: its English name and base type
+	White  bool        `json:"white,omitempty"`  // how is rare, but it has no modifiers yet
+	sold   soldItem    // that search
+	unique bool        // identified
 	Craft  bool        `json:"craft,omitempty"` // the crafting helper can take it on
 	text   string      // as it was copied, for that
 	of     trendOf
@@ -162,12 +164,15 @@ func (x *itemAnswer) in(lang string) *itemAnswer {
 }
 
 type itemState struct {
-	// The card of a copied item (itemcopy.go).
+	// The card of a copied item (itemcopy.go, itemcard.go).
 	reading atomic.Bool  // the clipboard is being read
-	waits   atomic.Bool  // a card is on its way
 	enterAt atomic.Int64 // when Enter was pressed last (UnixNano)
-	held    atomic.Bool  // it has Enter
-	seq     atomic.Int64 // goes up with every item a card was asked for, and when crafting takes over
+	busy    atomic.Bool  // a key is being answered
+	named   atomic.Bool  // it names its keys
+	held    atomic.Bool  // and has them
+	pages   atomic.Int64 // questions of the card's page that wait for an answer: its window runs
+	shut    atomic.Int64 // goes up when a key of the player's took a card away
+	seq     atomic.Int64 // goes up with every item a card was asked for, and when a card is taken away
 	copied  atomic.Int64 // the clipboard's count (copyCount) of the item it was asked for last
 
 	lastN    int64 // the copy answered last, its text and when; mu guards them
@@ -291,7 +296,7 @@ func fetchUniques(league string) (map[string]uniquePrice, map[string]string, err
 
 // priceItem works out what an item is worth.
 func (a *app) priceItem(it *gameItem, now time.Time) *itemAnswer {
-	out := &itemAnswer{Name: it.Name, Base: it.Base, Stack: it.Stack, At: now.Unix()}
+	out := &itemAnswer{Name: it.Name, Base: it.Base, Stack: it.Stack, At: now.Unix(), unique: it.Rarity == "unique" && it.Base != ""}
 	d, before := a.pricesSoon(now)
 	if d == nil {
 		out.How = "offline"
@@ -333,7 +338,7 @@ func (a *app) priceItem(it *gameItem, now time.Time) *itemAnswer {
 					out.n = n
 				}
 				out.of = trendOf{unique: true, kind: p.Kind, key: uniqueKey(n.En, p.Base)}
-				out.sold, out.Offers = [2]string{n.En, p.Base}, p.Base != ""
+				out.sold, out.Offers = soldItem{name: n.En, base: p.Base}, p.Base != ""
 				break
 			}
 		}
@@ -357,7 +362,7 @@ func (a *app) priceItem(it *gameItem, now time.Time) *itemAnswer {
 	}
 	out.How = "none"
 	if len(known) == 0 && (it.Rarity == "normal" || it.Rarity == "magic" || it.Rarity == "rare") {
-		out.How = "rare"
+		out.How, out.White = "rare", it.Rarity == "normal"
 	}
 	return out
 }
@@ -367,8 +372,14 @@ func (a *app) checkText(text string) *itemAnswer {
 	return a.check(func(now time.Time) *itemAnswer {
 		if it, ok := parseItem(text); ok && len(text) <= itemTextMax {
 			x := a.priceItem(it, now)
-			if _, err := craft.Read(text); x != nil && err == nil {
+			if f, err := craft.Read(text); err == nil {
 				x.Craft, x.text = true, text
+				if x.sold == (soldItem{}) { // no price of its own: what the site has of its kind
+					x.sold = soldItem{base: f.Base.En, rarity: soldRarity[f.Rarity]}
+					if f.Rarity != craft.Rare { // to craft on, its level decides; what a rare one is worth, its modifiers
+						x.sold.level = f.Level
+					}
+				}
 			}
 			return x
 		}
@@ -433,15 +444,6 @@ func clipboard() string {
 	return clipboardText(itemTextMax)
 }
 
-// itemKey is the key "check the copied item": the answer comes as a card, as it does by itself after copying (itemcopy.go).
-func (a *app) itemKey() {
-	st, n := &a.tools.item, copyCount()
-	st.copied.Store(n)
-	now, seq, text := time.Now(), st.seq.Add(1), clipboard() // read right now: a moment later something else may have been copied
-	st.took(n, text, now)
-	a.itemAsk(text, seq, now)
-}
-
 // handleItem is the last answer, for the window.
 func (a *app) handleItem(w http.ResponseWriter, r *http.Request) any {
 	lang := a.itemLang()
@@ -451,7 +453,7 @@ func (a *app) handleItem(w http.ResponseWriter, r *http.Request) any {
 	auto := a.copyCards()
 	a.tools.item.mu.Lock()
 	defer a.tools.item.mu.Unlock()
-	return map[string]any{"last": a.tools.item.last.in(lang), "key": keys["item"], "craft_key": keys["craft"], "overlay": overlay, "auto": auto}
+	return map[string]any{"last": a.tools.item.last.in(lang), "key": keys["item"], "overlay": overlay, "auto": auto}
 }
 
 // handleItemCheck checks what the player pasted or typed into the window: a copied item's text, or just a name
@@ -505,20 +507,37 @@ func (a *app) handleItemCraft(w http.ResponseWriter, r *http.Request) any {
 	return map[string]bool{"ok": true}
 }
 
-// tradeURL is the trade site's page of a league; sold is a unique item's English name and base type: the page then opens
-// with what can be bought of it at once, the cheapest first. Path of Building links to the site in the same way.
-func tradeURL(league string, sold [2]string) string {
+// soldItem is what the trade site is asked for, in English: a unique item's name and its base type, or what is no unique one,
+// by its base type, rarity and the least level.
+type soldItem struct {
+	name, base, rarity string
+	level              int
+}
+
+var soldRarity = map[craft.Rarity]string{craft.Normal: "normal", craft.Magic: "magic", craft.Rare: "rare"}
+
+// tradeURL is the trade site's page of a league. With an item it opens with what can be bought of it at once, the cheapest
+// first. Path of Building links to the site in the same way.
+func tradeURL(league string, sold soldItem) string {
 	u := "https://www.pathofexile.com/trade2/search/poe2"
 	if league == "" {
 		return u
 	}
 	u += "/" + url.PathEscape(league)
-	if sold[0] == "" || sold[1] == "" {
+	if sold.base == "" {
 		return u
 	}
-	q, _ := json.Marshal(map[string]any{
-		"query": map[string]any{"status": map[string]string{"option": "securable"}, "name": sold[0], "type": sold[1]},
-		"sort":  map[string]string{"price": "asc"},
-	})
+	query := map[string]any{"status": map[string]string{"option": "securable"}, "type": sold.base}
+	if sold.name != "" {
+		query["name"] = sold.name
+	}
+	if sold.rarity != "" {
+		only := map[string]any{"rarity": map[string]string{"option": sold.rarity}}
+		if sold.level > 0 {
+			only["ilvl"] = map[string]int{"min": sold.level}
+		}
+		query["filters"] = map[string]any{"type_filters": map[string]any{"filters": only}}
+	}
+	q, _ := json.Marshal(map[string]any{"query": query, "sort": map[string]string{"price": "asc"}})
 	return u + "?q=" + strings.ReplaceAll(url.QueryEscape(string(q)), "+", "%20")
 }

@@ -1,4 +1,4 @@
-// How the crafting helper writes costs, chances and modifiers: on its card in the overlay (craftcard.js) and in its window
+// How the crafting helper writes costs, chances and modifiers: on the card of a copied item (card.js) and in its window
 // (crafting.js) alike.
 'use strict';
 
@@ -77,6 +77,8 @@ function craftNews(c) {
   if (came.some((l) => l.hidden)) return gone.length ? ['weg', t('craft.news_lost'), list(gone) + '. ' + t('craft.news_well')] : ['vor', t('craft.news_well'), off.length ? t('craft.news_gone') + ' ' + list(off) : ''];
   if (!came.length && !gone.length && fixed.length) return [fixed.some((l) => l.goal) ? 'gut' : '', t('craft.news_fixed'), list(fixed)];
   if (!came.length && !gone.length && off.length) return ['vor', t('craft.news_gone'), list(off)];
+  if (!came.length && !gone.length && !off.length && (n.rolled || []).length) return ['', t('craft.news_rolled'), list(n.rolled.map((i) => c.item.lines[i]).filter(Boolean))];
+  if (!(c.goals || []).length && rest.length) return [n.prep ? 'vor' : '', t('craft.news_new'), [list(rest), off.length && t('craft.news_gone') + ' ' + list(off)].filter(Boolean).join(' · ')]; // nothing is wanted yet: nothing was missed
   const say = [gone.length && (hit.length ? t('craft.news_lost') + ' ' : '') + list(gone), hit.length && gone.length && t('craft.news_new') + ' ' + list(hit), hit.length && !gone.length && list(hit), rest.length && t('craft.news_new') + ' ' + list(rest), off.length && t('craft.news_gone') + ' ' + list(off), fixed.length && t('craft.news_fixed') + ' ' + list(fixed)].filter(Boolean);
   return [gone.length ? 'weg' : hit.length ? 'gut' : n.prep ? 'vor' : '', t(gone.length ? 'craft.news_lost' : hit.length ? 'craft.news_hit' : n.prep ? 'craft.news_prep' : 'craft.news_miss'), say.join(' · ')];
 }

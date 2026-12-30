@@ -284,14 +284,14 @@ func goMacMenu(cmd C.int) {
 // ── Global keys ──
 //
 // The overlay's keys are the player's choice or the default (hotkeys.go): ⌘⌥O shows or hides the overlay, ⌘⌥M
-// switches its sound, ⌘⌥P opens its menu, ⌃⌥W prices the copied item, ⌃⌥B opens the glance, ⌥C the crafting helper while the game is in front. While the keys are the default, Shift+F8/F9/F10/F7/F6 and F3 work as well, as on
-// Windows (on a MacBook with fn). While the overlay menu is open the app holds ↑ ↓ ← → Return Esc.
+// switches its sound, ⌘⌥P opens its menu, ⌃⌥B opens the glance. While the keys are the default, Shift+F8/F9/F10/F6 work as
+// well, as on Windows (on a MacBook with fn). The two keys for the card of a copied item have no default. While the overlay menu is open the app holds ↑ ↓ ← → Return Esc.
 
 const (
 	macCmd, macShift, macOption, macControl = 0x0100, 0x0200, 0x0800, 0x1000 // Carbon modifier bits
 	menuKeySlot                             = 10
 	craftKeySlot                            = 30 // the crafting key with ⌃ or ⌘ still down from copying
-	extraKeySlot                            = 20 // Shift+F8/F9/F10/F7/F6 and F3 next to the default keys (0–5 are hotkeyNames, 10–15 the menu's)
+	extraKeySlot                            = 20 // Shift+F8/F9/F10/F6 next to the default keys (0–5 are hotkeyNames, 10–15 the menu's)
 )
 
 var macMenuKeyCodes = []int{0x7E, 0x7D, 0x7B, 0x7C, 0x24, 0x35} // in the order of menuKeyNames (craftmenu.go)
@@ -346,14 +346,10 @@ func registerMacKeys(a *app) {
 			a.keyTaken(k.String(), "not available")
 		}
 	}
-	for i, code := range []int{0x64, 0x65, 0x6D, 0x62, 0x61, 0x63} { // Shift+F8/F9/F10/F7/F6 and F3, only next to the default keys
+	for i, code := range []int{0x64, 0x65, 0x6D, 0, 0x61} { // Shift+F8/F9/F10/F6, only next to the default keys; the card has none
 		macUnhotkey(extraKeySlot + i)
-		if name := hotkeyNames[i]; !chosen && keys[name] != "" {
-			mods := macShift
-			if name == "craft" {
-				mods = 0
-			}
-			macHotkey(extraKeySlot+i, i+1, code, mods) // silent: these are extra
+		if code != 0 && !chosen && keys[hotkeyNames[i]] != "" {
+			macHotkey(extraKeySlot+i, i+1, code, macShift) // silent: these are extra
 		}
 	}
 	too := craftToo(keys)
@@ -459,12 +455,24 @@ func goMacHotkey(id C.int) {
 		macMenuKeys(held)
 	case n >= menuKeyBase && n < menuKeyBase+len(menuKeyNames):
 		macKeyDown.Store(int32(n))
-		if !a.menuKey(menuKeyNames[n-menuKeyBase]) {
-			macMenuKeys(nil)
+		if !a.menuKey(menuKeyNames[n-menuKeyBase]) { // the menu is closed; a card may have its keys
+			a.mu.Lock()
+			held := a.heldKeys()
+			a.mu.Unlock()
+			macMenuKeys(held)
 		}
 	default:
 		go a.hotkey(n)
 	}
+}
+
+//export goMacCardWidth
+func goMacCardWidth(word *C.char) C.int { return C.int(cardWidth(C.GoString(word))) }
+
+//export goMacCardPlace
+func goMacCardPlace(mx, my, left, top, right, bottom, w C.int, x *C.int, y *C.double) {
+	cx, cy := cardPlace(int(mx), int(my), int(left), int(top), int(right), int(bottom), int(w))
+	*x, *y = C.int(cx), C.double(cy)
 }
 
 // macUninstall (uninstallApp) puts the app bundle and the app's data folder in the Trash (the player can still get them

@@ -6,12 +6,9 @@ package main
 // forgotten at once. The player's own Ctrl+C is the press everything here answers to: the app presses nothing in the game
 // and does nothing without it.
 //
-// The card says what goes on from there: Enter opens the trade site, the crafting key the crafting helper. Enter opens the
-// game's chat as well, so Crew has it only from when the overlay's page has taken the card until the card goes, only while
-// the game is in front, and never for a card that does not name it.
+// The card itself and its keys: itemcard.go.
 
 import (
-	"runtime"
 	"time"
 
 	"poecrew/app/core"
@@ -20,9 +17,7 @@ import (
 
 const (
 	copyLook = 50 * time.Millisecond
-	copyEcho = time.Second     // another program (a clipboard history) may write the same text again
-	itemHold = 9 * time.Second // as long as the card stays (KINDS.price in overlay.js)
-	itemLate = 3 * time.Second // an answer that took longer does not take Enter: the player is on to something else, maybe the chat
+	copyEcho = time.Second // another program (a clipboard history) may write the same text again
 )
 
 // copyWatch finds a new copy. A held Ctrl+C and a program that writes in several steps count up more than once: it waits
@@ -46,10 +41,13 @@ func (w *copyWatch) look(n int64, front func() bool) bool {
 // lookCopy is one look, many times a second while the game runs.
 func (a *app) lookCopy(w *copyWatch) {
 	st := &a.tools.item
-	st.lookEnter()
-	if st.held.Load() || a.tools.craft.held.Load() { // what they hold is missed in another program at once
+	a.lookEnter()
+	if !cardEsc && escSeen() {
+		a.itemDone()
+	}
+	if st.named.Load() || a.tools.craft.held.Load() { // what they hold is missed in another program at once
 		a.craftFrontNow(core.GameFocused())
-		a.craftKeys(time.Now())
+		a.planKeys(time.Now())
 		a.itemKeys(time.Now())
 	}
 	if !w.look(copyCount(), gameFront) {
@@ -71,12 +69,26 @@ func (a *app) lookCopy(w *copyWatch) {
 var (
 	lastEnter = func() (time.Time, bool) { return time.Time{}, false }
 	enterLead time.Duration
+	enterMods = func() bool { return false } // Ctrl or Shift is held: with them Enter answers a whisper, and no card gets that press
+	escSeen   = func() bool { return false } // Esc was pressed since the last question (cardEsc)
 )
 
-func (st *itemState) lookEnter() {
-	if t, ok := lastEnter(); ok {
-		st.enterAt.Store(t.UnixNano())
+// lookEnter notes a press of Enter. One that opened the chat although a card or the plan has the plain key takes the keys off it:
+// the next Enter sends the message.
+func (a *app) lookEnter() {
+	t, ok := lastEnter()
+	if !ok {
+		return
 	}
+	st := &a.tools.item
+	st.enterAt.Store(t.UnixNano())
+	if !st.held.Load() && !a.tools.craft.held.Load() || !enterMods() {
+		return
+	}
+	st.mu.Lock()
+	st.card.quiet = true
+	st.mu.Unlock()
+	a.planShut()
 }
 
 func gameFront() bool {
@@ -89,16 +101,13 @@ func (a *app) copyCards() bool {
 	a.mu.Lock()
 	on := a.set.Overlay && !a.set.OverlayHidden && !a.set.CopyCardOff
 	a.mu.Unlock()
-	return on && (runtime.GOOS != "windows" || webView2Version() != "")
+	return on && hasWebView()
 }
 
 // copied answers to the copy with the number n in the game, seen at now.
 func (a *app) copied(n int64, now time.Time) {
-	st, c := &a.tools.item, &a.tools.craft
-	if c.copied.Load() == n || st.copied.Load() == n { // a key was quicker and has answered it
-		return
-	}
-	if !gameFront() || !a.copyCards() {
+	st := &a.tools.item
+	if st.copied.Load() == n || !gameFront() || !a.copyCards() { // or a key was quicker and has answered it
 		return
 	}
 	seq := st.seq.Load()
@@ -106,26 +115,26 @@ func (a *app) copied(n int64, now time.Time) {
 	if copyCount() != n || !gameFront() { // something newer comes next, or the player has left
 		return
 	}
-	if st.seq.Load() != seq || c.copied.Load() == n || st.copied.Load() == n { // a key has answered it meanwhile
+	if st.seq.Load() != seq || st.copied.Load() == n { // a key has answered it meanwhile
 		return
 	}
 	was, again := st.took(n, text, now)
 	if again { // the keys know it by the new number as well
-		c.copied.CompareAndSwap(was, n)
 		st.copied.CompareAndSwap(was, n)
 		return
 	}
-	if !isItem(text) {
+	if !isItem(text) || !st.seq.CompareAndSwap(seq, seq+1) {
 		return
 	}
-	if a.craftGoesOn(text, now) {
-		a.craftCopied(text, n)
-		return
+	st.copied.Store(n)
+	a.mu.Lock()
+	menu := a.menu.Open
+	a.mu.Unlock()
+	if menu {
+		a.menuOver() // only one of them is open
 	}
-	if st.seq.CompareAndSwap(seq, seq+1) {
-		st.copied.Store(n)
-		a.itemAsk(text, seq+1, now)
-	}
+	a.craftFrontNow(true, true) // seen a moment ago; the slow look may not know yet, and would take the card away again
+	a.itemAsk(text, seq+1, now, "", false)
 }
 
 // took notes the copy that is answered now, by a key or by itself. was is the one before, again: it had the same text a
@@ -137,7 +146,9 @@ func (st *itemState) took(n int64, text string, now time.Time) (was int64, again
 	if !isItem(text) {
 		text = ""
 	}
-	st.lastN, st.lastText, st.lastAt = n, text, now
+	if st.lastN, st.lastText = n, text; !again { // copied by hand again and again it is answered after all
+		st.lastAt = now
+	}
 	return was, again
 }
 
@@ -154,15 +165,12 @@ func isItem(text string) bool {
 // craftWith is how long the item last crafted counts as the one that is worked on, where its window is closed.
 const craftWith = 15 * time.Minute
 
-// craftFollows tells whether the player is at the item of the crafting helper: then copying it again is enough for the next
-// step, also where its card is not there yet, because the goals were just chosen in the window. Closing the card ends it.
+// craftFollows tells whether the player is at the item of the crafting helper: then the card of the same one goes on with it.
 func (a *app) craftFollows(now time.Time) bool {
-	a.tools.winMu.Lock()
-	window := a.tools.wins["craft"] != nil
-	a.tools.winMu.Unlock()
+	window := a.windowRuns("craft")
 	st := &a.tools.craft
 	st.mu.Lock()
-	base, on := (*craft.Base)(nil), !st.with.IsZero() && (window || now.Sub(st.with) < craftWith) && !st.try && st.demo == nil
+	base, on := (*craft.Base)(nil), !st.with.IsZero() && (window || now.Sub(st.with) < craftWith) && st.demo == nil
 	if on && st.item != nil {
 		base = st.item.Base
 	}
@@ -170,177 +178,25 @@ func (a *app) craftFollows(now time.Time) bool {
 	return base != nil && len(craftGoals(a.planNow(base), base)) > 0
 }
 
+// craftKept tells whether the crafting helper is at this very copy already, and notes that the player still is.
+func (a *app) craftKept(text string, now time.Time) bool {
+	st := &a.tools.craft
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.item == nil || st.text != text {
+		return false
+	}
+	st.with = now
+	return true
+}
+
 // craftGoesOn: this is the item the player is at.
-func (a *app) craftGoesOn(text string, now time.Time) bool {
-	f, err := craft.Read(text)
-	if err != nil || !a.craftFollows(now) {
+func (a *app) craftGoesOn(f *craft.Found, now time.Time) bool {
+	if !a.craftFollows(now) {
 		return false
 	}
 	st := &a.tools.craft
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	return st.item != nil && st.item.Base == f.Base
-}
-
-func (a *app) craftCopied(text string, n int64) {
-	st := &a.tools.craft
-	if !st.busy.CompareAndSwap(false, true) {
-		return // the key was pressed at the same moment and reads it
-	}
-	defer st.busy.Store(false)
-	if st.copied.Swap(n) == n {
-		return
-	}
-	a.itemDone()
-	a.mu.Lock()
-	menu := a.menu.Open
-	a.mu.Unlock()
-	if menu {
-		a.menuOver() // only one of the three cards is open
-	}
-	st.auto.Store(time.Now().UnixMilli())
-	a.craftPressed(text, true)
-	a.craftKeys(time.Now())
-	a.awaitOverlay()
-}
-
-// ── The card and its keys ──
-
-// itemCard is the card on the screen; itemState.mu guards it.
-type itemCard struct {
-	x     *itemAnswer // where Enter leads; nil: nowhere
-	asked time.Time   // copied, or the key pressed
-	due   bool        // on its way to the overlay's page
-	until time.Time   // how long it is there, or while it is due how long it is waited for
-}
-
-// itemAsk looks the item up and shows its card, unless something newer was copied or crafted meanwhile (then seq is not n
-// any more).
-func (a *app) itemAsk(text string, n int64, asked time.Time) {
-	st := &a.tools.item
-	a.tools.craft.mu.Lock()
-	a.tools.craft.note = "" // it would lie over the card
-	a.tools.craft.mu.Unlock()
-	st.waits.Store(true)
-	go func() {
-		out := a.checkText(text)
-		a.awaitOverlay()
-		st.mu.Lock()
-		if st.seq.Load() != n {
-			st.mu.Unlock()
-			return
-		}
-		now := time.Now()
-		st.card = itemCard{due: true, asked: asked, until: now.Add(itemLate)}
-		if out.tradeable() && now.Sub(asked) < itemLate {
-			st.card.x = out
-		}
-		st.mu.Unlock()
-		a.itemKeys(now)
-		a.craftKeys(now) // the crafting card makes room
-		a.cards.push(overlayEvent{Kind: "price", Price: out.in(a.itemLang()), seq: n})
-	}()
-}
-
-// itemEvents are the cards the overlay's page takes now. With an item's it takes Enter, and the card says so; one that
-// something newer has overtaken is left out.
-func (a *app) itemEvents(events []overlayEvent, now time.Time) []overlayEvent {
-	out := events[:0]
-	for _, e := range events {
-		if e.seq != 0 {
-			if a.tools.item.seq.Load() != e.seq {
-				continue
-			}
-			e.Enter = a.itemSeen(now)
-			if e.Price.Craft {
-				a.mu.Lock()
-				e.CraftKey = a.hotkeysHeld()["craft"]
-				a.mu.Unlock()
-			}
-		}
-		out = append(out, e)
-	}
-	return out
-}
-
-func (a *app) itemSeen(now time.Time) bool {
-	st := &a.tools.item
-	st.lookEnter()
-	st.mu.Lock()
-	if st.card.due {
-		st.card.due, st.card.until = false, now.Add(itemHold)
-		if st.enterAt.Load() >= st.card.asked.Add(-enterLead).UnixNano() { // Enter was pressed since the copy: the chat is open, and it needs the next one
-			st.card.x = nil
-		}
-	}
-	st.mu.Unlock()
-	st.waits.Store(false)
-	a.itemKeys(now)
-	return st.held.Load()
-}
-
-// tradeable: worth a look at the trade site. What the exchange trades is bought there, in the game.
-func (x *itemAnswer) tradeable() bool {
-	return x.Craft || x.How == "unique" || x.How == "rare" || x.How == "none"
-}
-
-// trade is the trade site's page for it.
-func (x *itemAnswer) trade() string {
-	if x == nil {
-		return tradeURL("", [2]string{})
-	}
-	return tradeURL(x.League, x.sold)
-}
-
-// itemKeys takes Enter for the card or gives it back, as things are now. Given back it stays back: the card has stopped
-// naming it.
-func (a *app) itemKeys(now time.Time) {
-	a.mu.Lock()
-	free := a.set.Overlay && !a.set.OverlayHidden && !a.menu.Open && !a.keysFree && a.tools.craft.front.Load() && !a.tools.craft.held.Load()
-	a.mu.Unlock()
-	st := &a.tools.item
-	st.mu.Lock()
-	on := free && st.card.x != nil && !st.card.due && now.Before(st.card.until)
-	if !on && !st.card.due {
-		st.card.x = nil
-	}
-	changed := st.held.Swap(on) != on
-	st.mu.Unlock()
-	if changed {
-		a.bump()
-		hotkeysChanged(a)
-	}
-}
-
-// itemDone ends the card, and one that is still on its way.
-func (a *app) itemDone() {
-	st := &a.tools.item
-	st.mu.Lock()
-	st.seq.Add(1)
-	st.card = itemCard{}
-	st.mu.Unlock()
-	st.waits.Store(false)
-	a.itemKeys(time.Now())
-}
-
-func (a *app) itemEnter() {
-	st := &a.tools.item
-	front, known := core.GameFocused()
-	st.mu.Lock()
-	x := st.card.x
-	st.card.x = nil
-	st.held.Store(false) // the caller gives the key back
-	st.mu.Unlock()
-	a.bump()
-	if x != nil && (front || !known) { // the player may have left the game a moment ago
-		go openBrowser(x.trade())
-	}
-}
-
-// itemShown: the card is there or about to be. The crafting card makes room for it, both have the same place.
-func (a *app) itemShown(now time.Time) bool {
-	st := &a.tools.item
-	st.mu.Lock()
-	defer st.mu.Unlock()
-	return now.Before(st.card.until)
 }

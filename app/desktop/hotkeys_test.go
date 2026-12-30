@@ -59,18 +59,24 @@ func TestHotkeysParseAndChoose(t *testing.T) {
 		t.Fatal("unknown function taken")
 	}
 	// A key chosen before another function came with it as its default: the choice stays, and other keys can be changed.
-	a.set.Hotkeys = map[string]string{"sound": def["item"]}
-	if now := a.hotkeysNow(); now["sound"] != def["item"] || now["item"] != "" {
+	a.set.Hotkeys = map[string]string{"sound": def["glance"]}
+	if now := a.hotkeysNow(); now["sound"] != def["glance"] || now["glance"] != "" {
 		t.Fatalf("taken default: %v", now)
 	}
 	if err := a.setHotkeys(map[string]string{"menu": "Ctrl+Shift+M"}); err != nil {
 		t.Fatalf("another key: %v", err)
 	}
-	if err := a.setHotkeys(map[string]string{"item": ""}); err == nil {
+	if err := a.setHotkeys(map[string]string{"glance": ""}); err == nil {
 		t.Fatal("two functions on one key")
+	}
+	if def["item"] != "" || def["craft"] != "" {
+		t.Error("the card of an item needs no key (nixny, 30.12.)")
 	}
 	if err := a.setHotkeys(map[string]string{"item": "Ctrl+Shift+I"}); err != nil || a.hotkeysNow()["item"] != "Ctrl+Shift+I" {
 		t.Fatalf("a key of its own: %v", err)
+	}
+	if err := a.setHotkeys(map[string]string{"item": ""}); err != nil || a.hotkeysNow()["item"] != "" {
+		t.Fatalf("none again: %v", err)
 	}
 }
 

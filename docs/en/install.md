@@ -77,12 +77,12 @@ You can close the app's window. The app keeps running in the notification area a
 | Shift+F9 | sound off and on |
 | Shift+F10 | menu: volume, size, corner, dashboard |
 | Shift+F6 | overview: gear, skills and passive tree of your build |
-| Ctrl+C over an item | copies it (the game does that), and its card opens by itself: what it is worth, Enter for the trade site, F3 for crafting |
-| Shift+F7 | the same card once more |
-| F3 | crafting helper for the item you copied in the game with Ctrl+C (only while the game is in front) |
+| Ctrl+C over an item | copies it (the game does that), and the item card opens beside the mouse: its worth, its modifiers and the way to trade or crafting |
 
-While the card says "Enter", Enter opens the trade site instead of the chat. If the card should not open when you copy,
-switch off "Card when copying" in the app under "Tools".
+On the card ← → choose "Trade" or "Crafting", Enter opens it, Esc closes the card. Only while it is there, these keys
+belong to it instead of the game. If it should not open when you copy, switch off "Item card when copying" in the app
+under "Tools". If you would rather have the card on a key of its own, set one there under "Advanced"; it works only
+while the game is in front.
 
 You can set other keys in the app under "Overlay & sounds", those of the tools under "Tools".
 
@@ -153,9 +153,9 @@ in the **menu bar** at the top: it keeps running there when you close the window
 | ⌘⌥M | sound off and on |
 | ⌘⌥P | menu: volume, size, corner, dashboard |
 | ⌃⌥B | overview: gear, skills and passive tree of your build |
-| copy an item | its card opens by itself: what it is worth, Enter for the trade site, ⌥C for crafting |
-| ⌃⌥W | the same card once more |
-| ⌥C | crafting helper for the item you copied in the game (only while the game is in front) |
+| copy an item | the item card opens beside the mouse: its worth, its modifiers and the way to trade or crafting |
+
+On the card ← → choose, Enter opens, Esc closes it.
 
 ⌥ is the Option key. Shift+F8, F9 and F10 work as well, as long as you have not chosen keys of your own.
 

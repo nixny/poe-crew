@@ -116,8 +116,8 @@ function craftItemPage(d) {
     it ? card('amboss', t('craft.item'), h('div', { class: 'critem' }, h('div', {}, h('b', {}, it.name || it.kind), h('small', {}, [it.name && it.kind, craftClass(it.class), t('craft.rarity' + it.rarity)].filter(Boolean).join(' · '))),
       h('label', {}, h('small', {}, t('craft.level_label')), h('input', { id: 'crlevel', class: 'inp', type: 'number', min: 1, max: 100, value: K.level ?? it.level, disabled: it.lines.length > 0, oninput: (e) => { K.level = e.target.value; }, onchange: (e) => { K.level = null; setCraft({ base: it.base, level: Math.max(1, Math.min(100, Math.round(+e.target.value) || 82)) }); } }))),
       h('p', { class: 'hlp' }, t(it.lines.length ? 'craft.level_what' : 'craft.level_ask')))
-      : h('section', { class: 'card buehne' }, h('ol', { class: 'wege' }, step(ic('suche'), 'craft.way1', 'craft.way1_text'), step(h('kbd', {}, key || t('craft.no_key')), 'craft.way2', key ? (d.auto ? 'craft.way2_auto' : 'craft.way2_text') : 'craft.no_key_text'), step(ic('plan'), 'craft.way3', d.overlay ? 'craft.way3_text' : 'craft.way3_off')),
-        h('p', { class: 'hlp' }, t(d.auto ? 'item.once_auto' : 'item.once') + (S.mac ? ' ' + t('craft.mac') : ''))),
+      : h('section', { class: 'card buehne' }, h('ol', { class: 'wege' }, step(ic('suche'), 'craft.way1', 'craft.way1_text'), d.auto || !key ? step(h('kbd', {}, '→ Enter'), 'craft.way2', d.auto ? 'craft.way2_auto' : d.overlay ? 'item.card_off' : 'item.over_off') : step(h('kbd', {}, key), 'item.way2', 'item.way2_text'), step(ic('plan'), 'craft.way3', d.overlay ? 'craft.way3_text' : 'craft.way3_off')),
+        h('p', { class: 'hlp' }, t(d.auto ? 'item.once_auto' : key ? 'item.once' : 'item.once_none') + (S.mac && (d.auto || key) ? ' ' + t('craft.mac') : ''))),
     card('suche', t(it ? 'craft.other' : 'craft.or_find'), h('div', { class: 'tbar' }, field), found, h('p', { class: 'hlp' }, t('craft.paste'))),
     lately.length ? card('zeit', t('craft.lately'), h('div', { class: 'crlist' }, lately.map((x) => row(x, t('craft.n_goals', { n: x.goals }), () => takeBase(x.base)))), h('p', { class: 'hlp' }, t('craft.lately_text'))) : ''];
 }
@@ -357,7 +357,7 @@ function craftFolds(d, w, cost) {
     h('div', { class: 'crrange' }, h('span', {}, t('craft.limit')), h('input', { id: 'crlimit', type: 'range', min: 0, max: Math.ceil(max), step: Math.max(1, Math.round(max / 100)), value: limit, 'aria-label': t('craft.limit'),
       oninput: (e) => { K.limit = +e.target.value; show(K.limit); }, onchange: (e) => { K.limit = null; setCraft({ limit: +e.target.value }); } }), at),
     h('p', { class: 'hlp' }, w.works < 0.995 ? t('craft.once', { odds: craftOdds(w.works) }) : t('craft.luck', { half: cost(w.half), bad: cost(w.bad) })), h('p', { class: 'hlp' }, t('craft.trade_tip')),
-    d.spent > 0 ? h('div', { class: 'setrow' }, h('div', {}, h('b', {}, t('craft.spent') + ': ' + cost(d.spent, true)), h('small', {}, t(d.follow ? 'craft.spent_auto' : 'craft.spent_text'))), h('button', { class: 'btn ter', onclick: () => setCraft({ spent: 0 }) }, t('craft.spent_reset'))) : '');
+    d.spent > 0 ? h('div', { class: 'setrow' }, h('div', {}, h('b', {}, t('craft.spent') + ': ' + cost(d.spent, true)), h('small', {}, t(d.follow || d.auto && !d.key ? 'craft.spent_auto' : d.key ? 'craft.spent_text' : d.overlay ? 'item.card_off' : 'item.over_off'))), h('button', { class: 'btn ter', onclick: () => setCraft({ spent: 0 }) }, t('craft.spent_reset'))) : '');
   const sum = (list) => list.reduce((s, x) => s + x.times * x.price, 0), rows = w.buy.filter((x) => x.times * x.price >= 0.5), few = sum(w.buy) - sum(rows);
   const list = fold('buy', 'kopie', 'craft.buy', cost(w.mean[1]), h('table', { class: 'crbuy' }, h('thead', {}, h('tr', {}, ['craft.what', 'craft.count', 'craft.each', 'craft.sum'].map((k, i) => h('th', { scope: 'col', class: i ? 'r' : null }, t(k))))),
     h('tbody', {}, rows.map((x) => h('tr', {}, h('td', {}, x.do === 'new' ? t('craft.new', { name: x.name }) : x.name), h('td', { class: 'r' }, x.times < 0.5 ? t('craft.seldom') : craftCount(Math.round(x.times), lang)), h('td', { class: 'r' }, craftMoney(x.price, d.div, lang)), h('td', { class: 'r' }, cost(x.times * x.price)))),
@@ -376,8 +376,8 @@ function drawCrafting() {
   const list = document.getElementById('crmods'), top = list ? list.scrollTop : 0;
   const sample = h('button', { class: 'btn ter', onclick: () => { K.step = 3; setCraft({ demo: true }); } }, t('item.try'));
   const page = K.step === 1 || !d.item ? craftItemPage(d) : K.step === 2 ? craftGoalPage(d) : [h('div', { class: 'crplan' + (d.wait ? ' crbusy' : ''), 'aria-busy': d.wait ? 'true' : null }, craftPlanPage(d))];
-  draw(head(d.demo ? t('craft.demo') : t('craft.lead'), false, key && d.item && K.step < 3 ? h('div', { class: 'tasten' }, h('kbd', {}, key), t('craft.key_over')) : '', d.demo ? '' : sample), craftSteps(d), ...page,
-    d.item ? h('p', { class: 'fuss' }, t(d.auto ? 'item.once_auto' : 'item.once') + ' ' + t('tools.ggg')) : foot());
+  draw(head(d.demo ? t('craft.demo') : t('craft.lead'), false, (d.auto || key) && d.item && K.step < 3 ? h('div', { class: 'tasten' }, h('kbd', {}, d.auto ? t('item.copy_key') : key), t(d.auto ? 'craft.copy_over' : 'craft.key_over')) : '', d.demo ? '' : sample), craftSteps(d), ...page,
+    d.item ? h('p', { class: 'fuss' }, t(d.auto ? 'item.once_auto' : key ? 'item.once' : 'item.once_none') + ' ' + t('tools.ggg')) : foot());
   const now = document.getElementById('crmods');
   if (now) now.scrollTop = top;
 }
@@ -396,7 +396,7 @@ function drawOver() {
   const key = (k, text) => h('span', {}, h('kbd', {}, k), t(text)), it = d.item;
   draw(h('div', { class: 'crkopfo' }, h('b', {}, it.name || it.kind), h('small', {}, t('craft.s2_have', { n: d.goals.filter((g) => g.have !== undefined).length, of: d.goals.length }))),
     h('div', { class: 'crplan' + (d.wait ? ' crbusy' : '') }, craftPlanPage(d)),
-    h('div', { class: 'crtasten' }, key('↑ ↓', 'craft.g_part'), d.ways && d.ways.length > 1 ? key('← →', 'craft.g_way') : '', key('Enter', 'craft.g_trade'), key('Esc', 'craft.g_back')));
+    h('div', { class: 'crtasten' }, key('↑ ↓', 'craft.g_part'), d.ways && d.ways.length > 1 ? key('← →', 'craft.g_way') : '', key('Enter', 'craft.g_trade'), key('Esc', 'craft.g_close')));
   craftMark();
 }
 // The keys go through what is open now and the parts that can be opened; the one they are on is open.

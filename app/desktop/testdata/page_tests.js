@@ -901,7 +901,7 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
     'tools: each opens its window, and the status says what Discord shows': async () => {
       const opened = [];
       let conn = '';
-      await at({ onboarded: true, discord_status: false, overlay_look: { keys: { item: 'Shift+F7', craft: 'F3' } } }, 'werk', {
+      await at({ onboarded: true, overlay: true, discord_status: false, overlay_look: { keys: { item: 'Shift+F7', craft: 'F3' } } }, 'werk', {
         'POST /api/tools/open': (b) => { opened.push(b.tool); return { ok: true }; },
         'POST /api/settings': (b) => { app.state = { ...app.state, ...b }; return { ok: true }; },
         'GET /api/status': () => ({ game: true, conn, lines: ['Titan, Level 87', 'Clearfell'] }),
@@ -913,6 +913,11 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       app.state = { ...app.state, overlay: true, copy_card: true };
       await run('refresh()');
       ok(look().includes(T('tools.item_auto')) && look().includes(T('tools.copy_hint')), 'copying alone shows the card, and that can be switched off');
+      const button = () => [...doc.querySelectorAll('button')].filter((b) => (b.getAttribute('aria-label') || '').startsWith(T('tools.key_none')));
+      ok(button().length === 2, 'both keys are set and can be taken away');
+      app.state = { ...app.state, overlay_look: { keys: {} } };
+      await run('refresh()');
+      ok(button().length === 0, 'no key: nothing to remove');
       app.state = { ...app.state, overlay: false };
       ok(!look().includes(T('tools.status_shown')), 'switched off it says nothing');
       app.state = { ...app.state, discord_status: true };
@@ -926,7 +931,10 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       ok(look().includes(T('tools.status_watch')), 'who only watches has no status');
       app.state = { ...app.state, overlay_look: { keys: { item: '', glance: '' } } }; // the player's own key was there first
       await run('refresh()');
-      ok(look().includes(T('tools.item_nokey')) && !look().includes('–'), 'without a key it says where to choose one');
+      ok(look().includes(T(app.state.overlay ? 'tools.item_nokey' : 'tools.item_noover')) && !look().includes('–'), 'what has to be switched on for the card');
+      app.state = { ...app.state, overlay: true, copy_card: false, overlay_look: { hidden: true, keys: { item: 'F7' } } };
+      await run('refresh()');
+      ok(look().includes(T('tools.item_noover')) && look().includes(T('tools.craft_noover')) && !look().includes(T('tools.item_nokey')), 'hidden: the switch below would not help');
     },
 
     'crafting: what belongs together is written in one unit, which stays beside its number': () => {
@@ -943,7 +951,7 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       const box = vm.createContext({ t: (k, v) => T(k, v), S: { lang: 'en' } });
       vm.runInContext(file('craftwords.js') + ';this.news = craftNews; this.hands = craftHands; this.times = craftTimes; this.rare = craftRare; this.much = craftTooMuch; this.column = craftColumn', box);
       const lines = [{ text: 'Life', goal: true }, { text: 'Mana' }, { text: 'Cold', fractured: true, stays: true }], goals = [{ text: '+(26-30)% to Cold Resistance' }];
-      const say = (news) => box.news({ news, item: { lines } });
+      const say = (news) => box.news({ news, goals, item: { lines } });
       eq(say(), null, 'another item is no news');
       eq(say({ same: true })[1], T('craft.news_same'), 'nothing happened');
       eq(say({ gained: [0] }), ['gut', T('craft.news_hit'), 'Life'], 'a hit');
@@ -1079,52 +1087,77 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       await until(() => +doc.documentElement.style['--z'] === 0.85, 'small cards do not make the plan too small to read: ' + doc.documentElement.style['--z']);
       eq(doc.body.querySelectorAll('details').filter((x) => x.getAttribute('data-row') === 'sect' && x.open).length, 1, 'one at a time');
     },
-    'item card: the keys that lead on from it are on it, as long as the app has them': () => {
-      const src = file('overlay.js'), fn = (name) => new RegExp('function ' + name + '\\([\\s\\S]*?\\n}\\n').exec(src)[0];
-      const box = vm.createContext({ t: (k, v) => T(k, v), document: doc, langNow: 'en', keyText: (k) => k, KINDS: { price: { icon: 'x' } } });
-      vm.runInContext(fn('el') + fn('icon') + file('worth.js') + fn('priceCard') + ';this.card = priceCard', box);
-      const text = (e) => { const c = doc.createElement('div'); box.card({ price: { how: 'rare', name: 'Sol Trail' }, ...e }, c); return c.textContent; };
-      let s = text({ enter: true, craft_key: 'F3' });
-      for (const k of ['Sol Trail', 'Enter' + T('overlay.price.trade'), 'F3' + T('overlay.price.craft')]) ok(s.includes(k), k + ' in ' + s);
-      s = text({ enter: true, price: { how: 'unique', name: 'Belt', ex: 5, offers: true } });
-      ok(s.includes('Enter' + T('overlay.price.offers')) && !s.includes(T('overlay.price.craft')), 'a unique item: its offers, no crafting: ' + s);
-      s = text({});
-      ok(!s.includes('Enter'), 'no key named that the app does not have: ' + s);
-    },
-    'crafting: the small card over the game says the next click, both ends of it and the keys': () => {
-      const heard = [], src = file('overlay.js'), fn = (name) => new RegExp('function ' + name + '\\([\\s\\S]*?\\n}\\n').exec(src)[0];
-      const box = vm.createContext({ t: (k, v) => T(k, v), document: doc, langNow: 'en', S: { lang: 'en' }, look: { corner: 'tr' }, ovKey: () => 'F3', window: { crewKlick: 1 }, crewKlick: { play: (k) => heard.push(k) }, setTimeout: () => 1, stack: () => doc.body });
-      vm.runInContext(fn('el') + fn('icon') + file('worth.js') + file('craftwords.js') + file('craftcard.js') + ';this.card = craftCard; this.sound = craftSound', box);
-      const step = { do: 'exalt', names: ['Orb', 'Omen A'], omens: ['two'], price: 2 };
-      const way = (kind, more) => ({ kind, next: step, lose: 0, mean: [40, 50, 60], works: 1, steps: 20, path: [{ ...step, hit: 0.25, gets: [1], wins: 1, have: 2, again: true }], ...more });
-      const c = { item: { base: 'Boots', kind: 'Boots', name: 'Sol Trail', level: 82, rarity: 2, lines: [{ text: '+25 to Life', goal: true }] }, goals: [{ text: '+(20-30) to Life', have: 0 }, { text: '+(20-30) to Fire' }], ways: [way('best'), way('cheap')], way: 'cheap', limit: 100, spent: 5, div: 300, keys: true };
-      const text = (x) => box.card(x).map((n) => n.textContent).join(' ');
-      let s = text(c);
-      const again = (auto) => text({ ...c, auto }).includes(T('item.copy_key') + (auto ? '' : 'F3') + T('craft.k_next'));
-      ok(again(true) && again(false), 'copying alone goes on, or the key after it');
-      for (const k of ['Sol Trail', 'Orb', 'Omen A', T('craft.k_ok'), '25 of 100', '75 of 100', T('craft.k_again'), T('craft.k_missing'), T('craft.g_trade'), T('craft.g_plan'), T('craft.g_way'), T('craft.k_way', { n: 2, of: 2, name: T('craft.way_cheap') })]) ok(s.includes(k), k + ' in: ' + s);
-      s = text({ ...c, keys: false });
-      ok(!s.includes(T('craft.g_trade')) && s.includes(T('craft.key_back')), 'without the keys it says how they come back');
-      s = text({ ...c, ways: [way('best', { next: { do: 'annul', names: ['Annul'], price: 2 }, lose: 0.67, path: [{ do: 'annul', names: ['Annul'], price: 2, hit: 0.67, lose: 0.67, have: 1, else: { do: 'chaos', names: ['Chaos'] } }] })], way: 'best' });
-      ok(s.includes(T('craft.prepares')) && s.includes(T('craft.prep_else', { name: 'Chaos' })) && !s.includes(T('craft.k_ok')) && s.includes(T('craft.k_prep_on', { odds: T('craft.odds', { n: 67 }) })), 'a click that only prepares has no hit or miss: ' + s);
-      s = text({ ...c, ways: [way('best', { next: { do: 'exalt', names: ['Orb'], price: 2 }, lose: 0, hit: [0.05, 0.11, 0.2], path: [{ do: 'exalt', names: ['Orb'], price: 2, hit: 1, have: 1 }, { do: 'new', names: ['Boots'] }] })], way: 'best' });
-      ok(s.includes(T('craft.try_first')) && s.includes('11 of 100') && !s.includes(T('craft.prepares')), 'a cheap try before a new one is called that: ' + s);
-      s = text({ ...c, ways: [way('best', { next: { do: 'new', names: ['Boots'], price: 1 }, lose: 1, path: [{ do: 'new', names: ['Boots'], price: 1, hit: 1 }] })], way: 'best' });
-      ok(!s.includes('100 of 100'), 'a new one takes nothing from the old one: ' + s);
-      ok(s.includes(T('craft.k_new_needs')) && !s.includes(T('craft.k_missing')) && s.includes('to Life') && s.includes('to Fire'), 'and needs all of it, also what the old one has: ' + s);
-      s = text({ ...c, spent: 99 });
-      ok(s.includes(T('craft.over')) && s.replace(/\u00a0/g, ' ').includes(T('craft.over_text', { cost: '2 Ex', rest: '1', limit: '100 Ex' })) && !s.includes(T('craft.spent')), 'over the limit it says by how much: ' + s);
-      s = text({ ...c, ways: null, err: 'hidden' });
-      ok(s.includes(T('craft.e_hidden_text')) && s.includes('to Fire') && s.includes(T('craft.e_hidden_take').split('{')[0]), 'at the well: what to take');
-      s = text({ ...c, ways: undefined, way: '', err: 'goals', goals: [] });
-      ok(s.includes(T('craft.no_goals')) && s.includes(T('craft.g_goal')) && !s.includes(T('craft.g_plan')), 'no goal: Enter leads to the window');
-      ok(text({ ...c, done: true }).includes(T('craft.done')), 'finished');
-      const more = { ...c, item: { ...c.item, lines: [...c.item.lines, { text: 'Rage' }] } }, kind = (k) => ({ ...more, ways: [way('best'), way('cheap', { next: { ...step, do: k, names: [k] } })] });
-      ok(!text(more).includes(T('craft.k_other')) && text(kind('chaos')).includes(T('craft.k_other')) && text(kind('chaos')).includes(T('craft.k_other')), 'another click than before: it says so, and keeps saying it');
-      ok(!text({ ...kind('chaos'), item: c.item }).includes(T('craft.k_other')) && !text({ ...kind('chaos'), way: 'best' }).includes(T('craft.k_other')), 'the same again, or another way chosen: not');
-      ok(text({ ...c, note: 'text' }).length > 5, 'a note alone');
-      for (const x of [null, c, c, { ...c, way: 'best' }, { ...c, way: 'best', plan: true, row: 0 }, { ...c, way: 'best', plan: true, row: 1 }, { ...c, way: 'best' }, { ...c, way: 'best', done: true }, null]) box.sound(x);
-      eq(heard.join(' '), 'main step main nav back ok back', 'heard like the other two');
+    'item card: its worth, what it rolled, what is free, and the two ways on with their keys': () => {
+      const asked = [], doc2 = { ...doc, documentElement: { hasAttribute: () => true } };
+      const box = vm.createContext({ document: Object.assign(Object.create(doc), { documentElement: doc2.documentElement }), window: { addEventListener() {}, innerHeight: 900 }, location: { hash: '' }, setTimeout, clearTimeout });
+      vm.runInContext(file('worth.js') + file('craftwords.js') + file('card.js') + ';langNow = "en"; this.words = (d) => { dict = fallback = d; }; this.card = itemCard; this.sound = cardSound; this.S = S; this.CC = CC;', box);
+      box.words(new Proxy({}, { get: (_, k) => (typeof k === 'string' ? T(k) : undefined) }));
+      const text = (c, old) => box.card(c, old).map((n) => n.textContent).join(' '), has = (s, ...l) => l.forEach((k) => ok(s.includes(k), k + ' in: ' + s)), not = (s, ...l) => l.forEach((k) => ok(!s.includes(k), k + ' is in: ' + s));
+      const item = { base: 'Boots', kind: 'Boots', name: 'Sol Trail', level: 82, rarity: 2, slots: [3, 3], free: [1, 2], lines: [{ text: '+38% to Fire', tier: 2, suffix: true }, { text: '+25 to Life', tier: 5 }, { text: 'Rage' }] };
+      const rare = { n: 1, price: { how: 'rare', name: 'Sol Trail', league: 'Test' }, picks: ['trade', 'craft'], pick: 'trade', keys: true, esc: true, item };
+      let s = text(rare);
+      has(s, 'Sol Trail', 'Boots', T('overlay.price.rare'), T('craft.tier_best', { n: 2 }), T('card.prefixes') + T('card.free', { n: 1 }), T('card.suffixes') + T('card.free', { n: 2 }), T('card.trade') + 'Enter', T('card.craft') + '→', T('card.search', { what: 'Boots, ' + T('craft.rarity2').toLowerCase() }), T('craft.level_short', { n: 82 }).replace(' ', '\u00a0'), 'Esc' + T('card.k_close'));
+      ok(s.indexOf('Life') < s.indexOf('Fire'), 'prefixes first: ' + s);
+      not(text({ ...rare, keys: false }), 'Enter', 'Esc', '→');
+      not(text({ ...rare, esc: false }), 'Esc');
+      has(text({ ...rare, pick: 'craft' }), T('card.trade') + '←', T('card.craft') + 'Enter');
+      has(text({ ...rare, item: { ...item, free: [0, 0] } }), T('card.prefixes') + T('card.full'));
+      not(text({ ...rare, item: { ...item, stuck: true } }), T('card.free', { n: 1 }));
+      has(text({ ...rare, item: undefined, why: 'short', picks: ['trade'] }), T('craft.note_short'), T('card.open'));
+      has(text({ ...rare, price: { how: 'offline', name: 'Sol Trail' } }), T('overlay.price.offline'), T('card.open'));
+      has(text({ ...rare, item: undefined, price: { how: 'rare', name: 'Waystone', white: true } }), T('card.white'));
+      s = text({ ...rare, price: { ...rare.price, white: true }, item: { ...item, name: '', rarity: 0, lines: [], free: [3, 3] } });
+      has(s, T('card.white'), T('card.free', { n: 3 }), T('craft.rarity0').toLowerCase() + ', ' + T('card.search_level', { n: 82 }) + '.');
+      not(s, T('card.search_mods'), T('overlay.price.rare'));
+      s = text({ n: 2, price: { how: 'unique', name: 'Belt', ex: 5, offers: true, league: 'Test' }, picks: ['trade'], pick: 'trade', keys: true });
+      has(s, 'Belt', '5 Ex', T('card.average'), T('card.offers'), T('card.trade') + 'Enter');
+      not(s, T('card.craft'), '→');
+      s = text({ n: 3, price: { how: 'exchange', name: 'Orb', ex: 2, stack: 3 }, picks: null, pick: '', keys: false });
+      has(s, 'Orb ×3', '6 Ex');
+      not(s, T('card.trade'), 'Enter');
+
+      // Crafting: the next click, how likely, what it can take, and what is left to pay.
+      const step = { do: 'exalt', names: ['Orb', 'Omen A'], omens: ['two'], price: 2 }, path = (x) => [{ ...step, hit: 0.25, gets: [1], wins: 1, have: 2, again: true, ...x }];
+      const way = (kind, more) => ({ kind, next: step, lose: 0, mean: [40, 50, 60], hit: [0.05, 0.11, 0.2], works: 1, path: path(), ...more });
+      const c = { item: { ...item, lines: [{ text: '+25 to Life', goal: true, tier: 5 }] }, goals: [{ text: '+(20-30) to Life', have: 0 }, { text: '+(20-30) to Fire' }], ways: [way('best'), way('cheap')], way: 'cheap', limit: 100, spent: 5, div: 300 };
+      const craft = (more, old) => text({ ...rare, pick: 'craft', item: undefined, craft: { ...c, ...more } }, old);
+      s = craft();
+      has(s, T('craft.least') + '+20 to Fire', 'Orb', 'Omen A', T('card.odds', { odds: '25 of 100' }), T('card.left', { cost: '50 Ex' }).replace('50 Ex', '50\u00a0Ex'), T('card.craft') + 'Enter', T('card.again', { key: T('item.copy_key') }));
+      not(s, T('craft.risk', { odds: '' }).slice(-20));
+      s = craft({ ways: [way('best', { next: { do: 'annul', names: ['Annul'], price: 2 }, lose: 0.67, path: path({ do: 'annul', names: ['Annul'], gets: [], hit: 0.67, again: false }) })], way: 'best' });
+      has(s, T('craft.prepares'), T('craft.k_prep_on', { odds: '67 of 100' }), T('craft.risk', { odds: '67 of 100' }));
+      s = craft({ ways: [way('best', { next: { do: 'new', names: ['Boots'], price: 1 }, lose: 1, path: path({ do: 'new', gets: [] }) })], way: 'best' });
+      has(s, T('craft.k_white', { n: 82 }));
+      not(s, '100 of 100');
+      s = craft({ spent: 99 });
+      ok(s.indexOf('Orb') < s.indexOf(T('craft.over')) && s.indexOf(T('craft.over')) < s.indexOf(T('card.odds', { odds: '25 of 100' })), 'over the limit: read before the click');
+      s = craft({ tries: 7, news: { gained: [], lost: [{ text: 'Rage' }] } });
+      has(s, T('card.tries', { n: 7 }));
+      not(s, T('craft.news_tries', { n: 7 }));
+      not(craft({ item: { ...c.item, stuck: true } }), T('craft.least') + '+20 to Fire');
+      has(craft({ ways: null, err: 'hidden' }), T('craft.e_hidden_text'), 'to Fire');
+      has(craft({ ways: undefined, err: 'goals', goals: [] }), T('card.no_goals'));
+      has(craft({ ways: undefined, err: 'goals', goals: [], news: { gained: [0] }, item: { ...item, lines: [{ text: '+25 to Life' }] } }), T('craft.news_new') + ' +25');
+      not(craft({ ways: undefined, err: 'goals', goals: [], news: { gained: [1] }, item: { ...item, lines: [{ text: 'A' }, { text: 'B' }] } }), T('craft.news_miss'));
+      has(craft({ news: { rolled: [0] } }), T('craft.news_rolled') + ' +25 to Life');
+      has(craft({ done: true, spent: 31 }), T('card.reached'), T('craft.done_spent', { cost: '31\u00a0Ex' }), T('card.done'));
+      has(craft({ ways: null, wait: true }), T('craft.wait'));
+      has(craft({ ways: null, wait: true }, c), T('craft.wait'), 'Orb');
+      const pale = box.card({ ...rare, pick: 'craft', item: undefined, craft: { ...c, ways: null, wait: true } }, c).flatMap((n) => n.all ? n.all('.alt') : [...n.querySelectorAll('.alt')]);
+      ok(pale.length === 1 && pale[0].textContent.includes(T('card.odds', { odds: '25 of 100' })), 'all from before the click is pale');
+      has(craft({ news: { gained: [0] }, tries: 0 }), T('craft.news_hit'));
+      const kind = (k, lines) => craft({ item: { ...c.item, lines }, ways: [way('cheap', { next: { ...step, do: k, names: [k] } })] }), one = [...c.item.lines], two = [...one, { text: 'Rage' }];
+      kind('exalt', one);
+      ok(!kind('exalt', two).includes(T('craft.k_other')) && kind('chaos', one).includes(T('craft.k_other')) && kind('chaos', one).includes(T('craft.k_other')), 'another click than before: it says so, and keeps saying it');
+
+      const heard = [];
+      box.window.crewKlick = { set() {}, play: (k) => heard.push(k) };
+      let shut = 0;
+      const at = (card) => box.sound({ card, shut, ui_sound: true });
+      for (const x of [rare, rare, { ...rare, pick: 'craft' }]) at(x);
+      shut++;
+      for (const x of [null, null, { ...rare, n: 4, craft: { ...c, done: true } }, null]) at(x);
+      eq(heard.join(' '), 'main step back ok', 'heard like the menus, and silent when it goes by itself');
     },
     'builds: two pictures are asked for at a time, and what is opened last comes first': async () => {
       const src = file('art.js'), asked = [], open = [], box = vm.createContext({});

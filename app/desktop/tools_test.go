@@ -225,8 +225,16 @@ func TestItemWorth(t *testing.T) {
 			t.Errorf("during an outage: %+v", x)
 		}
 	}
-	if u := tradeURL("A B/C", [2]string{}); u != "https://www.pathofexile.com/trade2/search/poe2/A%20B%2FC" {
+	if u := tradeURL("A B/C", soldItem{}); u != "https://www.pathofexile.com/trade2/search/poe2/A%20B%2FC" {
 		t.Error(u)
+	}
+	for want, s := range map[string]soldItem{
+		`{"query":{"filters":{"type_filters":{"filters":{"rarity":{"option":"rare"}}}},"status":{"option":"securable"},"type":"Ruby Ring"},"sort":{"price":"asc"}}`:                    {base: "Ruby Ring", rarity: "rare"},
+		`{"query":{"filters":{"type_filters":{"filters":{"ilvl":{"min":82},"rarity":{"option":"magic"}}}},"status":{"option":"securable"},"type":"Ruby Ring"},"sort":{"price":"asc"}}`: {base: "Ruby Ring", rarity: "magic", level: 82},
+	} {
+		if u, err := url.Parse(tradeURL("Test", s)); err != nil || u.Query().Get("q") != want {
+			t.Errorf("%+v: %s", s, u.Query().Get("q"))
+		}
 	}
 	// The trade site opens with the search for a unique item's offers, by its English names whatever the text's language.
 	was, opened := openBrowser, ""
@@ -241,7 +249,7 @@ func TestItemWorth(t *testing.T) {
 		x := a.checkText(c.text)
 		a.handleItemTrade(nil, nil)
 		u, err := url.Parse(opened)
-		if err != nil || strings.ContainsAny(opened, " +\"&") || !strings.HasPrefix(opened, tradeURL(x.League, [2]string{})) {
+		if err != nil || strings.ContainsAny(opened, " +\"&") || !strings.HasPrefix(opened, tradeURL(x.League, soldItem{})) {
 			t.Fatalf("%s: %v", opened, err)
 		}
 		var q struct {
@@ -462,19 +470,19 @@ func TestItemKeyReadsOnceAndAnswersAsACard(t *testing.T) {
 	t.Setenv("POECREW_DEV_CLIP", clip)
 	os.WriteFile(clip, []byte(itemEN), 0o600)
 	a := testApp(t)
+	a.set.Overlay = true
+	aWindow(t, a, cardKind)
+	a.tools.item.pages.Store(1)
+	a.tools.craft.front.Store(true)
 	a.hotkey(hotkeyItemID)
 	a.hotkey(hotkeyItemID) // pressed again while it looks: one answer
 	close(twice)
-	for end := time.Now().Add(20 * time.Second); !a.cards.newer(0); time.Sleep(10 * time.Millisecond) {
-		if time.Now().After(end) {
-			t.Fatal("no answer")
-		}
-	}
+	c := nextCard(t, a)
 	if x := a.tools.item.last; x == nil || x.How != "exchange" || x.Stack != 12 {
 		t.Errorf("%+v", x)
 	}
-	if e := a.cards.after(0); len(e) != 1 || e[0].Kind != "price" || e[0].Price == nil || e[0].Price.How != "exchange" {
-		t.Errorf("cards %+v", e)
+	if c["price"].(*itemAnswer).How != "exchange" {
+		t.Errorf("card %+v", c)
 	}
 }
 
@@ -1631,13 +1639,11 @@ func TestOverlayTriedOutByButton(t *testing.T) {
 		t.Errorf("glance: %+v, told %d times", a.menu, told)
 	}
 	a.menu = overlayMenu{Open: true}
-	text, _ := json.Marshal("Item Class: Stackable Currency\nRarity: Currency\nDivine Orb\n--------\nStack Size: 3/10")
-	try(`{"kind":"price","text":` + string(text) + `}`)
-	if a.menu.Open || told != 3 {
+	if try(`{"kind":"item"}`); a.menu.Open || told != 3 {
 		t.Errorf("the menu lies over the card: %+v, told %d times", a.menu, told)
 	}
-	if e := a.cards.after(0); len(e) != 1 || e[0].Kind != "price" || e[0].Price.Name != "Divine Orb" || e[0].Price.Ex == 0 {
-		t.Errorf("price: %+v", e)
+	if c := &a.tools.item.card; !c.due || !c.try || c.pick != pickCraft {
+		t.Errorf("the example: %+v", c)
 	}
 }
 

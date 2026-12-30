@@ -309,10 +309,10 @@ function itemWay() {
   const wrap = (k) => keyLabel(k).replace(/ /g, '\u00a0').replace(/\+/g, '+\u200b');
   if (I.auto) return h('section', { class: 'card buehne' }, h('ol', { class: 'wege' },
     step(h('kbd', {}, t('item.copy_key')), t('item.way1'), t('item.way1_text')), step(ic('muenzen'), t('item.auto2'), t('item.auto2_text')),
-    step(h('kbd', {}, 'Enter'), t('item.auto3'), t(I.craft_key ? 'item.auto3_text' : 'item.auto3_nocraft', { key: keyLabel(I.craft_key) }))), S.mac ? h('p', { class: 'hlp' }, t('craft.mac')) : '');
+    step(h('kbd', {}, '← → Enter'), t('item.auto3'), t('item.auto3_text'))), S.mac ? h('p', { class: 'hlp' }, t('item.mac')) : '');
   return h('section', { class: 'card buehne' }, h('ol', { class: 'wege' },
-    step(h('kbd', {}, t('item.copy_key')), t('item.way1'), t('item.way1_text')), step(h('kbd', {}, wrap(I.key) || '–'), t('item.way2'), t('item.way2_text')),
-    step(ic('muenzen'), t('item.way3'), t(I.overlay ? 'item.step3' : 'item.step3_off'))), S.mac ? h('p', { class: 'hlp' }, t('item.mac')) : '');
+    step(h('kbd', {}, t('item.copy_key')), t('item.way1'), t('item.way1_text')), step(h('kbd', {}, wrap(I.key) || '–'), t('item.way2'), t(I.key ? 'item.way2_text' : I.overlay ? 'item.card_off' : 'item.over_off')),
+    step(ic('muenzen'), t('item.way3'), t(I.overlay ? 'item.step3' : 'item.step3_off'))), S.mac && I.key ? h('p', { class: 'hlp' }, t('item.mac')) : '');
 }
 
 function drawItem() {
@@ -323,7 +323,7 @@ function drawItem() {
         h('textarea', { id: 'itemtext', class: 'inp', rows: 1, spellcheck: 'false', autocomplete: 'off', 'aria-autocomplete': 'list', 'aria-controls': 'names', 'aria-label': t('item.paste'), placeholder: t('item.paste_hint', { name: S.items === 'de' ? 'Göttliche' : 'Divine' }), value: I.text,
           onfocus: () => { if (!I.warm) { I.warm = true; api('GET', '/api/item/names?q='); } }, // the prices, for the first letter
           oninput: (e) => { I.text = e.target.value; askNames(); }, onkeydown: nameKeys, onblur: closeNames })))),
-    foot(t(I.auto ? 'item.once_auto' : 'item.once')));
+    foot(t(I.auto ? 'item.once_auto' : I.key ? 'item.once' : 'item.once_none')));
   fillNames();
 }
 
@@ -434,7 +434,7 @@ async function look() {
   else if (TOOL === 'builds') loadBuilds(); // given to somebody else, a level more, or another character asked for
   else if (TOOL === 'item' && !I.busy) {
     const d = await api('GET', '/api/item');
-    if (!d.error && JSON.stringify([d.last, d.key, d.craft_key, d.overlay, d.auto]) !== JSON.stringify([I.last, I.key, I.craft_key, I.overlay, I.auto])) { Object.assign(I, d); drawItem(); }
+    if (!d.error && JSON.stringify([d.last, d.key, d.overlay, d.auto]) !== JSON.stringify([I.last, I.key, I.overlay, I.auto])) { Object.assign(I, d); drawItem(); }
   }
 }
 

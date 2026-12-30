@@ -16,7 +16,7 @@ func TestLetterKeys(t *testing.T) {
 		pressed: func(c uintptr) bool { return down[c] }, held: func() uintptr { return mods },
 		inGame: func() bool { return game }, trying: func(plain bool) bool { return trying && !(plain && away) }, menu: func() bool { return menu },
 		press: func(id uintptr) { got = append(got, id) }}
-	w.start()
+	w.start(now)
 	tap := func(codes ...uintptr) {
 		for _, c := range codes {
 			for _, on := range []bool{true, true, false} { // held for two looks
@@ -67,6 +67,18 @@ func TestLetterKeys(t *testing.T) {
 	menu = false
 	tap(b)
 	want("Enter in the overlay's menu", 1)
+	menu, mods = true, ctrl
+	tap(enter)
+	menu, mods = false, 0
+	tap(b)
+	want("Ctrl+Enter while a card has Enter: the chat")
+	tap(enter)
+	down[enter], mods = true, ctrl
+	w.start(now) // the keys were taken anew for that very press
+	down[enter], mods = false, 0
+	tap(b)
+	want("Ctrl+Enter seen by the card first")
+	tap(esc)
 	tap(enter)
 	menu = true
 	tap(esc)
@@ -105,6 +117,6 @@ func TestLetterKeys(t *testing.T) {
 		}
 		return false
 	}
-	w.start()
+	w.start(now)
 	w.look(now)
 }

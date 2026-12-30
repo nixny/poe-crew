@@ -26,41 +26,31 @@ import (
 )
 
 const (
-	craftShown  = 3 * time.Minute // how long the card stays after the last press
-	craftNoted  = 7 * time.Second // and one that only says why there is no item
-	craftKept   = 30              // kinds of items whose plan is remembered
-	craftFound  = 30              // kinds of items shown while searching
-	craftLately = 5               // and of those looked at last
+	craftKept   = 30 // kinds of items whose plan is remembered
+	craftFound  = 30 // kinds of items shown while searching
+	craftLately = 5  // and of those looked at last
 )
 
 type craftState struct {
-	busy   atomic.Bool  // the key is being answered
-	front  atomic.Bool  // the game is in front: the key is Crew's (craftkey.go)
-	calc   sync.Mutex   // one working out at a time
-	copied atomic.Int64 // the clipboard's count at the last press (copyCount)
-	held   atomic.Bool  // the card has the menu keys (craftmenu.go)
-	auto   atomic.Int64 // when copying alone brought the card up to date (itemcopy.go), UnixMilli
+	front atomic.Bool // the game is in front (craftkey.go)
+	calc  sync.Mutex  // one working out at a time
+	held  atomic.Bool // the plan over the game has the menu keys (craftmenu.go)
 
-	mu     sync.Mutex
-	n      int64 // goes up with every question: the answer to an older one is dropped
-	item   *craft.Found
-	text   string          // as it was copied; "": chosen in the window
-	open   bool            // the card is to be seen
-	at     time.Time       // the last press
-	with   time.Time       // when it was last worked on; zero: not any more (craftFollows)
-	note   string          // why there is no item, for a moment
-	noteAt time.Time       //
-	demo   *core.CraftPlan // the example's plan: never kept
-	res    craftResult
-	news   *craftNews   // what the last click did
-	last   *craft.Step  // the click that was counted last
-	tries  int          // how often in a row, without a goal
-	kept   []*craft.Way // the ways the card still shows while the next ones are worked out
+	mu    sync.Mutex
+	n     int64 // goes up with every question: the answer to an older one is dropped
+	item  *craft.Found
+	text  string          // as it was copied; "": chosen in the window
+	with  time.Time       // when it was last worked on; zero: never (craftFollows)
+	demo  *core.CraftPlan // the example's plan: never kept
+	res   craftResult
+	news  *craftNews   // what the last click did
+	last  *craft.Step  // the click that was counted last
+	tries int          // how often in a row, without a goal
+	kept  []*craft.Way // the ways the card still shows while the next ones are worked out
 
-	until     time.Time // how long the card has the menu keys
-	try       bool      // shown from the settings to try it out: the keys work without the game
 	plan      bool      // the full plan is open over the game
-	planSeen  time.Time // since when its window is drawn
+	try       bool      // for the example: without the game
+	at        time.Time // the last key on it
 	row, rows int       // the row of it the keys are on, and how many there are
 }
 
@@ -69,6 +59,7 @@ type craftNews struct {
 	Same   bool       `json:"same,omitempty"`   // copied again, and nothing is different
 	Gained []int      `json:"gained,omitempty"` // lines of the item
 	Fixed  []int      `json:"fixed,omitempty"`  // fractured now
+	Rolled []int      `json:"rolled,omitempty"` // the same modifier with another value
 	Lost   []craftOff `json:"lost,omitempty"`
 	Missed bool       `json:"missed,omitempty"` // more than the one click: not counted as spent
 	Prep   bool       `json:"prep,omitempty"`   // the click was only there to prepare
@@ -98,6 +89,7 @@ func craftChange(old, now *craft.Found, goals []craft.Goal) *craftNews {
 			n.Gained = append(n.Gained, i)
 		}
 	}
+	var lost []craft.Line // the lines of n.Lost
 	for _, l := range old.Lines {
 		k := strings.Join(l.Text, ", ")
 		if left[k] == 0 {
@@ -106,13 +98,24 @@ func craftChange(old, now *craft.Found, goals []craft.Goal) *craftNews {
 		if left[k]--; l.Hidden { // revealed
 			continue
 		}
+		lost = append(lost, l)
 		n.Lost = append(n.Lost, craftOff{k, !l.Hidden && slices.ContainsFunc(goals, func(g craft.Goal) bool { return g.Reached(l.Mod) })})
 	}
 	// No click changes all of a magic item: then it is another one. It has no name to tell by.
 	if old.Rarity == craft.Magic && now.Rarity == craft.Magic && len(old.Lines) > 0 && len(old.Lines) == len(n.Lost) && len(now.Lines) > 0 && len(now.Lines) == len(n.Gained) {
 		return nil
 	}
-	n.Same = len(n.Gained)+len(n.Lost)+len(n.Fixed) == 0 && old.Rarity == now.Rarity
+	// The same modifier with another value (a Divine Orb, a catalyst) is neither won nor lost.
+	n.Gained = slices.DeleteFunc(n.Gained, func(i int) bool {
+		m := now.Lines[i].Mod
+		k := slices.IndexFunc(lost, func(l craft.Line) bool { return m != nil && l.Mod == m && !now.Lines[i].Hidden && !l.Hidden })
+		if k < 0 {
+			return false
+		}
+		n.Lost, lost, n.Rolled = slices.Delete(n.Lost, k, k+1), slices.Delete(lost, k, k+1), append(n.Rolled, i)
+		return true
+	})
+	n.Same = len(n.Gained)+len(n.Rolled)+len(n.Lost)+len(n.Fixed) == 0 && old.Rarity == now.Rarity
 	return n
 }
 
@@ -228,62 +231,25 @@ func (a *app) craftFresh(f *craft.Found) {
 	}
 }
 
-// ── The key ──
+// ── The item ──
 
-// craftPressed shows what was copied. Where nothing was copied since the last press (fresh) the key closes the card, or
-// gives it the menu keys back that it had left to the game; if
-// nothing is wanted on the item yet, it opens the window to choose. The same item copied again stays: a click may have
-// changed nothing on it. Without a copied item the key closes the card too.
-func (a *app) craftPressed(text string, fresh bool) {
+// craftPressed takes up the item that was copied: what the last click did to it, what that cost, and what comes next. The
+// same item copied again may be a click that changed nothing on it.
+func (a *app) craftPressed(f *craft.Found, text string) {
 	st, now := &a.tools.craft, time.Now()
-	var f *craft.Found
-	var err error
-	note := ""
-	if f, err = craft.Read(text); err != nil {
-		f, note = nil, craftError(err)
-	}
 	defer a.bump()
-
 	st.mu.Lock()
-	shown := st.shown(now)
-	if f == nil {
-		if shown && note == "noitem" {
-			st.open, st.plan, st.with = false, false, time.Time{}
-		} else {
-			st.note, st.noteAt = note, now
-		}
-		st.mu.Unlock()
-		return
-	}
 	old, same, copied, res, ways := st.item, st.item != nil && st.text == text, st.text != "", st.res, st.res.Ways
+	shown := now.Sub(st.with) < craftWith
 	if res.Wait { // clicked on before the next way was there
 		ways = st.kept
 	}
-	st.note = ""
 	if st.text != text {
 		st.demo = nil // the example's plan is not for the player's own item
 	}
 	st.mu.Unlock()
 
 	plan := a.planNow(f.Base)
-	if same && shown && !fresh {
-		st.mu.Lock()
-		if back := !st.plan && !now.Before(st.until) && len(craftGoals(plan, f.Base)) > 0; back { // the game has the keys again: first they come back
-			st.at, st.until = now, now.Add(craftHold)
-			st.mu.Unlock()
-			return
-		}
-		st.open, st.plan = false, false
-		choose := len(craftGoals(plan, f.Base)) == 0
-		if st.with = now; !choose {
-			st.with = time.Time{}
-		}
-		st.mu.Unlock()
-		if choose {
-			a.openTool("craft")
-		}
-		return
-	}
 	goals := craftGoals(plan, f.Base)
 	var news *craftNews
 	var last *craft.Step
@@ -315,7 +281,7 @@ func (a *app) craftPressed(text string, fresh bool) {
 		}
 	}
 	st.mu.Lock()
-	st.item, st.text, st.open, st.at, st.with, st.until, st.try, st.row = f, text, true, now, now, now.Add(craftHold), false, 0
+	st.item, st.text, st.with, st.row = f, text, now, 0
 	if st.news = news; !same {
 		hit := news != nil && slices.ContainsFunc(news.Gained, func(i int) bool {
 			return !f.Lines[i].Hidden && slices.ContainsFunc(goals, func(g craft.Goal) bool { return g.Reached(f.Lines[i].Mod) })
@@ -744,6 +710,28 @@ func (a *app) craftView(all bool) map[string]any {
 	}
 	plan := a.planNow(f.Base)
 	goals := craftGoals(plan, f.Base)
+	out["item"], out["goals"] = a.craftItem(f, goals)
+	out["done"] = craftDone(f, goals)
+	out["way"], out["new"], out["limit"], out["spent"] = plan.Way, craftNew(plan), plan.Limit, plan.Spent
+	if p := res.prices; p != nil {
+		ways := []craftWay{}
+		for _, w := range res.Ways {
+			ways = append(ways, craftWayOf(w, f.Base, p, plan, lang, all))
+		}
+		out["ways"], out["div"], out["hour"], out["league"] = ways, p.Div, p.Hour, p.Name
+	}
+	if news != nil {
+		out["news"] = news
+	}
+	if w := craftChosen(res.Ways, plan.Way); w != nil && tries > 0 && sameStep(last, w.Next) {
+		out["tries"] = tries
+	}
+	return out
+}
+
+// craftItem is the item itself with what it rolled, and which of the goals are on it.
+func (a *app) craftItem(f *craft.Found, goals []craft.Goal) (map[string]any, []craftGoal) {
+	lang := a.itemLang()
 	lines := make([]craftLine, len(f.Lines))
 	for i, l := range f.Lines {
 		lines[i] = craftLine{Text: strings.Join(l.Text, ", "), Tier: l.Tier, Of: l.Of, Suffix: l.Suffix, Fractured: l.Fractured, Hidden: l.Hidden, Stays: l.Fractured || l.Made || l.Dark}
@@ -765,48 +753,8 @@ func (a *app) craftView(all bool) map[string]any {
 	}
 	pre, suf := f.Free()
 	room := f.Slots()
-	out["item"] = map[string]any{"slots": room, "base": f.Base.En, "kind": baseName(f.Base, lang), "class": f.Base.Class, "name": f.Name, "level": f.Level,
-		"rarity": int(f.Rarity), "stuck": f.Stuck, "free": [2]int{pre, suf}, "lines": lines}
-	out["goals"], out["done"] = wants, craftDone(f, goals)
-	out["way"], out["new"], out["limit"], out["spent"] = plan.Way, craftNew(plan), plan.Limit, plan.Spent
-	if p := res.prices; p != nil {
-		ways := []craftWay{}
-		for _, w := range res.Ways {
-			ways = append(ways, craftWayOf(w, f.Base, p, plan, lang, all))
-		}
-		out["ways"], out["div"], out["hour"], out["league"] = ways, p.Div, p.Hour, p.Name
-	}
-	if news != nil {
-		out["news"] = news
-	}
-	if w := craftChosen(res.Ways, plan.Way); w != nil && tries > 0 && sameStep(last, w.Next) {
-		out["tries"] = tries
-	}
-	return out
-}
-
-// craftCard is what the overlay shows, nil: nothing.
-func (a *app) craftCard(now time.Time) map[string]any {
-	st := &a.tools.craft
-	st.mu.Lock()
-	open, plan, row, note := st.shown(now), st.plan && !st.planSeen.IsZero(), st.row, st.note
-	if note != "" && now.Sub(st.noteAt) >= craftNoted {
-		note = ""
-	}
-	st.mu.Unlock()
-	if note != "" {
-		return map[string]any{"note": note}
-	}
-	if !open {
-		return nil
-	}
-	if !plan && a.itemShown(now) {
-		return map[string]any{"away": true} // back when the value's card has gone
-	}
-	out := a.craftView(false)
-	out["keys"], out["plan"], out["row"] = st.held.Load(), plan, row
-	out["auto"] = a.copyCards()
-	return out
+	return map[string]any{"slots": room, "base": f.Base.En, "kind": baseName(f.Base, lang), "class": f.Base.Class, "name": f.Name, "level": f.Level,
+		"rarity": int(f.Rarity), "stuck": f.Stuck, "free": [2]int{pre, suf}, "lines": lines}, wants
 }
 
 // craftRecent is a kind of item the player made plans for.
@@ -822,7 +770,7 @@ type craftRecent struct {
 func (a *app) handleCraft(w http.ResponseWriter, r *http.Request) any {
 	out := a.craftView(true)
 	a.mu.Lock()
-	out["key"], out["overlay"] = a.hotkeysNow()["craft"], a.set.Overlay
+	out["key"], out["overlay"] = a.hotkeysNow()["craft"], a.set.Overlay && !a.set.OverlayHidden
 	plans := slices.Clone(a.set.Craft)
 	a.mu.Unlock()
 	out["auto"] = a.copyCards()
@@ -842,7 +790,7 @@ func (a *app) craftTake(f *craft.Found, text string, demo *core.CraftPlan) {
 	st := &a.tools.craft
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	st.item, st.text, st.note, st.demo = f, text, "", demo
+	st.item, st.text, st.demo = f, text, demo
 	st.news, st.last, st.tries, st.kept = nil, nil, 0, nil
 }
 

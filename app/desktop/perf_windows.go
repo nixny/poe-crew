@@ -143,7 +143,7 @@ func perfKindOf(pid int) string {
 		return "window"
 	case "overlay", "dash":
 		return k
-	case planKind:
+	case planKind, cardKind:
 		return "overlay"
 	case "solo":
 		return "main"

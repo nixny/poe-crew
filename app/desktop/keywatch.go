@@ -41,14 +41,21 @@ type keyWatch struct {
 }
 
 // start takes what is down now as seen: the press that chose a key does not count.
-func (w *keyWatch) start() {
+func (w *keyWatch) start(now time.Time) {
 	for i := range w.keys {
 		w.keys[i].down = w.pressed(w.keys[i].code)
 	}
 	if w.plain() {
 		w.enter.down, w.esc.down = w.pressed(w.enter.code), w.pressed(w.esc.code)
+		// It opened the chat a moment ago, and the card gave its keys back for it (lookEnter): the watch before did not see it.
+		if w.enter.down && w.chat.IsZero() && w.whisper() && w.inGame() {
+			w.chat = now
+		}
 	}
 }
+
+// whisper: with Ctrl or Shift Enter is never the menu's or the card's, it always opens the chat.
+func (w *keyWatch) whisper() bool { m := w.held(); return m != 0 && m&w.alt == 0 }
 
 // hit tells whether a key went down since the last look.
 func (w *keyWatch) hit(k *watchedKey) bool {
@@ -77,7 +84,7 @@ func (w *keyWatch) look(now time.Time) time.Duration {
 		if esc && game && !w.menu() || now.Sub(w.chat) > chatMax { // in another program both mean nothing here
 			w.chat = time.Time{}
 		}
-		if enter && game && !w.menu() && w.held()&w.alt == 0 {
+		if enter && game && (w.whisper() || !w.menu() && w.held()&w.alt == 0) {
 			if w.chat.IsZero() {
 				w.chat = now
 			} else {

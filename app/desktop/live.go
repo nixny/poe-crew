@@ -301,7 +301,8 @@ func (a *app) netStep(n *netRun) {
 	a.mu.Unlock()
 	if !want {
 		a.menuOver()
-		a.craftClose()
+		a.cardsClose()
+		a.windowStop(cardKind)
 	}
 	if changed || up != n.wasUp {
 		if on {

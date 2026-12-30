@@ -24,7 +24,8 @@ Crew.
 
 Die Zwischenablage liest die App nur, wenn etwas kopiert wird, während das Spiel vorne ist, wenn du die Taste für den
 kopierten Gegenstand oder für die Crafting-Hilfe drückst oder auf „Einfügen“ klickst. Ist es kein Gegenstand, vergisst
-sie es sofort. Die Karte beim Kopieren kannst du abschalten. Der Text des Gegenstands bleibt auf deinem Computer.
+sie es sofort. Die Wertkarte beim Kopieren kannst du abschalten. Damit sie neben der Maus aufgeht, sieht die App dabei
+einmal nach, wo die Maus steht, und speichert das nicht. Der Text des Gegenstands bleibt auf deinem Computer.
 Schaltest du den Status in Discord ein, sehen alle, die dein Discord-Profil sehen können, Klasse, Level, Gebiet und
 wie lange du schon spielst, solange das Spiel läuft.
 
@@ -68,10 +69,10 @@ Profilbilder, Abgleich, Problem melden), Giphy (GIFs) und GitHub (Updates).
 
 Benutzt du die Werkzeuge, kommen Grinding Gear Games (Börsenpreise) und poe2scout.com (Preise einzigartiger
 Gegenstände, Preisverlauf) dazu. Welchen Gegenstand du prüfst, erfahren sie nicht, poe2scout.com nur die Liga und
-seine Art, zum Beispiel Rüstung. Wählst du „Angebote ansehen“, mit der Maus oder mit Enter auf der Karte, sucht dein
-Browser ihn auf der Handelsseite von Grinding Gear Games. Die Bilder in den Werkzeugen und im Überblick kommen von
-GitHub, das dabei sieht, welche Bilder geladen werden, also auch das Bild eines Gegenstands, den du prüfst oder
-suchst.
+seine Art, zum Beispiel Rüstung. Wählst du „Angebote ansehen“, „Handelsseite öffnen“ oder auf der Wertkarte „Handel“,
+sucht dein Browser ihn oder seine Art auf der Handelsseite von Grinding Gear Games. Die Bilder in den Werkzeugen und
+im Überblick kommen von GitHub, das dabei sieht, welche Bilder geladen werden, also auch das Bild eines Gegenstands,
+den du prüfst oder suchst.
 
 YouTube kommt nur dazu, wenn du den Trailer abspielst. Diese Anbieter können Daten auch außerhalb der EU verarbeiten.
 

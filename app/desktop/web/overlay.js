@@ -224,8 +224,6 @@ const SOUNDS = {
   overtook: () => { whoosh(0, 0.45, 300, 3500, 0.3); brass(N.E5, 0.32, 0.12, 0.09); brass(N.A4 * 2, 0.45, 0.5, 0.09); bell(N.E6, 0.45, 1.4, 0.08, 0.6); },
   overtaken: () => { whoosh(0, 0.45, 3500, 250, 0.3); wah(N.G4, 0.4, 0.38); wah(370, 0.8, 0.38); wah(349.2, 1.2, 0.38); wah(329.6, 1.6, 1.1); },
   error: () => { blip(220, 0, 0.12, 0.05); blip(196, 0.15, 0.2, 0.05); },
-  // a copied item's price: two coins; without one, a single low note
-  price: (e) => { if (!((e.price || {}).ex > 0)) return void bell(N.G4, 0, 0.7, 0.06, 0.3); bell(N.B6, 0, 0.5, 0.05, 0.25); bell(N.E7, 0.08, 1.1, 0.06, 0.35); },
 };
 
 // melody plays [note, beat, length in beats] with a voice; beat in seconds.
@@ -398,7 +396,6 @@ const KINDS = {
   title: { cls: 'tit', icon: 'titel', ms: 7000 }, crash: { cls: 'crash', icon: 'absturz', ms: 7000 },
   crew: { cls: 'crew', icon: 'crew', ms: 7000 },
   ascend: { cls: 'ascend', icon: 'fluegel', ms: 7000 }, test: { cls: 'test', icon: 'zahnrad', ms: 12000 }, overtake: { cls: 'overtake', icon: 'rakete', ms: 7000 },
-  price: { cls: 'price', icon: 'muenzen', ms: 9000 },
   info: { cls: 'info', icon: 'ton', ms: 4000 }, error: { cls: 'err', icon: 'warn', ms: 10000 },
 };
 const GIF_MS = 18000, MAX_CARDS = 5, RARITIES = ['G', 'S', 'E', 'L', 'M'];
@@ -547,32 +544,6 @@ function confetti(g, e) {
   g.appendChild(icon(e.kind === 'record' ? 'krone' : (KINDS[e.kind] || KINDS.info).icon, 'gico'));
 }
 
-// priceCard is the card of a copied item (itemcheck.go): its name, below it large what it is worth, on the right the last
-// days, below which league that is: hardcore has prices of its own. It is an add-on's card, so it has a look of its own (worth.css).
-function priceCard(e, card) {
-  const x = e.price || { how: 'empty' }, n = x.stack || 1, priced = x.how === 'exchange' || x.how === 'unique', tr = priced && x.trend;
-  const mk = el('span', 'mk'), ob = el('div', 'ob');
-  mk.appendChild(icon(KINDS.price.icon));
-  if (x.name) ob.append(el('b', 'pn', x.name + (n > 1 ? ' ×' + n.toLocaleString(langNow === 'de' ? 'de-DE' : 'en-US') : '')));
-  if (priced) {
-    ob.append(el('b', 'pw', itemWorth(x, n, langNow)));
-    const more = [n > 1 && t('overlay.price.each', { worth: itemWorth(x, 1, langNow) }), x.thin && t('prices.thin'), x.old && t('overlay.price.old')].filter(Boolean).join(' · ');
-    for (const line of [more, x.league]) if (line) ob.append(el('span', 'ps', line));
-  } else ob.append(el('p', '', t('overlay.price.' + x.how)));
-  card.append(mk, ob);
-  if (tr) {
-    const way = el('div', ('kurs ' + trendCls(tr.change)).trim());
-    way.append(trendLine(tr, 96, 28), el('b', '', t(tr.in === 'ex' ? 'trend.in_ex' : 'trend.days', { change: signedPct(tr.change, langNow, true), n: tr.points.length })));
-    card.append(way);
-  }
-  // What goes on from here, only while the app has the key: Enter to the trade site, the crafting key to the helper.
-  const foot = el('div', 'pk'), cap = (k, text, cls) => { const s = el('span', cls); s.append(el('kbd', '', k), text); foot.append(s); };
-  if (e.enter) cap('Enter', t(x.offers ? 'overlay.price.offers' : 'overlay.price.trade'), 'ent');
-  if (e.craft_key) cap(keyText(e.craft_key), t('overlay.price.craft'));
-  if (foot.firstChild) card.append(foot);
-  return card;
-}
-
 function buildCard(e, noGif) {
   const k = KINDS[e.kind] || KINDS.info;
   const card = el('div', 'oc2 ' + k.cls);
@@ -583,7 +554,6 @@ function buildCard(e, noGif) {
     e.head = t('overlay.info.' + e.key + '_head', { key: keyText(e.arg || '') });
     e.text = t('overlay.info.' + e.key + '_text', { key: keyText(e.arg || '') });
   }
-  if (e.kind === 'price') return priceCard(e, card);
   if (e.kind === 'info' || e.kind === 'error') {
     const mk = el('span', 'mk');
     mk.appendChild(icon(k.icon));
@@ -639,7 +609,6 @@ function setCorner(c) {
   stack().className = 'ovl ' + c;
 }
 
-const dropPrice = () => document.querySelectorAll('.oc2.price').forEach(drop);
 
 function drop(card) {
   if (!card || card.classList.contains('out')) return;
@@ -799,7 +768,7 @@ function present(e, next) {
   // without it no GIF shows, as with a song. (nixny, 28.12.: "wenn man jeden song gelöscht hat und der pool leer ist
   // soll das gif trotzdem kommen".)
   if (e.gif && !e.song && e.kind !== 'test' && card.isConnected && !card.classList.contains('gif')) {
-    stack().querySelectorAll('.oc2:not(.out)').forEach((c) => { if (c !== card && c.dataset.kind !== 'price') drop(c); }); // it stands alone, but for what the player has just asked for
+    stack().querySelectorAll('.oc2:not(.out)').forEach((c) => { if (c !== card) drop(c); }); // it stands alone for
     card.classList.remove('dim');
     card.classList.add('gif');
     card.append(gifBox(e));
@@ -809,7 +778,7 @@ function present(e, next) {
   playFor(e, {
     start() {
       if (!e.gif || !card.isConnected || card.classList.contains('gif')) return;
-      stack().querySelectorAll('.oc2:not(.out)').forEach((c) => { if (c !== card && c.dataset.kind !== 'price') drop(c); }); // it stands alone, but for what the player has just asked for
+      stack().querySelectorAll('.oc2:not(.out)').forEach((c) => { if (c !== card) drop(c); }); // it stands alone for
       card.classList.remove('dim');
       card.classList.add('gif');
       card.append(gifBox(e));
@@ -909,8 +878,6 @@ function applyLook(d) {
   // Set only on a change: the page asks every second, and a style written anew makes the page lay out again.
   if (look.size !== before.size || !before.known) {
     s.style.zoom = String(look.size / 100);
-    s.style.setProperty('--pgross', String(Math.max(1, 85 / look.size))); // an item's card is there to be read: it stays large enough (worth.css)
-    s.classList.toggle('eng', look.size < 85);
   }
   if (look.opacity !== before.opacity || !before.known) s.style.opacity = String(look.opacity / 100);
   if (master && look.volume !== before.volume) master.gain.value = look.volume / 100;
@@ -918,7 +885,7 @@ function applyLook(d) {
   if (!before.known) { // the first answer: no notices for how things already were
     look.known = true;
     s.style.display = look.hidden ? 'none' : '';
-    drawMenu(d.menu || {}); drawCraft(d.craft); // its key may be what opened this window: there at once, not a second later
+    drawMenu(d.menu || {}); // its key may be what opened this window: there at once, not a second later
     return;
   }
   if (look.hidden !== before.hidden) {
@@ -930,7 +897,6 @@ function applyLook(d) {
   if (look.muted !== before.muted) ovShow({ kind: 'info', key: look.muted ? 'muted' : 'sound', arg: ovKey('sound') }, true);
   if (look.muted && window.speechSynthesis) speechSynthesis.cancel();
   drawMenu(d.menu || {});
-  drawCraft(d.craft); // craftcard.js
 }
 
 // drawMenu shows the overlay menu (Shift+F10) over the stack: ↑↓ choose a row, ←→ change it, Enter, Esc closes. With
@@ -1011,13 +977,11 @@ async function poll() {
     const d = await r.json();
     if (d.lang !== undefined && langFor(d.lang) !== langNow) await loadLang(langFor(d.lang)); // follows a change in the app
     applyLook(d);
-    if (!d.enter) document.querySelectorAll('.oc2.price .ent').forEach((n) => n.remove()); // the game has the key again
-    showNet(d.net || '');
+      showNet(d.net || '');
     for (const e of order(d.events || [])) {
       lastID = Math.max(lastID, e.id);
       if (e.kind === 'example') showExample(e.example);
-      else if (e.kind === 'info' || e.kind === 'error' || e.kind === 'price') { // the app's notices and what a key asked for do not wait
-        if (e.kind === 'price') dropPrice(); // the next item takes the place of the one before
+      else if (e.kind === 'info' || e.kind === 'error') { // the app's notices and what a key asked for do not wait
         ovShow(e);
       }
       else enqueue(e);
@@ -1025,7 +989,6 @@ async function poll() {
     lastID = Math.max(lastID, d.last || 0); // one left out because something newer has come counts too
     seen = d.seen ?? '';
   } catch (e) { /* the app is restarting: try again */ } finally { poll.busy = false; }
-  if (!poll.soon && document.querySelector('.oc2.price:not(.out)')) poll.soon = setTimeout(() => { poll.soon = 0; poll(); }, 150); // who copies one item copies the next: its card should not wait for the next second
 }
 
 if (!document.documentElement.hasAttribute('data-demo')) {

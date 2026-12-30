@@ -53,16 +53,17 @@ func toolTitle(kind, lang string) string {
 }
 
 type toolState struct {
-	winMu  sync.Mutex // one opening of a tool's window at a time
-	wins   map[string]*exec.Cmd
-	prices priceCache  // prices.go
-	uniq   uniqueCache // itemcheck.go
-	trend  trendCache  // trend.go
-	art    artState    // buildart.go
-	item   itemState   // itemcheck.go
-	find   findState   // itemfind.go
-	status statusState // status.go
-	craft  craftState  // crafthelp.go
+	winMu    sync.Mutex // one opening of a tool's window at a time
+	wins     map[string]*exec.Cmd
+	cardFell time.Time   // the card's window ended right after its start (itemcard.go)
+	prices   priceCache  // prices.go
+	uniq     uniqueCache // itemcheck.go
+	trend    trendCache  // trend.go
+	art      artState    // buildart.go
+	item     itemState   // itemcheck.go
+	find     findState   // itemfind.go
+	status   statusState // status.go
+	craft    craftState  // crafthelp.go
 }
 
 func (a *app) toolRoutes(mux *http.ServeMux) {
@@ -78,6 +79,7 @@ func (a *app) toolRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/prices", a.api(a.handlePrices))
 	mux.HandleFunc("GET /api/item", a.api(a.handleItem))
 	mux.HandleFunc("POST /api/item", a.api(a.handleItemCheck))
+	mux.HandleFunc("GET /api/item/card", a.api(a.handleItemCard))
 	mux.HandleFunc("GET /api/item/names", a.api(a.handleItemNames))
 	mux.HandleFunc("POST /api/item/trade", a.api(a.handleItemTrade))
 	mux.HandleFunc("POST /api/item/craft", a.api(a.handleItemCraft))

@@ -1,0 +1,793 @@
+package main
+
+import (
+	"fmt"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"poecrew/app/core"
+	"poecrew/app/craft"
+)
+
+const (
+	ringText = "Item Class: Rings\nRarity: Normal\nSapphire Ring\n--------\nItem Level: 82\n"
+	orbText  = "Item Class: Stackable Currency\nRarity: Currency\nDivine Orb\n--------\nStack Size: 1/10\n"
+	coldText = "{ Suffix Modifier \"of the Walrus\" (Tier: 4) — Elemental, Cold, Resistance }\n+28(26-30)% to Cold Resistance\n"
+	manaText = "{ Prefix Modifier \"Beryl\" (Tier: 10) — Mana }\n+30(25-34) to maximum Mana\n"
+)
+
+// aWindow puts a process that does nothing in the place of a window, so that no real one opens.
+func aWindow(t *testing.T, a *app, kind string) {
+	t.Helper()
+	exe, _ := os.Executable()
+	c := exec.Command(exe, "-test.run=^$")
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Wait() })
+	a.tools.winMu.Lock()
+	defer a.tools.winMu.Unlock()
+	if a.tools.wins == nil {
+		a.tools.wins = map[string]*exec.Cmd{}
+	}
+	a.tools.wins[kind] = c
+}
+
+// cardTest is an app with the card's window there, the game in front, and a file as the clipboard.
+func cardTest(t *testing.T) (a *app, copies func(string)) {
+	a = craftTest(t)
+	a.set.Overlay = true
+	aWindow(t, a, cardKind)
+	a.tools.item.pages.Store(1)
+	a.tools.craft.front.Store(true)
+	front, changed, grace := core.GameFocused, hotkeysChanged, itemGrace
+	core.GameFocused = func() (bool, bool) { return a.tools.craft.front.Load(), true }
+	hotkeysChanged = func(*app) {}
+	itemGrace = 0
+	t.Cleanup(func() { core.GameFocused, hotkeysChanged, itemGrace = front, changed, grace })
+	f := filepath.Join(t.TempDir(), "clip.txt")
+	t.Setenv("POECREW_DEV_CLIP", f)
+	n := time.Now()
+	return a, func(s string) { // each copy has a number of its own
+		os.WriteFile(f, []byte(s), 0o600)
+		n = n.Add(time.Second)
+		os.Chtimes(f, n, n)
+	}
+}
+
+// opens notes what the browser is asked to open.
+func opens(t *testing.T) chan string {
+	opened, old := make(chan string, 4), openBrowser
+	openBrowser = func(u string) error { opened <- u; return nil }
+	t.Cleanup(func() { openBrowser = old })
+	return opened
+}
+
+// dueCard waits until a card is on its way to the page.
+func dueCard(t *testing.T, a *app) {
+	t.Helper()
+	st := &a.tools.item
+	for t0 := time.Now(); time.Since(t0) < 20*time.Second; time.Sleep(2 * time.Millisecond) {
+		st.mu.Lock()
+		due := st.card.due && st.card.n == st.seq.Load()
+		st.mu.Unlock()
+		if due {
+			return
+		}
+	}
+	t.Fatal("no card comes")
+}
+
+// nextCard is the page asking once the card is on its way.
+func nextCard(t *testing.T, a *app) map[string]any {
+	t.Helper()
+	dueCard(t, a)
+	c := a.cardView(time.Now())
+	if c == nil {
+		t.Fatal("the card does not reach its page")
+	}
+	return c
+}
+
+func (a *app) copyNow() { a.copied(copyCount(), time.Now()) }
+
+func setCraft(t *testing.T, a *app, body string) {
+	t.Helper()
+	if _, ok := a.handleCraftSet(nil, httptest.NewRequest("POST", "/api/craft", strings.NewReader(body))).(map[string]any); !ok {
+		t.Fatalf("%s refused", body)
+	}
+	craftWaits(t, a)
+}
+
+// pressed is an item looked at with Crafting chosen.
+func (a *app) pressed(t *testing.T, text string) {
+	t.Helper()
+	f, err := craft.Read(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.craftPressed(f, text)
+}
+
+// Copying an item in the game brings one card with what it is, what it is worth and the two ways on. What is no item stays
+// without an answer, and so does everything while the switch is off or another program is in front.
+func TestCopyShowsCard(t *testing.T) {
+	a, copies := cardTest(t)
+	opened, st := opens(t), &a.tools.item
+	quiet := func(why, text string) {
+		t.Helper()
+		copies(text)
+		seq := st.seq.Load()
+		if a.copyNow(); st.seq.Load() != seq {
+			t.Errorf("answered: %s", why)
+		}
+	}
+	quiet("no item", "hello, a line from the chat\nand one more")
+	a.set.CopyCardOff = true
+	quiet("switched off", bootsText(t))
+	a.set.CopyCardOff, a.set.OverlayHidden = false, true
+	quiet("overlay hidden", bootsText(t))
+	a.set.OverlayHidden = false
+	a.tools.craft.front.Store(false)
+	quiet("another program in front", bootsText(t))
+	a.tools.craft.front.Store(true)
+
+	copies(bootsText(t))
+	a.copyNow()
+	dueCard(t, a)
+	if a.itemKeys(time.Now()); a.keysHeld() {
+		t.Error("the keys are taken before there is a card to see")
+	}
+	c := nextCard(t, a)
+	if c["pick"] != pickTrade || !slices.Equal(c["picks"].([]string), []string{pickTrade, pickCraft}) || c["keys"] != true || c["craft"] != nil {
+		t.Fatalf("the card: %v", c)
+	}
+	item := c["item"].(map[string]any)
+	if item["free"] != [2]int{1, 2} || len(item["lines"].([]craftLine)) != 3 || c["price"].(*itemAnswer).How != "rare" {
+		t.Errorf("what is on it: %v", c)
+	}
+	if got := a.heldKeys(); !slices.Equal(got, cardKeys()) {
+		t.Fatalf("the card holds %v", got)
+	}
+	if a.tools.craft.item != nil {
+		t.Error("only looked at, and the crafting helper has it already")
+	}
+	quiet("the same text written again by another program", bootsText(t))
+	if a.menuKey("enter") || a.keysHeld() || a.cardView(time.Now()) != nil {
+		t.Error("card or keys stay after Enter")
+	}
+	select {
+	case u := <-opened:
+		if !strings.HasPrefix(u, "https://www.pathofexile.com/trade2/search/poe2/Test") || !strings.Contains(u, "Sekhema") {
+			t.Error(u)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("Enter opens nothing")
+	}
+
+	// What the exchange trades has a price and nothing to choose, so it takes no keys.
+	copies(orbText)
+	a.copyNow()
+	if c := nextCard(t, a); c["price"].(*itemAnswer).How != "exchange" || c["pick"] != "" || c["keys"] != false || a.keysHeld() {
+		t.Errorf("an orb: %v", c)
+	}
+	// Corrupted, it takes no click any more.
+	copies(strings.TrimSpace(bootsText(t)) + "\n--------\nCorrupted\n")
+	a.copyNow()
+	if c := nextCard(t, a); !slices.Equal(c["picks"].([]string), []string{pickTrade}) || c["item"].(map[string]any)["stuck"] == "" {
+		t.Errorf("corrupted: %v", c)
+	}
+	// The prices of unique items are out of reach: the trade site is the way to one.
+	if x := (&itemAnswer{How: "offline", unique: true}); !x.tradeable() || (&itemAnswer{How: "offline"}).tradeable() {
+		t.Error("offline")
+	}
+	// Copied without its tiers the helper cannot use it, and the card says so.
+	copies("Item Class: Rings\nRarity: Rare\nDoom Loop\nSapphire Ring\n--------\nItem Level: 82\n--------\n+30 to maximum Mana\n")
+	a.copyNow()
+	if c := nextCard(t, a); c["why"] != "short" || !slices.Equal(c["picks"].([]string), []string{pickTrade}) {
+		t.Errorf("without tiers: %v", c)
+	}
+}
+
+// ← → choose, and Crafting has the helper take the item: with nothing wanted on it Enter leads to the window, else to the
+// plan. Esc closes the card.
+func TestCardChooses(t *testing.T) {
+	a, copies := cardTest(t)
+	st := &a.tools.craft
+	show := func() map[string]any {
+		t.Helper()
+		copies(bootsText(t))
+		a.tools.item.mu.Lock()
+		a.tools.item.lastAt = time.Time{} // not the echo of the one before
+		a.tools.item.mu.Unlock()
+		a.copyNow()
+		return nextCard(t, a)
+	}
+	show()
+	for i, want := range []string{pickCraft, pickTrade, pickCraft} {
+		if !a.menuKey([]string{"right", "left", "right"}[i]) {
+			t.Fatal("choosing loses the keys")
+		}
+		if c := a.cardView(time.Now()); c["pick"] != want || c["craft"] == nil {
+			t.Fatalf("%d: %v", i, c["pick"])
+		}
+	}
+	if r := craftWaits(t, a); r.Err != "goals" || st.item == nil {
+		t.Fatalf("Crafting chosen: %+v", r)
+	}
+	if a.menuKey("esc") || a.keysHeld() || a.cardView(time.Now()) != nil {
+		t.Error("Esc does not close the card")
+	}
+
+	show()
+	aWindow(t, a, "craft") // it is open already
+	a.menuKey("right")
+	if a.menuKey("enter"); st.plan || a.keysHeld() {
+		t.Error("a plan without a goal")
+	}
+	setCraft(t, a, `{"goals":["FireResist5","ColdResist5"]}`)
+	aWindow(t, a, planKind)
+	if c := show(); c["pick"] != pickCraft || c["craft"] == nil {
+		t.Fatalf("Crafting is not chosen for the item that is crafted: %v", c["pick"])
+	}
+	if !a.menuKey("enter") || !st.plan || !slices.Equal(a.heldKeys(), menuKeyNames) || a.cardView(time.Now()) != nil {
+		t.Error("Enter does not open the plan in the card's place")
+	}
+
+	// With the plan open the same item goes on in it, and another one has its card.
+	news := st.with
+	copies(bootsText(t, coldText))
+	if a.copyNow(); !st.plan || st.with.Equal(news) || a.cardView(time.Now()) != nil {
+		t.Error("the plan does not go on with the item")
+	}
+	copies(ringText)
+	a.copyNow()
+	if c := nextCard(t, a); st.plan || c["pick"] != pickTrade || !slices.Equal(a.heldKeys(), cardKeys()) {
+		t.Errorf("another item: plan %v, %v", st.plan, c["pick"])
+	}
+	if st.item.Base.En != "Sekhema Sandals" {
+		t.Error("an item only looked at takes the place of the one that is crafted")
+	}
+}
+
+// The keys go back to the game with the card, and Enter, which opens the game's chat as well, never closes one that is open.
+func TestCardGivesKeysBack(t *testing.T) {
+	a, copies := cardTest(t)
+	n, st := 0, &a.tools.item
+	fresh := func() { n++; copies(ringText + strings.Repeat("\n", n)) }
+	card := func() map[string]any { t.Helper(); fresh(); a.copyNow(); return nextCard(t, a) }
+	if card(); !a.keysHeld() {
+		t.Fatal("no keys")
+	}
+	if a.itemKeys(time.Now().Add(cardLook + time.Second)); a.keysHeld() || a.cardView(time.Now()) != nil {
+		t.Error("nobody touches it, and it stays")
+	}
+	card()
+	a.tools.craft.front.Store(false)
+	if a.itemKeys(time.Now()); a.keysHeld() || a.cardView(time.Now()) != nil {
+		t.Error("card or keys stay over another program")
+	}
+	a.tools.craft.front.Store(true)
+	if a.itemKeys(time.Now()); a.keysHeld() {
+		t.Error("the keys come back without a card")
+	}
+	card()
+	a.menuOver()
+	if a.cardsClose(); a.keysHeld() || a.cardView(time.Now()) != nil {
+		t.Error("the card stays beside a menu")
+	}
+	card()
+	a.set.OverlayHidden = true
+	if a.itemKeys(time.Now()); a.keysHeld() || a.cardView(time.Now()) != nil {
+		t.Error("the card stays in a hidden overlay")
+	}
+	a.set.OverlayHidden = false
+	card()
+	a.keysFree = true
+	if a.itemKeys(time.Now()); a.keysHeld() {
+		t.Error("a new key is being chosen, and the card has them")
+	}
+	a.keysFree = false
+
+	old, lead := lastEnter, enterLead
+	t.Cleanup(func() { lastEnter, enterLead = old, lead })
+	for _, c := range []struct {
+		name  string
+		looks int // at the copy before Enter is pressed: the second one reads it
+		ago   time.Duration
+		lead  time.Duration
+		keys  bool
+	}{
+		{"after the copy is read", 2, 0, 0, false},
+		{"before it is read (Windows test, 30.12.)", 1, 0, 0, false},
+		{"before it is seen", 0, 0, 200 * time.Millisecond, false},
+		{"long before", 0, 5 * time.Second, 200 * time.Millisecond, true},
+		{"Mac: the copying key itself", 0, time.Millisecond, 0, true},
+	} {
+		a.itemDone()
+		w := copyWatch{at: copyCount()}
+		var at time.Time
+		lastEnter, enterLead = func() (time.Time, bool) { t := at; at = time.Time{}; return t, !t.IsZero() }, c.lead // tells of each press once
+		st.enterAt.Store(0)
+		fresh()
+		for i := range 3 {
+			if i == c.looks {
+				at = time.Now().Add(-c.ago)
+			}
+			a.lookCopy(&w)
+		}
+		if got := nextCard(t, a); got["keys"] != c.keys || a.keysHeld() != c.keys {
+			t.Errorf("Enter pressed %s: the card has the keys: %v", c.name, got["keys"])
+		}
+	}
+
+	// It has just appeared: Enter is for the game's chat, and from then on it stays there.
+	itemGrace = 300 * time.Millisecond
+	press := time.Time{}
+	lastEnter, enterLead = func() (time.Time, bool) { t := press; press = time.Time{}; return t, !t.IsZero() }, 0
+	st.enterAt.Store(0)
+	if c := card(); c["keys"] != true || a.keysHeld() {
+		t.Error("the card takes the keys the moment it appears")
+	}
+	if a.itemKeys(time.Now().Add(itemGrace + time.Millisecond)); !a.keysHeld() {
+		t.Error("and never gets them")
+	}
+	card()
+	press = time.Now()
+	a.lookEnter()
+	if a.itemKeys(time.Now().Add(itemGrace + time.Millisecond)); a.keysHeld() || a.cardView(time.Now())["keys"] != false {
+		t.Error("the chat is open, and the card takes its Enter")
+	}
+	lastEnter = func() (time.Time, bool) { return time.Time{}, false }
+	itemGrace = 0
+
+	// The game is left with the card there: the next look gives the keys back, and one pressed before that opens nothing.
+	opened := opens(t)
+	card()
+	core.GameFocused = func() (bool, bool) { return false, true }
+	w := copyWatch{at: copyCount()}
+	if a.lookCopy(&w); a.keysHeld() {
+		t.Error("another program lacks the keys until the slow look")
+	}
+	core.GameFocused = func() (bool, bool) { return true, true }
+	a.tools.craft.front.Store(true)
+	card()
+	core.GameFocused = func() (bool, bool) { return false, true }
+	a.menuKey("enter")
+	select {
+	case <-opened:
+		t.Error("Enter in another program opens the trade site")
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	// It took too long to look up: the player is on to something else.
+	core.GameFocused = func() (bool, bool) { return true, true }
+	fresh()
+	a.copied(copyCount(), time.Now().Add(-cardLate))
+	if c := nextCard(t, a); c["keys"] != false || a.keysHeld() {
+		t.Error("a late card takes the keys")
+	}
+}
+
+// The chat is opened with Ctrl or Shift and Enter, to answer a whisper: Crew does not get that press, and the next Enter is to
+// send the message. Card and plan give their keys back, and nothing brings them again but a new copy.
+func TestChatTakesKeysBack(t *testing.T) {
+	a, copies := cardTest(t)
+	enter, mods := lastEnter, enterMods
+	t.Cleanup(func() { lastEnter, enterMods = enter, mods })
+	press, with := false, false
+	lastEnter = func() (time.Time, bool) { p := press; press = false; return time.Now(), p }
+	enterMods = func() bool { return with }
+	copies(ringText)
+	a.copyNow()
+	nextCard(t, a)
+	w := copyWatch{at: copyCount()}
+	press = true // the card's own Enter: that one comes as a key (cardMenuKey)
+	if a.lookCopy(&w); !a.keysHeld() {
+		t.Error("its own Enter takes the keys off the card")
+	}
+	press, with = true, true
+	if a.lookCopy(&w); a.keysHeld() || a.cardView(time.Now())["keys"] != false {
+		t.Error("the chat is open, and the card has its Enter")
+	}
+	for i := range 40 {
+		if a.itemKeys(time.Now().Add(time.Duration(i) * 250 * time.Millisecond)); a.keysHeld() {
+			t.Fatal("the keys come back by themselves")
+		}
+	}
+	a.pressed(t, bootsText(t))
+	aWindow(t, a, planKind)
+	a.planShow(false)
+	if !a.keysHeld() {
+		t.Fatal("the plan has no keys")
+	}
+	press = true
+	if a.lookCopy(&w); a.keysHeld() {
+		t.Error("the chat is open, and the plan has its Enter")
+	}
+}
+
+// Crafting, and something else is copied meanwhile: once its card is gone nothing comes back by itself, and Enter is the
+// chat's (Windows test, 30.12.).
+func TestCardNeverComesBack(t *testing.T) {
+	a, copies := cardTest(t)
+	a.pressed(t, bootsText(t))
+	setCraft(t, a, `{"goals":["FireResist5","ColdResist5","LightningResist5"]}`)
+	copies(bootsText(t, coldText))
+	a.copyNow()
+	if c := nextCard(t, a); c["pick"] != pickCraft {
+		t.Fatal(c["pick"])
+	}
+	copies(ringText)
+	a.copyNow()
+	nextCard(t, a)
+	for _, later := range []time.Duration{cardLook + time.Second, cardLook + 5*time.Second, cardCraft - time.Second} {
+		if a.itemKeys(time.Now().Add(later)); a.keysHeld() || a.cardView(time.Now()) != nil {
+			t.Fatalf("after %v a card is there again", later)
+		}
+	}
+}
+
+// Esc stays the game's where that is chosen: the card has the other keys only, and goes with a press the app sees.
+func TestCardLeavesEsc(t *testing.T) {
+	a, copies := cardTest(t)
+	seen := escSeen
+	t.Cleanup(func() { cardEsc, escSeen = true, seen })
+	cardEsc = false
+	copies(ringText)
+	a.copyNow()
+	if c := nextCard(t, a); c["esc"] != false || !slices.Equal(a.heldKeys(), []string{"left", "right", "enter"}) {
+		t.Errorf("Esc is taken: %v", a.heldKeys())
+	}
+	escSeen = func() bool { return true }
+	w := copyWatch{at: copyCount()}
+	if a.lookCopy(&w); a.keysHeld() || a.cardView(time.Now()) != nil {
+		t.Error("the game closes the inventory, and the card stays")
+	}
+}
+
+// Copied right after coming back to the game, before the slow look knows of it.
+func TestCopyRightAfterComingBack(t *testing.T) {
+	a, copies := cardTest(t)
+	a.tools.craft.front.Store(false)
+	core.GameFocused = func() (bool, bool) { return true, true }
+	copies(ringText)
+	a.copyNow()
+	if c := nextCard(t, a); c["keys"] != true {
+		t.Error("without its keys")
+	}
+}
+
+// All goals are on: now it is about what the item brings.
+func TestCardWhenDone(t *testing.T) {
+	a, copies := cardTest(t)
+	a.pressed(t, bootsText(t))
+	setCraft(t, a, `{"goals":["FireResist5","ColdResist5"]}`)
+	copies(bootsText(t, coldText))
+	a.copyNow()
+	c := nextCard(t, a)
+	if v := c["craft"].(map[string]any); v["done"] != true || c["pick"] != pickTrade {
+		t.Errorf("done %v, chosen %v", v["done"], c["pick"])
+	}
+}
+
+// A window that ends right after its start is not started over and over.
+func TestCardWindowRests(t *testing.T) {
+	a, _ := cardTest(t)
+	a.tools.winMu.Lock()
+	delete(a.tools.wins, cardKind)
+	a.tools.cardFell = time.Now()
+	a.tools.winMu.Unlock()
+	a.tools.item.pages.Store(0)
+	t0 := time.Now()
+	if a.awaitCard(); a.windowRuns(cardKind) || time.Since(t0) > 5*time.Second {
+		t.Error("started again at once")
+	}
+}
+
+// The privacy policy: what is no item is forgotten at once, also where a key has read it.
+func TestCopyForgetsWhatIsNoItem(t *testing.T) {
+	a, copies := cardTest(t)
+	st := &a.tools.item
+	for name, read := range map[string]func(){"copying": a.copyNow, "item key": func() { a.cardKey("") }, "crafting key": func() { a.cardKey(pickCraft) }} {
+		for _, text := range []string{"a password", bootsText(t) + strings.Repeat("x", itemTextMax)} {
+			a.itemDone()
+			st.took(1, bootsText(t), time.Now())
+			copies(text)
+			read()
+			st.mu.Lock()
+			if st.lastN == 1 || st.lastText != "" {
+				t.Errorf("%s: kept %.20q", name, st.lastText)
+			}
+			st.mu.Unlock()
+		}
+	}
+}
+
+// The page is answered at once when something is new, and otherwise when its question is over.
+func TestCardPageWaits(t *testing.T) {
+	a, copies := cardTest(t)
+	ask := func(wait string) map[string]any {
+		return a.handleItemCard(httptest.NewRecorder(), httptest.NewRequest("GET", "/api/item/card"+wait, nil)).(map[string]any)
+	}
+	m := ask("")
+	if c, _ := m["card"].(map[string]any); c != nil {
+		t.Fatalf("a card out of nothing: %v", c)
+	}
+	seen := "?wait=" + fmt.Sprint(m["seen"])
+	got := make(chan map[string]any, 1)
+	go func() { got <- ask(seen) }()
+	select {
+	case <-got:
+		t.Fatal("answered with nothing new")
+	case <-time.After(150 * time.Millisecond):
+	}
+	copies(ringText)
+	a.copyNow()
+	for t0 := time.Now(); ; {
+		if m = <-got; m["card"].(map[string]any) != nil {
+			break
+		}
+		if time.Since(t0) > 20*time.Second {
+			t.Fatal("no card")
+		}
+		go func() { got <- ask("?wait=" + fmt.Sprint(m["seen"])) }()
+	}
+	if pages := a.tools.item.pages.Load(); pages != 1 {
+		t.Errorf("%d pages counted", pages)
+	}
+	if !a.set.CardUsed {
+		t.Error("used, and the next game starts without its window")
+	}
+}
+
+// A key a player has set: it shows the card for the item copied last, and the crafting key chooses Crafting on it at once.
+// Pressed quickly after the copying there is one answer, not two.
+func TestCardKeys(t *testing.T) {
+	a, copies := cardTest(t)
+	st, item := &a.tools.craft, &a.tools.item
+	news := func() *craftNews { st.mu.Lock(); defer st.mu.Unlock(); return st.news }
+	copies(bootsText(t))
+	a.cardKey(pickCraft)
+	seq := item.seq.Load()
+	if a.copyNow(); item.seq.Load() != seq {
+		t.Error("the same copy is answered twice")
+	}
+	if c := nextCard(t, a); c["pick"] != pickCraft || c["craft"] == nil {
+		t.Fatalf("the crafting key: %v", c["pick"])
+	}
+	setCraft(t, a, `{"goals":["FireResist5","ColdResist5","LightningResist5"]}`)
+	copies(bootsText(t, coldText))
+	a.cardKey(pickCraft)
+	if n := news(); n == nil || len(n.Gained) == 0 {
+		t.Fatalf("the key does not see the click: %+v", n)
+	}
+	if a.copyNow(); news().Same {
+		t.Error("the same copy is answered twice: the click's news is lost")
+	}
+	nextCard(t, a)
+	// Closed and looked at once more: that is no click that changed nothing.
+	gained := len(news().Gained)
+	a.itemDone()
+	for _, pick := range []string{pickCraft, ""} {
+		a.cardKey(pick)
+		if c := nextCard(t, a); c["pick"] != pickCraft || news().Same || len(news().Gained) != gained {
+			t.Errorf("looked at again with %q: %v, %+v", pick, c["pick"], news())
+		}
+		a.itemDone()
+	}
+	a.cardKey(pickCraft)
+	nextCard(t, a)
+	n := copyCount()
+	copies(bootsText(t, coldText)) // a clipboard history writes the same text again: a new number, but nothing new
+	if a.copyNow(); news().Same || item.copied.Load() == n {
+		t.Error("the same text written again by another program loses the click's news")
+	}
+	if a.cardKey(pickCraft); a.cardView(time.Now()) != nil || a.keysHeld() {
+		t.Error("the key pressed again does not close the card")
+	}
+
+	// The item key: worth first, and the crafting key goes on from there.
+	copies(ringText)
+	a.cardKey("")
+	if c := nextCard(t, a); c["pick"] != pickTrade {
+		t.Errorf("the item key: %v", c["pick"])
+	}
+	if a.cardKey(pickCraft); a.cardView(time.Now())["pick"] != pickCraft || st.item.Base.En != "Sapphire Ring" {
+		t.Error("the crafting key on the card does not choose Crafting")
+	}
+
+	// The key while the card before is still there and the new one on its way: it does not close the old one and lose the new.
+	copies(orbText)
+	seq = item.seq.Add(1)
+	item.copied.Store(copyCount())
+	a.cardKey("")
+	if c := nextCard(t, a); item.seq.Load() <= seq || c["price"].(*itemAnswer).How != "exchange" {
+		t.Errorf("the key took the card before for the new one: %v", c)
+	}
+	a.itemDone()
+
+	// Asked for twice before the first one is there: only the later one comes.
+	copies(ringText + "\n")
+	a.cardKey("")
+	copies(orbText)
+	a.cardKey("")
+	if c := nextCard(t, a); c["price"].(*itemAnswer).How != "exchange" {
+		t.Errorf("the overtaken card: %v", c)
+	}
+	// The first one was ready, but no page had taken it yet: it does not flash up before the later one.
+	copies(ringText)
+	a.cardKey("")
+	dueCard(t, a)
+	item.seq.Add(1)
+	if a.cardView(time.Now()) != nil {
+		t.Error("the overtaken card is shown first")
+	}
+}
+
+// While something is being crafted, copying it again is enough for the next step.
+func TestCopyGoesOnCrafting(t *testing.T) {
+	a, copies := cardTest(t)
+	st := &a.tools.craft
+	goes := func(text string, now time.Time) bool {
+		f, err := craft.Read(text)
+		return err == nil && a.craftGoesOn(f, now)
+	}
+	a.pressed(t, bootsText(t))
+	craftWaits(t, a)
+	if goes(bootsText(t), time.Now()) {
+		t.Error("nothing is wanted on it yet")
+	}
+	setCraft(t, a, `{"goals":["FireResist5","ColdResist5","LightningResist5"]}`)
+	if a.handleCraft(nil, nil).(map[string]any)["follow"] != true {
+		t.Error("the window does not say that copying is enough")
+	}
+	if goes(ringText, time.Now()) {
+		t.Error("another item goes on")
+	}
+	if goes(bootsText(t), time.Now().Add(craftWith+time.Minute)) {
+		t.Error("long over, it still takes the item")
+	}
+	copies(bootsText(t, coldText))
+	a.copyNow()
+	c := nextCard(t, a)
+	if v, _ := c["craft"].(map[string]any); c["pick"] != pickCraft || v == nil || v["news"].(*craftNews) == nil || st.item == nil {
+		t.Fatalf("copying does not bring the next step: %v", c)
+	}
+	if a.itemKeys(time.Now().Add(cardLook + time.Second)); !a.keysHeld() {
+		t.Error("the card goes while the click is done")
+	}
+}
+
+// The example from the settings: there without the game, for a while, and asked for again it goes.
+func TestCardTry(t *testing.T) {
+	a, _ := cardTest(t)
+	a.tools.craft.front.Store(false)
+	a.cardTry()
+	if c := nextCard(t, a); c["pick"] != pickCraft || c["keys"] != true {
+		t.Fatalf("the example: %v", c)
+	}
+	if a.cardTry(); a.cardView(time.Now()) != nil || a.keysHeld() {
+		t.Error("asked for again it stays")
+	}
+	a.cardTry()
+	nextCard(t, a)
+	if a.itemKeys(time.Now().Add(cardLook + time.Second)); a.keysHeld() {
+		t.Error("the example keeps the keys for good")
+	}
+}
+
+// Beside the game's box about the item, on the side with more room, and never off the screen.
+func TestCardPlace(t *testing.T) {
+	for _, c := range []struct {
+		mx, my, left, top, right, bottom, w, x int
+		y                                      float64
+	}{
+		{1500, 540, 0, 0, 1920, 1080, 418, 856, 0.5},     // the inventory: left of the box
+		{300, 270, 0, 0, 1920, 1080, 418, 526, 0.25},     // the stash: right of it
+		{1900, 0, 0, 0, 1920, 1080, 418, 1050, 0},        // at the edge the box has moved inwards, and the card with it
+		{-1000, 400, -1920, 0, 0, 1080, 418, -774, 0.37}, // a second screen on the left
+		{500, 2000, 0, 0, 1000, 1000, 900, 100, 1},       // too narrow for both: on the screen all the same
+	} {
+		x, y := cardPlace(c.mx, c.my, c.left, c.top, c.right, c.bottom, c.w)
+		if x != c.x || y < c.y-0.01 || y > c.y+0.01 {
+			t.Errorf("mouse at %d, %d: %d, %.2f, want %d, %.2f", c.mx, c.my, x, y, c.x, c.y)
+		}
+	}
+	for word, want := range map[string]int{"place 396": 396, "place 99999": 1200, "place -4": 0, "place x": 0, "open": 0, "": 0} {
+		if got := cardWidth(word); got != want {
+			t.Errorf("%q: %d", word, got)
+		}
+	}
+}
+
+// Only those two words of a page are heard, and the window that lies over the game counts as the overlay.
+func TestOverlayKinds(t *testing.T) {
+	for kind, want := range map[string]bool{"overlay": true, planKind: true, cardKind: true, "craft": false, "app": false, "dash": false} {
+		if overlayKind(kind) != want {
+			t.Errorf("%s: %v", kind, !want)
+		}
+	}
+}
+
+// Where there is nothing to choose the card is only read, and goes sooner.
+func TestCardWithoutChoice(t *testing.T) {
+	now := time.Now()
+	for _, x := range []struct {
+		card itemCard
+		want time.Duration
+	}{
+		{itemCard{}, cardNote},
+		{itemCard{picks: []string{pickTrade}}, cardLook},
+		{itemCard{picks: []string{pickTrade, pickCraft}, crafts: true}, cardCraft},
+		{itemCard{picks: []string{pickTrade, pickCraft}, crafts: true, try: true}, cardLook},
+	} {
+		if x.card.hold(now); x.card.until.Sub(now) != x.want {
+			t.Errorf("%+v stays %v", x.card, x.card.until.Sub(now))
+		}
+	}
+}
+
+// The card's window ends while the card is there (a crash, another way of drawing): nobody sees it, so its keys go back.
+func TestCardWindowEnds(t *testing.T) {
+	a, copies := cardTest(t)
+	copies(ringText)
+	a.copyNow()
+	nextCard(t, a)
+	if !a.keysHeld() {
+		t.Fatal("no keys")
+	}
+	a.tools.winMu.Lock()
+	cmd := a.tools.wins[cardKind]
+	a.tools.winMu.Unlock()
+	a.cardEnded(&exec.Cmd{}, time.Now(), nil) // the one before: this card has a window
+	if !a.keysHeld() {
+		t.Error("the keys go with another window")
+	}
+	a.cardEnded(cmd, time.Now(), nil)
+	if a.keysHeld() || a.windowRuns(cardKind) {
+		t.Error("nothing is on the screen, and Crew has Enter")
+	}
+}
+
+// The crafting key closes a card without Crafting as well, and the card's key brings the card in place of the plan.
+func TestCardKeyAlwaysDoesSomething(t *testing.T) {
+	a, copies := cardTest(t)
+	copies(strings.TrimSpace(bootsText(t)) + "\n--------\nCorrupted\n")
+	a.cardKey(pickCraft)
+	nextCard(t, a)
+	if a.cardKey(pickCraft); a.cardView(time.Now()) != nil {
+		t.Error("the card stays")
+	}
+	a.pressed(t, bootsText(t))
+	setCraft(t, a, `{"goals":["FireResist5","ColdResist5","LightningResist5"]}`)
+	aWindow(t, a, planKind)
+	copies(bootsText(t))
+	a.planShow(false)
+	a.cardKey("")
+	if c := nextCard(t, a); c["craft"] == nil {
+		t.Errorf("no card in place of the plan: %v", c)
+	}
+	if a.planShut() {
+		t.Error("the plan is still there")
+	}
+}
+
+// The same item copied again and again is answered after a second, not never.
+func TestCopyEchoEnds(t *testing.T) {
+	st, now := &itemState{}, time.Now()
+	var got []bool
+	for i := range 4 {
+		_, again := st.took(int64(i+1), ringText, now.Add(time.Duration(i)*700*time.Millisecond))
+		got = append(got, again)
+	}
+	if !slices.Equal(got, []bool{false, true, false, true}) {
+		t.Error(got)
+	}
+}

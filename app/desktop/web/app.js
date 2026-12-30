@@ -3916,7 +3916,8 @@ function apTools(st) {
   const card = (icon, key, ...kids) => h('section', { class: 'card' }, h('p', { class: 'ch' }, ic(icon, 's'), t(key)), ...kids);
   loadBuilds();
   const has = !B.list || buildGood().length > 0; // not known yet: most have one, and the window can add one as well
-  const tool = (id, icon, vars) => h('section', { class: 'card einl' }, h('span', { class: 'mk' }, ic(icon)), h('div', {}, h('b', {}, t('tools.' + id)), h('span', {}, t('tools.' + id + (id === 'builds' && B.list && !has ? '_none' : vars && vars.auto ? '_auto' : vars && vars.key === '–' ? '_nokey' : '_text'), vars))),
+  const over = st.overlay && !(st.overlay_look || {}).hidden, auto = st.copy_card && over; // copying an item in the game is enough
+  const tool = (id, icon, vars) => h('section', { class: 'card einl' }, h('span', { class: 'mk' }, ic(icon)), h('div', {}, h('b', {}, t('tools.' + id)), h('span', {}, t('tools.' + id + (id === 'builds' && B.list && !has ? '_none' : vars && vars.auto ? '_auto' : vars && 'over' in vars && !vars.over ? '_noover' : vars && vars.key === '–' ? '_nokey' : '_text'), vars))),
     h('button', { class: 'btn ter', 'aria-label': t(id === 'builds' && !has ? 'builds.add' : 'tools.open') + ': ' + t('tools.' + id), onclick: () => (id === 'builds' ? (has ? openBuild('') : goBuilds()) : opened(api('POST', '/api/tools/open', { tool: id }))) }, t(id === 'builds' && !has ? 'builds.add' : 'tools.open')));
   // The language of the names from the game (itemlang.go): English, or German for who plays in it (nixny, 29.12.).
   const names = h('section', { class: 'card wide' }, h('div', { class: 'setrow' },
@@ -3924,9 +3925,9 @@ function apTools(st) {
     h('div', { class: 'seg', role: 'group', 'aria-label': t('tools.names') }, ...[['en', 'English'], ['de', 'Deutsch']].map(([v, txt]) =>
       h('button', { type: 'button', 'data-k': 'names ' + v, 'aria-pressed': String(st.items === v), onclick: () => setSetting({ item_lang: v }) }, ic('check', 's'), txt)))));
   return [h('h2', {}, t('ap.tools')), h('p', { class: 'lead' }, t('tools.lead')),
-    h('div', { class: 'cards2 addon' }, tool('prices', 'muenzen'), tool('item', 'suche', { key: keyName('item'), auto: st.copy_card && st.overlay && !(st.overlay_look || {}).hidden }),
+    h('div', { class: 'cards2 addon' }, tool('prices', 'muenzen'), tool('item', 'suche', { key: keyName('item'), auto, over }),
       // A build stands at its character in the profile. Who has none there (no crew, no character yet) has it here.
-      buildAtChar(st) || !B.list ? tool('builds', 'plan') : h('section', { class: 'card wide' }, buildPart('')), tool('craft', 'amboss', { key: keyName('craft') }),
+      buildAtChar(st) || !B.list ? tool('builds', 'plan') : h('section', { class: 'card wide' }, buildPart('')), tool('craft', 'amboss', { key: keyName('craft'), auto, over }),
       h('section', { class: 'card' }, h('p', { class: 'ch' }, ic('chat', 's'), t('tools.status')),
         tgl([h('b', {}, t('tools.status_on')), h('small', {}, t('tools.status_hint'))], st.discord_status, async (on) => { await setSetting({ discord_status: on }); loadDcStatus(); }),
         // Always there, also while it is off: the card does not grow with the switch and nothing moves (nixny, 29.12.).
@@ -3935,8 +3936,15 @@ function apTools(st) {
       // Their keys and what they show in the overlay stand here, not among the overlay's own (nixny, 29.12.).
       ...(st.overlay ? [
         card('schluessel', 'ovt.g_keys', tgl([h('b', {}, t('tools.copy_on')), h('small', {}, t('tools.copy_hint'))], st.copy_card, (on) => setSetting({ copy_card: on })),
-          h('div', { class: 'keys addon' }, ...[['glance', 'ap.key_glance'], ['item', 'ap.key_item'], ['craft', 'ap.key_craft']].map(keyField)), h('p', { class: 'hlp' }, t('tools.keys_front') + ' ' + t('tools.keys_hint'))),
-        card('play', 'ovt.g_try', h('div', { class: 'proben' }, ...[['glance', 'ovt.try_glance'], ['price', 'ovt.try_price'], ['craft', 'ovt.try_craft']].map(([k, label]) => h('div', { class: 'addon' }, tryBtn(k, t(label))))),
+          h('div', { class: 'keys addon' }, keyField(['glance', 'ap.key_glance'])), h('p', { class: 'hlp' }, t('tools.keys_hint')),
+          // The card needs no key (nixny, 30.12.: "strg c als only shortcut"); who wants one finds it here.
+          h('details', { class: 'adv', open: (S.fold || {}).cardkeys || null, ontoggle: (e) => { (S.fold = S.fold || {}).cardkeys = e.target.open; } }, h('summary', {}, t('crew.advanced')), h('p', { class: 'hlp' }, t('tools.keys_front')),
+            h('div', { class: 'keys addon' }, ...[['item', 'ap.key_item'], ['craft', 'ap.key_craft']].map((f) => {
+              const field = keyField(f);
+              if (((st.overlay_look || {}).keys || {})[f[0]]) field.append(h('button', { class: 'lnk', 'aria-label': t('tools.key_none') + ': ' + t(f[1]), onclick: () => setSetting({ hotkeys: { [f[0]]: '' } }) }, t('tools.key_none')));
+              return field;
+            })))),
+        card('play', 'ovt.g_try', h('div', { class: 'proben' }, ...[['glance', 'ovt.try_glance'], ['item', 'ovt.try_item']].map(([k, label]) => h('div', { class: 'addon' }, tryBtn(k, t(label))))),
           h('p', { class: 'hlp' }, t((st.overlay_look || {}).hidden ? 'tools.try_hidden' : 'ovt.try_hint')))]
         : [card('schluessel', 'ovt.g_keys', h('p', { class: 'hlp' }, t('tools.over_off')))])),
     h('p', { class: 'hlp' }, t('tools.ggg'))];

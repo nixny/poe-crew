@@ -253,11 +253,11 @@ func (a *app) overlayLoop(pageURL string) {
 func (a *app) hotkey(id int) {
 	a.gate.seen(&a.gate.show) // outside the game the overlay window comes for the key (live.go)
 	if id == hotkeyItemID {
-		a.itemKey() // itemcheck.go
+		a.cardKey("") // itemcard.go
 		return
 	}
 	if id == hotkeyCraftID {
-		a.craftKey() // crafthelp.go
+		a.cardKey(pickCraft)
 		return
 	}
 	none, now := false, glanceSteps{}
@@ -310,7 +310,7 @@ func (a *app) hotkey(id int) {
 			a.trySet = *a.set
 		}
 		if a.menu.Open {
-			defer a.craftClose()
+			defer a.cardsClose()
 		}
 	default:
 		a.mu.Unlock()
@@ -419,11 +419,10 @@ func (a *app) menuKey(key string) bool {
 	a.mu.Unlock()
 	a.gate.seen(&a.gate.show) // used: its window stays (live.go)
 	if !menu && a.tools.craft.held.Load() {
-		return a.craftMenuKey(key)
+		return a.planMenuKey(key)
 	}
 	if !menu && a.tools.item.held.Load() {
-		a.itemEnter()
-		return false
+		return a.cardMenuKey(key)
 	}
 	if !menu { // pressed as the keys were given back: there is nothing it could mean
 		return false
@@ -610,13 +609,10 @@ type overlayEvent struct {
 	Msg       string         `json:"msg,omitempty"`   // map card: deadly, tier, unique, maps, best; crash: reason
 	Num       int            `json:"num,omitempty"`
 	Was       int            `json:"was,omitempty"`
-	With      string         `json:"with,omitempty"`      // best time equalled: whose it is, if somebody else's
-	Silent    bool           `json:"silent,omitempty"`    // the card without sound (soundPrefs)
-	NoSay     bool           `json:"no_say,omitempty"`    // the player switched the lines read aloud off: the line shows, unread
-	NoStd     bool           `json:"no_std,omitempty"`    // the crew switched the app's sounds off (its setting): no sound or song of the app's
-	Enter     bool           `json:"enter,omitempty"`     // an item's card: Enter opens the trade site now
-	CraftKey  string         `json:"craft_key,omitempty"` // and this key the crafting helper
-	seq       int64          // which copied item it is for (itemcopy.go)
+	With      string         `json:"with,omitempty"`       // best time equalled: whose it is, if somebody else's
+	Silent    bool           `json:"silent,omitempty"`     // the card without sound (soundPrefs)
+	NoSay     bool           `json:"no_say,omitempty"`     // the player switched the lines read aloud off: the line shows, unread
+	NoStd     bool           `json:"no_std,omitempty"`     // the crew switched the app's sounds off (its setting): no sound or song of the app's
 	NoStdGif  bool           `json:"no_std_gif,omitempty"` // and its GIFs: no picture of the app's, nor its animation
 	GifAlt    string         `json:"gif_alt,omitempty"`    // with a GIF from Giphy: the standard GIF shown if that one does not come
 	Solo      bool           `json:"solo,omitempty"`       // solo mode: the card's words do not speak of a crew (overlay.js)
@@ -626,8 +622,6 @@ type overlayEvent struct {
 	Title   string `json:"title,omitempty"`
 	Rarity  string `json:"rarity,omitempty"`
 	Icon    string `json:"icon,omitempty"`
-	// Price card: what the copied item is worth (itemcheck.go); Key says what there is to tell.
-	Price *itemAnswer `json:"price,omitempty"`
 }
 
 // cardEvents turns the decided cards of one feed entry into overlay cards, with the crew's own file where one was
@@ -967,7 +961,6 @@ const overlayWait = 800 * time.Millisecond
 func (a *app) handleOverlayEvents(w http.ResponseWriter, r *http.Request) any {
 	a.gate.polled.Store(time.Now().UnixNano()) // the overlay window runs (live.go awaitOverlay)
 	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
-	page := r.URL.Query().Has("wait") // the running page, not its first look, which only finds out where it starts
 	if seen, err := strconv.ParseInt(r.URL.Query().Get("wait"), 10, 64); err == nil && a.tools.craft.front.Load() {
 		// In the game a card should be there at once: the answer waits for something the page has not seen, so it asks no
 		// more often.
@@ -978,9 +971,6 @@ func (a *app) handleOverlayEvents(w http.ResponseWriter, r *http.Request) any {
 	seen, events := a.changes.Load(), a.cards.after(after) // counted first: what changes from here on is new to the page
 	for _, e := range events {
 		after = max(after, e.ID)
-	}
-	if page {
-		events = a.itemEvents(events, time.Now())
 	}
 	a.mu.Lock()
 	lang, hidden, muted, menu, clicks := a.set.Lang, a.set.OverlayHidden, a.set.OverlayMuted, a.menu, !a.set.UISoundOff
@@ -995,13 +985,9 @@ func (a *app) handleOverlayEvents(w http.ResponseWriter, r *http.Request) any {
 		a.menuOver()
 		menu = overlayMenu{}
 	}
-	craft := a.craftCard(time.Now())
-	if hidden { // it does not lie in the stack that is hidden, and has no keys now
-		craft = nil
-	}
-	return map[string]any{"events": events, "last": after, "seen": seen, "enter": a.tools.item.held.Load(), "lang": lang, "corner": corner, "size": size,
+	return map[string]any{"events": events, "last": after, "seen": seen, "lang": lang, "corner": corner, "size": size,
 		"opacity": opacity, "volume": volume, "muted": muted, "ui_sound": clicks, "hidden": hidden, "menu": menu, "keys": keys,
-		"copies": a.copyCards(), "net": a.overlayNet(time.Now()), "craft": craft}
+		"copies": a.copyCards(), "net": a.overlayNet(time.Now())}
 }
 
 // cardsNow says whether the crew's cards are shown now: while the game runs, or always for someone who only watches
@@ -1022,8 +1008,8 @@ var overlayExamples = map[string]bool{"streak": true, "level70": true, "map1": t
 	"crash": true, "info": true, "error": true, "title-G": true, "title-S": true, "title-E": true, "title-L": true, "title-M": true,
 	"m35": true, "s69": true, "s100": true, "slevel": true, "sact": true, "screw": true}
 
-// handleOverlayTest shows a test card with sound, the overlay's menu, the glance, an item's price or the crafting card, so the overlay can be
-// checked without the game.
+// handleOverlayTest shows a test card with sound, the overlay's menu, the glance, or the card of an item, so the overlay can be checked
+// without the game.
 func (a *app) handleOverlayTest(w http.ResponseWriter, r *http.Request) any {
 	var in struct {
 		Kind string `json:"kind"`
@@ -1041,22 +1027,8 @@ func (a *app) handleOverlayTest(w http.ResponseWriter, r *http.Request) any {
 		return map[string]bool{"ok": true}
 	}
 	a.menuOver() // an open menu would lie over the card
-	if in.Kind == "price" {
-		a.cards.push(overlayEvent{Kind: "price", Price: a.checkText(itemSample[a.itemLang()]).in(a.itemLang())})
-		return map[string]bool{"ok": true}
-	}
-	if in.Kind == "craft" { // pressed again it closes, as its key does
-		st := &a.tools.craft
-		st.mu.Lock()
-		open := st.demo != nil && st.shown(time.Now())
-		st.mu.Unlock()
-		f, text, plan := craftSample(a.itemLang())
-		st.mu.Lock()
-		st.item, st.text, st.note, st.demo, st.open, st.at = f, text, "", plan, !open, time.Now()
-		st.plan, st.try, st.until = false, !open, time.Now().Add(craftHold)
-		st.mu.Unlock()
-		a.craftAsk()
-		a.craftKeys(time.Now())
+	if in.Kind == "item" {
+		a.cardTry()
 		return map[string]bool{"ok": true}
 	}
 	if overlayExamples[in.Kind] {

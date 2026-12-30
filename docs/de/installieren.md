@@ -78,12 +78,12 @@ Das Fenster der App kannst du schließen. Sie läuft unten rechts im Infobereich
 | Shift+F9 | Ton aus und an |
 | Shift+F10 | Menü: Lautstärke, Größe, Ecke, Dashboard |
 | Shift+F6 | Überblick: Ausrüstung, Fertigkeiten und Passivbaum deines Builds |
-| Strg+C über einem Gegenstand | kopiert ihn (das macht das Spiel), und seine Karte geht von selbst auf: was er wert ist, Enter für die Handelsseite, F3 fürs Crafting |
-| Shift+F7 | dieselbe Karte noch einmal |
-| F3 | Crafting-Hilfe für den Gegenstand, den du im Spiel mit Strg+C kopiert hast (nur solange das Spiel vorne ist) |
+| Strg+C über einem Gegenstand | kopiert ihn (das macht das Spiel), und neben der Maus geht die Wertkarte auf: Wert, Eigenschaften und der Weg zu Handel oder Crafting |
 
-Steht auf der Karte „Enter“, öffnet Enter die Handelsseite statt des Chats. Soll die Karte beim Kopieren nicht aufgehen,
-schalte in der App unter „Werkzeuge“ „Karte beim Kopieren“ aus.
+Auf der Wertkarte wählst du mit ← → „Handel“ oder „Crafting“, Enter öffnet es, Esc schließt die Karte. Nur solange sie
+da ist, gehören diese Tasten ihr statt dem Spiel. Soll sie beim Kopieren nicht aufgehen, schalte in der App unter
+„Werkzeuge“ „Wertkarte beim Kopieren“ aus. Wer sie lieber auf einer eigenen Taste hat, legt sie dort unter „Erweitert“
+fest; sie wirkt nur, solange das Spiel vorne ist.
 
 Andere Tasten stellst du in der App unter „Overlay & Töne“ ein, die der Werkzeuge unter „Werkzeuge“.
 
@@ -169,9 +169,9 @@ oben in der **Menüleiste**: Dort läuft es weiter, wenn du das Fenster schließ
 | ⌘⌥M | Ton aus und an |
 | ⌘⌥P | Menü: Lautstärke, Größe, Ecke, Dashboard |
 | ⌃⌥B | Überblick: Ausrüstung, Fertigkeiten und Passivbaum deines Builds |
-| Gegenstand kopieren | seine Karte geht von selbst auf: was er wert ist, Enter für die Handelsseite, ⌥C fürs Crafting |
-| ⌃⌥W | dieselbe Karte noch einmal |
-| ⌥C | Crafting-Hilfe für den Gegenstand, den du im Spiel kopiert hast (nur solange das Spiel vorne ist) |
+| Gegenstand kopieren | neben der Maus geht die Wertkarte auf: Wert, Eigenschaften und der Weg zu Handel oder Crafting |
+
+Auf der Karte wählen ← →, Enter öffnet, Esc schließt sie.
 
 ⌥ ist die Wahltaste (Option). Shift+F8, F9 und F10 gehen auch, solange du keine eigenen Tasten gewählt hast.
 
