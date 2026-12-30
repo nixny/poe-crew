@@ -234,26 +234,77 @@ func (a *app) gearReading() bool {
 	return time.Now().Before(st.until)
 }
 
+// gearNote says what was noted as worn: at which slot of the build ("": it has none for it), and how much of the build it has.
+type gearNote struct {
+	Slot     string
+	X        int
+	Kind     string // the base's name in the player's language
+	Have, Of int
+}
+
 // gearTook takes a copied item for one that is worn, while the player reads theirs in. nil: it is not, and gets its card.
-func (a *app) gearTook(text string) *craft.Found {
+func (a *app) gearTook(text string) *gearNote {
 	if !a.gearReading() {
 		return nil
 	}
 	f := a.gearWear(text)
-	if f != nil {
-		st := &a.tools.gear
-		st.mu.Lock()
-		if !st.until.IsZero() { // ended meanwhile
-			st.until = time.Now().Add(gearReads)
-		}
-		st.mu.Unlock()
+	if f == nil {
+		return nil
 	}
-	return f
+	st := &a.tools.gear
+	st.mu.Lock()
+	if !st.until.IsZero() { // else it was ended meanwhile
+		st.until = time.Now().Add(gearReads)
+	}
+	st.mu.Unlock()
+	out := &gearNote{Kind: baseName(f.Base, a.itemLang())}
+	_, _, pieces, match := a.gearOn()
+	for i, p := range pieces {
+		if m := match[i]; m != nil && m.text == text {
+			out.Slot, out.X, out.Have, out.Of = p.slot.Slot, p.slot.X, gearHas(m.f, p.goals), len(p.goals)
+		}
+	}
+	return out
+}
+
+// gearOn are the pieces of the build with what is worn of each.
+func (a *app) gearOn() (name string, who core.CharSeen, pieces []gearPiece, match []*gearWorn) {
+	name, who, all, pieces := a.gearNow()
+	a.mu.Lock()
+	kept := slices.Clone(a.set.Worn[a.wornBy(who, all)])
+	a.mu.Unlock()
+	var worn []gearWorn
+	for _, k := range kept {
+		if f := gearRead(k.Text); f != nil {
+			worn = append(worn, gearWorn{f, k.Text, k.At})
+		}
+	}
+	return name, who, pieces, gearMatch(pieces, worn)
+}
+
+// gearText is what crafting begins with at a slot of the build: the piece that is worn there if it is of the build's kind (text ""
+// otherwise), that kind with the item level to look for, and all the build wants on it. base "": there is nothing to craft.
+func (a *app) gearText(slot string, x int) (text, base string, level int, goals []string) {
+	_, who, pieces, match := a.gearOn()
+	for i, p := range pieces {
+		if p.slot.Slot != slot || p.slot.X != x || len(p.goals) == 0 {
+			continue
+		}
+		if m := match[i]; m != nil && m.f.Base == p.base && m.f.Level > 0 {
+			text = m.text
+		}
+		for _, g := range p.goals {
+			goals = append(goals, g.Mod.ID)
+		}
+		return text, p.base.En, gearLevel(who.Level), goals
+	}
+	return "", "", 0, nil
 }
 
 type gearWorn struct {
-	f  *craft.Found
-	at int64
+	f    *craft.Found
+	text string
+	at   int64
 }
 
 // gearMatch says for each piece of the build what the player wears there: of several of a kind the one that has the most of it.
@@ -455,20 +506,12 @@ func (a *app) handleGear(w http.ResponseWriter, r *http.Request) any {
 		Cost   *rung       `json:"cost,omitempty"` // cost this; missing: still being worked out
 		Worn   any         `json:"worn,omitempty"` // as the item of the window (craftItem), with how many of the goals it has and when it was copied
 	}
-	name, who, all, pieces := a.gearNow()
+	name, who, pieces, match := a.gearOn()
 	lang := a.itemLang()
 	a.mu.Lock()
-	kept := slices.Clone(a.set.Worn[a.wornBy(who, all)])
 	copies := a.set.Overlay && !a.set.OverlayHidden && !a.set.CopyCardOff
 	a.mu.Unlock()
-	var worn []gearWorn
-	for _, k := range kept {
-		if f := gearRead(k.Text); f != nil {
-			worn = append(worn, gearWorn{f, k.At})
-		}
-	}
 	level, out := gearLevel(who.Level), []piece{}
-	match := gearMatch(pieces, worn)
 	a.gearFresh()
 	for i, p := range pieces {
 		x := piece{Slot: p.slot.Slot, X: p.slot.X, Unique: p.unique, Goals: []craftGoal{}}
@@ -531,29 +574,20 @@ func (a *app) handleGearSet(w http.ResponseWriter, r *http.Request) any {
 }
 
 func (a *app) gearForget(slot string, x int) {
-	_, who, all, pieces := a.gearNow()
+	_, _, on, match := a.gearOn()
+	who, all := a.whoPlays()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	key := a.wornBy(who, all)
-	kept := slices.Clone(a.set.Worn[key])
-	if slot == "*" {
-		kept = nil
-	} else {
-		var worn []gearWorn
-		var at []int
-		for i, k := range kept {
-			if f := gearRead(k.Text); f != nil {
-				worn, at = append(worn, gearWorn{f, k.At}), append(at, i)
+	kept := slices.DeleteFunc(slices.Clone(a.set.Worn[key]), func(w core.WornItem) bool {
+		return slot == "*" || slices.ContainsFunc(match, func(m *gearWorn) bool {
+			if m == nil || m.text != w.Text {
+				return false
 			}
-		}
-		for i, m := range gearMatch(pieces, worn) {
-			if p := pieces[i].slot; m != nil && p.Slot == slot && p.X == x {
-				j := slices.IndexFunc(worn, func(o gearWorn) bool { return o.f == m.f })
-				kept = slices.Delete(kept, at[j], at[j]+1)
-				break
-			}
-		}
-	}
+			p := on[slices.Index(match, m)].slot
+			return p.Slot == slot && p.X == x
+		})
+	})
 	worn := maps.Clone(a.set.Worn)
 	if delete(worn, key); len(kept) > 0 {
 		worn[key] = kept

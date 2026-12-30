@@ -198,7 +198,22 @@ func TestGearWorn(t *testing.T) {
 	if got := gearDo(t, a, "POST", "/api/craft/gear", `{"read":true}`); !got.Reading {
 		t.Fatal("not reading")
 	}
-	if a.gearTook(boots) == nil || a.gearTook("a password") != nil || a.gearTook("Rarity: Currency\nExalted Orb\n--------\n") != nil {
+	if text, base, level, goals := a.gearText("Boots1", 0); text != "" || base != "Flexile Sabatons" || level != 82 || len(goals) != 4 {
+		t.Errorf("nothing worn yet: %q %q %d %v", text, base, level, goals)
+	}
+	if n := a.gearTook(boots); n == nil || *n != (gearNote{Slot: "Boots1", Kind: "Flexile Sabatons", Have: 1, Of: 4}) {
+		t.Errorf("noted: %+v", n)
+	}
+	if text, _, _, _ := a.gearText("Boots1", 0); text != boots {
+		t.Errorf("worn: %q", text)
+	}
+	if _, base, _, _ := a.gearText("Helm1", 0); base != "" {
+		t.Errorf("no such slot: %q", base)
+	}
+	if n := a.gearTook(gearItem("Amulets", "Dread Idol", "Jade Amulet")); n == nil || n.Slot != "" || n.Kind != "Jade Amulet" {
+		t.Errorf("not in the build: %+v", n)
+	}
+	if a.gearTook("a password") != nil || a.gearTook("Rarity: Currency\nExalted Orb\n--------\n") != nil {
 		t.Error("boots are worn, the others not")
 	}
 	worn := func() (out []string) {
@@ -220,11 +235,16 @@ func TestGearWorn(t *testing.T) {
 	same("Boots1 Doom Trail 1", "Ring1", "Ring2")
 	a.gearTook(ring("Old Loop", "Iron Ring", "+31(31-35)% to Fire Resistance"))
 	a.gearTook(ring("Plain Loop", "Iron Ring", "+31(31-35)% to Fire Resistance"))
-	a.gearTook(ring("New Loop", "Ruby Ring", "+31(31-35)% to Fire Resistance"))
+	if n := a.gearTook(ring("New Loop", "Ruby Ring", "+31(31-35)% to Fire Resistance")); n == nil || n.Slot != "Ring1" || n.Have != 1 {
+		t.Errorf("of two rings where it fits better: %+v", n)
+	}
+	if text, base, _, _ := a.gearText("Ring1", 0); text != "" || base != "Topaz Ring" { // another kind of ring cannot become this one
+		t.Errorf("a Ruby Ring where the build has a Topaz Ring: %q %q", text, base)
+	}
 	same("Boots1 Doom Trail 1", "Ring1 New Loop 1", "Ring2 Plain Loop 0")
 	a.gearTook(strings.Replace(boots, "25%", "30%", 1)) // the same, changed
-	if n := len(a.set.Worn[""]); n != 3 {
-		t.Errorf("%d pieces kept, want 3", n)
+	if n := len(a.set.Worn[""]); n != 4 {
+		t.Errorf("%d pieces kept, want 4", n)
 	}
 	a.gearTook("Item Class: Rings\nRarity: Unique\nThief's Torment\nRuby Ring\n--------\n")
 	if got := worn(); len(got) != 3 || !strings.Contains(strings.Join(got, ","), "Thief's Torment 0") {
