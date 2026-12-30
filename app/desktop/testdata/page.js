@@ -111,7 +111,7 @@ async function fetch(url, opt = {}) {
 }
 const world = (more) => vm.createContext({ console, fetch, document: doc, location: { hash: '#key' }, navigator: {}, innerWidth: 1000, innerHeight: 720, Date: Clock, URL: Object.assign(function (u) { return new URL(u); }, { createObjectURL: () => 'blob:x', revokeObjectURL() {} }),
   setTimeout, clearTimeout, setInterval: (f, ms) => { tickers.push([f, ms]); return tickers.length; }, clearInterval() {}, requestAnimationFrame: (f) => setTimeout(f, 0), addEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }), Image: class {}, Event: class { constructor(type) { this.type = type; } }, ...more });
-const ctx = world();
+const ctx = world({ setTimeout: (f, ms) => setTimeout(() => { if (!app.window) f(); }, ms) }); // a tool's window is one of its own: what the dashboard still has to do does not draw into it
 ctx.window = ctx;
 const run = (code) => vm.runInContext(code, ctx);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -144,6 +144,7 @@ const me = (id, name, more) => ({ id, name, avatar: '', characters: [], crew: { 
 // at puts the page in front of an app in this state, with nothing left of the test before.
 async function at(state, page = 'ueb', answers = {}) {
   app.state = { ...base(), ...state }; app.answers = answers;
+  app.window = false;
   shift += 3600000;
   for (const x of doc.body.children) if (!x.id) x.remove();
   doc.activeElement = doc.body;
@@ -156,6 +157,7 @@ const wiz = (w) => { ctx.W = { active: true, began: true, again: true, ...w }; r
 // tool opens a tool's window (web/tools.js) on the same document, with its own scripts: gives its run.
 async function tool(name) {
   doc.body.children.find((x) => x.id === 'main').replaceChildren();
+  app.window = true;
   const win = world({ location: { hash: '#key', search: '?w=' + name }, URLSearchParams, sessionStorage: { getItem: () => '1', setItem() {} }, scrollTo() {}, scrollBy() {}, crewKlick: { set() {}, play() {} } });
   win.window = win;
   const go = (code) => vm.runInContext(code, win), from = tickers.length;
