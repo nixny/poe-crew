@@ -53,7 +53,8 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       ok(doc.getElementById('key-item') && !doc.getElementById('key-show'), 'only the keys of the tools');
       const field = () => doc.getElementById('key-glance');
       eq(field().textContent, 'Ctrl+' + run("keyWord('PageUp', S.lang)"), 'what the key is called');
-      for (const [more, want] of [[{ type: 'mousedown', button: 3 }, 'Mouse4'], [{ code: 'NumpadAdd', ctrlKey: true }, 'Ctrl+NumAdd'], [{ code: 'Insert' }, 'Insert'], [{ code: 'Numpad7', key: 'Home' }, 'Home']]) {
+      for (const [more, want] of [[{ type: 'mousedown', button: 3 }, 'Mouse4'], [{ code: 'NumpadAdd', ctrlKey: true }, 'Ctrl+NumAdd'], [{ code: 'Insert' }, 'Insert'], [{ code: 'Numpad7', key: 'Home' }, 'Home'],
+        [{ code: 'KeyY', key: 'z', keyCode: 90 }, 'Z'], [{ code: 'Digit7', key: '/', keyCode: 55, shiftKey: true }, 'Shift+7']]) { // a German keyboard: what stands on the key
         app.calls.length = 0;
         field().click();
         await run('refresh()');

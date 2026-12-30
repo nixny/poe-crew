@@ -16,9 +16,19 @@ func TestHotkeysParseAndChoose(t *testing.T) {
 			t.Errorf("%q: %v %v, want %s", in, k, err, want)
 		}
 	}
-	for _, bad := range []string{"", "K", "7", "Shift+", "Hyper+K", "Ctrl+F25", "Ctrl+Space", "Mouse1", "Mouse2", "Left"} {
+	for _, bad := range []string{"", "Shift+", "Hyper+K", "Ctrl+F25", "Ctrl+Space", "Mouse1", "Mouse2", "Left"} {
 		if _, err := parseHotkey(bad); err == nil {
 			t.Errorf("%q taken", bad)
+		}
+	}
+	for _, s := range []string{"K", "7"} { // a Mac would take it from every program
+		if k, err := parseHotkey(s); (err == nil) != (runtime.GOOS != "darwin") || err == nil && !k.plain() {
+			t.Errorf("%s alone: %v", s, err)
+		}
+	}
+	for s, want := range map[string]bool{"Shift+K": false, "Ctrl+K": false, "Ctrl+Shift+7": false, "F8": false, "Num5": false, "Insert": false} {
+		if k, _ := parseHotkey(s); k.plain() != want {
+			t.Errorf("%s: plain %v", s, k.plain())
 		}
 	}
 	if _, err := parseHotkey("Ctrl+Alt+Cmd+K"); (err == nil) != (runtime.GOOS == "darwin") {
@@ -81,7 +91,7 @@ func TestKeysFreeWhileChoosing(t *testing.T) {
 		t.Errorf("done: held %v, again %d", a.hotkeysHeld(), again.Load())
 	}
 	say("true") // chosen: the settings take the keys again, also when the choice is refused
-	r := httptest.NewRequest("POST", "/api/settings", strings.NewReader(`{"hotkeys":{"menu":"K"}}`))
+	r := httptest.NewRequest("POST", "/api/settings", strings.NewReader(`{"hotkeys":{"menu":"Ctrl+Space"}}`))
 	if d, _ := a.handleSettings(httptest.NewRecorder(), r).(map[string]string); d["error"] == "" || a.hotkeysHeld()["menu"] == "" || a.keysBack != nil {
 		t.Errorf("refused: %v, held %v", d, a.hotkeysHeld())
 	}

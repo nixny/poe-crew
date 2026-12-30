@@ -4059,7 +4059,7 @@ async function menuTick() {
   if (S.menuAsk) return; // the last question is still on its way
   S.menuAsk = true;
   let d = null;
-  try { d = await api('GET', '/api/overlay/menu'); } catch (e) { /* the app is restarting */ }
+  try { d = await api('GET', '/api/overlay/menu' + (document.hasFocus() ? '' : '?away=1')); } catch (e) { /* the app is restarting */ }
   S.menuAsk = false;
   const w = S.wiz || {};
   if (!d || !d.used || !w.menuPage) return;

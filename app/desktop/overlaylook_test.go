@@ -76,7 +76,13 @@ func TestOverlayKeysTriedOut(t *testing.T) {
 	events := func() map[string]any {
 		return a.handleOverlayEvents(httptest.NewRecorder(), httptest.NewRequest("GET", "/api/overlay/events?after=0", nil)).(map[string]any)
 	}
+	if a.handleOverlayMenu(nil, httptest.NewRequest("GET", "/api/overlay/menu?away=1", nil)); !a.trying() || !a.tryAway {
+		t.Fatal("the player is in another program: a letter alone must not count there")
+	}
 	a.handleOverlayMenu(httptest.NewRecorder(), httptest.NewRequest("GET", "/api/overlay/menu", nil))
+	if a.tryAway {
+		t.Fatal("back on the page")
+	}
 	for _, id := range []int{hotkeyShowID, hotkeySoundID, hotkeyMenuID} {
 		a.hotkey(id)
 	}

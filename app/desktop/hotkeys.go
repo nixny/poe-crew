@@ -36,6 +36,9 @@ var soloKeys = []string{"Insert", "Delete", "Home", "End", "PageUp", "PageDown",
 func (k hotkey) solo() bool  { return slices.Contains(soloKeys, k.Key) }
 func (k hotkey) mouse() bool { return strings.HasPrefix(k.Key, "Mouse") }
 
+// plain: a letter or digit alone, as people write with it. Windows only looks at such a key (keywatch.go).
+func (k hotkey) plain() bool { return len(k.Key) == 1 && !k.Ctrl && !k.Alt && !k.Shift && !k.Cmd }
+
 func (k hotkey) String() string {
 	var parts []string
 	for _, m := range []struct {
@@ -54,8 +57,8 @@ var (
 	errHotkeyCmd = errors.New("hotkey.cmd")
 )
 
-// parseHotkey reads a key as the app writes it. A letter or digit needs a modifier (else it would fire while typing
-// in the game's chat); an F-key may stand alone.
+// parseHotkey reads a key as the app writes it. On a Mac a letter or digit needs a modifier: the system takes it from
+// every program there, so it would be missing in the game's chat. An F-key may stand alone.
 func parseHotkey(s string) (hotkey, error) {
 	var k hotkey
 	parts := strings.Split(strings.TrimSpace(s), "+")
@@ -95,7 +98,7 @@ func parseHotkey(s string) (hotkey, error) {
 		}
 		k.Key = p
 	}
-	if k.Key == "" || !k.solo() && (len(k.Key) == 1) && !(k.Ctrl || k.Alt || k.Shift || k.Cmd) {
+	if k.Key == "" || k.plain() && runtime.GOOS == "darwin" {
 		return k, errHotkey
 	}
 	if k.Cmd && runtime.GOOS != "darwin" {

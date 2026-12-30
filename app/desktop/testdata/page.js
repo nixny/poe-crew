@@ -81,7 +81,7 @@ class El {
   select() {}
   click() { return this.onclick && this.onclick({ target: this, currentTarget: this, preventDefault() {} }); }
 }
-const doc = { hidden: false, on: {}, createElement: (t) => new El(t), createElementNS: (_, t) => new El(t), createTextNode: (s) => ({ data: String(s), get textContent() { return this.data; }, set textContent(v) { this.data = v; } }),
+const doc = { hidden: false, hasFocus: () => true, on: {}, createElement: (t) => new El(t), createElementNS: (_, t) => new El(t), createTextNode: (s) => ({ data: String(s), get textContent() { return this.data; }, set textContent(v) { this.data = v; } }),
   addEventListener(ev, f, capture) { (this.on[ev] = this.on[ev] || []).push([f, !!capture]); }, getElementById: (id) => doc.documentElement.querySelector('#' + id), querySelector: (s) => doc.documentElement.querySelector(s), querySelectorAll: (s) => doc.documentElement.querySelectorAll(s), contains: (x) => doc.documentElement.contains(x) };
 doc.documentElement = new El('html');
 doc.body = new El('body');

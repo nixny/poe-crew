@@ -400,7 +400,7 @@ func (a *app) handleOverlayMenu(w http.ResponseWriter, r *http.Request) any {
 	a.gate.seen(&a.gate.show)
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.tryUntil = time.Now().Add(tryTime)
+	a.tryUntil, a.tryAway = time.Now().Add(tryTime), r.URL.Query().Has("away")
 	return map[string]any{"used": a.menuUsed}
 }
 
