@@ -32,6 +32,9 @@ const (
 	craftLately = 5  // and of those looked at last
 )
 
+// craftRound: nobody clicks through a whole round without a goal, and through the next one to a goal, in less.
+var craftRound = 8 * time.Second
+
 type craftState struct {
 	front atomic.Bool // the game is in front (craftkey.go)
 	calc  sync.Mutex  // one working out at a time
@@ -344,6 +347,7 @@ func (a *app) craftPressed(f *craft.Found, text string) {
 	defer a.bump()
 	st.mu.Lock()
 	old, same, copied, res, ways := st.item, st.item != nil && st.text == text, st.text != "", st.res, st.res.Ways
+	quick := now.Sub(st.with) < craftRound
 	shown, ticks, looked, guess := now.Sub(st.with) < craftWith, st.ticks, st.looked, st.guess
 	if res.Wait { // clicked on before the next way was there
 		ways = st.kept
@@ -390,7 +394,8 @@ func (a *app) craftPressed(f *craft.Found, text string) {
 		free := w != nil && old != nil && ticked == 0 && len(w.Path) > 0 && len(w.Path[0].Miss) > 0 // the card says to copy only a hit
 		missed := news != nil && w != nil && !clicked && ticked == 0 && !craftRevealed(old, f)
 		around := free && w.Path[0].Back >= 0 // and to begin again without a copy: nobody knows how often
-		plan.Unseen = plan.Unseen || missed || around && clicked && hit && looked < 2
+		tries := around && clicked && hit && looked < 2 && !quick
+		plan.Unseen = plan.Unseen || missed || tries
 		switch {
 		case missed && free && !around: // one round, for after it the card says to copy
 			steps, looked = append([]*craft.Step{w.Path[0].Step}, w.Path[0].Miss...), 0
@@ -399,7 +404,7 @@ func (a *app) craftPressed(f *craft.Found, text string) {
 		case free && clicked && !hit && (len(steps) == 2 || steps[0].Do != "new"):
 			looked++
 		}
-		if guess == nil && (missed && len(steps) == 0 || around && clicked && hit && looked < 2) {
+		if guess == nil && (missed && len(steps) == 0 || tries) {
 			guess = &craftGuess{uses: w.Uses}
 		}
 		if guess != nil {

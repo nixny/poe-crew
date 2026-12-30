@@ -2418,7 +2418,7 @@
   "craft.luck_even": "right on average",
   "craft.luck_mean": "Average for all of it: {cost}",
   "craft.luck_all": "Average for all of it",
-  "craft.unseen": "Partly a guess, as Crew only sees what you copy. If you copy every try, you see exactly whether you are below or above average.",
+  "craft.unseen": "Partly a guess. Copy every try, and it is exact.",
   "craft.used_n": "{n} × {name}",
   "craft.used_new": "white item",
   "craft.spent_least": "at least {cost}",

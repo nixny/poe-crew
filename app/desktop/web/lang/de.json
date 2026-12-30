@@ -2418,7 +2418,7 @@
   "craft.luck_even": "genau im Schnitt",
   "craft.luck_mean": "Schnitt fürs Ganze: {cost}",
   "craft.luck_all": "Schnitt fürs Ganze",
-  "craft.unseen": "Zum Teil geschätzt, denn Crew sieht nur, was du kopierst. Kopierst du jeden Versuch, siehst du genau, ob du unter oder über dem Schnitt liegst.",
+  "craft.unseen": "Zum Teil geschätzt. Genau wird es, wenn du jeden Versuch kopierst.",
   "craft.used_n": "{n} × {name}",
   "craft.used_new": "weißer Gegenstand",
   "craft.spent_least": "mind. {cost}",

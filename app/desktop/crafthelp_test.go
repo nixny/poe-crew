@@ -807,3 +807,42 @@ func TestCraftGuess(t *testing.T) {
 		t.Errorf("up to the end: %v", n)
 	}
 }
+
+// The card asks for a copy only after a hit. One that comes after a while had tries before it that nobody copied, and they are counted
+// as a guess; one that comes at once had none, and is exact.
+func TestCraftUnseen(t *testing.T) {
+	for wait, unseen := range map[time.Duration]bool{0: false, time.Minute: true} {
+		a := craftTest(t)
+		st := &a.tools.craft
+		base := craft.FindBase("Sekhema Sandals")
+		item := func(r craft.Rarity, ids ...string) *craft.Found {
+			f := &craft.Found{Item: craft.Item{Base: base, Level: 82, Rarity: r}}
+			for _, id := range ids {
+				m := craft.ByID(id)
+				f.Mods = append(f.Mods, craft.Have{Mod: m})
+				f.Lines = append(f.Lines, craft.Line{Mod: m, Text: []string{id}})
+			}
+			return f
+		}
+		a.craftPressed(item(craft.Normal), "white")
+		if _, ok := a.handleCraftSet(nil, httptest.NewRequest("POST", "/api/craft", strings.NewReader(`{"goals":["MovementVelocity5","FireResist5"],"way":"cheap"}`))).(map[string]any); !ok {
+			t.Fatal("refused")
+		}
+		craftWaits(t, a)
+		st.mu.Lock()
+		magic, anew := &craft.Step{Do: "magic", Uses: []string{"m"}, Price: 1}, &craft.Step{Do: "new", Price: 5}
+		st.res.Ways = []*craft.Way{{Kind: "cheap", Next: magic, Works: 1, Path: []craft.Stage{{Step: magic, Gets: []int{0}, Miss: []*craft.Step{anew}}}, Uses: []craft.Use{{Step: magic, Times: 12}, {Step: anew, Times: 11}}}}
+		st.with = st.with.Add(-wait)
+		st.mu.Unlock()
+		a.craftPressed(item(craft.Magic, "MovementVelocity5"), "hit")
+		craftWaits(t, a)
+		p := a.craftPlan(base)
+		n := 0
+		for _, u := range p.Used {
+			n += u.N
+		}
+		if p.Unseen != unseen || n != map[bool]int{false: 1, true: 23}[unseen] || p.Mean <= 0 {
+			t.Errorf("after %v: %+v", wait, p)
+		}
+	}
+}
