@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -252,7 +253,7 @@ func TestCardPinned(t *testing.T) {
 	item.lastAt = time.Time{}
 	item.mu.Unlock()
 	a.copyNow()
-	if c := a.cardView(time.Now()); !pinned(c) || c["pick"] != pickCraft || !slices.Equal(a.heldKeys(), cardKeys) || c["craft"].(map[string]any)["err"] != "goals" {
+	if c := a.cardView(time.Now()); !pinned(c) || c["pick"] != pickCraft || !slices.Equal(a.heldKeys(), wayKeys) || c["craft"].(map[string]any)["err"] != "goals" {
 		t.Fatalf("pinned without a goal: %v, keys %v", c, a.heldKeys())
 	}
 	if c := again(bootsText(t, coldText)); !pinned(c) || st.news == nil || len(st.news.Gained) != 1 {
@@ -277,8 +278,36 @@ func TestCardPinned(t *testing.T) {
 	if c := a.cardView(time.Now()); !pinned(c) || c["fresh"] != false || c["keys"] != false || !slices.Equal(a.heldKeys(), []string{"esc"}) || window()["pin"] != true {
 		t.Fatalf("pinned: %v, keys %v", c, a.heldKeys())
 	}
-	if c := again(bootsText(t)); !pinned(c) || c["pick"] != pickCraft || !slices.Equal(a.heldKeys(), cardKeys) {
+	if c := again(bootsText(t)); !pinned(c) || c["pick"] != pickCraft || !slices.Equal(a.heldKeys(), wayKeys) {
 		t.Fatalf("copied: %v, keys %v", c["pick"], a.heldKeys())
+	}
+	// Down and Enter take it out of the overlay (nixny, 30.12.: "das man das nicht immer über die app machen muss").
+	a.menuKey("down")
+	if c := a.cardView(time.Now()); c["pick"] != pickLoose {
+		t.Errorf("down: %v of %v", c["pick"], c["picks"])
+	}
+	same := func() map[string]any { // the very same: its card is there already
+		copies(bootsText(t))
+		item.mu.Lock()
+		item.lastAt = time.Time{}
+		item.mu.Unlock()
+		a.copyNow()
+		return a.cardView(time.Now())
+	}
+	if c := same(); !pinned(c) || c["pick"] != pickCraft {
+		t.Errorf("copied again Enter would do %v", c["pick"])
+	}
+	a.menuKey("down")
+	if a.menuKey("enter") || a.keysHeld() || a.cardView(time.Now()) != nil || st.pin || window()["pin"] == true {
+		t.Errorf("unpinned by key: pin %v, keys %v", st.pin, a.heldKeys())
+	}
+	if c := again(bootsText(t)); pinned(c) {
+		t.Error("unpinned, and copying shows it again")
+	}
+	a.itemDone()
+	setCraft(t, a, `{"pin":true}`)
+	if c := same(); !pinned(c) || !slices.Equal(a.heldKeys(), wayKeys) {
+		t.Errorf("pinned again: keys %v", a.heldKeys())
 	}
 	if a.menuKey("esc") || a.keysHeld() || a.cardView(time.Now()) != nil || !st.pin {
 		t.Error("Esc does not close the card, or unpins it")
@@ -1173,7 +1202,7 @@ func TestCraftCardStays(t *testing.T) {
 			t.Errorf("%s, copied again: what was ticked off without copying is still ticked off", why)
 		}
 		craft.mu.Unlock()
-		if c := a.cardView(time.Now()); c == nil || c["keys"] != true || !slices.Equal(a.heldKeys(), cardKeys) || craft.news != news {
+		if c := a.cardView(time.Now()); c == nil || c["keys"] != true || !slices.Equal(a.heldKeys(), wayKeys) || craft.news != news {
 			t.Fatalf("%s, copied again: %v, keys %v", why, c != nil, a.heldKeys())
 		}
 	}
@@ -1459,7 +1488,7 @@ func TestCraftCardAround(t *testing.T) {
 	st.card.quiet = true
 	only("late", "esc")
 	again(bootsText(t))
-	only("late, copied again", cardKeys...)
+	only("late, copied again", wayKeys...)
 
 	// Another program in front is seen at the next look, also with nothing but Esc held.
 	st.clickAt.Store(time.Now().UnixNano())
@@ -1629,5 +1658,25 @@ func TestMenuLeavesOtherProgramsTheirKeys(t *testing.T) {
 	a.menu.try = true
 	if a.craftFrontNow(false, true); !slices.Equal(a.heldKeys(), menuKeyNames) {
 		t.Errorf("tried out in the assistant: %v", a.heldKeys())
+	}
+}
+
+// The card's page is its own and has only the signs it needs: every one its code names has to be there.
+func TestCardSigns(t *testing.T) {
+	page, err := os.ReadFile("web/card.html")
+	code, err2 := os.ReadFile("web/card.js")
+	if err != nil || err2 != nil {
+		t.Fatal(err, err2)
+	}
+	names := regexp.MustCompile(`icon\('(\w+)'\)`).FindAllStringSubmatch(string(code), -1)
+	list := regexp.MustCompile(`CARD_SIGNS = \{(.*?)\}`).FindString(string(code))
+	names = append(names, regexp.MustCompile(`: '(\w+)'`).FindAllStringSubmatch(list, -1)...)
+	if len(names) < 5 {
+		t.Fatalf("signs not found: %v", names)
+	}
+	for _, n := range names {
+		if !strings.Contains(string(page), `id="i-`+n[1]+`"`) {
+			t.Errorf("no sign %q on the card's page", n[1])
+		}
 	}
 }

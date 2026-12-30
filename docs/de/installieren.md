@@ -88,7 +88,7 @@ musst, und mit „Im Overlay anpinnen“ hast du es im Spiel dabei. Die Karte sa
 woran du einen Treffer erkennst, wie die Chancen stehen und was noch fehlt; Enter öffnet den ganzen Plan. Kopieren
 musst du nur, wenn die Karte es sagt, meist erst bei einem Treffer. Was du dazwischen klickst, sieht Crew nicht,
 darum steht beim Ausgegebenen „mind.“. Die Karte
-bleibt, bis du sie im Fenster löst oder dort etwas anderes nimmst; nach einem Neustart von Crew pinnst du sie neu an.
+bleibt, bis du sie löst (nach dem Kopieren mit ↓ und Enter, oder im Fenster) oder im Fenster etwas anderes nimmst; nach einem Neustart von Crew pinnst du sie neu an.
 So lange schließt Esc im Spiel zuerst die Karte, und Kopieren holt sie zurück. Soll sie beim Kopieren nicht aufgehen,
 schalte in der App unter „Werkzeuge“ „Wertkarte beim Kopieren“ aus. Wer sie lieber auf einer eigenen Taste hat, legt
 sie dort unter „Erweitert“ fest; sie wirkt nur, solange das Spiel vorne ist.

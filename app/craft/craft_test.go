@@ -646,8 +646,44 @@ func TestHitGoesOn(t *testing.T) {
 	}
 }
 
+// The cheap way is the cheapest one there is, and never dearer than another one that is shown.
+func TestCheapest(t *testing.T) {
+	for n, q := range []*Ask{
+		ask(t, "Flexile Sabatons", 82, Normal, nil, "IncreasedLife9"),
+		ask(t, "Ruby Ring", 82, Normal, nil, "FireResist5", "ColdResist5"),
+		ask(t, "Sekhema Sandals", 82, Normal, nil, "MovementVelocity5", "FireResist5", "ColdResist5"),
+		ask(t, "Flexile Sabatons", 82, Normal, nil, "IncreasedLife9", "ColdResist6", "MovementVelocity4"),
+		ask(t, "Topaz Ring", 82, Normal, nil, "IncreasedLife6", "Strength5", "ColdResist4", "FireResist4"),
+		ask(t, "Sekhema Sandals", 82, Rare, []Have{{Mod: mod(t, "IncreasedLife6")}, {Mod: mod(t, "FireResist5")}}, "MovementVelocity5", "FireResist5", "ColdResist5"),
+	} {
+		t.Run(fmt.Sprint(n), func(t *testing.T) {
+			t.Parallel()
+			p := q.plan()
+			_, pick := p.solve(0, 1e9, nil, nil) // clicks count nothing at all
+			least, _ := p.mean(pick)
+			ways, err := q.Ways()
+			i := slices.IndexFunc(ways, func(w *Way) bool { return w.Kind == "cheap" })
+			if err != nil || i < 0 {
+				t.Fatal("no cheap way", err)
+			}
+			cheap := ways[i]
+			if cheap.Mean[Middle] > 1.005*least {
+				t.Errorf("%.1f, and it can be had for %.1f", cheap.Mean[Middle], least)
+			}
+			if cheap.Unseen < 0.999*cheap.Mean[Middle] || cheap.Unseen > 1.15*cheap.Mean[Middle] {
+				t.Errorf("without a look %.1f, with one %.1f", cheap.Unseen, cheap.Mean[Middle])
+			}
+			for _, w := range ways {
+				if w.Works > 0.995 && w.Mean[Middle] < 0.999*cheap.Mean[Middle] {
+					t.Errorf("%s costs %.1f, the cheap way %.1f", w.Kind, w.Mean[Middle], cheap.Mean[Middle])
+				}
+			}
+		})
+	}
+}
+
 // Whoever only copies the item when a goal has come follows the way all the same: what the steps say comes next without a look is
-// next, whatever useless modifier came, and a way made easier for that costs hardly more.
+// next, whatever useless modifier came, and that costs hardly more.
 func TestBlind(t *testing.T) {
 	t.Parallel()
 	known, all := 0, 0
@@ -660,15 +696,19 @@ func TestBlind(t *testing.T) {
 	} {
 		p, each := q.plan(), q.Click/10
 		_, pick := p.solve(each, 1e9, nil, nil)
-		worth := func(pick []int) float64 { mean, steps := p.mean(pick); return mean + each*steps }
-		was := worth(pick)
-		p, pick = p.simple(pick, each)
-		if now := worth(pick); now > was*(simpleMost+1e-9) {
+		worth := func(p *plan, pick []int) float64 { mean, steps := p.mean(pick); return mean + each*steps }
+		was := worth(p, pick)
+		easy, on := p.simple(pick, each)
+		if now := worth(easy, on); now > was*(simpleMost+1e-9) {
 			t.Errorf("%d: the easier way costs %.0f instead of %.0f", n, now, was)
 		}
 		rnd := rand.New(rand.NewPCG(1, uint64(n)))
-		path, at := p.path(0, pick, each)
+		path, at := p.easyPath(0, pick, each, easy, on)
+		first := pick
+		p = easy
 		for i, s := range path {
+			pick := slices.Clone(on)
+			pick[at[i]] = first[at[i]]
 			if s.Hit < 0.995 {
 				if all++; len(s.Miss) > 0 {
 					known++

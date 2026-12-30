@@ -51,6 +51,7 @@ var itemGrace = 300 * time.Millisecond
 const (
 	pickTrade = "trade"
 	pickCraft = "craft"
+	pickLoose = "loose" // out of the overlay
 )
 
 // itemCard is the card on the screen; itemState.mu guards it.
@@ -159,15 +160,15 @@ func (a *app) craftGive(f *craft.Found, text string, now time.Time) {
 	go a.openTool("craft")
 }
 
-// cardWays are the ways on from the card, the chosen one first. The pinned one has a single one: its plan, and where nothing is
-// left to click, what the item brings.
+// cardWays are the ways on from the card, the chosen one first. The pinned one has its plan, or where nothing is left to click what
+// the item brings, and below that the way out of the overlay: nobody has to go to the app for it (nixny, 30.12.).
 func (a *app) cardWays(card itemCard) (picks []string) {
 	if card.worn != nil {
 		return nil
 	}
 	if card.crafts {
 		if card.f.Stuck == "" && !craftDone(card.f, craftGoals(a.planNow(card.f.Base), card.f.Base)) {
-			return []string{pickCraft}
+			return []string{pickCraft, pickLoose}
 		}
 	} else if card.f != nil && card.x.Craft && card.f.Stuck == "" { // a corrupted one takes no click any more
 		picks = append(picks, pickCraft)
@@ -175,12 +176,18 @@ func (a *app) cardWays(card itemCard) (picks []string) {
 	if card.x.tradeable() {
 		picks = append(picks, pickTrade)
 	}
+	if card.crafts {
+		picks = append(picks, pickLoose)
+	}
 	return picks
 }
 
-// choose has the card take its ways, the first one chosen.
+// choose has the card take its ways. The first one is chosen, unless the player has gone to another one.
 func (c *itemCard) choose(picks []string) {
-	if c.picks, c.pick = picks, ""; len(picks) > 0 {
+	if c.picks = picks; slices.Contains(picks, c.pick) {
+		return
+	}
+	if c.pick = ""; len(picks) > 0 {
 		c.pick = picks[0]
 	}
 }
@@ -469,6 +476,8 @@ func (a *app) cardOpen(card itemCard) {
 		return
 	}
 	switch card.pick {
+	case pickLoose:
+		a.cardLoose()
 	case pickTrade:
 		if a.cardLeave(); !card.stays() { // without cardShut: the browser comes to the front, and a menu beside it gets no keys
 			a.tools.item.shut.Add(1)
@@ -492,6 +501,18 @@ func (a *app) cardOpen(card itemCard) {
 	}
 }
 
+// cardLoose unpins the card. The game has its keys again at once.
+func (a *app) cardLoose() {
+	c, st := &a.tools.craft, &a.tools.item
+	c.mu.Lock()
+	c.pin, c.away = false, false
+	c.mu.Unlock()
+	st.shut.Add(1)
+	a.cardFollows()
+	a.menuGoesOn()
+	a.bump()
+}
+
 // cardLeave: something else comes to the front, and with it the keys go.
 func (a *app) cardLeave() {
 	st := &a.tools.item
@@ -512,6 +533,8 @@ func (a *app) cardBack(text string, now time.Time) bool {
 	if ok {
 		card.told = card.told && !card.chat && !card.quiet && card.n == st.seq.Load() // the same copy seen twice is heard once
 		card.quiet = false
+		card.pick = "" // Enter does what it always does after a copy
+		card.choose(card.picks)
 		card.n = st.seq.Load() // it answers this copy
 		card.mine(now)
 		card.hold(now)

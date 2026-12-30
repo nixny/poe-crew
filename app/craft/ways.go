@@ -19,18 +19,19 @@ type Step struct {
 
 // Way is one way to the goals. Every number is an estimate: see Guess.
 type Way struct {
-	Kind  string     // "best", "on" (the best that goes on with this item, if another one is better), "cheap", "fast", "safe"
-	Next  *Step      // what to do now; nil: nothing can be done
-	Hit   [3]float64 // the chance that it brings a goal closer, for each Guess
-	Lose  float64    // the chance that it takes something wanted away
-	Mean  [3]float64 // the average cost in exalted orbs, for each Guess
-	Works float64    // how often it ends with what was wanted, 0 to 1; below 1 it can end where nothing sensible is left
-	Steps float64    // clicks on the item, on average
-	Costs []float64  // of many tries, the lowest first
-	done  []float64  // of those that ended with what was wanted
-	Uses  []Use      // what is used up on average, the most expensive first
-	Path  []Stage    // how it goes from here when it works, Next first
-	Fresh []Stage    // and with a new plain item, if the way can come to that and Path does not
+	Kind   string     // "best", "on" (the best that goes on with this item, if another one is better), "cheap", "fast", "safe"
+	Next   *Step      // what to do now; nil: nothing can be done
+	Hit    [3]float64 // the chance that it brings a goal closer, for each Guess
+	Lose   float64    // the chance that it takes something wanted away
+	Mean   [3]float64 // the average cost in exalted orbs, for each Guess
+	Unseen float64    // the average for somebody who copies the item only when a goal has come
+	Works  float64    // how often it ends with what was wanted, 0 to 1; below 1 it can end where nothing sensible is left
+	Steps  float64    // clicks on the item, on average
+	Costs  []float64  // of many tries, the lowest first
+	done   []float64  // of those that ended with what was wanted
+	Uses   []Use      // what is used up on average, the most expensive first
+	Path   []Stage    // how it goes from here when it works, Next first
+	Fresh  []Stage    // and with a new plain item, if the way can come to that and Path does not
 }
 
 // Stage is one step of the way as it goes when each step works, for somebody who wants to see the whole of it.
@@ -151,10 +152,11 @@ type do struct {
 	on   func(s situation) spread
 }
 
-// Ways works out the ways, the recommended one first, then those that differ enough from it to be worth a thought.
+// Ways works out the ways: the balanced one first, then those that differ enough from it to be worth a thought.
 //
-// The cheapest way of all is often one that nobody goes: two thousand clicks and eight hundred plain rings to save a
-// third. So every click counts something (Ask.Click), and for the fast way ten times as much.
+// The cheap one is the cheapest there is (nixny, 30.12.: "du musst sicher sein, dass es immer der günstigste ist"): a click counts
+// only so much that of two that cost the same the shorter one is taken. If the balanced one is hardly dearer, it takes its place.
+// For that one every click counts something (Ask.Click), for the fast one ten times as much.
 func (q *Ask) Ways() ([]*Way, error) {
 	if err := q.Check(); err != nil {
 		return nil, err
@@ -187,10 +189,8 @@ func (q *Ask) Ways() ([]*Way, error) {
 	var cheap, fast, safe *Way
 	var all sync.WaitGroup
 	all.Go(func() {
-		_, pick := p.solve(q.Click/10, never, nil, pick)
-		if mean, _ := p.mean(pick); mean < 0.85*best.Mean[Middle] {
-			cheap = p.way("cheap", pick, q.Click/10)
-		}
+		_, pick := p.solve(q.Click/100, never, nil, pick)
+		cheap = p.way("cheap", pick, q.Click/100)
 	})
 	all.Go(func() {
 		_, pick := p.solve(q.Click*10, never, nil, pick)
@@ -207,10 +207,13 @@ func (q *Ask) Ways() ([]*Way, error) {
 		})
 	}
 	all.Wait()
-	for _, w := range []*Way{cheap, fast} {
-		if w != nil {
-			out = append(out, w)
-		}
+	if cheap.Mean[Middle] > 0.95*best.Mean[Middle] && best.Steps > 0.8*cheap.Steps && best.Next.Do != "new" == (cheap.Next.Do != "new") {
+		out[0] = cheap
+	} else {
+		out = append(out, cheap)
+	}
+	if fast != nil {
+		out = append(out, fast)
 	}
 	if safe != nil && safe.Works >= 0.1 { // below that it is a lottery ticket, not a way
 		out = append(out, safe)
@@ -372,10 +375,12 @@ func (p *plan) mean(pick []int) (cost, steps float64) {
 // way is what is to be said about a policy. It was chosen with the middle chances and is the same with the others: the
 // player follows one way, whatever the chances really are.
 func (p *plan) way(kind string, pick []int, each float64) *Way {
-	if kind != "safe" { // that one keeps to the steps that take nothing away
-		p, pick = p.simple(pick, each)
-	}
 	w := &Way{Kind: kind}
+	easy, on := p, pick
+	if kind != "safe" { // that one keeps to the steps that take nothing away
+		easy, on = p.simple(pick, each)
+	}
+	w.Unseen, _ = easy.mean(on)
 	for g := range p.other {
 		f, only := p.follow(pick, func(i int, o *option) []outcome {
 			if Guess(g) == Middle {
@@ -404,10 +409,10 @@ func (p *plan) way(kind string, pick []int, each float64) *Way {
 	if pick[0] == giveUp {
 		return w
 	}
-	w.Path, _ = p.path(0, pick, each)
+	w.Path, _ = p.easyPath(0, pick, each, easy, on)
 	anew := slices.ContainsFunc(w.Uses, func(u Use) bool { return u.Do == "new" && u.Times >= 0.05 })
 	if p.hub != 0 && anew && !slices.ContainsFunc(w.Path, func(s Stage) bool { return s.Do == "new" }) {
-		w.Fresh, _ = p.path(p.hub, pick, each)
+		w.Fresh, _ = p.easyPath(p.hub, pick, each, easy, on)
 	}
 	o := &p.opts[0][pick[0]]
 	w.Next = o.step
@@ -423,6 +428,18 @@ func (p *plan) way(kind string, pick []int, each float64) *Way {
 		}
 	}
 	return w
+}
+
+// easyPath is the path, and beside each step what comes after it for somebody who does not copy the item: that follows the way that is
+// easier to go (simple). Whoever copies it gets the cheaper click, so nobody has to and it is never for nothing.
+func (p *plan) easyPath(from int, pick []int, each float64, easy *plan, on []int) ([]Stage, []int) {
+	path, at := p.path(from, pick, each)
+	for n, i := range at {
+		as := slices.Clone(on)
+		as[i] = pick[i]
+		path[n].Miss, path[n].Back = easy.blind(i, as)
+	}
+	return path, at
 }
 
 // path follows a policy to the goals. What a step can make falls into what brings a goal and what only gets on (it makes
@@ -514,7 +531,6 @@ func (p *plan) path(from int, pick []int, each float64) (out []Stage, at []int) 
 			}
 		}
 		slices.Sort(s.Gets)
-		s.Miss, s.Back = p.blind(i, pick)
 		out, at = append(out, s), append(at, i)
 		i = next
 	}
@@ -593,8 +609,8 @@ func (p *plan) blind(from int, pick []int) (miss []*Step, back int) {
 	return miss[:blindMost], -1
 }
 
-// simple makes a way easier to go: where it depends on which useless modifier came what the next click is, the same click for
-// all of them often costs hardly more, and then nobody has to look it up after every click (nixny, 30.12.: "blöd, dass man
+// simple is a way that is easier to go, for whoever does not copy the item: where it depends on which useless modifier came what the
+// next click is, the same click for all of them often costs hardly more, and then nobody has to look it up after every click (nixny, 30.12.: "blöd, dass man
 // gezwungen wird zu kopieren").
 func (p *plan) simple(pick []int, each float64) (*plan, []int) {
 	c := *p // the other ways are worked out at the same time
@@ -603,12 +619,9 @@ func (p *plan) simple(pick []int, each float64) (*plan, []int) {
 	worth := func(pick []int) float64 { mean, steps := p.mean(pick); return mean + each*steps }
 	most := worth(pick) * simpleMost
 	for _, from := range []int{0, p.hub} {
-		for n := 0; n < pathMost; n++ {
-			_, at := p.path(from, pick, each)
-			if n >= len(at) {
-				break
-			}
-			set := map[int]float64{at[n]: 1}
+		_, at := p.path(from, pick, each)
+		for _, i := range at {
+			set := map[int]float64{i: 1}
 			for range blindMost {
 				next, mass, all, seen := p.misses(set, pick)
 				if seen || all == 0 {

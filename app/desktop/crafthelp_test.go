@@ -464,6 +464,7 @@ func TestCraftNews(t *testing.T) {
 		t.Errorf("more than one click: %+v", n)
 	}
 	see(bootsText(t))
+	set(`{"way":"best"}`) // this one never comes to another pair, the cheap one does
 	if n := see(strings.Replace(bootsText(t), "Sol Trail", "Doom Hoof", 1))["news"]; n != nil {
 		t.Errorf("another pair is no news: %+v", n)
 	}
@@ -617,6 +618,21 @@ func TestCraftPaid(t *testing.T) {
 		if cost, ok := craftPaid(rare, c.now, w); cost != c.cost || ok != c.ok {
 			t.Errorf("%d lines: %v, %v", len(c.now.Lines), cost, ok)
 		}
+	}
+	// The way was about the one before, and the player took a new one (nixny, 30.12.): that and its first click count as well.
+	exalt, chaos := &craft.Step{Do: "exalt", Price: 2}, &craft.Step{Do: "chaos", Price: 3}
+	for why, w := range map[string]*craft.Way{
+		"below the step":      {Next: exalt, Path: []craft.Stage{{Step: exalt, Miss: []*craft.Step{chaos, anew, magic}, Back: -1}}},
+		"back to the start":   {Next: magic, Path: []craft.Stage{{Step: magic, Miss: []*craft.Step{anew}, Back: 0}}},
+		"later on the way":    {Next: exalt, Path: []craft.Stage{{Step: exalt, Back: -1}, {Step: anew, Miss: []*craft.Step{magic}, Back: 0}}},
+		"only with a new one": {Next: exalt, Path: []craft.Stage{{Step: exalt, Back: -1}}, Fresh: []craft.Stage{{Step: anew, Back: -1}, {Step: magic, Back: -1}}},
+	} {
+		if cost, ok := craftPaid(rare, item(craft.Magic, "x"), w); cost != 6 || !ok {
+			t.Errorf("%s: %v, %v", why, cost, ok)
+		}
+	}
+	if cost, ok := craftPaid(rare, item(craft.Magic, "x"), &craft.Way{Next: exalt, Path: []craft.Stage{{Step: exalt, Back: -1}}}); ok {
+		t.Errorf("a way without a new one: %v", cost)
 	}
 	// Two magic ones with nothing in common are two items; one that lost its only line is the same.
 	if n := craftChange(item(craft.Magic, "speed"), item(craft.Magic, "mana"), nil); n != nil {

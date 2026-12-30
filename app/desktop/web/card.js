@@ -39,8 +39,8 @@ function icon(name) {
 function itemCard(c, old) {
   if (c.craft) return guideCard(c, old);
   const x = c.price || {}, it = c.item, out = [], n = x.stack || 1;
-  const kind = it ? [it.name && it.kind, t('craft.rarity' + it.rarity), t('craft.level_short', { n: it.level }).replace(' ', '\u00a0')].filter(Boolean).join(' · ') : x.base || '';
-  const name = it ? it.name || it.kind : x.name;
+  const kind = it ? [it.name !== craftCalled(it) && it.name, t('craft.rarity' + it.rarity), t('craft.level_short', { n: it.level }).replace(' ', '\u00a0')].filter(Boolean).join(' · ') : x.base || '';
+  const name = it ? craftCalled(it) : x.name;
   const tone = it ? 'crr' + it.rarity : x.how === 'exchange' ? 'crw' : { normal: 'crr0', magic: 'crr1', rare: 'crr2', unique: 'crr3' }[x.rarity] || '';
   if (name) out.push(el('div', 'crkh', el('b', tone, name + (n > 1 ? ' ×' + n.toLocaleString(langNow === 'de' ? 'de-DE' : 'en-US') : '')), kind && el('small', '', kind)));
   if (c.worn) { // while the player reads in what they wear, that is what the copy was for
@@ -49,21 +49,27 @@ function itemCard(c, old) {
   } else out.push(cardWorth(x, n));
   if (it) out.push(...cardMods(it));
   else if (c.why) out.push(el('p', 'crkn', el('b', '', t('craft.note_' + c.why) + '. '), t('craft.note_' + c.why + '_text')));
-  // Full rows, the chosen one has Enter, the other one the arrow to it; each says itself what it does, so nothing jumps.
-  const at = (c.picks || []).indexOf(c.pick);
   const says = (p) => (p === 'craft' ? t('card.goals') : x.offers ? t('card.offers') : it && x.league ? t('card.search', { what: cardSearch(it) }) : t('card.open'));
-  if (at >= 0) out.push(el('div', 'crkz', ...c.picks.map((p, i) => el('div', i === at ? 'an' : '', el('div', 'crkt', icon(p === 'craft' ? 'amboss' : 'muenzen'), el('b', '', t(p === 'craft' ? 'card.craft' : 'card.trade')), el('span', '', says(p)), c.keys && el('kbd', '', i === at ? 'Enter' : i > at ? '↓' : '↑'))))));
-  out.push(...cardFoot(c));
+  out.push(...cardPicks(c, (p) => [t(p === 'craft' ? 'card.craft' : 'card.trade'), says(p)]), ...cardFoot(c));
   return out;
 }
 
 const cardNews = (kind, title, text) => el('p', 'crnews ' + kind, icon(craftNewsSign(kind)), el('span', '', el('b', '', title), ' ', text));
 
-// cardFoot: the keys. While the game has Enter it says how the card gets it back. enter: what it does, where no row says it.
-function cardFoot(c, enter) {
+// cardPicks: the ways on, full rows: the chosen one has Enter, the other one the arrow to it; each says itself what it does. They
+// are there without the keys as well, so nothing jumps.
+const CARD_SIGNS = { craft: 'amboss', trade: 'muenzen', loose: 'nadel' };
+function cardPicks(c, say) {
+  const at = (c.picks || []).indexOf(c.pick);
+  if (at < 0) return [];
+  return [el('div', 'crkz', ...c.picks.map((p, i) => { const [name, what] = say(p); return el('div', i === at ? 'an' : '', el('div', 'crkt', icon(CARD_SIGNS[p]), el('b', '', name), el('span', '', what || ''), c.keys && el('kbd', '', i === at ? 'Enter' : i > at ? '↓' : '↑'))); }))];
+}
+
+// cardFoot: the keys. While the game has Enter it says how the card gets it back.
+function cardFoot(c) {
   const back = c.copies !== false && c.esc && !c.keys && t('card.back', { key: t('item.copy_key') });
-  if (!back && !c.esc && !(enter && c.keys)) return [];
-  return [el('div', 'crkf', enter && c.keys ? el('span', '', el('kbd', '', 'Enter'), ' ', enter) : back && el('span', '', back), c.esc && el('kbd', '', 'Esc'), c.esc && t('card.k_close'))];
+  if (!back && !c.esc) return [];
+  return [el('div', 'crkf', back && el('span', '', back), c.esc && el('kbd', '', 'Esc'), c.esc && t('card.k_close'))];
 }
 
 // cardSearch: what the trade site is asked for (tradeURL): below rare its level counts as well.
@@ -113,7 +119,7 @@ function craftOther(c, w) {
 // now, one thing after the other, the odds, and what is on the item and what is missing. Tiers and the other ways are in the plan,
 // one Enter away. Pinned before anything is wanted it says what it rolled and what is free.
 function guideCard(c, old) {
-  const d = c.craft, it = d.item, out = [el('div', 'crkh klein', el('b', 'crr' + it.rarity, it.name || it.kind), el('small', '', !d.goals.length ? t('craft.s2_none') : t('craft.s2_have', { n: d.goals.filter((g) => g.have !== undefined).length, of: d.goals.length })))];
+  const d = c.craft, it = d.item, out = [el('div', 'crkh klein', el('b', 'crr' + it.rarity, craftCalled(it)), el('small', '', !d.goals.length ? t('craft.s2_none') : t('craft.s2_have', { n: d.goals.filter((g) => g.have !== undefined).length, of: d.goals.length })))];
   const news = d.done ? ['gut', t('card.reached'), d.spent > 0 ? t('craft.done_spent', { cost: craftColumn(d.spent, d.div, langNow)(d.spent, true) }) : ''] : craftNews(d);
   if (news && !d.done) { // short: what is on it now is in the list below
     const hits = (d.news.gained || []).filter((i) => (d.item.lines[i] || {}).goal).length;
@@ -123,7 +129,7 @@ function guideCard(c, old) {
   }
   if (news && (d.goals.length || !d.news.same)) out.push(cardNews(...news)); // looked at, before anything is wanted
   if (!d.done) out.push(...cardNow(c, d, old));
-  out.push(...(d.goals.length ? [cardGoals(d)] : cardMods(it)), ...cardFoot(c, c.pick && t(c.pick === 'trade' ? 'card.k_worth' : d.goals.length ? 'card.k_plan' : 'card.k_goals')));
+  out.push(...(d.goals.length ? [cardGoals(d)] : cardMods(it)), ...cardPicks(c, (p) => [t(p === 'loose' ? 'craft.pin_off' : p === 'trade' ? 'card.k_worth' : d.goals.length ? 'card.k_plan' : 'card.k_goals')]), ...cardFoot(c));
   return out;
 }
 

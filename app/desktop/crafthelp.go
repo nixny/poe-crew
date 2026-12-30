@@ -268,7 +268,7 @@ func (a *app) craftPressed(f *craft.Found, text string) {
 	if old != nil && copied && (!same || shown) { // looked at again later, the same item is no news; one chosen in the window never was in the game
 		news = craftChange(old, f, goals)
 	}
-	if w := craftChosen(ways, plan.Way); news == nil && old != nil && copied && !same && craftAnew(w, false) { // the next one, and its first clicks were not copied
+	if w := craftChosen(ways, plan.Way); news == nil && old != nil && copied && !same && craftAnew(w, f.Rarity == craft.Rare) { // the next one, and its first clicks were not copied
 		news = craftChange(&craft.Found{Item: craft.Item{Base: f.Base, Level: f.Level}, Name: f.Name}, f, goals)
 	}
 	if hidden { // closed with Esc and copied again: that only brings its card back, with what it said
@@ -292,7 +292,9 @@ func (a *app) craftPressed(f *craft.Found, text string) {
 		}
 		if plan.Spent += cost; clicked && len(w.Path) > 0 {
 			if len(w.Path[0].Gets) > 0 {
-				last = w.Next
+				if craftClicked(old, f, w.Next) { // else it is another one
+					last = w.Next
+				}
 			} else if news != nil {
 				news.Prep = len(w.Path) < 2 || w.Path[1].Do != "new"
 			}
@@ -376,18 +378,38 @@ func craftAnew(w *craft.Way, rare bool) bool {
 }
 
 // craftPaid is what the click from the way cost that made the item of the one before, and whether it was that click. Nobody
-// copies the new white item before its first click, so that one may be in it already.
+// copies the new white item before its first click, so that one may be in it already, whatever the way said about the old one.
 func craftPaid(old, now *craft.Found, w *craft.Way) (float64, bool) {
 	if craftClicked(old, now, w.Next) {
 		return w.Next.Price, true
 	}
-	if w.Next.Do == "new" && len(w.Path) > 1 && old.Base == now.Base && old.Rarity >= now.Rarity {
+	if old.Base == now.Base && old.Rarity >= now.Rarity {
 		white := &craft.Found{Item: craft.Item{Base: now.Base, Level: now.Level}, Name: now.Name}
-		if first := w.Path[1].Step; craftClicked(white, now, first) {
-			return w.Next.Price + first.Price, true
+		if anew, first := craftStart(w); craftClicked(white, now, first) {
+			return anew.Price + first.Price, true
 		}
 	}
 	return 0, false
+}
+
+// craftStart is where the way takes a new white item, and its first click; nil: it never does.
+func craftStart(w *craft.Way) (anew, first *craft.Step) {
+	for _, path := range [][]craft.Stage{w.Path, w.Fresh} {
+		for i, s := range path {
+			steps := append([]*craft.Step{s.Step}, s.Miss...)
+			at := slices.IndexFunc(steps, func(x *craft.Step) bool { return x.Do == "new" })
+			switch {
+			case at < 0:
+			case at+1 < len(steps):
+				return steps[at], steps[at+1]
+			case s.Back >= 0 && len(s.Miss) > 0:
+				return steps[at], steps[s.Back]
+			case at == 0 && i+1 < len(path):
+				return steps[0], path[i+1].Step
+			}
+		}
+	}
+	return nil, nil
 }
 
 // craftClicked tells whether the item is what the step made of the one before. The app sees the item only when the key

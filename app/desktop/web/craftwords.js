@@ -30,6 +30,10 @@ const craftTooMuch = (price, spent, limit, cost, div, lang) => {
 const craftCount = (n, lang) => twoDigits(n).toLocaleString(lang === 'de' ? 'de-DE' : 'en-US', { maximumFractionDigits: n < 10 ? 1 : 0 });
 // craftOdds writes a chance as "7 of 100", the way people count tries.
 const craftOdds = (p) => (p > 0 && p < 0.01 ? t('craft.odds_rare') : t('craft.odds', { n: Math.min(p < 1 ? 99 : 100, Math.round(p * 100)) }));
+// craftCalled: what an item is called everywhere: by its kind, for the plan and the trade site know it by that. The name of a rare one
+// changes with every new one (nixny, 30.12.: "weil der helm Gale Brow war und dann anders hieß").
+const craftCalled = (it) => (it.rarity < 3 && it.kind) || it.name || it.kind;
+
 // craftText: a modifier with its range as "26–30"; craftLeast: "at least +26 to …", the lower end only.
 const craftText = (s) => s.replace(/\((-?[\d.]+)-(-?[\d.]+)\)/g, '$1–$2');
 const craftLeast = (s) => s.replace(/\((-?[\d.]+)-(-?[\d.]+)\)/g, '$1').replace(/[+-]?\d/, (n) => t('craft.least') + n);

@@ -106,7 +106,22 @@
 
   const vary = (f) => f * (1 + (Math.random() - 0.5) * 0.05);
   // A4, E5 and A5: the welcome tune's root, fifth and octave.
-  const A4 = 440, E5 = 659.26, A5 = 880;
+  const A4 = 440, CIS5 = 554.37, E5 = 659.26, A5 = 880;
+  // blow: a hammer on the anvil. steel: a bar ringing, its overtones are not a string's. bell: steel in tune, beside it a second
+  // tone hardly off, so it hovers.
+  const blow = (t, g) => { tone(t, 190, 70, 0.05, 0.18, 0.3 * g); touch(t, 3600, 0.24 * g, 20); };
+  const steel = (t, f, len, g) => { for (const [m, w] of [[1, 1], [2.76, 0.4], [5.4, 0.2]]) tone(t, f * m, f * m, 0, len / Math.pow(m, 0.7), g * w); };
+  const bell = (t, f, len, g) => { for (const [m, w] of [[1, 0.6], [1.003, 0.4], [2, 0.34], [3, 0.16], [4, 0.07]]) tone(t, f * m, f * m, 0, len / Math.pow(m, 0.6), g * w); };
+  // whole: the last goal is on the item: two short blows, the great one, and the sparks fly up. Chosen by ear from three ("1. drei
+  // schläge", nixny, 30.12.; the plucked tune that came first after the blow did not please).
+  const whole = (t) => {
+    [[0, A4, 0.7], [0.16, E5, 0.85]].forEach(([dt, f, g]) => { blow(t + dt, g); steel(t + dt, f, 0.5, 0.12 * g); });
+    const k = t + 0.36;
+    tone(k, 165, 55, 0.07, 0.42, 0.3);
+    air(k, 3600, 2200, 1.1, 0.001, 0.03, 0.22);
+    [[220, 0.055], [A4, 0.07], [CIS5, 0.047], [E5, 0.055], [A5, 0.07]].forEach(([f, g]) => bell(k, f, 1.7, g));
+    [1760, 2217.46, 2637.02, 3520, 4434.92].forEach((f, i) => tone(k + 0.09 + i * 0.05, f, f, 0, 0.28, 0.045 * (1 - i * 0.12)));
+  };
   // The kinds, balanced against each other (measured: see the commits).
   const KINDS = {
     tap: (t) => wood(t, vary(1250), 0.04, 0.26),
@@ -132,17 +147,13 @@
     done: (t) => { tone(t, 1230, 820, 0.012, 0.06, 0.26); [[A4, 0.03], [E5, 0.13], [A5, 0.24]].forEach(([f, dt]) => string(t + dt, f, 0.5, 0.13)); },
     // hit: a goal that has come onto the item in crafting (nixny, 30.12.: "einzigartig und belohnend, besonders satisfying"). A
     // hammer on the anvil: the blow, the steel ringing after it, three sparks. Each hit of an item stands a step higher
-    // on the tune's scale than the one before, x is how far it is (0 to 1); with the last goal the tune is played out.
+    // on the tune's scale than the one before, x is how far it is (0 to 1); with the last goal it is whole.
     hit: (t, x) => {
-      const f = [A4, 493.88, 554.37, E5, 739.99, A5][Math.round((x === undefined ? 1 : x) * 5)];
-      tone(t, 190, 70, 0.05, 0.18, 0.3);
-      touch(t, 3600, 0.24, 20);
-      for (const [m, w] of [[1, 1], [2.76, 0.4], [5.4, 0.2]]) tone(t, f * m, f * m, 0, 1.3 / Math.pow(m, 0.7), 0.15 * w); // a bar's overtones, not a string's
+      if (x === undefined || x === 1) return whole(t);
+      const f = [A4, 493.88, CIS5, E5, 739.99, A5][Math.round(x * 5)];
+      blow(t, 1);
+      steel(t, f, 1.3, 0.15);
       [2, 3, 4].forEach((m, i) => tone(t + 0.07 + i * 0.045, f * m, f * m, 0, 0.6 - i * 0.08, 0.08 - i * 0.017));
-      if (x !== 1) return;
-      [A4, 554.37, E5, A5].forEach((n, i) => string(t + [0.2, 0.28, 0.36, 0.46][i], n, i === 3 ? 1.3 : 0.7, 0.12));
-      tone(t + 0.46, 150, 62, 0.06, 0.24, 0.26);
-      [1760, 2637, 3520].forEach((n, i) => tone(t + 0.54 + i * 0.05, n, n, 0, 0.5, 0.035));
     },
   };
 
