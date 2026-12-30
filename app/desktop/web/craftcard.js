@@ -100,11 +100,12 @@ function craftCard(c, old) {
     out.push(box);
   }
 
-  if (!c.done && goals.length) { // what is there is counted above
+  if (!c.done && goals.length) { // what is there is counted above; a new item has none of it
+    const anew = ready && w.next.do === 'new' && have > 0;
     const list = el('div', 'crmods'), row = (sign, text, cls) => { const r = el('div', cls); r.append(sign, el('span', '', text.replace(/ %/g, '\u00a0%'))); list.append(r); };
-    for (const g of goals) if (g.have === undefined) row(el('i', 'cro'), craftLeast(g.text), 'fehlt');
-    for (const l of it.lines) if (l.bad) row(icon('warn'), t('craft.in_way') + ': ' + l.text, 'stoert');
-    if (list.firstChild) out.push(el('div', 'crlab', t('craft.k_missing')), list);
+    for (const g of goals) if (anew || g.have === undefined) row(el('i', 'cro'), craftLeast(g.text), 'fehlt');
+    if (!anew) for (const l of it.lines) if (l.bad) row(icon('warn'), t('craft.in_way') + ': ' + l.text, 'stoert');
+    if (list.firstChild) out.push(el('div', 'crlab', t(anew ? 'craft.k_new_needs' : 'craft.k_missing')), list);
   }
 
   if (ready) {
@@ -113,23 +114,24 @@ function craftCard(c, old) {
     out.push(sum);
     if (w.works < 0.995) out.push(el('p', 'crsay', t('craft.once', { odds: craftOdds(w.works) })));
     if (x.limit > 0) {
-      const over = x.spent + w.next.price > x.limit, line = el('div', 'crlimit' + (over ? ' voll' : '')), bar = el('span', 'crbar'), i = el('i');
+      const over = x.spent + w.next.price > x.limit, line = el('div', 'crlimit' + (over ? ' voll' : '')), bar = el('span', 'crbar'), i = el('i'), say = el('b', '');
       i.style.width = Math.min(100, x.spent / x.limit * 100) + '%';
       bar.append(i);
-      if (over) { const say = el('b', ''); say.append(icon('warn'), t('craft.over')); line.append(say); }
-      line.append(el('span', '', t('craft.spent')), bar, el('span', '', craftOf(cost(x.spent, true), cost(x.limit, true))));
+      say.append(icon('warn'), t('craft.over'));
+      if (over) line.append(say, el('span', '', craftTooMuch(w.next.price, x.spent, x.limit, cost, x.div, lang)));
+      else line.append(el('span', '', t('craft.spent')), bar, el('span', '', craftOf(cost(x.spent, true), cost(x.limit, true))));
       out.push(line);
     } else if (x.spent > 0) out.push(el('p', 'crsay', t('craft.spent') + ': ' + cost(x.spent, true)));
   }
 
   // The keys as long as the card has them; after that only the one that brings them back.
-  const foot = el('div', 'crfoot'), cap = (k, text) => { const s = el('span'); s.append(el('kbd', '', k), text); foot.append(s); return s; };
+  const foot = el('div', 'crfoot'), cap = (k, text, cls) => { const s = el('span', cls); s.append(el('kbd', '', k), text); foot.append(s); return s; };
   if (!c.done && c.err !== 'goals') cap(t('item.copy_key'), '').append(el('kbd', '', key), t('craft.k_next'));
   if (c.keys) {
     cap('Enter', t(c.err === 'goals' ? 'craft.g_goal' : 'craft.g_trade'));
     if (c.err !== 'goals') cap('↓', t('craft.g_plan'));
-    if (ready && x.ways.length > 1) cap('← →', t('craft.g_way'));
-    cap('Esc', t('craft.g_close'));
+    if (ready && x.ways.length > 1) cap('← →', t('craft.g_way'), 'neben');
+    cap('Esc', t('craft.g_close'), 'neben');
   } else cap(key, t(c.err === 'goals' ? 'craft.key_open' : 'craft.key_back'));
   out.push(foot);
   return out;

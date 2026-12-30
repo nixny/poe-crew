@@ -2167,7 +2167,7 @@
   "craft.end": "Fertig: Alles ist drauf",
   "craft.times": "auf dem ganzen Weg etwa {n} Mal",
   "craft.times_new": "im Schnitt {n} Stück",
-  "craft.times_one": "im Schnitt etwa 1 Mal",
+  "craft.times_one": "auf dem ganzen Weg etwa 1 Mal",
   "craft.times_few": "so weit kommt es selten",
   "craft.h_omen": "{name} aktivieren",
   "craft.h_use": "{name} benutzen",
@@ -2249,7 +2249,7 @@
   "craft.not_alone": "Mit neuen planen",
   "craft.no_safe": "Mit sicheren Zielen geht es hier nicht weiter",
   "craft.no_safe_text": "Darum steht hier jetzt der empfohlene Weg.",
-  "craft.over_text": "Gesetzt hast du {cost}.",
+  "craft.over_text": "Er kostet {cost}, übrig sind {rest} von {limit}.",
   "craft.change_limit": "Grenze ändern",
   "craft.no_undo": "Kein Klick lässt sich rückgängig machen. Chancen sind geschätzt.",
   "craft.done_next": "Für den nächsten: einfach kopieren, die Kosten fangen wieder bei 0 an.",
@@ -2309,5 +2309,8 @@
   "craft.news_prep": "Das war nur Vorbereitung.",
   "craft.y_fill": "Hier geht es nicht um ein Ziel: Der Klick füllt einen Platz und bereitet so den nächsten Schritt vor.",
   "craft.needs_new_few": "Vielleicht brauchst du unterwegs einen neuen, weißen Gegenstand ({kind}). Kauf ihn erst, wenn der Plan es sagt. Seinen Preis kennt Crew nicht und rechnet mit dem, was hier steht.",
-  "craft.k_prep_on": "In {odds} Fällen geht es danach weiter."
+  "craft.k_prep_on": "In {odds} Fällen geht es danach weiter.",
+  "craft.times_why": "Bis hierher kommt es oft gar nicht. Darum sind es im Schnitt so wenige Klicks, obwohl ein einzelner selten trifft.",
+  "craft.old_stays": "Auf deinem sind schon {n} von {of}. Dieser Weg fängt aber mit einem neuen an, deiner bleibt, wie er ist.",
+  "craft.k_new_needs": "Das braucht der neue"
 }

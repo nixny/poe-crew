@@ -920,7 +920,7 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
     },
     'crafting: after a click the first line says what it did': () => {
       const box = vm.createContext({ t: (k, v) => T(k, v), S: { lang: 'en' } });
-      vm.runInContext(file('craftwords.js') + ';this.news = craftNews; this.hands = craftHands; this.times = craftTimes', box);
+      vm.runInContext(file('craftwords.js') + ';this.news = craftNews; this.hands = craftHands; this.times = craftTimes; this.rare = craftRare; this.much = craftTooMuch; this.column = craftColumn', box);
       const lines = [{ text: 'Life', goal: true }, { text: 'Mana' }, { text: 'Cold', fractured: true, stays: true }], goals = [{ text: '+(26-30)% to Cold Resistance' }];
       const say = (news) => box.news({ news, item: { lines } });
       eq(say(), null, 'another item is no news');
@@ -943,6 +943,11 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       ok(hands({ do: 'bone', gets: [0] }).includes(T('craft.least', { text: '+26% to Cold Resistance' })), 'what to take at the Well of Souls');
       const x = { do: 'exalt', names: ['Orb'], times: 64 };
       eq(box.times(x), T('craft.times', { n: 64 }), 'how often it is used');
+      eq([[0.1, 1, true], [0.1, 1], [0.1, 8, true], [0.1, 0.4, true]].map(([hit, times, again]) => box.rare({ hit, times, again })), [true, false, false, false], 'few clicks that rarely hit are explained where the same click goes on and on');
+      const much = (price, spent, limit, first) => box.much(price, spent, limit, box.column(first, 350, 'en'), 350, 'en').replace(/\u00a0/g, ' ');
+      eq(much(183, 59.5, 196, 1000), T('craft.over_text', { cost: '0.53 Div', rest: '0.39', limit: '0.56 Div' }), 'over the limit: all in one unit');
+      eq(much(40.2, 160, 200, 300), T('craft.over_text', { cost: '41 Ex', rest: '40', limit: '200 Ex' }), 'and never two amounts that read the same');
+      eq(much(2, 700, 700, 1000), T('craft.over_text', { cost: '2 Ex', rest: '0', limit: '700 Ex' }), 'an amount too small for divine orbs');
     },
     'window "Crafting": one step at a time, and nothing but the item decides which': async () => {
       const goal = (id, more) => ({ id, text: '+(20-30) to ' + id, tier: 2, of: 3, ...more });
@@ -994,6 +999,17 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       await win.poll();
       await until(() => look().includes(T('craft.alone')) && look().includes(T('craft.over')), 'said, and the limit');
 
+      // The way starts on a new item: what the old one has is no step done.
+      ok(look().includes(T('craft.on_it')), 'what is there, on a way that goes on with it');
+      const before = d, fresh = { do: 'new', names: ['Boots'], price: 1, hit: 1, times: 1, have: 0 };
+      d = { ...d, ways: [way('best', { next: fresh, path: [fresh, ...way('best').path] })] };
+      await win.poll();
+      await until(() => look().includes(T('craft.old_stays', { n: d.goals.filter((g) => g.have !== undefined).length, of: d.goals.length })), 'it says so');
+      ok(!look().includes(T('craft.on_it')), 'and nothing is ticked off');
+      d = before;
+      await win.poll();
+      await until(() => look().includes(T('craft.on_it')), 'back on the way before');
+
       // What is finished is green in the bar; only one part is open at a time.
       ok([1, 2, 3].every((n) => b('step ' + n).textContent.startsWith(String(n)) && !b('step ' + n).classList.contains('fertig')), 'no step is ever ticked off');
       const parts = () => doc.body.querySelectorAll('details').filter((x) => x.getAttribute('data-row') === 'sect'), open = () => parts().filter((x) => x.open).map((x) => x.getAttribute('data-id')), press = (id) => parts().find((x) => x.getAttribute('data-id') === id).querySelector('summary').click();
@@ -1030,10 +1046,16 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       await until(() => rows > 3 && marked().length === 1, 'its rows are told and the first is marked');
       ok(look().includes('Sol Trail') && look().includes(T('craft.g_trade')) && look().includes(T('craft.way_cheap')), 'what it is, the ways and the keys');
       at.row = 1;
-      await until(() => marked().length === 1 && marked()[0].getAttribute('data-id') && marked()[0].open, 'the arrow key opens the next part');
-      const first = marked()[0].getAttribute('data-id');
+      const part = () => { const m = marked()[0]; return m && (m.getAttribute('data-id') ? m : m.querySelector('details')); }, id = () => (part() ? part().getAttribute('data-id') : '');
+      await until(() => marked().length === 1 && id() && part().open, 'the arrow key opens the next part');
+      const first = id();
       at.row = 2;
-      await until(() => marked()[0].getAttribute('data-id') !== first && marked()[0].open, 'and the one after it');
+      await until(() => id() && id() !== first && part().open, 'and the one after it');
+      at.row = rows - 1;
+      await until(() => id() === 'sure', 'the last one');
+      ok(marked().length === 1 && marked()[0].classList.contains('crfalt'), 'the frame lies around the whole card');
+      at.size = 50;
+      await until(() => +doc.documentElement.style['--z'] === 0.85, 'small cards do not make the plan too small to read: ' + doc.documentElement.style['--z']);
       eq(doc.body.querySelectorAll('details').filter((x) => x.getAttribute('data-row') === 'sect' && x.open).length, 1, 'one at a time');
     },
     'crafting: the small card over the game says the next click, both ends of it and the keys': () => {
@@ -1054,6 +1076,9 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       ok(s.includes(T('craft.try_first')) && s.includes('11 of 100') && !s.includes(T('craft.prepares')), 'a cheap try before a new one is called that: ' + s);
       s = text({ ...c, ways: [way('best', { next: { do: 'new', names: ['Boots'], price: 1 }, lose: 1, path: [{ do: 'new', names: ['Boots'], price: 1, hit: 1 }] })], way: 'best' });
       ok(!s.includes('100 of 100'), 'a new one takes nothing from the old one: ' + s);
+      ok(s.includes(T('craft.k_new_needs')) && !s.includes(T('craft.k_missing')) && s.includes('to Life') && s.includes('to Fire'), 'and needs all of it, also what the old one has: ' + s);
+      s = text({ ...c, spent: 99 });
+      ok(s.includes(T('craft.over')) && s.replace(/\u00a0/g, ' ').includes(T('craft.over_text', { cost: '2 Ex', rest: '1', limit: '100 Ex' })) && !s.includes(T('craft.spent')), 'over the limit it says by how much: ' + s);
       s = text({ ...c, ways: null, err: 'hidden' });
       ok(s.includes(T('craft.e_hidden_text')) && s.includes('to Fire') && s.includes(T('craft.e_hidden_take').split('{')[0]), 'at the well: what to take');
       s = text({ ...c, ways: undefined, way: '', err: 'goals', goals: [] });

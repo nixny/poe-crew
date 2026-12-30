@@ -2167,7 +2167,7 @@
   "craft.end": "Done: everything is on it",
   "craft.times": "about {n} times on the whole way",
   "craft.times_new": "{n} of them on average",
-  "craft.times_one": "about once on average",
+  "craft.times_one": "about once on the whole way",
   "craft.times_few": "you rarely get this far",
   "craft.h_omen": "Activate {name}",
   "craft.h_use": "Use {name}",
@@ -2249,7 +2249,7 @@
   "craft.not_alone": "Plan with new ones",
   "craft.no_safe": "It cannot go on here with your goals safe",
   "craft.no_safe_text": "So this is the recommended way now.",
-  "craft.over_text": "You set {cost}.",
+  "craft.over_text": "It costs {cost}, and {rest} of {limit} is left.",
   "craft.change_limit": "Change the limit",
   "craft.no_undo": "No click can be undone. Chances are estimated.",
   "craft.done_next": "For the next one: just copy it, the costs start at 0 again.",
@@ -2309,5 +2309,8 @@
   "craft.news_prep": "That was only to prepare.",
   "craft.y_fill": "This is not about a goal: the click fills a place and so prepares the next step.",
   "craft.needs_new_few": "You may need a new, white item ({kind}) on the way. Buy it only when the plan says so. Crew does not know its price and counts what is entered here.",
-  "craft.k_prep_on": "In {odds} cases it goes on after that."
+  "craft.k_prep_on": "In {odds} cases it goes on after that.",
+  "craft.times_why": "Often it does not get this far at all. That is why it is so few clicks on average, although a single one rarely hits.",
+  "craft.old_stays": "Yours has {n} of {of} already. This way starts on a new one, though, and yours stays as it is.",
+  "craft.k_new_needs": "What the new one needs"
 }

@@ -32,7 +32,7 @@ function chain(el, steps) {
 }
 const matches = (el, sel) => parts(sel).some((s) => chain(el, s.replace(/>/g, ' > ').split(/\s+(?![^(]*\))/).filter(Boolean)));
 class El {
-  constructor(tag) { this.tagName = tag.toUpperCase(); this.childNodes = []; this.attrs = {}; this.on = {}; this.parentElement = null; this.value = ''; this.scrollTop = 0; this.style = { setProperty() {}, removeProperty() {} }; }
+  constructor(tag) { this.tagName = tag.toUpperCase(); this.childNodes = []; this.attrs = {}; this.on = {}; this.parentElement = null; this.value = ''; this.scrollTop = 0; this.style = { setProperty(k, v) { this[k] = v; }, removeProperty() {} }; }
   get children() { return this.childNodes.filter((x) => x instanceof El); }
   get firstChild() { return this.childNodes[0] || null; }
   get id() { return this.attrs.id || ''; }

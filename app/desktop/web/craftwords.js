@@ -19,6 +19,14 @@ const craftColumn = (first, div, lang) => {
 };
 // craftOf: "60 of 200 Ex", the unit only once where both have the same.
 const craftOf = (a, b) => { const unit = (s) => /[\s\u00a0](Ex|Div)$/.exec(s)[1]; return t('craft.of_limit', { n: unit(a) === unit(b) || a[0] === '0' && !/[1-9]/.test(a) ? a.slice(0, -unit(a).length - 1) : a, of: b }); };
+// craftTooMuch says why the next click goes over the limit, all three amounts in the limit's unit (cost: a craftColumn). The price
+// is rounded up and what is left down, or both could read the same.
+const craftTooMuch = (price, spent, limit, cost, div, lang) => {
+  const left = Math.max(0, limit - spent), big = /Div$/.test(cost(limit, true)) && [price, left].every((x) => !x || x >= div / 100);
+  const say = (ex, round) => { const n = big ? ex / div : ex, k = big ? 100 : n < 10 ? 10 : 1; return (round(n * k - (round === Math.ceil ? 1e-6 : -1e-6)) / k).toLocaleString(lang === 'de' ? 'de-DE' : 'en-US', { maximumFractionDigits: 2 }); };
+  const unit = big ? '\u00a0Div' : '\u00a0Ex';
+  return t('craft.over_text', { cost: say(price, Math.ceil) + unit, rest: say(left, Math.floor), limit: say(limit, Math.round) + unit });
+};
 const craftCount = (n, lang) => twoDigits(n).toLocaleString(lang === 'de' ? 'de-DE' : 'en-US', { maximumFractionDigits: n < 10 ? 1 : 0 });
 // craftOdds writes a chance as "7 of 100", the way people count tries.
 const craftOdds = (p) => (p > 0 && p < 0.01 ? t('craft.odds_rare') : t('craft.odds', { n: Math.min(p < 1 ? 99 : 100, Math.round(p * 100)) }));
@@ -44,6 +52,8 @@ function craftHands(c, x, now) {
   return out;
 }
 const craftTimes = (x) => (x.times < 0.5 ? t('craft.times_few') : x.times < 1.5 ? t('craft.times_one') : t(x.do === 'new' ? 'craft.times_new' : 'craft.times', { n: craftCount(x.times, S.lang) }));
+// craftRare: the same click again and again, and yet so few of them on the whole way, because it often does not come to it.
+const craftRare = (x) => !!x.again && x.times >= 0.5 && x.times * x.hit < 0.6;
 const craftSure = (x) => x.hit >= 0.995;
 // craftTry: a cheap click on the old item just before the way starts anew.
 const craftTry = (path, i) => path[i].do !== 'new' && !(path[i].gets || []).length && !!path[i + 1] && path[i + 1].do === 'new';

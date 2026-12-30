@@ -272,7 +272,7 @@ function craftTrack(d, w) {
     const x = path[i], own = path === w.path, id = (own ? 'a' : 'b') + i;
     return h('li', {}, h('i', { class: 'crnr' }, String(nr)), h('details', { class: 'crschritt', ...craftSect(own ? 'sect' : 'sub', id) },
       h('summary', { 'data-k': 'stage ' + id, onclick: craftTurn }, h('span', { class: 'crwas' }, h('b', {}, craftTitle(x)), h('small', {}, craftBrings(d, path, i))), h('span', { class: 'crmal' }, x.do === 'new' || !(x.gets || []).length ? '' : h('b', {}, craftSure(x) ? t('craft.b_sure') : craftOdds(x.hit)), h('small', {}, craftTimes(x))), dots(x.have)),
-      h('p', { class: 'crsay0' }, craftDoes(x), x.do === 'new' ? '' : ' ' + money(x.price) + ' ' + each(x) + '.'),
+      h('p', { class: 'crsay0' }, craftDoes(x), x.do === 'new' ? '' : ' ' + money(x.price) + ' ' + each(x) + '.', craftRare(x) ? ' ' + t('craft.times_why') : ''),
       h('div', { class: 'crzwei' }, h('ol', { class: 'crhand' }, craftHands(d, x).map(hand)), craftForks(d, w, path, i, nr + 1)), x.do === 'new' ? '' : why(path, i)));
   };
   const x = w.path[0];
@@ -280,10 +280,12 @@ function craftTrack(d, w) {
     h('div', { class: 'crkopf' }, x.pic ? itemPic(x.pic, 'big') : '', h('div', {}, h('h3', {}, craftStepName(x)), h('p', {}, craftDoes(x))), h('div', { class: 'crpreis' }, h('b', {}, money(x.price)), x.do === 'new' ? '' : h('small', {}, each(x)), h('small', {}, craftTimes(x)))),
     h('div', { class: 'crzwei' }, h('ol', { class: 'crhand' }, craftHands(d, x, true).map(hand), key ? h('li', {}, h('div', {}, h('b', {}, h('kbd', {}, t('item.copy_key')), h('kbd', {}, key)), h('small', {}, t('craft.h_again_text')))) : ''), craftForks(d, w, w.path, 0, 2)), x.do === 'new' ? '' : why(w.path, 0, 'why')));
   const end = () => h('li', { class: 'ziel' }, h('i', { class: 'crnr' }, ic('pokal')), h('div', { class: 'crschon' }, h('span', { class: 'crwas' }, h('b', {}, t('craft.end'))), dots(all)));
-  const track = h('ol', { class: 'crweg' }, there.length ? h('li', { class: 'fertig' }, h('i', { class: 'crnr' }, ic('check')), h('div', { class: 'crschon' }, h('span', { class: 'crwas' }, h('b', {}, t('craft.on_it')), h('small', {}, there.map((g) => d.item.lines[g.have].text).join(' · '))), dots(there.length))) : '',
+  const anew = x.do === 'new'; // what the item has counts for nothing on this way
+  const track = h('ol', { class: 'crweg' }, there.length && !anew ? h('li', { class: 'fertig' }, h('i', { class: 'crnr' }, ic('check')), h('div', { class: 'crschon' }, h('span', { class: 'crwas' }, h('b', {}, t('craft.on_it')), h('small', {}, there.map((g) => d.item.lines[g.have].text).join(' · '))), dots(there.length))) : '',
     now, w.path.length > 1 ? h('li', { class: 'crdann' }, t('craft.then')) : '', w.path.slice(1).map((_, i) => line(w.path, i + 1, i + 2)), end());
-  if (!w.fresh) return [track];
-  return [track, h('section', { class: 'card crfalt crfresh' }, h('details', craftSect('sect', 'fresh'), h('summary', { 'data-k': 'fresh', onclick: craftTurn }, ic('nochmal', 's'), t('craft.fresh'), h('em', {}, t('craft.n_steps', { n: w.fresh.length }))),
+  const plan = [there.length && anew ? h('p', { class: 'crmerk' }, ic('idee'), h('span', {}, t('craft.old_stays', { n: there.length, of: all }))) : '', track];
+  if (!w.fresh) return [plan];
+  return [plan, h('section', { class: 'card crfalt crfresh' }, h('details', craftSect('sect', 'fresh'), h('summary', { 'data-k': 'fresh', onclick: craftTurn }, ic('nochmal', 's'), t('craft.fresh'), h('em', {}, t('craft.n_steps', { n: w.fresh.length }))),
     h('div', {}, h('p', { class: 'crsay0' }, t('craft.fresh_text')), h('ol', { class: 'crweg' }, w.fresh.map((_, i) => line(w.fresh, i, i + 1)), end()))))];
 }
 
@@ -312,7 +314,7 @@ function craftPlanPage(d) {
     K.ways || short ? h('div', { class: 'crpick', role: 'group', 'aria-label': t('craft.ways') }, d.ways.map((x) => h('button', { type: 'button', 'data-k': 'way ' + x.kind, 'aria-pressed': String(x === w), onclick: () => { const all = document.querySelector('[data-k=ways]'); if (all) all.focus({ preventScroll: true }); K.ways = false; K.sect = ''; setCraft({ way: x.kind }); } },
       h('b', {}, t('craft.way_' + x.kind)), h('strong', {}, cost(x.mean[1])), h('small', {}, x.works < 0.995 ? h('b', {}, t('craft.hit', { odds: craftOdds(x.works) })) : t('craft.n_clicks', { n: craftCount(x.steps, lang) })), h('small', {}, t('craft.hint_' + x.kind))))) : '');
   const unsafe = d.way === 'safe' && w.kind !== 'safe' && d.goals.some((g) => g.have !== undefined) ? say('warn', 'no_safe') : '';
-  const over = d.limit > 0 && d.spent + w.next.price > d.limit ? h('section', { class: 'card crmsg crover' }, ic('warn'), h('div', {}, h('b', {}, t('craft.over')), h('span', {}, t('craft.over_text', { cost: cost(d.limit, true) }))), h('button', { class: 'btn ter', 'data-k': 'limit', onclick: () => { K.sect = 'budget'; drawCrafting(); document.getElementById('crlimit').focus(); } }, t('craft.change_limit'))) : '';
+  const over = d.limit > 0 && d.spent + w.next.price > d.limit ? h('section', { class: 'card crmsg crover' }, ic('warn'), h('div', {}, h('b', {}, t('craft.over')), h('span', {}, craftTooMuch(w.next.price, d.spent, d.limit, cost, d.div, lang))), h('button', { class: 'btn ter', 'data-k': 'limit', onclick: () => { K.sect = 'budget'; drawCrafting(); document.getElementById('crlimit').focus(); } }, t('craft.change_limit'))) : '';
   // What another plain item costs is a guess that decides about the way: it is said where the way is, not only in a list.
   const alone = d.new < 0, some = d.item.lines.length > 0 || alone;
   const anew = alone ? h('section', { class: 'card crneu' }, h('span', {}, t('craft.alone')), h('button', { class: 'btn ter', 'data-k': 'alone', onclick: () => setCraft({ alone: false }) }, t('craft.not_alone')))
@@ -414,7 +416,7 @@ function craftMark() {
   if (!at) return;
   const step = at === rows[0];
   craftOnly('sect', step ? '' : at.getAttribute('data-id'));
-  for (const x of rows) x.classList.toggle('dran', x === at);
+  for (const x of rows) (x.closest('.crfalt') || x).classList.toggle('dran', x === at); // the whole card, not the part inside it
   if (!step) at.scrollIntoView({ block: 'center' });
   else main.scrollTop = O.row ? craftEnd(at) + 12 - main.clientHeight + document.querySelector('#main .crtasten').offsetHeight : 0;
 }
@@ -426,7 +428,8 @@ function overStart() {
 async function overKeys() {
   const x = await api('GET', '/api/craft/over?rows=' + (K.d && K.d.item ? Math.max(1, craftRows().length) : 0));
   if (!x.error) {
-    const z = String(Math.max(0.5, Math.min(x.size / 100, innerWidth / 560)));
+    // Smaller than this nobody can read it, however small the cards are; what does not fit is scrolled to.
+    const z = String(Math.min(Math.max(0.85, x.size / 100), innerWidth / 560));
     document.documentElement.style.setProperty('zoom', z);
     document.documentElement.style.setProperty('--z', z); // heights in vh grow with the zoom
     document.getElementById('main').style.opacity = String(x.opacity / 100);
