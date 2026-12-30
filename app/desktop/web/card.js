@@ -43,7 +43,10 @@ function itemCard(c, old) {
   const name = it ? it.name || it.kind : x.name;
   const tone = it ? 'crr' + it.rarity : x.how === 'exchange' ? 'crw' : { normal: 'crr0', magic: 'crr1', rare: 'crr2', unique: 'crr3' }[x.rarity] || '';
   if (name) out.push(el('div', 'crkh', el('b', tone, name + (n > 1 ? ' ×' + n.toLocaleString(langNow === 'de' ? 'de-DE' : 'en-US') : '')), kind && el('small', '', kind)));
-  out.push(cardWorth(x, n));
+  if (c.worn) { // while the player reads in what they wear, that is what the copy was for
+    const w = c.worn, key = 'builds.s_' + (w.slot || '').toLowerCase(), slot = t(key);
+    out.push(cardNews('gut', t('card.worn'), w.slot ? t('card.worn_at', { slot: slot === key ? w.slot : slot, n: w.have, of: w.of }) : t('card.worn_other', { name: w.kind })));
+  } else out.push(cardWorth(x, n));
   if (it) out.push(...cardMods(it));
   else if (c.why) out.push(el('p', 'crkn', el('b', '', t('craft.note_' + c.why) + '. '), t('craft.note_' + c.why + '_text')));
   // Full rows, the chosen one has Enter, the other one the arrow to it; each says itself what it does, so nothing jumps.
@@ -138,18 +141,22 @@ function cardGoals(d) {
 // fill puts nodes into a text: what is clicked on stands out in it.
 const fill = (key, nodes) => t(key).split(/(\{\w+\})/).map((s) => nodes[s.slice(1, -1)] || s).filter(Boolean);
 
-// cardHands is what the hands do for the next click, one after the other; it ends with copying, which brings what comes then.
+// cardHands is what the hands do for the next click, one after the other; it ends with
+// copying, which brings what comes then. Where the next click is the same whatever useless modifier came, only a hit is copied
+// (nixny, 30.12.: "blöd, das man gezwungen wird zu kopieren").
 function cardHands(c, d, s, first) {
   const name = (n) => el('b', 'crw', n), out = s.do === 'new' ? [] : s.names.slice(1).map((n) => fill('card.s_omen', { name: name(n) }));
-  if (s.do === 'new') out.push(fill('card.s_new', { name: el('b', 'crr0', s.names[0]), n: String(d.item.level) }));
+  const blind = craftBlind(first);
+  if (s.do === 'new') out.push(fill('card.s_new', { name: el('b', 'crr0', s.names[0]), n: String(d.item.level) }), ...(blind ? blind.first.names.slice(1).map((n) => fill('card.s_omen', { name: name(n) })) : []), blind && fill('card.s_use', { name: name((blind.first.count ? blind.first.count + ' × ' : '') + blind.first.names[0]) }));
   else out.push(fill('card.s_use', { name: name((s.count ? s.count + ' × ' : '') + s.names[0]) }));
   const off = s.do === 'forge' && d.item.lines.filter((l) => !l.goal && !l.stays).map((l) => l.text).join(', ');
   if (off) out.push([t('craft.h_forge_text', { names: off })]);
   if (s.do === 'bone') { const want = ((first || {}).gets || []).map((g) => craftLeast(d.goals[g].text)); out.push([[t('craft.h_well') + '.', want.length && t('card.s_take', { names: want.join(t('card.or')) }), (s.omens || []).includes('echo') && t('card.s_echo')].filter(Boolean).join(' ')]); }
-  out.push(cardCopy(c, s.do === 'new'));
-  return cardList(out);
+  if (blind && blind.miss.length) out.push(cardCopy(c, s.do === 'new', true), [t('card.s_miss', { list: craftNext(first) })]);
+  else out.push(cardCopy(c, s.do === 'new'));
+  return cardList(out.filter(Boolean));
 }
-const cardCopy = (c, anew) => c.copies === false && !c.key ? [t('item.card_off')] : fill(c.copies === false ? 'card.s_copy_key' : anew ? 'card.s_copy_new' : 'card.s_copy', { key: el('kbd', '', t('item.copy_key')) });
+const cardCopy = (c, anew, hit) => c.copies === false && !c.key ? [t('item.card_off')] : fill(hit ? (c.copies === false ? 'card.s_hit_key' : anew ? 'card.s_hit_new' : 'card.s_hit') : c.copies === false ? 'card.s_copy_key' : anew ? 'card.s_copy_new' : 'card.s_copy', { key: el('kbd', '', t('item.copy_key')) });
 const cardList = (out) => el('ol', 'crks', ...out.map((x) => el('li', '', el('span', '', ...x))));
 
 // cardNow is the next click: which one, what to read before it, what the hands do, how likely it works and what is left to pay.
@@ -180,7 +187,7 @@ function cardNow(c, d, old) {
     else stats.push([t('card.l_odds'), cardOdds(first.hit)]);
   }
   if (!x.ticks && w.works >= 0.995) stats.push([t('card.l_left'), t('craft.about', { cost: cost(w.mean[1]) })]);
-  if (d.spent > 0 && d.limit > 0) stats.push([t('craft.spent'), cost(d.spent, true)]);
+  if (d.spent > 0 && d.limit > 0) stats.push([t('craft.spent'), craftSpent(d.spent, cost(d.spent, true))]);
   if (say.length) out.push(el('p', 'crkq', say.filter(Boolean).join(' ')));
   if (stats.length) out.push(el('div', 'crkv', ...stats.map(([label, value]) => el('div', '', el('small', '', label), el('b', '', value)))));
   return [el('div', 'crkd' + (old ? ' alt' : ''), ...out)]; // paler: all of it is from before the click

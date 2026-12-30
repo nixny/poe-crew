@@ -268,6 +268,9 @@ func (a *app) craftPressed(f *craft.Found, text string) {
 	if old != nil && copied && (!same || shown) { // looked at again later, the same item is no news; one chosen in the window never was in the game
 		news = craftChange(old, f, goals)
 	}
+	if w := craftChosen(ways, plan.Way); news == nil && old != nil && copied && !same && craftAnew(w, false) { // the next one, and its first clicks were not copied
+		news = craftChange(&craft.Found{Item: craft.Item{Base: f.Base, Level: f.Level}, Name: f.Name}, f, goals)
+	}
 	if hidden { // closed with Esc and copied again: that only brings its card back, with what it said
 		news = was
 	}
@@ -337,6 +340,39 @@ func craftChosen(ways []*craft.Way, kind string) *craft.Way {
 		return nil
 	}
 	return ways[0]
+}
+
+// gearStop ends the reading in of what is worn.
+func (a *app) gearStop() {
+	st := &a.tools.gear
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	st.until = time.Time{}
+}
+
+// craftAnew: with the next clicks of the way the player may have come to another item without copying anything. rare: to one that
+// is rare already and so has another name.
+func craftAnew(w *craft.Way, rare bool) bool {
+	if w == nil || w.Next == nil {
+		return false
+	}
+	if w.Next.Do == "new" {
+		return true
+	}
+	if len(w.Path) == 0 {
+		return false
+	}
+	s := w.Path[0]
+	steps, anew := append([]*craft.Step{s.Step}, s.Miss...), false
+	if s.Back >= 0 {
+		steps = append(steps, steps[s.Back:]...)
+	}
+	for _, x := range steps {
+		if anew = anew || x.Do == "new"; anew && (!rare || x.Do == "regal" || x.Do == "alchemy" || x.Do == "essence") {
+			return true
+		}
+	}
+	return false
 }
 
 // craftPaid is what the click from the way cost that made the item of the one before, and whether it was that click. Nobody
@@ -581,6 +617,9 @@ type craftStage struct {
 	Else  *craftStep `json:"else,omitempty"`
 	Again bool       `json:"again,omitempty"` // if it does not work: the same once more
 	Times float64    `json:"times"`           // how often it is needed on the whole way, on average
+	// What follows without copying the item as long as no goal shows up, and where that begins again (craft.Stage).
+	Miss []*craftStep `json:"miss,omitempty"`
+	Back int          `json:"back"`
 }
 
 type craftBuy struct {
@@ -693,7 +732,10 @@ func craftWayOf(w *craft.Way, b *craft.Base, p *craftPrices, plan core.CraftPlan
 		out.Next = craftStepOf(w.Next, b, lang)
 	}
 	stage := func(s craft.Stage) craftStage {
-		x := craftStage{craftStep: *craftStepOf(s.Step, b, lang), Hit: s.Hit, Gets: s.Gets, Wins: s.Wins, Have: s.Have, Lose: s.Lose, Again: s.Else == s.Step}
+		x := craftStage{craftStep: *craftStepOf(s.Step, b, lang), Hit: s.Hit, Gets: s.Gets, Wins: s.Wins, Have: s.Have, Lose: s.Lose, Again: s.Else == s.Step, Back: s.Back}
+		for _, m := range s.Miss {
+			x.Miss = append(x.Miss, craftStepOf(m, b, lang))
+		}
 		if s.Else != nil && !x.Again {
 			x.Else = craftStepOf(s.Else, b, lang)
 		}
@@ -905,9 +947,12 @@ func (a *app) handleCraftSet(w http.ResponseWriter, r *http.Request) any {
 		Text  string    `json:"text"`
 		Base  string    `json:"base"`
 		Level int       `json:"level"`
+		Slot  string    `json:"slot"` // a piece of the build (gear.go): the one that is worn there, or a new one of its kind
+		X     int       `json:"x"`
 		Demo  bool      `json:"demo"`
 		Again bool      `json:"again"` // the same once more, after the prices could not be reached
 		Goals *[]string `json:"goals"`
+		First []string  `json:"first"` // the goals to begin with, where none are known for this kind
 		Way   *string   `json:"way"`
 		New   *float64  `json:"new"`
 		Alone *bool     `json:"alone"` // there is only this one: the plan never says to take another
@@ -925,6 +970,18 @@ func (a *app) handleCraftSet(w http.ResponseWriter, r *http.Request) any {
 		if x := a.craftLast(); x != nil {
 			in.Text = x.text
 		}
+	}
+	if in.Slot != "" {
+		text, base, level, _ := a.gearText(in.Slot, in.X)
+		if base == "" { // another build was chosen meanwhile
+			return map[string]string{"error": "input.invalid"}
+		}
+		if in.Text = text; text == "" {
+			in.Base, in.Level = base, level
+		}
+	}
+	if in.Text != "" || in.Base != "" || in.Pin != nil && *in.Pin { // from here on a copy is a click, not a piece that is worn
+		a.gearStop()
 	}
 	st, show := &a.tools.craft, a.craftTake
 	switch {
@@ -963,6 +1020,9 @@ func (a *app) handleCraftSet(w http.ResponseWriter, r *http.Request) any {
 		}
 		*to = *v
 		return true
+	}
+	if in.Goals == nil && len(in.First) > 0 && len(plan.Goals) == 0 {
+		in.Goals = &in.First
 	}
 	if in.Goals != nil {
 		plan.Goals = nil

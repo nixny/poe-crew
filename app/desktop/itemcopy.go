@@ -176,6 +176,10 @@ func (a *app) copied(n int64, now time.Time) {
 	st.copied.Store(n)
 	a.menuMakesRoom()
 	a.craftFrontNow(true, true) // seen a moment ago; the slow look may not know yet, and would take the card away again
+	if worn := a.gearTook(text); worn != nil {
+		a.itemWorn(text, seq+1, now, worn)
+		return
+	}
 	if a.craftSame(text, now) {
 		return
 	}
@@ -297,5 +301,5 @@ func (a *app) craftGoesOn(f *craft.Found, now time.Time) bool {
 		return false
 	}
 	at := min(craftTicked(w, st.ticks)+1, len(w.Path)) // or it was among the steps that are ticked off
-	return w.Next.Do == "new" || slices.ContainsFunc(w.Path[:at], func(s craft.Stage) bool { return s.Do == "new" })
+	return craftAnew(w, true) || slices.ContainsFunc(w.Path[:at], func(s craft.Stage) bool { return s.Do == "new" })
 }

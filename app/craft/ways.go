@@ -3,6 +3,7 @@ package craft
 import (
 	"cmp"
 	"errors"
+	"maps"
 	"math"
 	"slices"
 	"sync"
@@ -41,6 +42,11 @@ type Stage struct {
 	Have int     // how many are there afterwards
 	Lose float64 // the chance that it takes one that is there away
 	Else *Step   // what to do if it does not; the same step: again. nil: it always works, or nothing is left then
+	// Miss is what follows without a look at what came, as long as no goal shows up: these clicks, one after the other, and then
+	// from Back on again (0: from this step). Back below 0: after the last of them, or where Miss is empty after this step, the
+	// next click depends on what is on the item.
+	Miss []*Step
+	Back int
 }
 
 // Use is how often a step is needed on average.
@@ -366,6 +372,9 @@ func (p *plan) mean(pick []int) (cost, steps float64) {
 // way is what is to be said about a policy. It was chosen with the middle chances and is the same with the others: the
 // player follows one way, whatever the chances really are.
 func (p *plan) way(kind string, pick []int, each float64) *Way {
+	if kind != "safe" { // that one keeps to the steps that take nothing away
+		p, pick = p.simple(pick, each)
+	}
 	w := &Way{Kind: kind}
 	for g := range p.other {
 		f, only := p.follow(pick, func(i int, o *option) []outcome {
@@ -395,10 +404,10 @@ func (p *plan) way(kind string, pick []int, each float64) *Way {
 	if pick[0] == giveUp {
 		return w
 	}
-	w.Path = p.path(0, pick, each)
+	w.Path, _ = p.path(0, pick, each)
 	anew := slices.ContainsFunc(w.Uses, func(u Use) bool { return u.Do == "new" && u.Times >= 0.05 })
 	if p.hub != 0 && anew && !slices.ContainsFunc(w.Path, func(s Stage) bool { return s.Do == "new" }) {
-		w.Fresh = p.path(p.hub, pick, each)
+		w.Fresh, _ = p.path(p.hub, pick, each)
 	}
 	o := &p.opts[0][pick[0]]
 	w.Next = o.step
@@ -420,7 +429,7 @@ func (p *plan) way(kind string, pick []int, each float64) *Way {
 // room, or the item magic); it goes with the one of the two that saves more of what is still to be paid, weighed with the
 // chances, and there with what is most likely, not with the luckiest. What is to be paid goes down with every step, so the
 // path never comes back to a situation. each is what a click counts, as when the policy was chosen.
-func (p *plan) path(from int, pick []int, each float64) (out []Stage) {
+func (p *plan) path(from int, pick []int, each float64) (out []Stage, at []int) {
 	const stop = 1e9
 	value := make([]float64, len(p.opts))
 	for i := range value {
@@ -505,10 +514,176 @@ func (p *plan) path(from int, pick []int, each float64) (out []Stage) {
 			}
 		}
 		slices.Sort(s.Gets)
-		out = append(out, s)
+		s.Miss, s.Back = p.blind(i, pick)
+		out, at = append(out, s), append(at, i)
 		i = next
 	}
-	return out
+	return out, at
+}
+
+const (
+	pathMost   = 12
+	blindMost  = 4    // more clicks than that nobody keeps in mind
+	blindShare = 0.95 // so sure the next click has to be, whatever came
+	simpleMost = 1.1  // what a way that is easier to go may cost more, clicks and all: far less than what the chances are known to
+)
+
+// misses is where a step leads when no goal shows up, by the click that is next there (nil: this item is at its end), and how
+// likely each of these is. seen: the step can take a goal away, so what came has to be looked at.
+func (p *plan) misses(set map[int]float64, pick []int) (next map[*Step]map[int]float64, mass map[*Step]float64, all float64, seen bool) {
+	next, mass = map[*Step]map[int]float64{}, map[*Step]float64{}
+	for _, i := range slices.Sorted(maps.Keys(set)) {
+		o := &p.opts[i][pick[i]]
+		for _, x := range o.out {
+			lost := p.lost(i, x.to)
+			if x.p == 0 || p.done[x.to] || p.closer(i, x.to) && !lost {
+				continue // it is seen, and the item is copied
+			}
+			if lost && o.step.Do != "new" {
+				return nil, nil, 0, true
+			}
+			var then *Step
+			if pick[x.to] != giveUp {
+				then = p.opts[x.to][pick[x.to]].step
+			}
+			if next[then] == nil {
+				next[then] = map[int]float64{}
+			}
+			next[then][x.to] += set[i] * x.p
+			mass[then] += set[i] * x.p
+			all += set[i] * x.p
+		}
+	}
+	return next, mass, all, false
+}
+
+// blind is what follows a step for somebody who only looks whether a goal has come: as long as none has, the click after it is
+// (nearly) always the same one, whatever else came. A step that can take a goal away has to be looked at every time.
+func (p *plan) blind(from int, pick []int) (miss []*Step, back int) {
+	set, was := map[int]float64{from: 1}, []map[int]float64{}
+	for len(was) <= blindMost {
+		was = append(was, set)
+		next, mass, all, seen := p.misses(set, pick)
+		if seen {
+			return miss, -1
+		}
+		var then *Step
+		for s, m := range mass {
+			if m >= blindShare*all {
+				then = s
+			}
+		}
+		if then == nil {
+			return miss, -1
+		}
+		set = next[then]
+		for k, old := range was { // the same again, as far as anybody can tell
+			known := 0.0
+			for i, m := range set {
+				if _, ok := old[i]; ok {
+					known += m
+				}
+			}
+			if known >= blindShare*mass[then] {
+				return miss, k
+			}
+		}
+		miss = append(miss, then)
+	}
+	return miss[:blindMost], -1
+}
+
+// simple makes a way easier to go: where it depends on which useless modifier came what the next click is, the same click for
+// all of them often costs hardly more, and then nobody has to look it up after every click (nixny, 30.12.: "blöd, dass man
+// gezwungen wird zu kopieren").
+func (p *plan) simple(pick []int, each float64) (*plan, []int) {
+	c := *p // the other ways are worked out at the same time
+	c.opts = slices.Clone(p.opts)
+	p = &c
+	worth := func(pick []int) float64 { mean, steps := p.mean(pick); return mean + each*steps }
+	most := worth(pick) * simpleMost
+	for _, from := range []int{0, p.hub} {
+		for n := 0; n < pathMost; n++ {
+			_, at := p.path(from, pick, each)
+			if n >= len(at) {
+				break
+			}
+			set := map[int]float64{at[n]: 1}
+			for range blindMost {
+				next, mass, all, seen := p.misses(set, pick)
+				if seen || all == 0 {
+					break
+				}
+				steps := slices.SortedFunc(maps.Keys(mass), func(a, b *Step) int { return cmp.Compare(mass[b], mass[a]) })
+				if mass[steps[0]] < blindShare*all {
+					var best []int
+					low := most
+					for _, s := range steps[:min(3, len(steps))] {
+						if s == nil {
+							continue
+						}
+						try, there := slices.Clone(pick), 0.0
+						for _, to := range next {
+							for i, m := range to {
+								if k := p.use(i, s); k >= 0 {
+									try[i], there = k, there+m
+								}
+							}
+						}
+						if there < blindShare*all {
+							continue
+						}
+						if x := worth(try); x <= low {
+							best, low = try, x
+						}
+					}
+					if best == nil {
+						break
+					}
+					pick = best
+					next, mass, _, _ = p.misses(set, pick)
+					steps = slices.SortedFunc(maps.Keys(mass), func(a, b *Step) int { return cmp.Compare(mass[b], mass[a]) })
+				}
+				if steps[0] == nil {
+					break
+				}
+				set = next[steps[0]]
+			}
+		}
+	}
+	return p, pick
+}
+
+// use is the option of a situation with this step, -1 if it changes nothing there. One that does the same as a cheaper one is not
+// among the options (Ask.plan), but it can be the click that needs no look at the item. Only simple's own copy of the plan gets it.
+func (p *plan) use(i int, s *Step) int {
+	if k := slices.IndexFunc(p.opts[i], func(o option) bool { return o.step == s }); k >= 0 || p.done[i] {
+		return k
+	}
+	nr := slices.IndexFunc(p.other[Middle], func(d do) bool { return d.step == s })
+	if nr < 0 {
+		return -1
+	}
+	x := map[int]float64{}
+	for t, c := range p.other[Middle][nr].on(p.at[i]) {
+		t.first = false
+		to, ok := p.index[t]
+		if !ok {
+			return -1
+		}
+		if c > 0 {
+			x[to] += c
+		}
+	}
+	if _, same := x[i]; len(x) == 0 || len(x) == 1 && same {
+		return -1
+	}
+	o := option{step: s, nr: nr}
+	for _, to := range slices.Sorted(maps.Keys(x)) {
+		o.out = append(o.out, outcome{x[to], to})
+	}
+	p.opts[i] = append(slices.Clone(p.opts[i]), o)
+	return len(p.opts[i]) - 1
 }
 
 // closer says whether one more goal is there.

@@ -62,6 +62,7 @@ type itemCard struct {
 	picks  []string     // the ways on, in their order (cardWays)
 	pick   string       // the chosen one, which Enter opens: the trade site, crafting, or nothing
 	crafts bool         // the pinned one: it says what to do now, and it stays
+	worn   *gearNote    // it was noted as worn (gear.go): the card says so, and has no way on
 	try    bool         // the example from the settings: there without the game
 	quiet  bool         // it has no keys
 	chat   bool         // Enter was pressed since asked: the chat is open, and it needs the next one; or the game was clicked
@@ -126,6 +127,19 @@ func (a *app) itemAsk(text string, n int64, asked time.Time, pick string, again 
 	}()
 }
 
+// itemWorn shows the card of a piece that was noted as worn. It is no click on the item that is crafted.
+func (a *app) itemWorn(text string, n int64, asked time.Time, worn *gearNote) {
+	card := itemCard{n: n, asked: asked, due: true, worn: worn}
+	if f, err := craft.Read(text); err == nil {
+		card.f = f
+	}
+	go func() {
+		card.x = a.checkText(text)
+		a.awaitCard()
+		a.cardPut(card, n)
+	}()
+}
+
 // craftGive hands an item to the window "Crafting" and opens it: what is wanted on it is said there. The one that is crafted
 // already goes on with its last click, any other one is new.
 func (a *app) craftGive(f *craft.Found, text string, now time.Time) {
@@ -148,6 +162,9 @@ func (a *app) craftGive(f *craft.Found, text string, now time.Time) {
 // cardWays are the ways on from the card, the chosen one first. The pinned one has a single one: its plan, and where nothing is
 // left to click, what the item brings.
 func (a *app) cardWays(card itemCard) (picks []string) {
+	if card.worn != nil {
+		return nil
+	}
 	if card.crafts {
 		if card.f.Stuck == "" && !craftDone(card.f, craftGoals(a.planNow(card.f.Base), card.f.Base)) {
 			return []string{pickCraft}
@@ -599,6 +616,9 @@ func (a *app) cardView(now time.Time) map[string]any {
 		out["craft"] = a.craftView(false)
 	} else if card.f != nil {
 		out["item"], _ = a.craftItem(card.f, nil)
+	}
+	if w := card.worn; w != nil {
+		out["worn"] = map[string]any{"slot": w.Slot, "kind": w.Kind, "have": w.Have, "of": w.Of}
 	}
 	return out
 }

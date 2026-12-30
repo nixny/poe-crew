@@ -982,7 +982,7 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       const goal = (id, more) => ({ id, text: '+(20-30) to ' + id, tier: 2, of: 3, ...more });
       const line = (id, more) => ({ id, text: '+25 to ' + id, tier: 2, of: 3, ...more });
       const tiers = (id) => [1, 2, 3].map((n) => ({ id: n === 2 ? id : id + n, text: `+(${n}0-${n}5) to ` + id, level: n === 1 ? 90 : 10 }));
-      const choices = [{ tiers: tiers('Life'), find: 'life', tags: ['life'] }, { tiers: tiers('Mana'), find: 'mana', tags: ['mana'], build: 'Mana' }, { tiers: tiers('Cold'), find: 'cold', suffix: true, tags: ['resistance'], not: 'Fire' }, { tiers: tiers('Fire'), find: 'fire', suffix: true, tags: ['resistance'] }];
+      const choices = [{ tiers: tiers('Life'), find: 'life', tags: ['life'] }, { tiers: tiers('Mana'), find: 'mana', tags: ['mana'] }, { tiers: tiers('Cold'), find: 'cold', suffix: true, tags: ['resistance'], not: 'Fire' }, { tiers: tiers('Fire'), find: 'fire', suffix: true, tags: ['resistance'] }];
       const step = { do: 'exalt', names: ['Orb'], price: 2 }, stage = (more) => ({ ...step, hit: 0.2, gets: [1], wins: 1, have: 2, times: 5, ...more });
       const way = (kind, more) => ({ kind, next: step, hit: [0.1, 0.2, 0.3], lose: 0, mean: [40, 50, 60], works: 1, steps: 20, half: 40, bad: 90, news: 3, costs: Array.from({ length: 51 }, (_, i) => i * 3), buy: [{ name: 'Orb', times: 5, price: 2 }], path: [stage({ else: { do: 'new', names: ['Boots'], price: 1 } })], ...more });
       const item = { base: 'Boots', kind: 'Boots', class: 'Boots', name: 'Sol Trail', level: 82, rarity: 2, slots: [3, 3], free: [2, 2], lines: [line('Life'), line('Cold', { suffix: true })] };
@@ -994,12 +994,12 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       const win = await tool('craft'), all = () => doc.body.querySelectorAll('button'), b = (k) => all().find((x) => x.getAttribute('data-k') === k), now = () => all().find((x) => x.getAttribute('aria-current') === 'step').getAttribute('data-k');
       const sent = () => { const l = asked('POST', '/api/craft'); return l.length ? l[l.length - 1][2] : null; };
       await until(() => b('step 1'), 'the bar');
-      eq([now(), b('step 2').disabled, b('step 3').disabled], ['step 1', true, true], 'without an item: the first');
+      eq([now(), ...[2, 3, 4].map((n) => b('step ' + n).disabled)], ['step 1', true, true, true], 'without an item: the first');
       ok(b('base Ring'), 'what was worked on last');
       d = { ...base, item, goals: [], err: 'goals' };
       await win.poll();
       await until(() => now() === 'step 2' && b('mod Life1'), 'an item without goals: the second');
-      ok(b('step 3').disabled, 'no plan without a goal');
+      ok(b('step 3').disabled && b('step 4').disabled, 'nothing to buy and no plan without a goal');
       await b('keep Life').click();
       eq(sent(), { goals: ['Life'] }, 'kept as it is');
       await b('side s').click();
@@ -1013,22 +1013,30 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       ok(b('mod Cold1').disabled && look().includes(T('craft.why_not', { name: '+(20-30) to Fire'.replace('(20-30)', '20–30') })), 'what does not go together cannot be chosen, and why');
       ok(!b('go'), 'the bar at the top is the only way on');
       await b('step 3').click();
-      eq(now(), 'step 3', 'the plan');
+      eq(now(), 'step 3', 'what to buy');
+      ok(look().includes(T('craft.b_half')) && look().includes('Orb') && look().includes(T('craft.at_exchange')) && look().includes(T('craft.b_all', { cost: '50\u00a0Ex' })), 'the list before the first click');
+      ok(look().includes(T('craft.or_buy_text', { cost: '50\u00a0Ex' })) && b('trade'), 'and from which price on a finished one is the better deal');
+      ok(b('pin'), 'it can be pinned from there');
+      await b('step 4').click();
+      eq(now(), 'step 4', 'the plan');
       d = { ...known, item: { ...item, base: 'Ring', kind: 'Ring', lines: known.item.lines }, news: { gained: [0] }, way: 'safe' };
       await win.poll();
       await until(() => now() === 'step 2', 'another item: what is wanted on it comes first, also with goals from before');
       ok(b('pin') && !look().includes(T('craft.news_hit')), 'and it can be pinned there');
-      await b('step 3').click();
+      await b('step 4').click();
       ok(look().includes(T('craft.news_hit')), 'the plan says what happened');
       ok(look().includes(T('craft.b_new')) && look().includes(T('craft.fresh')), 'and if it fails: the way with a new one');
       d = { ...d, ways: [way('best')] };
       await win.poll();
       await until(() => look().includes(T('craft.no_safe')), 'the way without risk is gone: it says so');
+      await b('step 3').click();
       await b('alone').click();
       eq(sent(), { alone: true }, 'only this one');
       d = { ...d, new: -1, limit: 10, spent: 9, ways: [way('best', { news: 0 })] };
       await win.poll();
-      await until(() => look().includes(T('craft.alone')) && look().includes(T('craft.over')), 'said, and the limit');
+      await until(() => look().includes(T('craft.alone')), 'said');
+      await b('step 4').click();
+      ok(look().includes(T('craft.over')), 'and the limit');
 
       // The way starts on a new item: what the old one has is no step done.
       ok(look().includes(T('craft.on_it')), 'what is there, on a way that goes on with it');
@@ -1072,10 +1080,10 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       await until(() => box(0) && !on(0), 'without ticks');
 
       // What is finished is green in the bar; only one part is open at a time.
-      ok([1, 2, 3].every((n) => b('step ' + n).textContent.startsWith(String(n)) && !b('step ' + n).classList.contains('fertig')), 'no step is ever ticked off');
+      ok([1, 2, 3, 4].every((n) => b('step ' + n).textContent.startsWith(String(n)) && !b('step ' + n).classList.contains('fertig')), 'no step is ever ticked off');
       const parts = () => doc.body.querySelectorAll('details').filter((x) => x.getAttribute('data-row') === 'sect'), open = () => parts().filter((x) => x.open).map((x) => x.getAttribute('data-id')), press = (id) => parts().find((x) => x.getAttribute('data-id') === id).querySelector('summary').click();
       const ids = parts().map((x) => x.getAttribute('data-id'));
-      ok(ids.length > 3 && !open().length, 'closed at first: ' + ids);
+      ok(ids.length > 2 && !open().length, 'closed at first: ' + ids);
       press(ids[1]); press(ids[ids.length - 1]);
       eq(open(), [ids[ids.length - 1]], 'the one before closes');
       d = { ...d, spent: 8 };
@@ -1093,7 +1101,7 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       // The overlay has it only once the player pins it here; the example cannot be pinned.
       d = { ...known, auto: true };
       await win.poll();
-      b('step 3').click();
+      b('step 4').click();
       await until(() => b('pin') && look().includes(T('craft.pin_text')), 'to be pinned');
       b('pin').click();
       await until(() => sent().pin === true, 'pinned');
@@ -1110,13 +1118,13 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       d = { ...d, overlay: false };
       await win.poll();
       await until(() => look().includes(T('item.over_off')), 'pinned, but the overlay is off');
-      // It has one place in all three steps, also with nothing wanted yet. The example says that only the player's own can be pinned.
+      // It has one place in all steps, also with nothing wanted yet. The example says that only the player's own can be pinned.
       d = { ...known, goals: [], err: 'goals', ways: undefined, auto: true, pin: true };
       await win.poll();
       await until(() => now() === 'step 2' && b('pin') && look().includes(T('craft.pinned_goals')), 'pinned without a goal');
       d = { ...known, auto: true };
       await win.poll();
-      for (const n of [1, 2, 3]) {
+      for (const n of [1, 2, 3, 4]) {
         b('step ' + n).click();
         const bar = doc.body.querySelectorAll('.crpin').filter((x) => x.contains(b('pin')));
         eq([bar.length, all().filter((x) => x.getAttribute('data-k') === 'pin').length], [1, 1], 'pinning in step ' + n);
@@ -1145,6 +1153,80 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       await until(() => sent().last === true, 'taken with one click');
       d = { ...known }; // it asks no more: the next test has the page to itself
       await win.poll();
+      await wait(300);
+    },
+    'window "Crafting" with a build: its pieces, what each modifier more costs, and a budget': async () => {
+      const goal = (id, more) => ({ id, text: '+(20-30) to ' + id, tier: 1, of: 1, ...more }), choice = (id, more) => ({ tiers: [{ id, text: '+(20-30) to ' + id, level: 1 }], find: id.toLowerCase(), tags: [], ...more });
+      const ids = ['Life', 'Cold', 'Speed', 'Mana'], item = { base: 'Boots', kind: 'Boots', class: 'Boots', name: '', level: 82, rarity: 0, slots: [3, 3], free: [3, 3], lines: [] };
+      const way = { kind: 'cheap', next: { do: 'magic', names: ['Dust'], price: 1 }, hit: [0.1, 0.2, 0.3], lose: 0, mean: [40, 50, 60], works: 1, steps: 20, half: 40, bad: 90, news: 3, costs: Array.from({ length: 51 }, (_, i) => i * 3), buy: [{ name: 'Dust', times: 5, price: 1 }], path: [{ do: 'magic', names: ['Dust'], price: 1, hit: 0.2, gets: [0], wins: 1, have: 0, times: 5, miss: [{ do: 'new', names: ['Boots'], price: 1 }], back: 0 }] };
+      const base = { overlay: true, auto: true, follow: true, recent: [], limit: 0, spent: 0, new: 1, way: '', div: 400, hour: 0, league: 'X' };
+      const piece = (slot, more) => ({ slot, x: 0, base: slot, kind: slot, class: slot, goals: ids.map((id) => ({ id, text: id, tier: 1, of: 1 })), first: 2, cost: { cost: 50, steps: 20, works: 1 }, ...more });
+      let d = { ...base }, g = { build: 'My Build', char: '', level: 82, reading: false, copies: true, pieces: [piece('Boots1', { base: 'Boots', kind: 'Boots' }), piece('Helm1', { worn: { item: 'Hat', have: 3, at: 1 } }), piece('Ring1', { goals: [], first: 0, cost: null })] };
+      const costs = { Life: 20, Cold: 50, Speed: 300, Mana: 2000 };
+      app.answers = { 'GET /api/craft': () => d, 'GET /api/craft/choices': () => ({ choices: ids.map((id) => choice(id, { build: id })) }), 'POST /api/craft': () => d, 'GET /api/craft/gear': () => g, 'POST /api/craft/gear': () => (g = { ...g, reading: true }),
+        'GET /api/craft/ladder': (_, url) => ({ wait: false, rungs: decodeURIComponent(url.split('goals=')[1]).split(',').map((id) => ({ id, cost: costs[id], steps: 1, works: 1 })) }) };
+      app.calls.length = 0;
+      const win = await tool('craft'), all = () => doc.body.querySelectorAll('button'), b = (k) => all().find((x) => x.getAttribute('data-k') === k), sent = (path = '/api/craft') => { const l = asked('POST', path); return l.length ? l[l.length - 1][2] : null; };
+      await until(() => b('piece Boots1 0'), 'the pieces of the build');
+      ok(b('piece Boots1 0').textContent.includes(T('craft.g_unread')) && b('piece Boots1 0').textContent.includes(T('craft.about', { cost: '50\u00a0Ex' })), 'not known yet what is worn, and what the first ones cost');
+      ok(b('piece Helm1 0').textContent.includes(T('craft.g_have', { n: 3, of: 4 })), 'how much of it is on the worn one');
+      ok(!b('piece Ring1 0') && look().includes(T('craft.g_text')), 'a piece without modifiers cannot be taken');
+      ok(doc.getElementById('crbase'), 'searching and pasting stay');
+      await b('read').click();
+      eq(sent('/api/craft/gear'), { read: true }, 'reading in begins');
+      await until(() => look().includes(T('craft.r_on', { n: 1, of: 3 })), 'and says how far it is');
+      d = { ...d, last: { name: 'Doom Loop', base: 'Ring', rarity: 'rare' } };
+      await win.poll();
+      ok(!b('last'), 'what was copied last is a piece that is worn: it is in the list');
+
+      // Taken, it asks what is wanted: the build's modifiers in their order, each with the cost up to there.
+      d = { ...base, item, goals: [goal('Life'), goal('Cold')], ways: [way] };
+      await b('piece Boots1 0').click();
+      eq(sent(), { slot: 'Boots1', x: 0, first: ['Life', 'Cold'] }, 'the piece, and its first modifiers where none are known');
+      const row = (i) => b('upto ' + i), rows = () => all().filter((x) => /^upto /.test(x.getAttribute('data-k') || '')), press = (x) => x.getAttribute('aria-pressed') === 'true';
+      await until(() => rows().length === 4 && row(3).textContent.includes('2,000'), 'four steps with their costs');
+      eq(rows().map(press), [true, true, false, false], 'what is chosen');
+      ok(row(0).textContent.includes(T('craft.l_only')) && row(2).textContent.includes(T('craft.l_upto')), 'all up to there');
+      await row(2).click();
+      eq(sent(), { goals: ['Life', 'Cold', 'Speed'] }, 'a row is up to here');
+      await row(0).click();
+      eq(sent(), { goals: ['Life'] }, 'also back');
+      await b('one 0').click();
+      eq(sent(), { goals: ['Cold'] }, 'one left out');
+      d = { ...d, goals: [goal('Cold')] };
+      await win.poll();
+      await until(() => row(0).textContent.includes(T('craft.l_skip')), 'said in its row');
+      await row(2).click();
+      eq(sent(), { goals: ['Cold', 'Speed'] }, 'what was left out stays out');
+      await b('one 0').click();
+      eq(sent(), { goals: ['Life', 'Cold'] }, 'and can be had back');
+      d = { ...d, goals: [goal('Life'), goal('Cold')] };
+      await win.poll();
+      await until(() => rows().filter(press).length === 2 && row(0).textContent.includes('20'), 'as before');
+
+      // An amount is the limit as well, and chooses what it pays for on average; what is above it is orange.
+      await b('budget 100').click();
+      eq(sent(), { limit: 100, goals: ['Life', 'Cold'] }, 'two for 100');
+      await b('budget 400').click();
+      eq(sent(), { limit: 400, goals: ['Life', 'Cold', 'Speed'] }, 'three for a divine orb');
+      d = { ...d, limit: 100 };
+      await win.poll();
+      const orange = () => rows().map((x) => x.querySelectorAll('.warnt').length);
+      await until(() => orange().join() === '0,0,1,1', 'over the budget');
+      ok(look().includes(T('craft.l_line')), 'and a line where it ends');
+      ok(b('trade') && look().includes(T('craft.or_buy_text', { cost: '50\u00a0Ex' })), 'from which price on to buy it');
+      ok(b('way cheap') === undefined || press(b('way cheap')), 'and the way');
+      ok(!b('mod Life') && !doc.getElementById('crmods'), 'the long list is folded away');
+      doc.body.querySelectorAll('summary').find((x) => x.getAttribute('data-k') === 'more').onclick({ preventDefault() {} });
+      ok(doc.getElementById('crmods') && !b('build'), 'and one press opens it, without what the steps above have already');
+      // The plan copies only a hit, and says what is clicked without one.
+      await b('step 4').click();
+      ok(look().includes(T('craft.h_again_hit')) && look().includes(T('craft.b_miss', { list: '' }).slice(0, 12)) && !look().includes(T('craft.h_again')), 'nothing is copied for nothing');
+      // Without a build it is the item page of before.
+      g = { build: '', pieces: [] };
+      d = { ...base };
+      await win.poll();
+      await until(() => b('step 1') && !b('piece Boots1 0'), 'without a build: search, paste, copy');
       await wait(300);
     },
     'crafting over the game: the whole plan, used with the keys of the app': async () => {
@@ -1213,7 +1295,7 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       const guide = (more) => ({ ...rare, picks: ['craft'], pick: 'craft', item: undefined, craft: { ...c, ...more } }), craft = (more, old) => text(guide(more), old);
       const say = (k, name) => T(k, { name }), order = (s, ...l) => ok(l.every((k, i) => s.includes(k) && (!i || s.indexOf(l[i - 1]) < s.indexOf(k))), l.join(' < ') + ' in: ' + s);
       s = craft();
-      order(s, 'Sol Trail', T('craft.now') + 'Orb', say('card.s_omen', 'Omen A'), say('card.s_use', 'Orb'), T('card.s_copy', { key: T('item.copy_key') }), T('card.l_odds') + T('card.nth', { n: 8 }), T('card.l_left') + T('craft.about', { cost: '50\u00a0Ex' }), T('craft.spent') + '5\u00a0Ex', '+25 to Life', T('craft.least') + '+20 to Fire' + T('card.missing'), 'Enter ' + T('card.k_plan'), 'Esc' + T('card.k_close'));
+      order(s, 'Sol Trail', T('craft.now') + 'Orb', say('card.s_omen', 'Omen A'), say('card.s_use', 'Orb'), T('card.s_copy', { key: T('item.copy_key') }), T('card.l_odds') + T('card.nth', { n: 8 }), T('card.l_left') + T('craft.about', { cost: '50\u00a0Ex' }), T('craft.spent') + T('craft.spent_least', { cost: '5\u00a0Ex' }), '+25 to Life', T('craft.least') + '+20 to Fire' + T('card.missing'), 'Enter ' + T('card.k_plan'), 'Esc' + T('card.k_close'));
       not(s, T('card.trade'), T('card.prefixes'), T('craft.tier_best', { n: 5 }), T('overlay.price.rare'), '↑', '↓', T('craft.risk', { odds: '' }).slice(-20));
       has(text({ ...guide(), copies: false, key: true }), T('card.s_copy_key', { key: T('item.copy_key') }));
       has(text({ ...guide(), copies: false, key: false }), T('item.card_off')); // no key that is not there
@@ -1238,6 +1320,20 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       s = craft({ ways: [way('best', { next: { do: 'new', names: ['Boots'], price: 1 }, lose: 1, path: path({ do: 'new', gets: [] }) })], way: 'best' });
       has(s, T('card.s_new', { name: 'Boots', n: 82 }), T('card.s_copy_new', { key: T('item.copy_key') }));
       not(s, '100 of 100');
+      // Nothing is copied while nothing comes: what a hit is, and what to click without one.
+      const orb = { do: 'exalt', names: ['Orb'], price: 2 }, dust = { do: 'magic', names: ['Dust'], price: 1 }, anew = { do: 'new', names: ['Boots'], price: 1 }, aug = { do: 'augment', names: ['Aug'], price: 1 };
+      const blind = (next, miss, back) => craft({ ways: [way('best', { next, path: path({ ...next, miss, back }) })], way: 'best' }), hit = T('card.s_hit', { key: T('item.copy_key') }), none = (list) => T('card.s_miss', { list }), then = T('craft.then_do');
+      s = blind(orb, [orb, anew, dust], -1);
+      order(s, say('card.s_use', 'Orb'), hit, none(T('craft.then_same')[0].toUpperCase() + T('craft.then_same').slice(1) + then + T('craft.then_new')));
+      not(s, T('card.s_copy', { key: T('item.copy_key') }), 'Dust');
+      has(blind(orb, [orb, orb, anew], -1), none(T('craft.then_same_n', { n: 2 })[0].toUpperCase() + T('craft.then_same_n', { n: 2 }).slice(1) + then + T('craft.then_new')));
+      has(blind(dust, [aug, anew], 0), none('Aug' + then + T('craft.new_next') + T('craft.then_again')));
+      has(blind(orb, [aug], -1), none('Aug' + T('craft.then_copy')));
+      s = blind(anew, [dust], 0); // a new item and its first click are one step
+      order(s, T('card.s_new', { name: 'Boots', n: 82 }), say('card.s_use', 'Dust'), T('card.s_hit_new', { key: T('item.copy_key') }), none(T('craft.new_next')[0].toUpperCase() + T('craft.new_next').slice(1) + T('craft.then_again')));
+      has(craft({ ways: [way('best', { next: anew, path: path({ ...anew, gets: [] }) })], way: 'best' }), T('card.s_copy_new', { key: T('item.copy_key') }));
+      s = text({ ...rare, picks: [], pick: '', esc: true, worn: { slot: 'Boots1', kind: 'Boots', have: 2, of: 6 } });
+      has(s, T('card.worn'), 'Sol Trail'); not(s, T('overlay.price.rare'));
       order(craft({ spent: 99 }), T('craft.now') + 'Orb', T('craft.over'), say('card.s_use', 'Orb')); // over the limit: read before the click
       s = craft({ tries: 7, news: { gained: [], lost: [{ text: 'Rage' }] } });
       has(s, T('card.tries', { n: 7 }));
@@ -1261,7 +1357,8 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       s = craft({ news: { same: true }, tries: 0 });
       has(s, T('craft.news_same')); not(s, T('craft.news_same_text'));
       has(craft({ news: { same: true }, tries: 3 }), T('craft.news_same') + ' ' + T('card.tries', { n: 3 }));
-      not(craft({ limit: 0, spent: 5 }), T('craft.spent')); has(craft({ limit: 100, spent: 5 }), T('craft.spent') + '5\u00a0Ex');
+      not(craft({ limit: 0, spent: 5 }), T('craft.spent')); has(craft({ limit: 100, spent: 5 }), T('craft.spent') + T('craft.spent_least', { cost: '5\u00a0Ex' })); // only what was copied is known
+
       const shines = (more) => box.card(guide(more)).some((n) => n.classList.contains('crkd') && !n.classList.contains('ruhig'));
       s = craft({ goals: [], ways: null, err: 'goals', item: { ...c.item, lines: item.lines }, news: { gained: [1] }, tries: 0 }); // pinned before anything is wanted
       order(s, T('craft.s2_none'), T('craft.news_new'), T('card.goals_none'), T('card.goals_text'), T('card.prefixes') + T('card.free', { n: 1 }), 'Enter ' + T('card.k_goals')); not(s, T('card.k_plan'));

@@ -645,3 +645,75 @@ func TestHitGoesOn(t *testing.T) {
 		}
 	}
 }
+
+// Whoever only copies the item when a goal has come follows the way all the same: what the steps say comes next without a look is
+// next, whatever useless modifier came, and a way made easier for that costs hardly more.
+func TestBlind(t *testing.T) {
+	t.Parallel()
+	known, all := 0, 0
+	for n, q := range []*Ask{
+		ask(t, "Sapphire Ring", 82, Normal, nil, "IncreasedLife8", "FireResist6", "ColdResist6"),
+		ask(t, "Sekhema Sandals", 82, Normal, nil, "MovementVelocity5", "FireResist5", "ColdResist5"),
+		ask(t, "Flexile Sabatons", 82, Normal, nil, "IncreasedLife9"),
+		ask(t, "Flexile Sabatons", 82, Normal, nil, "IncreasedLife9", "ColdResist6", "MovementVelocity4"),
+		ask(t, "Sekhema Sandals", 82, Rare, []Have{{Mod: mod(t, "IncreasedLife6")}, {Mod: mod(t, "FireResist5")}}, "MovementVelocity5", "FireResist5", "ColdResist5"),
+	} {
+		p, each := q.plan(), q.Click/10
+		_, pick := p.solve(each, 1e9, nil, nil)
+		worth := func(pick []int) float64 { mean, steps := p.mean(pick); return mean + each*steps }
+		was := worth(pick)
+		p, pick = p.simple(pick, each)
+		if now := worth(pick); now > was*(simpleMost+1e-9) {
+			t.Errorf("%d: the easier way costs %.0f instead of %.0f", n, now, was)
+		}
+		rnd := rand.New(rand.NewPCG(1, uint64(n)))
+		path, at := p.path(0, pick, each)
+		for i, s := range path {
+			if s.Hit < 0.995 {
+				if all++; len(s.Miss) > 0 {
+					known++
+				}
+			}
+			right, wrong := 0, 0
+			for range 3000 {
+				now, then := at[i], append([]*Step{s.Step}, s.Miss...)
+				for k := 0; ; {
+					o := &p.opts[now][pick[now]]
+					x, to := rnd.Float64(), 0
+					for to < len(o.out)-1 && x >= o.out[to].p {
+						x -= o.out[to].p
+						to++
+					}
+					next := o.out[to].to
+					if o.step.Do != "new" && p.lost(now, next) {
+						t.Fatalf("%d: %v takes a goal away, and nobody looks", n, o.step)
+					}
+					if p.done[next] || p.closer(now, next) {
+						break
+					}
+					if k++; k == len(then) {
+						if s.Back < 0 {
+							break
+						}
+						k = s.Back
+					}
+					if pick[next] == giveUp || p.opts[next][pick[next]].step != then[k] {
+						wrong++
+						break
+					}
+					right++
+					now = next
+				}
+				if len(s.Miss) == 0 {
+					break
+				}
+			}
+			if len(s.Miss) > 0 && float64(wrong) > 0.08*float64(right+wrong) {
+				t.Errorf("%d, step %d (%v): %d of %d clicks are not the ones that were said", n, i+1, s.Step, wrong, right+wrong)
+			}
+		}
+	}
+	if known*4 < all*3 {
+		t.Errorf("only %d of %d steps go on without a look", known, all)
+	}
+}

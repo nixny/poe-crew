@@ -81,9 +81,11 @@ You can close the app's window. The app keeps running in the notification area a
 
 On the card ↑ ↓ choose Crafting or Trade, Enter opens it, Esc closes the card. These keys belong to it only for a
 moment, at most until you click into the game; copying the item again brings them back. Crafting opens the window that
-is also in the app under "Tools": choose what you want on the item there, and with "Pin to the overlay" you have it
-with you in the game. The card then says what your last click brought, what to do next, how the odds stand and what is
-missing; Enter opens the full plan. It stays until you unpin it or take something else in the window; after a restart
+is also in the app under "Tools". With a build it begins with its pieces, otherwise you look for an item. Then you
+choose what you want on it, see what that costs and what to buy, and with "Pin to the overlay" you have it with you in
+the game. The card then says what to click next, what a hit looks like, how the odds stand and what is missing; Enter
+opens the full plan. Copy the item only when the card says so, mostly not before a hit. Crew does not see the clicks
+in between, so what you have spent reads "at least". The card stays until you unpin it or take something else in the window; after a restart
 of Crew, pin it again. For that time, Esc in the game closes the card first, and copying brings it back. If it should
 not open when you copy, switch off "Item card when copying" in the app under "Tools". If you would rather have the
 card on a key of its own, set one there under "Advanced"; it works only while the game is in front.

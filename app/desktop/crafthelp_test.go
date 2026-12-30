@@ -511,6 +511,72 @@ func TestCraftSpentAnew(t *testing.T) {
 	}
 }
 
+// A piece of the build is taken with its first goals: as a new one, or as the one that is worn.
+func TestCraftFromBuild(t *testing.T) {
+	a := gearTest(t, gearBoots)
+	want := func(why string, rarity craft.Rarity, goals ...string) {
+		t.Helper()
+		it := a.tools.craft.item
+		if it == nil || it.Base.En != "Flexile Sabatons" || it.Level != 82 || it.Rarity != rarity {
+			t.Fatalf("%s: %+v", why, it)
+		}
+		if got := a.craftPlan(it.Base).Goals; !slices.Equal(got, goals) {
+			t.Errorf("%s: goals %v, want %v", why, got, goals)
+		}
+	}
+	setCraft(t, a, `{"slot":"Boots1","x":0,"first":["IncreasedLife9","ColdResist6"]}`)
+	want("nothing worn", craft.Normal, "IncreasedLife9", "ColdResist6")
+	setCraft(t, a, `{"slot":"Boots1","x":0,"first":["IncreasedLife9"]}`)
+	want("what the player chose stays", craft.Normal, "IncreasedLife9", "ColdResist6")
+
+	gearDo(t, a, "POST", "/api/craft/gear", `{"read":true}`)
+	boots := gearItem("Boots", "Doom Trail", "Flexile Sabatons", `{ Prefix Modifier "Gazelle's" (Tier: 3) — Speed }`, "25% increased Movement Speed")
+	if a.gearTook(boots) == nil {
+		t.Fatal("not noted")
+	}
+	setCraft(t, a, `{"slot":"Boots1","x":0}`)
+	want("the worn one", craft.Rare, "IncreasedLife9", "ColdResist6")
+	if a.gearTook(boots) != nil {
+		t.Error("crafting has begun, and a copy is still taken for a piece that is worn")
+	}
+	gearDo(t, a, "POST", "/api/craft/gear", `{"read":true}`)
+	if setCraft(t, a, `{"pin":true}`); a.gearTook(boots) != nil {
+		t.Error("pinned, and a copy is still taken for a piece that is worn")
+	}
+	if out, ok := a.handleCraftSet(nil, httptest.NewRequest("POST", "/api/craft", strings.NewReader(`{"slot":"Helm1"}`))).(map[string]string); !ok || out["error"] != "input.invalid" {
+		t.Error("a piece the build does not have")
+	}
+}
+
+// What the clicks nobody copies can lead to: another item, and one that is rare already has another name.
+func TestCraftAnew(t *testing.T) {
+	step := func(do string) *craft.Step { return &craft.Step{Do: do} }
+	way := func(back int, do string, miss ...string) *craft.Way {
+		s := craft.Stage{Step: step(do), Back: back}
+		for _, m := range miss {
+			s.Miss = append(s.Miss, step(m))
+		}
+		return &craft.Way{Next: s.Step, Path: []craft.Stage{s}}
+	}
+	for _, c := range []struct {
+		w         *craft.Way
+		any, rare bool
+	}{
+		{nil, false, false},
+		{way(-1, "exalt"), false, false},
+		{way(-1, "exalt", "exalt"), false, false},
+		{way(0, "new", "magic"), true, true},
+		{way(0, "magic", "augment", "new"), true, false},
+		{way(0, "alchemy", "new"), true, true},
+		{way(-1, "exalt", "new", "magic", "regal"), true, true},
+		{way(-1, "regal", "new", "magic"), true, false}, // the regal orb was for the one before
+	} {
+		if craftAnew(c.w, false) != c.any || craftAnew(c.w, true) != c.rare {
+			t.Errorf("%+v: %v %v", c.w, craftAnew(c.w, false), craftAnew(c.w, true))
+		}
+	}
+}
+
 // Clicked again before the next way is there: it counts all the same.
 func TestCraftClickedEarly(t *testing.T) {
 	a := craftTest(t)

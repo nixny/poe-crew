@@ -41,7 +41,7 @@ const craftNewNote = (w) => t(w.kind === 'fast' ? 'craft.new_fast' : 'craft.new_
 // craftHands is what the hands do for one step of the way, one after the other: [what, how]. now: it is the next click, so
 // the lines of the item itself can be named.
 function craftHands(c, x, now) {
-  if (x.do === 'new') return [[t('craft.h_new', { name: x.names[0] }), t('craft.h_new_text', { n: c.item.level })]];
+  if (x.do === 'new') { const b = now && craftBlind(x); return [[t('craft.h_new', { name: x.names[0] }), t('craft.h_new_text', { n: c.item.level })], ...(b ? craftHands(c, b.first) : [])]; }
   const names = (list) => list.map(craftLeast).join(', '), want = (x.gets || []).map((g) => c.goals[g].text);
   // An omen for one side decides what comes, or with what takes something away, what goes.
   const omen = (id) => (id ? t('craft.om_' + id + (/fix$/.test(id) && ['exalt', 'bone'].includes(x.do) ? '_add' : '')) + (x.do === 'chaos' && /fix$/.test(id) ? ' ' + t('craft.om_free') : '') : '');
@@ -65,6 +65,33 @@ const craftTitle = (x) => (x.do === 'new' || x.names.length < 2 ? craftStepName(
 const craftDoes = (x) => t('craft.do_' + x.do + (x.do === 'exalt' && (x.omens || []).includes('two') ? '2' : ''));
 // craftWay is the way the player follows: the chosen one, else the recommended one.
 const craftWay = (d) => { const find = (kind) => (d.ways || []).find((x) => x.kind === kind); return find(d.way) || find('cheap') || (d.ways || [])[0]; }; // as the app does (craftChosen)
+// craftBlind: the clicks that can follow without copying the item, for as long as none of the goals shows up (app/craft Stage.Miss).
+// first: after a new item the first click on it belongs to the same step. back: where it begins again, 0 with this click; below 0
+// what came decides, and the item is copied. null: it is copied after every click.
+function craftBlind(x) {
+  if (!x || !(x.miss || []).length) return null;
+  if (x.do !== 'new') return { miss: x.miss, back: x.back };
+  const list = x.back === 0 ? [...x.miss, x] : x.miss;
+  return { first: x.miss[0], miss: list.slice(1), back: x.back < 0 ? -1 : Math.max(0, x.back - 1) };
+}
+const craftFree = (x) => { const b = craftBlind(x); return !!b && b.miss.length > 0; };
+const craftStepSay = (s) => (s.do === 'new' ? t('craft.new_next') : (s.count ? s.count + ' × ' : '') + s.names.join(' + '));
+// craftNext: "Orb of Augmentation, then a new white one, then from the start". A new item that begins another round than this one
+// is copied once, and its own first click is shown then: six clicks in a row nobody keeps in mind.
+const craftNext = (x) => {
+  const b = craftBlind(x), out = [], anew = b.back === 0 ? -1 : b.miss.findIndex((s) => s.do === 'new');
+  const names = [b.first || x, ...(anew < 0 ? b.miss : b.miss.slice(0, anew))].map(craftStepSay);
+  for (let i = 1, n = 0; i < names.length; i++) { // the same click again is one word, and how often at most
+    n = names[i] === names[i - 1] ? n + 1 : 0;
+    if (n > 1) out.pop();
+    out.push(!n ? names[i] : n > 1 ? t('craft.then_same_n', { n }) : t('craft.then_same'));
+  }
+  if (anew >= 0) out.push(t('craft.then_new'));
+  const all = out.join(t('craft.then_do')) + (anew >= 0 ? '' : t(b.back < 0 ? 'craft.then_copy' : b.back ? 'craft.then_so_on' : 'craft.then_again'));
+  return all[0].toUpperCase() + all.slice(1);
+};
+// craftSpent: a click nobody copied is not counted, so it is always at least that.
+const craftSpent = (n, s) => (n > 0 ? t('craft.spent_least', { cost: s }) : s);
 // craftNews says what the last click did, the first thing one wants to know: [kind, title, text]. null: there is nothing to say.
 function craftNews(c) {
   const n = c.news;

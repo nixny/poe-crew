@@ -988,6 +988,26 @@ func TestCopyGoesOnCrafting(t *testing.T) {
 	}
 }
 
+// While what is worn is read in, the card says where the piece belongs, and it is not crafted.
+func TestCardWorn(t *testing.T) {
+	a, copies := cardTest(t)
+	b := gearTest(t, gearBoots)
+	a.set.BuildDir, a.set.BuildOpen = b.set.BuildDir, b.set.BuildOpen
+	gearDo(t, a, "POST", "/api/craft/gear", `{"read":true}`)
+	copies(gearItem("Boots", "Doom Trail", "Flexile Sabatons", `{ Prefix Modifier "Gazelle's" (Tier: 3) — Speed }`, "25% increased Movement Speed"))
+	a.copyNow()
+	c := nextCard(t, a)
+	if w, _ := c["worn"].(map[string]any); w == nil || w["slot"] != "Boots1" || w["have"] != 1 || w["of"] != 4 {
+		t.Errorf("the card does not say where it belongs: %v", c["worn"])
+	}
+	if p, _ := c["picks"].([]string); len(p) != 0 || slices.Contains(a.heldKeys(), "enter") {
+		t.Errorf("ways on from a piece that is worn: %v, keys %v", p, a.heldKeys())
+	}
+	if a.tools.craft.item != nil {
+		t.Error("a piece that is worn is crafted")
+	}
+}
+
 // The example from the settings: there without the game, for a while, and asked for again it goes.
 func TestCardTry(t *testing.T) {
 	a, _ := cardTest(t)
