@@ -326,29 +326,35 @@ function drawItem() {
 
 // What is in a build, one character at a time: the tabs at the very top go through them (nixny, 30.12.). It is added and
 // changed in the app window, at the character (charbuild.js).
-const B = { list: null, one: null, who: null, look: -1, n: 0 };
+const B = { list: null, one: null, who: null, part: '', look: -1, n: 0, asked: 0, anew: false };
 
 // loadBuilds asks what lies in the folder and whose is which; anew: the names from the game may be in another language now.
+// That wish stays until an answer came: two of these can be on their way at once, and only the last one counts.
 async function loadBuilds(anew) {
+  B.anew = B.anew || !!anew;
   const n = ++B.n, d = await api('GET', '/api/builds');
   if (n !== B.n) return; // asked again meanwhile: that answer counts
   if (d.error) return msg(t('err.' + d.error), true);
+  anew = B.anew;
+  B.anew = false;
   const was = JSON.stringify(B.list), names = Object.keys(d.shown), wish = d.look.n !== B.look ? d.look.char || (B.look < 0 ? d.who : '') : '';
   B.look = d.look.n;
   const who = [wish, B.who, d.who, d.main].find((x) => names.includes(x)) ?? names[0] ?? '';
   if (!anew && was === JSON.stringify(d) && who === B.who) return;
   B.list = d;
   if (anew || JSON.stringify((JSON.parse(was) || {}).builds) !== JSON.stringify(d.builds)) V.parts = {}; // the files are others now
-  return pickChar(who);
+  const g = groupOf(d.shown[who]);
+  return pickChar(who, who === B.who && g && g.list.some((x) => x.b.file === B.part) ? B.part : '');
 }
 
-// pickChar shows the build of a character, at their level.
-async function pickChar(who) {
+// pickChar shows the build of a character, at their level: the act they are in, or the part they chose here.
+async function pickChar(who, part = '') {
   if (who !== B.who) V.level = V.own = 0;
   B.who = who;
-  const file = B.list.shown[who];
-  const d = file ? await api('GET', '/api/builds/one?peek=1&file=' + encodeURIComponent(file) + '&char=' + encodeURIComponent(who)) : null;
-  if (B.who !== who || B.list.shown[who] !== file) return; // another one was chosen meanwhile
+  B.part = part;
+  const n = ++B.asked, file = part || B.list.shown[who];
+  const d = file ? await api('GET', '/api/builds/one?peek=1&file=' + encodeURIComponent(file) + '&char=' + encodeURIComponent(who) + (part ? '' : '&now=1')) : null;
+  if (n !== B.asked) return; // another one was chosen meanwhile
   if (d && d.error) msg(t('err.' + d.error), true);
   const other = !B.one || !d || B.one.file !== d.file;
   B.one = d && !d.error ? d : null;
@@ -356,24 +362,30 @@ async function pickChar(who) {
   if (other) scrollTo(0, 0); // from its top, however far the last one was read
 }
 
-// pickPart is another act of the build: the overview shows it from there as well.
-async function pickPart(file) {
-  const r = await (B.who ? api('POST', '/api/builds/for', { char: B.who, file }) : api('GET', '/api/builds/one?file=' + encodeURIComponent(file)));
-  if (r.error) msg(t('err.' + r.error), true);
-  loadBuilds();
+// pickPart is another part of the build. Acts are only looked at: which one the overview shows, the game decides. Of parts
+// that are no acts ("Endgame") the overview shows the one chosen here, there is no other place to choose it.
+async function pickPart(x) {
+  const act = (y) => y && /^(act|akt) \d+$/i.test(y.part), shown = B.list.shown[B.who];
+  if (!act(x) || !act(groupOf(shown).list.find((y) => y.b.file === shown))) {
+    const r = await (B.who ? api('POST', '/api/builds/for', { char: B.who, file: x.b.file }) : api('GET', '/api/builds/one?file=' + encodeURIComponent(x.b.file)));
+    if (r.error) msg(t('err.' + r.error), true);
+    else B.part = x.b.file;
+    return loadBuilds();
+  }
+  return pickChar(B.who, x.b.file);
 }
 
 function drawBuilds() {
   const d = B.list;
   if (!d) return draw(head());
-  const chars = d.chars, g = groupOf(d.shown[B.who]);
+  const chars = d.chars, g = groupOf(d.shown[B.who]), at = (B.one || {}).file || B.part;
   const info = (c) => [c.class, c.level > 1 ? t('ap.v_level', { n: c.level }) : ''].filter(Boolean).join(' · ');
   const add = (cls, label) => h('button', { type: 'button', id: 'add', class: cls, onclick: () => api('POST', '/api/builds/add', { char: B.who }) }, ic('upload', 's'), t(label));
   const tabs = chars.length > 1 ? h('div', { class: 'wer', role: 'group', 'aria-label': t('builds.whose') }, chars.map((c) => h('button', { type: 'button', 'data-k': 'wer ' + c.name, 'aria-pressed': String(c.name === B.who), onclick: () => pickChar(c.name) }, h('b', {}, c.name), h('small', {}, info(c)))))
     : h('div', {}, h('h2', {}, B.who || t('tools.builds')), chars.length ? h('p', { class: 'sub' }, info(chars[0])) : '');
   draw(h('div', { class: 'thead' }, h('span', { class: 'marke' }, h('img', { src: 'logo.svg', alt: 'Crew', 'data-cw-target': true })), tabs, g ? add('btn ter', 'builds.other') : ''),
-    g && g.list.length > 1 ? h('div', { class: 'seg', role: 'group', 'aria-label': groupName(g) }, g.list.map((x) => h('button', { type: 'button', 'data-k': 'teil ' + x.b.file, class: x.b.file === d.shown[B.who] ? 'on' : null, 'aria-pressed': String(x.b.file === d.shown[B.who]), onclick: () => pickPart(x.b.file) }, x.part))) : '',
-    B.one ? buildView(B.one) : g ? '' : h('section', { class: 'card leer' }, h('span', { class: 'mk' }, ic('plan')), h('h3', {}, B.who ? t('builds.none_for', { name: B.who }) : t('profile.build_none')), h('p', { class: 'hlp' }, t('builds.none_where')), add('btn pri', 'builds.add')),
+    g && g.list.length > 1 ? h('div', { class: 'seg', role: 'group', 'aria-label': groupName(g) }, g.list.map((x) => h('button', { type: 'button', 'data-k': 'teil ' + x.b.file, class: x.b.file === at ? 'on' : null, 'aria-pressed': String(x.b.file === at), onclick: () => pickPart(x) }, x.part))) : '',
+    B.one ? buildView(B.one) : g ? '' : h('section', { class: 'card leer' }, h('span', { class: 'mk' }, ic('plan')), h('h3', {}, B.who ? t('builds.none_for', { name: B.who }) : t('profile.build_none')), B.who ? h('p', { class: 'hlp' }, t('builds.none_where')) : '', add('btn pri', 'builds.add')),
     foot());
 }
 

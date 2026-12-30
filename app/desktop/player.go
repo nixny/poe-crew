@@ -542,12 +542,16 @@ func (a *app) handleBuildFor(w http.ResponseWriter, r *http.Request) any {
 	if charIn(all, in.Char) < 0 {
 		return map[string]string{"error": "input.invalid"}
 	}
+	was, _, who, _ := a.buildNow()
+	rows, _ := a.buildRows()
 	if in.File != "" {
 		a.keepShown(in.Char, in.File)
 	}
 	a.mu.Lock()
 	a.giveBuild(in.Char, in.File)
-	a.menu.Page = [6]int{}
+	if strings.EqualFold(in.Char, who.Name) && !buildsOf(rows).same(was, in.File) { // another build in the overview: it starts at its first thing
+		a.menu.Page = [6]int{}
+	}
 	if len(all) == 1 && in.File != "" { // alone it is the one looked at last (buildOf)
 		a.set.BuildOpen = in.File
 		a.save()

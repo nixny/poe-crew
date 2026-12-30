@@ -419,10 +419,35 @@ func buildTitle(file string) string {
 	return file
 }
 
+// actFile is the act of that build a character is in; a build without acts stays as it is.
+func (a *app) actFile(file, char string) string {
+	f := a.readBuildOf(file)
+	if f == nil {
+		return file
+	}
+	parts := a.buildActs(file, f)
+	if len(parts) == 0 {
+		return file
+	}
+	who, all := a.whoPlays()
+	inAct := 0
+	if i := charIn(all, char); i < 0 || strings.EqualFold(char, who.Name) { // the game tells only of the one that plays
+		a.mu.Lock()
+		inAct = a.set.LastAct
+		a.mu.Unlock()
+	} else {
+		who = all[i]
+	}
+	return parts[actNow(parts, inAct, who.Level, file)].file
+}
+
 func (a *app) handleBuild(w http.ResponseWriter, r *http.Request) any {
 	path, ok := a.buildPath(r.URL.Query().Get("file"))
 	if !ok {
 		return map[string]string{"error": "input.invalid"}
+	}
+	if r.URL.Query().Get("now") != "" { // the window opens at the act this character is in, as the overview does
+		path, _ = a.buildPath(a.actFile(filepath.Base(path), r.URL.Query().Get("char")))
 	}
 	b, err := readBuildFile(path)
 	if err != nil {

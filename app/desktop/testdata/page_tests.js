@@ -985,10 +985,10 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       const file = (f, name, ascendancy) => ({ file: f, name, ascendancy }), one = (f, level) => ({ file: f, name: f, code: 'CREWBUILD1:' + f, level, gear: [], skills: [], points: [{ span: [1, 100] }] });
       let d = { builds: [file('a1.build', 'Act 1 - Swords', 'Titan'), file('a2.build', 'Act 2 - Swords', 'Titan')], who: 'FrostOne', main: 'HammerOne', shown: { HammerOne: 'a1.build', FrostOne: '' }, look: { char: '', n: 1 },
         chars: [{ name: 'HammerOne', class: 'Titan', level: 41 }, { name: 'FrostOne', class: 'Stormweaver', level: 1 }] };
-      app.answers = { 'GET /api/builds': () => d, 'GET /api/builds/one': (b, url) => { const q = new URL(url, 'http://x').searchParams; return one(q.get('file'), q.get('char') === 'HammerOne' ? 41 : 1); },
+      app.answers = { 'GET /api/builds': () => d, 'GET /api/builds/one': (b, url) => { const q = new URL(url, 'http://x').searchParams; return one(q.get('now') && q.get('file') === 'a1.build' ? 'a2.build' : q.get('file'), q.get('char') === 'HammerOne' ? 41 : 1); },
         'POST /api/builds/for': (b) => { d = { ...d, shown: { ...d.shown, [b.char]: b.file } }; return { ok: true }; } };
       app.calls.length = 0;
-      const win = await tool('builds'), tab = (n) => doc.body.querySelectorAll('button').find((b) => b.getAttribute('data-k') === n), on = (n) => tab(n).getAttribute('aria-pressed');
+      const win = await tool('builds'), tab = (n) => doc.body.querySelectorAll('button').find((b) => b.getAttribute('data-k') === n), on = (n) => (tab(n) || doc.body).getAttribute('aria-pressed');
       await until(() => tab('wer FrostOne'), 'the tabs');
       eq([on('wer FrostOne'), on('wer HammerOne')], ['true', 'false'], 'opened without a wish: who plays');
       ok(look().includes(T('builds.none_for', { name: 'FrostOne' })) && !doc.body.querySelector('.b-view'), 'no build yet');
@@ -996,10 +996,31 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       eq(asked('POST', '/api/builds/add')[0][2], { char: 'FrostOne' }, 'added in the app, for this one');
       await tab('wer HammerOne').click();
       await until(() => doc.body.querySelector('.b-view'), 'their build');
-      ok(look().includes('Titan · ' + T('ap.v_level', { n: 41 })) && on('teil a1.build') === 'true', 'whose it is and which act');
+      ok(look().includes('Titan · ' + T('ap.v_level', { n: 41 })) && on('teil a2.build') === 'true', 'whose it is, and the act they are in');
       ok(look().includes(T('builds.n_passives', { n: 1 })) && !look().includes('1 passive points'), 'one point, not points');
-      await tab('teil a2.build').click();
-      await until(() => on('teil a2.build') === 'true' && win.run('B.one.file') === 'a2.build', 'another act');
+      await tab('teil a1.build').click();
+      await until(() => on('teil a1.build') === 'true' && win.run('B.one.file') === 'a1.build', 'another act');
+      eq(asked('POST', '/api/builds/for'), [], 'only looked at: the overlay stays where it is');
+      d = { ...d, chars: [{ ...d.chars[0], level: 43 }, d.chars[1]] };
+      await win.poll();
+      await until(() => look().includes(T('ap.v_level', { n: 43 })), 'a level more');
+      eq(on('teil a1.build'), 'true', 'the act chosen stays');
+      // Parts that are no acts: the overlay shows the one chosen here.
+      const acts = d;
+      d = { ...d, builds: [file('l.build', 'Leveling - Bow', 'Titan'), file('e.build', 'Endgame - Bow', 'Titan')], shown: { HammerOne: 'l.build', FrostOne: '' } };
+      await win.poll();
+      await until(() => tab('teil e.build') && win.run('B.one.file') === 'l.build', 'another build');
+      await tab('teil e.build').click();
+      await until(() => on('teil e.build') === 'true', 'its other part');
+      eq(asked('POST', '/api/builds/for').map((c) => c[2]), [{ char: 'HammerOne', file: 'e.build' }], 'and in the overlay');
+      d = { ...acts };
+      await win.poll();
+      await until(() => on('teil a2.build') === 'true', 'the acts again, at theirs');
+      // Two questions at once: the names in the other language still come.
+      app.calls.length = 0;
+      win.run('loadBuilds(true)');
+      await win.run('loadBuilds()');
+      await until(() => app.calls.some((c) => c[1].startsWith('/api/builds/one')), 'asked anew');
       // Asked for from the profile while the window is open; without a new wish the tab stays.
       d = { ...d, look: { char: 'FrostOne', n: 2 } };
       await win.poll();

@@ -1663,7 +1663,7 @@ function standRoom(px) {
   main.classList.toggle('steht', px > 0);
   if (px) main.style.setProperty('--bh', px + 'px'); // data: how high it is (allowed exception)
   S.room = px;
-  if (was === px || !ap || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  if (was === px || !ap || S.jump || matchMedia('(prefers-reduced-motion:reduce)').matches) return; // S.jump: showPart scrolls right after this
   ap.animate([{ paddingTop: (was ? was + 8 : 0) + 'px' }, {}], { duration: 260, easing: 'ease-out' }); // it glides, it does not jump
 }
 
@@ -3915,7 +3915,7 @@ function apTools(st) {
   loadDcStatus();
   const card = (icon, key, ...kids) => h('section', { class: 'card' }, h('p', { class: 'ch' }, ic(icon, 's'), t(key)), ...kids);
   loadBuilds();
-  const has = buildGood().length > 0;
+  const has = !B.list || buildGood().length > 0; // not known yet: most have one, and the window can add one as well
   const tool = (id, icon, vars) => h('section', { class: 'card einl' }, h('span', { class: 'mk' }, ic(icon)), h('div', {}, h('b', {}, t('tools.' + id)), h('span', {}, t('tools.' + id + (id === 'builds' && B.list && !has ? '_none' : vars && vars.key === '–' ? '_nokey' : '_text'), vars))),
     h('button', { class: 'btn ter', 'aria-label': t(id === 'builds' && !has ? 'builds.add' : 'tools.open') + ': ' + t('tools.' + id), onclick: () => (id === 'builds' ? (has ? openBuild('') : goBuilds()) : opened(api('POST', '/api/tools/open', { tool: id }))) }, t(id === 'builds' && !has ? 'builds.add' : 'tools.open')));
   // The language of the names from the game (itemlang.go): English, or German for who plays in it (nixny, 29.12.).

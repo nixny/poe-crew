@@ -163,6 +163,23 @@ func actAt(parts []actPart, level int) int {
 	return len(parts) - 1
 }
 
+// actNow is the act somebody is in: the one the game told, or else the one that fits their level, or else that of the file.
+func actNow(parts []actPart, inAct, level int, file string) (now int) {
+	switch {
+	case inAct > 0: // the furthest the build has up to there
+		for i, p := range parts {
+			if p.n <= inAct {
+				now = i
+			}
+		}
+	case level > 0:
+		now = actAt(parts, level)
+	default:
+		now = max(slices.IndexFunc(parts, func(p actPart) bool { return p.file == file }), 0)
+	}
+	return now
+}
+
 // glanceSteps is what the overview's keys go through, noted when the page last asked for the build: the levels on which
 // something about it (or only its skills) changes, and how many acts it has, the one shown and the player's own.
 type glanceSteps struct {
@@ -334,18 +351,7 @@ func (a *app) glanceBuild(level, act int) any {
 	}
 	if steps.acts = len(parts); steps.acts > 0 {
 		at = func(l int) *buildFile { i := actOf(l); return wornUntil(parts[i].f, parts[:i], l) }
-		switch {
-		case inAct > 0: // the furthest the build has up to there
-			for i, p := range parts {
-				if p.n <= inAct {
-					steps.own = i
-				}
-			}
-		case own > 0:
-			steps.own = actAt(parts, own)
-		default:
-			steps.own = max(slices.IndexFunc(parts, func(p actPart) bool { return p.file == file }), 0)
-		}
+		steps.own = actNow(parts, inAct, own, file)
 		switch steps.act = steps.own; {
 		case act > 0:
 			steps.act = min(act, len(parts)) - 1

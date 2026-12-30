@@ -76,9 +76,9 @@ type app struct {
 	uninstallAsked bool      // the page is to ask whether to uninstall (install.go)
 	buildsAsked    time.Time // the page is to show where a build is added (tools.go), for the character buildsFor
 	buildsFor      string
-	buildLook      string    // whose build the window "Builds" is to show; buildLooks counts these wishes
+	buildLook      string // whose build the window "Builds" is to show; buildLooks counts these wishes
 	buildLooks     int
-	updateDone     int64     // download progress
+	updateDone     int64 // download progress
 	updateTotal    int64
 	updateErr      string
 

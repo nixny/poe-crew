@@ -26,6 +26,7 @@ html.app main.tools{max-width:1200px;padding:20px 20px 24px}
  .tools .liste>.rolle{height:100%;overflow-y:auto;overscroll-behavior:contain}
 }
 .tools .ap>.seg{display:flex;width:100%;gap:2px}
+.tools.w-builds .ap>.seg{flex-wrap:wrap}
 .tools .ap>.seg button{flex:1 1 auto;justify-content:center;min-height:32px;padding:4px 6px;font-size:var(--t-xs);white-space:nowrap}
 .tools .liste{padding:0;overflow:hidden}
 .tools .rolle .fuss{padding:0 16px 16px}
@@ -78,12 +79,14 @@ html.app main.tools{max-width:1200px;padding:20px 20px 24px}
 .tools .verl p{display:flex;justify-content:space-between;margin:4px 0 0;color:var(--mut);font-size:var(--t-xs)}
 .tools kbd{font:600 var(--t-xs) var(--ui);border:1px solid var(--line2);border-radius:6px;padding:2px 8px;background:var(--card2);white-space:nowrap}
 
-/* Builds: ganz oben die Reiter der Charaktere, neben dem Logo; darunter die Akte, dann der Build über die ganze Breite. */
-.tools .ap>.thead>.wer{display:flex;gap:8px;overflow-x:auto;scrollbar-width:thin;padding:2px}
-.tools .wer button{flex:0 1 220px;min-width:128px;min-height:48px;padding:6px 14px;text-align:left;border:1px solid var(--line2);border-radius:var(--r-btn);background:var(--card2);color:var(--fg)}
+/* Builds: ganz oben die Reiter der Charaktere, neben dem Logo; darunter die Akte, dann der Build über die ganze Breite.
+   Jeder Reiter ist so breit wie sein Name. Was nicht passt, rutscht in die nächste Zeile, nichts verschwindet hinter dem Rand. */
+.tools .ap>.thead>.wer{display:flex;flex-wrap:wrap;gap:8px}
+.tools .wer button{flex:none;min-width:128px;max-width:100%;min-height:48px;padding:6px 14px;text-align:left;border:1px solid var(--line2);border-radius:var(--r-btn);background:var(--card2);color:var(--fg)}
 .tools .wer b,.tools .wer small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;line-height:1.3}.tools .wer b{font-weight:600}.tools .wer small{color:var(--mut);font-size:var(--t-xs)}
 .tools .wer button:hover{border-color:var(--d4)}.tools .wer [aria-pressed=true]{background:var(--fill);border-color:var(--fill2);box-shadow:0 0 16px rgba(145,96,242,.45)}.tools .wer [aria-pressed=true] small{color:#fff}
 .tools .leer.card{display:grid;justify-items:center;gap:12px;padding:64px 24px;text-align:center}.tools .leer.card>*{margin:0}.tools .leer.card .mk{display:grid;place-items:center;width:64px;height:64px;border-radius:16px;background:var(--fill);color:#fff}.tools .leer.card .mk .i{width:32px;height:32px}
 @media (max-width:820px){.tools .pf col.n{width:100px}.tools .pf col.n:nth-child(3){width:132px}}
+@media (max-width:900px){.tools .ap>.thead:has(>.wer>:nth-child(3)){flex-wrap:wrap}.tools .ap>.thead>.wer:has(>:nth-child(3)){order:3;flex:1 1 100%}.tools .ap>.thead>.wer:has(>:nth-child(3))+.btn{margin-left:auto}}
 @media (max-width:860px){.tools .wege kbd{padding:10px 12px;font-size:1rem;line-height:24px}}
 @media (max-width:700px){.tools .wert,.tools ol.wege{grid-template-columns:minmax(0,1fr)}.tools .tbar{flex-wrap:wrap}.tools .wege li,.tools .wege li:first-child{padding:0}.tools .wege li+li{border:0;margin-top:20px}.tools .ap>.seg{flex-wrap:wrap}.tools .pf col.n{width:88px}}

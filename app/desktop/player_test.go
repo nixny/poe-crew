@@ -336,6 +336,49 @@ func TestBuildWindowWhose(t *testing.T) {
 	}
 }
 
+// Looking through a build in its window leaves the overview alone: it opens at the act that character is in, another part of
+// the same build does not turn the overview back, and what others get does not either.
+func TestBuildWindowActs(t *testing.T) {
+	a := testApp(t)
+	a.set.BuildDir = t.TempDir()
+	for _, f := range [][3]string{{"a1.build", "Act 1 - Swords", "1"}, {"a2.build", "Act 2 - Swords", "20"}, {"a3.build", "Act 3 - Swords", "40"},
+		{"l.build", "Leveling - Bow", "1"}, {"e.build", "Endgame - Bow", "1"}} {
+		os.WriteFile(filepath.Join(a.set.BuildDir, f[0]), []byte(`{"name":"`+f[1]+`","skills":[{"id":"y/One","level_interval":[`+f[2]+`,100]}]}`), 0o600)
+	}
+	json.Unmarshal([]byte(`{"crew":{"id":"c"},"characters":[{"name":"One","class":"Titan","level":35,"main":true},{"name":"Two","class":"Lich","level":12}]}`), &a.me)
+	a.set.Played = []string{"One"}
+	open := func(char, file string) any {
+		return a.handleBuild(nil, httptest.NewRequest("GET", "/api/builds/one?peek=1&now=1&char="+char+"&file="+file, nil)).(map[string]any)["file"]
+	}
+	give := func(char, file string) {
+		t.Helper()
+		if r, ok := a.handleBuildFor(nil, httptest.NewRequest("POST", "/", strings.NewReader(`{"char":"`+char+`","file":"`+file+`"}`))).(map[string]bool); !ok || !r["ok"] {
+			t.Fatalf("%s for %s: not taken", file, char)
+		}
+	}
+	a.set.LastAct = 2
+	if one, two, bow := open("One", "a1.build"), open("Two", "a1.build"), open("One", "e.build"); one != "a2.build" || two != "a2.build" || bow != "e.build" {
+		t.Errorf("opened at %v, %v, %v", one, two, bow)
+	}
+	if a.set.LastAct = 1; open("One", "a3.build") != "a1.build" || open("Two", "a3.build") != "a2.build" { // the game's word is for the one that plays
+		t.Error("the game's act is not the one that opens, or it counts for the other one as well")
+	}
+	if a.set.LastAct = 0; open("One", "a1.build") != "a3.build" {
+		t.Errorf("by the level: %v", open("One", "a1.build"))
+	}
+	give("One", "l.build")
+	a.menu.Page = [6]int{0, 0, 2}
+	if give("One", "e.build"); a.menu.Page[2] != 2 {
+		t.Error("another part of the same build turned the overview back")
+	}
+	if give("Two", "a1.build"); a.menu.Page[2] != 2 {
+		t.Error("a build for the one who does not play turned the overview back")
+	}
+	if give("One", "a1.build"); a.menu.Page[2] != 0 {
+		t.Error("another build starts where the old one was left")
+	}
+}
+
 // The overview's row "Character" goes through them; with one it is not there.
 func TestGlanceCharacter(t *testing.T) {
 	a := testApp(t)
