@@ -26,6 +26,7 @@ type Way struct {
 	Works float64    // how often it ends with what was wanted, 0 to 1; below 1 it can end where nothing sensible is left
 	Steps float64    // clicks on the item, on average
 	Costs []float64  // of many tries, the lowest first
+	done  []float64  // of those that ended with what was wanted
 	Uses  []Use      // what is used up on average, the most expensive first
 }
 
@@ -48,8 +49,8 @@ func (w *Way) Within(cost float64) float64 {
 	if len(w.Costs) == 0 {
 		return w.Works
 	}
-	n, _ := slices.BinarySearch(w.Costs, math.Nextafter(cost, math.Inf(1)))
-	return w.Works * float64(n) / float64(len(w.Costs))
+	n, _ := slices.BinarySearch(w.done, math.Nextafter(cost, math.Inf(1)))
+	return float64(n) / float64(len(w.Costs))
 }
 
 // Ask is a question to the helper.
@@ -145,8 +146,15 @@ func (q *Ask) Ways() ([]*Way, error) {
 	}
 	best := p.way("best", pick)
 	out := []*Way{best}
-	if on := p.goOn(value, pick, q.Click); on != nil {
-		out = append(out, p.way("on", on))
+	if on, stays := p.goOn(value, pick, q.Click); on != nil {
+		// Nobody puts an item with something good on it away to save a twentieth, which is less than what the chances are
+		// known to. Otherwise going on is only worth a word if another item is not next all the same.
+		if w := p.way("on", on); (p.has > 0 || stays) && w.Mean[Middle] <= 1.05*best.Mean[Middle] {
+			w.Kind = "best"
+			out[0], best = w, w
+		} else if stays {
+			out = append(out, w)
+		}
 	}
 
 	var cheap, fast, safe *Way
@@ -205,6 +213,7 @@ func (q *Ask) plan() *plan {
 		}
 	}
 	start := p.see(q.Item)
+	start.first = len(q.Item.Mods) > 0
 	for i := range q.Goals {
 		if has(start.goal[i]) {
 			p.has++
@@ -242,7 +251,11 @@ func (p *plan) put(s situation) int {
 
 // after is what a step makes of a situation, always in the same order.
 func (p *plan) after(d do, s situation) []outcome {
-	x := d.on(s)
+	x := spread{}
+	for t, c := range d.on(s) {
+		t.first = false
+		x[t] += c
+	}
 	to := make([]situation, 0, len(x))
 	for t, c := range x {
 		if c > 0 {
@@ -279,10 +292,11 @@ func (p *plan) lost(from, to int) bool {
 	return false
 }
 
-// goOn is the best way that does not begin with another item, if the best of all does.
-func (p *plan) goOn(value []float64, pick []int, each float64) []int {
+// goOn is the best way that does not begin with another item, if the best of all does. stays: it mostly goes on after the
+// first step too.
+func (p *plan) goOn(value []float64, pick []int, each float64) (on []int, stays bool) {
 	if pick[0] == giveUp || p.opts[0][pick[0]].step.Do != "new" {
-		return nil
+		return nil, false
 	}
 	best, at := math.Inf(1), giveUp
 	for k := range p.opts[0] {
@@ -303,11 +317,17 @@ func (p *plan) goOn(value []float64, pick []int, each float64) []int {
 		}
 	}
 	if at == giveUp {
-		return nil
+		return nil, false
 	}
-	pick = slices.Clone(pick)
-	pick[0] = at
-	return pick
+	share := 0.0
+	for _, x := range p.opts[0][at].out {
+		if p.done[x.to] || pick[x.to] != giveUp && p.opts[x.to][pick[x.to]].step.Do != "new" {
+			share += x.p
+		}
+	}
+	on = slices.Clone(pick)
+	on[0] = at
+	return on, share >= 0.2
 }
 
 func price(s *Step) float64 { return s.Price }
@@ -335,7 +355,11 @@ func (p *plan) way(kind string, pick []int) *Way {
 			w.Steps = f.average(only, 0, one)
 			w.Works = 1 - f.average(only, 1, func(*Step) float64 { return 0 })
 			var uses map[*Step]float64
-			w.Costs, uses = f.walk(only, 1)
+			if w.Steps > tooLong {
+				w.Costs, w.done, uses = f.far(only, w.Mean[g], w.Works)
+			} else {
+				w.Costs, w.done, uses = f.walk(only, 1)
+			}
 			for s, n := range uses {
 				w.Uses = append(w.Uses, Use{s, n})
 			}

@@ -1,8 +1,11 @@
 package craft
 
 import (
+	"cmp"
+	"maps"
 	"math"
 	"slices"
+	"sync"
 )
 
 // Goal is a wanted modifier: this one, in the tier that needs Level or in a better one.
@@ -48,6 +51,7 @@ type situation struct {
 	// The desecrated modifier (an item has one at most) and the crafted one: 0 none, 1 an unwanted prefix, 2 an unwanted
 	// suffix, 3+i goal i, fast one that is fractured and nobody asked for.
 	desecrated, crafted uint8
+	first               bool // the item as it was copied, whose modifiers are known exactly
 }
 
 // key is the situation as one number, for an order that is always the same.
@@ -58,6 +62,10 @@ func (s *situation) key() (k uint64) {
 	for _, x := range [...]uint8{s.junk[0], s.junk[1], s.locked[0], s.locked[1], s.desecrated, s.crafted, s.rarity} {
 		k = k<<4 | uint64(x)
 	}
+	k <<= 1
+	if s.first {
+		k++
+	}
 	return k
 }
 
@@ -67,6 +75,7 @@ type levels struct {
 	block []blocker
 	junk  [2]float64 // everything that is neither, by side
 	one   [2]float64 // the part of it that a single unwanted modifier takes out, by being there
+	here  [2]float64 // what the copied item leaves of it
 }
 
 // blocker is all unwanted modifiers that stand in the way of the same goals.
@@ -88,15 +97,16 @@ type bench struct {
 	guess Guess
 	goals []Goal
 	pool  []*Mod
-	byMin map[int]*levels
-	dark  *levels // the desecrated modifiers
-	below [maxGoals]float64
-	bars  [maxGoals]goalSet // the goals that this one keeps away once it is there
-	pairs [maxGoals]goalSet // the goals that one modifier can block together with this one
+	item  *Item
+	was   [2]int             // unwanted modifiers on the item
+	byMin map[int]*levels    // by the minimum level of a currency
+	dark  map[string]*levels // the desecrated modifiers: all, and those of each lord
+	bars  [maxGoals]goalSet  // the goals that this one keeps away once it is there
+	pairs [maxGoals]goalSet  // the goals that one modifier can block together with this one
 }
 
 func newBench(it *Item, goals []Goal, guess Guess) *bench {
-	b := &bench{base: it.Base, level: it.Level, guess: guess, goals: goals, byMin: map[int]*levels{}}
+	b := &bench{base: it.Base, level: it.Level, guess: guess, goals: goals, item: it, byMin: map[int]*levels{}, dark: map[string]*levels{}}
 	for r := range b.most {
 		b.most[r] = it.slots(Rarity(r))
 	}
@@ -115,23 +125,38 @@ func newBench(it *Item, goals []Goal, guess Guess) *bench {
 	for _, h := range it.Mods {
 		b.pair(b.blocks(h.Mod))
 	}
-	b.dark = b.sum(func(m *Mod) bool { return m.Desecrated })
-	for i := range goals { // how likely an unwanted modifier has a lower level than this goal
-		low, all := 0.0, 0.0
-		for _, m := range b.pool {
-			if !m.Desecrated {
-				all++
-				if m.Level < goals[i].Mod.Level {
-					low++
-				}
-			}
-		}
-		if all > 0 {
-			b.below[i] = low / all
-		}
+	b.dark[""] = b.sum(func(m *Mod) bool { return m.Desecrated })
+	for lord := range omenLord {
+		b.dark[lord] = b.sum(func(m *Mod) bool { return m.Desecrated && slices.Contains(m.Tags, lord) })
+	}
+	for _, l := range minLevels() { // all at once, as the ways are worked out side by side
+		b.byMin[l] = b.from(l)
+	}
+	s := b.see(it)
+	for x := range 2 {
+		b.was[x] = int(s.junk[x] + s.locked[x])
 	}
 	return b
 }
+
+// minLevels are the minimum modifier levels of all currencies.
+var minLevels = sync.OnceValue(func() []int {
+	out := []int{0}
+	for _, l := range [][]orb{transmutes, augments, regals, exalts, chaoses} {
+		for _, c := range l {
+			out = append(out, c.level)
+		}
+	}
+	for _, m := range []map[string][]orb{bones, marks} {
+		for _, l := range m {
+			for _, c := range l {
+				out = append(out, c.level)
+			}
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+})
 
 // fits says whether goal i can still come when this modifier is there: some keep others away with a tag they give the item.
 func (b *bench) fits(i int, there *Mod) bool {
@@ -171,13 +196,15 @@ func (b *bench) goalOf(m *Mod) int {
 }
 
 func (b *bench) sum(may func(*Mod) bool) *levels {
-	l := &levels{}
-	groups := [2]map[string]float64{{}, {}}
+	l, tags := &levels{}, b.item.tags()
+	groups, order, dark := [2]map[string]float64{{}, {}}, [2][]string{}, false
+	var junk [2][]*Mod
 	for _, m := range b.pool {
 		if !may(m) {
 			continue
 		}
 		x := side(m.Suffix)
+		dark = dark || m.Desecrated
 		if i := b.goalOf(m); i >= 0 {
 			l.want[i] += b.guess.weight(b.base, m)
 		} else if share, bar := b.blocks(m); share|bar != 0 {
@@ -192,37 +219,70 @@ func (b *bench) sum(may func(*Mod) bool) *levels {
 			if len(m.Groups) > 0 {
 				group = m.Groups[0]
 			}
+			if groups[x][group] == 0 {
+				order[x] = append(order[x], group)
+			}
 			l.junk[x]++
 			groups[x][group]++
+			junk[x] = append(junk[x], m)
+			if m.fits(tags) && !slices.ContainsFunc(b.item.Mods, func(h Have) bool { return h.shares(m) }) {
+				l.here[x]++
+			}
 		}
 	}
-	for s := range groups { // which one it is follows the weights, so the heavy ones are out more often
-		if l.junk[s] > 0 {
-			for _, w := range groups[s] {
-				l.one[s] += w * w / l.junk[s]
+	for x := range groups {
+		if l.junk[x] == 0 {
+			continue
+		}
+		if !dark { // which one it is follows the weights, so the heavy ones are out more often
+			for _, g := range order[x] {
+				l.one[x] += groups[x][g] * groups[x][g] / l.junk[x]
 			}
+			continue
+		}
+		n := 0.0 // an item has one desecrated modifier at most: it is ordinary ones that keep these away
+		for _, m := range b.pool {
+			if share, bar := b.blocks(m); m.Desecrated || side(m.Suffix) != x || share|bar != 0 || b.goalOf(m) >= 0 {
+				continue
+			}
+			n++
+			for _, d := range junk[x] {
+				if d.shares(m) {
+					l.one[x]++
+				}
+			}
+		}
+		if n > 0 {
+			l.one[x] /= n
 		}
 	}
 	return l
 }
 
+// left is what there still is of the unwanted modifiers of a side that can come.
+func (l *levels) left(b *bench, s *situation, x int) float64 {
+	n := int(s.junk[x] + s.locked[x])
+	if s.first {
+		return max(0, l.here[x]-l.one[x]*float64(n-b.was[x]))
+	}
+	return max(0, l.junk[x]-l.one[x]*float64(n))
+}
+
 // from are the modifiers a currency with a minimum modifier level can add. "Added random modifiers are at least this
 // level or higher, except if a specific modifier type would be excluded entirely": then its best tier stays.
 func (b *bench) from(level int) *levels {
-	l := b.byMin[level]
-	if l == nil {
-		best := map[string]int{}
-		for _, m := range b.pool {
-			if !m.Desecrated {
-				best[m.Type] = max(best[m.Type], m.Level)
-			}
-		}
-		l = b.sum(func(m *Mod) bool {
-			return !m.Desecrated && (m.Level >= level || best[m.Type] < level && m.Level == best[m.Type])
-		})
-		b.byMin[level] = l
+	if l := b.byMin[level]; l != nil {
+		return l
 	}
-	return l
+	best := map[string]int{}
+	for _, m := range b.pool {
+		if !m.Desecrated {
+			best[m.Type] = max(best[m.Type], m.Level)
+		}
+	}
+	return b.sum(func(m *Mod) bool {
+		return !m.Desecrated && (m.Level >= level || best[m.Type] < level && m.Level == best[m.Type])
+	})
 }
 
 func (b *bench) used(s *situation) (n [2]int) {
@@ -320,11 +380,19 @@ func (s *situation) fractured() bool {
 // spread is what may come out, with its chances.
 type spread map[situation]float64
 
+// sorted are the situations in an order that is always the same: sums differ in their last digits otherwise, and with two
+// steps that are equally good the player would see now this one, now that one.
+func (d spread) sorted() []situation {
+	out := slices.AppendSeq(make([]situation, 0, len(d)), maps.Keys(d))
+	slices.SortFunc(out, func(a, b situation) int { return cmp.Compare(a.key(), b.key()) })
+	return out
+}
+
 // then does something to every situation of a spread; one where it cannot be done stays as it is.
 func (d spread) then(f func(s situation) spread) spread {
 	out := spread{}
-	for s, p := range d {
-		x := f(s)
+	for _, s := range d.sorted() {
+		p, x := d[s], f(s)
 		if len(x) == 0 {
 			out[s] += p
 		}
@@ -360,7 +428,7 @@ func (b *bench) add(s situation, l *levels, on int) spread {
 				}
 			}
 		}
-		if w := l.junk[x] - l.one[x]*float64(s.junk[x]+s.locked[x]); w > 0 {
+		if w := l.left(b, &s, x); w > 0 {
 			t := s
 			t.junk[x]++
 			put(t, w)
@@ -440,51 +508,35 @@ func (b *bench) without(s situation, place uint8) situation {
 	return s
 }
 
-// removeLowest takes away the modifier with the lowest level (Omen of Whittling). The level of an unwanted one is not
-// kept, so this goes by how likely it is lower than the lowest wanted one. on: only on that side.
+// removeLowest takes away the modifier with the lowest level (Omen of Whittling), on one side or either. That takes the
+// real modifiers, so it is only known for the item as it was copied. For later ones it could only be guessed, and the
+// guesses were far too good: what a player adds with better orbs is often higher than what is wanted.
 func (b *bench) removeLowest(s situation, on int) spread {
-	keep, low := -1, 1.0
-	bad, all := spread{}, 0.0
-	put := func(t situation, w float64) {
-		bad[t] += w
-		all += w
+	if !s.first {
+		return nil
 	}
-	for i := range b.goals {
-		if s.goal[i] == there && (on == either || on == side(b.goals[i].Mod.Suffix)) &&
-			(keep < 0 || b.goals[i].Mod.Level < b.goals[keep].Mod.Level) {
-			keep = i
+	var low []int
+	for i, h := range b.item.Mods {
+		if h.Fractured || on != either && on != side(h.Suffix) {
+			continue
 		}
-	}
-	for i := range b.goals {
-		if (s.goal[i] == blocked || s.goal[i] == across) && (on == either || on == b.sideOf(&s, i)) {
-			put(b.without(s, uint8(3+i)), 1)
-			if keep >= 0 {
-				low *= 1 - math.Max(b.below[keep], 0.5)
-			}
+		if h.ID == "?" { // nobody knows its level
+			return nil
 		}
-	}
-	for x := range 2 {
-		if n := s.junk[x]; n > 0 && (on == either || on == x) {
-			b.unwanted(s, x, put)
-			if keep >= 0 {
-				low *= math.Pow(1-b.below[keep], float64(n))
-			}
+		if len(low) > 0 && h.Level < b.item.Mods[low[0]].Level {
+			low = low[:0]
+		}
+		if len(low) == 0 || h.Level == b.item.Mods[low[0]].Level {
+			low = append(low, i)
 		}
 	}
 	out := spread{}
-	if keep < 0 {
-		low = 0
-	} else {
-		if all == 0 {
-			low = 1
-		}
-		out[b.without(s, uint8(3+keep))] += low
-	}
-	for t, w := range bad {
-		out[t] += (1 - low) * w / all
-	}
-	if low == 0 && keep >= 0 {
-		delete(out, b.without(s, uint8(3+keep)))
+	for _, i := range low {
+		it := *b.item
+		it.Mods = slices.Delete(slices.Clone(it.Mods), i, i+1)
+		t := b.see(&it)
+		t.first = true // what is left is still known
+		out[t] += 1 / float64(len(low))
 	}
 	return out
 }
@@ -551,8 +603,8 @@ func (b *bench) swap(s situation, on int, e *essence) spread {
 		if len(gone) == 0 {
 			return nil
 		}
-		for t, p := range gone {
-			to := b.give(t, &one)
+		for _, t := range gone.sorted() {
+			p, to := gone[t], b.give(t, &one)
 			if len(to) == 0 {
 				return nil
 			}
@@ -640,15 +692,12 @@ func (b *bench) desecrate(s situation, level, on int, lord string, again bool) s
 	if on == either && free[prefix]+free[suffix] <= 0 || on != either && free[on] <= 0 {
 		return b.remove(s, on).then(func(s situation) spread { return b.desecrate(s, level, on, lord, again) })
 	}
-	dark, open := b.dark, b.from(level)
-	if lord != "" {
-		dark = b.sum(func(m *Mod) bool { return m.Desecrated && slices.Contains(m.Tags, lord) })
-	}
+	dark, open := b.dark[lord], b.from(level)
 	out := spread{}
 	total := [2]float64{} // the side is settled before the modifiers are shown; how is not known: by what there is
 	for x := range 2 {
 		if free[x] > 0 && (on == either || on == x) {
-			total[x] = open.side(b, x)
+			total[x] = open.side(b, &s, x)
 		}
 	}
 	for x := range 2 {
@@ -657,7 +706,7 @@ func (b *bench) desecrate(s situation, level, on int, lord string, again bool) s
 			continue
 		}
 		// What one look shows: the chance that each goal is among the three.
-		darkAll, openAll := dark.side(b, x), open.side(b, x)
+		darkAll, openAll := dark.side(b, &s, x), open.side(b, &s, x)
 		ordinary := 3
 		if darkAll > 0 {
 			ordinary = 2
@@ -698,16 +747,19 @@ func (b *bench) desecrate(s situation, level, on int, lord string, again bool) s
 	return out
 }
 
-func (l *levels) side(b *bench, x int) float64 {
-	sum := l.junk[x]
+// side is the weight of all that can still come on a side.
+func (l *levels) side(b *bench, s *situation, x int) float64 {
+	sum := l.left(b, s, x)
 	for i := range b.goals {
-		if side(b.goals[i].Mod.Suffix) == x {
+		if side(b.goals[i].Mod.Suffix) == x && l.want[i] > 0 && b.open(s, i) {
 			sum += l.want[i]
 		}
 	}
 	for _, m := range l.block {
 		if m.side == x {
-			sum += m.w
+			if _, _, ok := b.put(*s, m.share, m.bar, x); ok {
+				sum += m.w
+			}
 		}
 	}
 	return sum

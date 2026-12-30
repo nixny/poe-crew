@@ -155,7 +155,7 @@ func TestSolveByHand(t *testing.T) {
 		{{step: a, out: []outcome{{1, 1}}}}, {{step: a, out: []outcome{{0.9, 2}, {0.1, 3}}}}, {{step: back, out: []outcome{{1, 0}}}}, nil}}
 	v, pick = g.solve(0, 1e9, nil, nil)
 	near(t, "starting over", v[0], 38, 1e-6)
-	costs, _ := g.walk(pick, 1)
+	costs, _, _ := g.walk(pick, 1)
 	sum := 0.0
 	for _, c := range costs {
 		sum += c
@@ -410,11 +410,17 @@ func TestRulesFixed(t *testing.T) {
 			t.Errorf("alchemy: %+v", x)
 		}
 	}
-	// Whittling: either of the two may be the crafted one.
-	marked := situation{rarity: uint8(Rare), junk: [2]uint8{0, 2}, desecrated: 1 + suffix, crafted: 1 + suffix}
-	for x, p := range b.removeLowest(marked, suffix) {
-		if near(t, "Whittling", p, 0.5, 1e-9); x.desecrated != 0 && x.crafted != 0 {
-			t.Errorf("one modifier is both: %+v", x)
+	// Whittling goes by the real levels, and only for the item as it was copied.
+	q = ask(t, "Sapphire Ring", 82, Rare, []Have{{Mod: mod(t, "IncreasedLife8")}, {Mod: mod(t, "FireResist2"), Made: true}, {Mod: mod(t, "Strength8")}}, "IncreasedLife8", "ColdResist6")
+	b = newBench(q.Item, q.Goals, Even)
+	s = b.see(q.Item)
+	if len(b.removeLowest(s, either)) > 0 {
+		t.Error("Whittling where the levels are not known")
+	}
+	s.first = true
+	for x, p := range b.removeLowest(s, either) {
+		if p != 1 || x.junk != [2]uint8{0, 1} || x.crafted != 0 || x.goal[0] != there {
+			t.Errorf("Whittling: %+v %v", x, p)
 		}
 	}
 	// The Essence of the Breach adds a fractured one.
@@ -486,5 +492,75 @@ func TestSameAnswer(t *testing.T) {
 	}
 	if a, b := ways(), ways(); a != b {
 		t.Errorf("%s\n%s", a, b)
+	}
+}
+
+// What the ways say has to agree with itself, also where no plain item can be bought and where they are very long.
+func TestWaysAgree(t *testing.T) {
+	t.Parallel()
+	cheap := func(id string) float64 { // the seven basic orbs alone
+		if slices.Contains([]string{transmutes[0].id, augments[0].id, regals[0].id, exalts[0].id, chaoses[0].id, idAlchemy, idAnnul}, id) {
+			return testPrice(id)
+		}
+		return 0
+	}
+	for _, c := range []struct {
+		q     *Ask
+		new   float64
+		price func(string) float64
+	}{
+		{ask(t, "Heavy Belt", 82, Rare, []Have{{Mod: mod(t, "IncreasedLife8")}, {Mod: mod(t, "Strength3")}, {Mod: mod(t, "ColdResist2")}}, "IncreasedLife8", "FireResist6"), -1, testPrice},
+		{ask(t, "Primed Quiver", 75, Normal, nil, "AttackCriticalStrikeMultiplier6", "Dexterity6"), 2000, testPrice},
+		{ask(t, "Sapphire Ring", 82, Rare, []Have{{Mod: mod(t, "IncreasedLife8")}, {Mod: mod(t, "Strength3")}}, "IncreasedLife8", "FireResist6", "ColdResist6"), 200, testPrice},
+		{ask(t, "Sapphire Ring", 82, Rare, []Have{{Mod: mod(t, "IncreasedLife8")}, {Mod: mod(t, "Strength3")}}, "IncreasedLife8", "FireResist8", "ColdResist8"), 1, cheap},
+	} {
+		c.q.New, c.q.Price = c.new, c.price
+		ways, err := c.q.Ways()
+		if err != nil || len(ways) == 0 {
+			t.Fatalf("%s: %v", c.q.Item.Base.En, err)
+		}
+		for _, w := range ways {
+			sum, most := 0.0, w.Costs[len(w.Costs)-1]
+			for _, x := range w.Costs {
+				sum += x / float64(len(w.Costs))
+			}
+			near(t, w.Kind+" average", sum/w.Mean[Middle], 1, 0.15)
+			near(t, w.Kind+" works", w.Within(most), w.Works, 0.05)
+			if w.Within(most/4) > w.Within(most/2) || w.Mean[Even] > w.Mean[Careful]*1.001 {
+				t.Errorf("%s: %v %v %v", w.Kind, w.Mean, w.Within(most/4), w.Within(most/2))
+			}
+		}
+	}
+}
+
+// Nobody is told to put a half-finished item away for a gain smaller than what the chances are known to.
+func TestGoesOn(t *testing.T) {
+	q := ask(t, "Heavy Belt", 80, Rare, []Have{{Mod: mod(t, "IncreasedLife8")}, {Mod: mod(t, "FireResist6")}, {Mod: mod(t, "Strength2")}}, "IncreasedLife8", "FireResist5", "ColdResist5", "LightningResist5")
+	q.New = 5
+	ways, err := q.Ways()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, w := range ways {
+		if w.Kind == "on" && w.Mean[Middle] <= 1.05*ways[0].Mean[Middle] || i > 0 && w.Kind == "best" {
+			t.Errorf("%s %v beside %v", w.Kind, w.Mean, ways[0].Mean)
+		}
+	}
+	if ways[0].Next.Do == "new" {
+		t.Errorf("another item for %v", ways[0].Mean)
+	}
+}
+
+func TestReadTogether(t *testing.T) { // two ways are worked out at once: they only read what they share
+	q := ask(t, "Gemini Bow", 60, Magic, []Have{{Mod: mod(t, "LocalAddedFireDamage7")}}, "LocalAddedFireDamage7", "LocalIncreasedPhysicalDamagePercent6")
+	b := newBench(q.Item, q.Goals, Even)
+	n := len(b.byMin)
+	for _, d := range q.steps(b) {
+		for _, s := range []situation{{}, {rarity: uint8(Magic)}, {rarity: uint8(Rare)}, {rarity: uint8(Rare), junk: [2]uint8{2, 2}}} {
+			d.on(s)
+		}
+	}
+	if len(b.byMin) != n || len(b.dark) != len(omenLord)+1 {
+		t.Error("something was worked out late")
 	}
 }

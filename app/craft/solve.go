@@ -83,7 +83,7 @@ func (g *graph) solve(each, stop float64, may func(int, *option) bool, pick []in
 						sum += x.p * value[x.to]
 					}
 				}
-				if same < 1-1e-12 && sum/(1-same) < best*(1-1e-6) {
+				if same < 1-1e-12 && sum/(1-same) < best*(1-1e-9) {
 					best, pick[i], changed = sum/(1-same), k, true
 				}
 			}
@@ -93,7 +93,7 @@ func (g *graph) solve(each, stop float64, may func(int, *option) bool, pick []in
 			break
 		}
 		// Working out a policy costs as much as many looks at all options, so it has some rounds to get better first.
-		if fresh = !changed || round%3 == 2; fresh {
+		if fresh = !changed || round%5 == 4; fresh {
 			g.evaluate(value, pick, stop, cost)
 		}
 	}
@@ -366,7 +366,10 @@ const (
 
 // walk goes the way many times, because the average alone says little about luck. It returns the costs, the lowest first,
 // and how often each step was needed on average.
-func (g *graph) walk(pick []int, seed uint64) (costs []float64, uses map[*Step]float64) {
+//
+// done are the costs of those tries that ended with the goals: price and success belong together, the failed tries are
+// often the cheap ones.
+func (g *graph) walk(pick []int, seed uint64) (costs, done []float64, uses map[*Step]float64) {
 	r := rand.New(rand.NewPCG(seed, 22))
 	uses = map[*Step]float64{}
 	for steps := 0; len(costs) < runs && (steps < runSteps || len(costs) < 100); {
@@ -385,10 +388,42 @@ func (g *graph) walk(pick []int, seed uint64) (costs []float64, uses map[*Step]f
 		}
 		steps += here
 		costs = append(costs, cost)
+		if g.done[i] {
+			done = append(done, cost)
+		}
 	}
 	for s := range uses {
 		uses[s] /= float64(len(costs))
 	}
 	slices.Sort(costs)
-	return costs, uses
+	slices.Sort(done)
+	return costs, done, uses
+}
+
+// tooLong is how many steps a way may take on average to be walked. One that takes longer is like throwing the same die
+// again and again, and for that the spread of the costs is known.
+const tooLong = 10_000
+
+// far is what walk tells, for a way that is too long: mean is what it costs, works how often it ends with the goals.
+func (g *graph) far(pick []int, mean, works float64) (costs, done []float64, uses map[*Step]float64) {
+	uses = map[*Step]float64{}
+	for i, os := range g.opts {
+		if !g.done[i] && pick[i] != giveUp {
+			if s := os[pick[i]].step; uses[s] == 0 {
+				uses[s] = g.average(pick, 0, func(x *Step) float64 {
+					if x == s {
+						return 1
+					}
+					return 0
+				})
+			}
+		}
+	}
+	for k := range runs {
+		costs = append(costs, -mean*math.Log(1-(float64(k)+0.5)/runs))
+		if int(float64(k+1)*works) > int(float64(k)*works) {
+			done = append(done, costs[k])
+		}
+	}
+	return costs, done, uses
 }

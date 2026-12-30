@@ -36,7 +36,7 @@ measured or reported by players; **assumed** = nobody says, this is what the cal
 | A kind of modifier with no tier that high stays in the pot with its best tier; the item's level has to reach the minimum | game |
 | Chaos: one modifier goes at random, then one comes on any side with room | game; that all are equally likely to go: assumed |
 | Omens for a side; Greater Exaltation needs two free places | game |
-| Whittling takes the modifier with the lowest level | game; the helper only knows the levels of wanted modifiers, for the others it goes by their average |
+| Whittling takes the modifier with the lowest level | game; only offered for the item as it was copied, whose levels are known. For later ones it could only be guessed, and those guesses made ways look half as dear as they are |
 | Alchemy: a normal or magic item becomes a rare one with four new modifiers, what a magic one had is lost | game |
 | Some modifiers keep others away with a tag they give the item: fire skill levels and Freeze on one wand | game's data |
 | Essence of the Breach: what it adds is fractured | game |
@@ -77,3 +77,11 @@ chance is known: the helper does not offer them.
 [Developer docs](https://www.pathofexile.com/developer/docs): the clipboard may be read once for each key the player
 presses, and the player has to know what for. Nothing is said for or against crafting helpers. The helper reads what the
 game itself has copied; it sends the game no keys and no clicks.
+
+## How far the numbers can be trusted
+
+A second program, written without looking at this one, played the ways click by click with the real modifiers. Rings,
+belts, boots, bows and swords came out within 4%, hidden modifiers from the Well of Souls up to 12% cheaper than said here, and
+wands between 11% cheaper and 20% dearer: there modifiers keep each other away by tags, which is only counted for the
+wanted ones. All that is less than what nobody knows, how rare the best tiers are: the three guesses lie much further
+apart.
