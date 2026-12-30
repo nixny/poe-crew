@@ -16,6 +16,19 @@ static double crewIdleSeconds(void) {
 static double crewKeySeconds(void) {
 	return CGEventSourceSecondsSinceLastEventType(kCGEventSourceStateCombinedSessionState, kCGEventKeyDown);
 }
+
+// crewClickSeconds: seconds since a mouse button was pressed. Needs no permission either.
+static double crewClickSeconds(void) {
+	double l = CGEventSourceSecondsSinceLastEventType(kCGEventSourceStateCombinedSessionState, kCGEventLeftMouseDown);
+	double r = CGEventSourceSecondsSinceLastEventType(kCGEventSourceStateCombinedSessionState, kCGEventRightMouseDown);
+	return l < r ? l : r;
+}
+
+// crewCtrlOrShift: whether Ctrl or Shift is held now, or one of the keys beside them was a moment ago. Needs no permission either.
+static int crewCtrlOrShift(void) {
+	return (CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState) & (kCGEventFlagMaskControl | kCGEventFlagMaskShift)) != 0
+		|| CGEventSourceSecondsSinceLastEventType(kCGEventSourceStateCombinedSessionState, kCGEventFlagsChanged) < 0.06;
+}
 */
 import "C"
 
@@ -23,6 +36,12 @@ import "math"
 
 // KeySeconds is how long ago a key was pressed last, in any program.
 func KeySeconds() float64 { return float64(C.crewKeySeconds()) }
+
+// ClickSeconds is how long ago a mouse button was pressed last, in any program.
+func ClickSeconds() float64 { return float64(C.crewClickSeconds()) }
+
+// CtrlOrShift tells whether one of the two is held now or was a moment ago.
+func CtrlOrShift() bool { return C.crewCtrlOrShift() != 0 }
 
 func init() {
 	IdleSeconds = func() (float64, bool) {

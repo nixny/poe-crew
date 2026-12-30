@@ -372,7 +372,21 @@ func init() {
 	// The system does not say which key it was, not without a permission: any key counts, and the card comes without Enter.
 	lastEnter = func() (time.Time, bool) {
 		s := core.KeySeconds()
-		return time.Now().Add(-time.Duration(s * float64(time.Second))), s >= 0 && s < 60
+		t := time.Now().Add(-time.Duration(s * float64(time.Second)))
+		if s < 0 || s >= 60 || t.UnixNano()-keyTold.Load() < int64(5*time.Millisecond) { // told already
+			return t, false
+		}
+		keyTold.Store(t.UnixNano())
+		return t, true
+	}
+	enterVague = 60 * time.Millisecond
+	enterMods, replyWait = core.CtrlOrShift, 250*time.Millisecond // the game takes a moment to copy
+	lastClick = func() time.Time {
+		s := core.ClickSeconds()
+		if s < 0 || s >= 60 {
+			return time.Time{}
+		}
+		return time.Now().Add(-time.Duration(s * float64(time.Second)))
 	}
 	menuKeyDown = func(key string) bool {
 		return int(macKeyDown.Load()) == menuKeyBase+slices.Index(menuKeyNames, key)
@@ -433,6 +447,9 @@ func macMenuKeys(names []string) {
 
 // The keys the open overlay menu holds, ids from menuKeyBase (as in tray_windows.go).
 const menuKeyBase = 10
+
+// keyTold is the last press lastEnter has told of (UnixNano).
+var keyTold atomic.Int64
 
 // macKeyDown is the id of the menu key that is held now, 0 for none (menuKeyDown).
 var macKeyDown atomic.Int32

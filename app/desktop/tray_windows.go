@@ -199,15 +199,17 @@ const menuKeyBase = 10
 
 const craftTooID = 30 // the crafting key with Ctrl still down from copying (craftToo)
 
+var (
+	clickMu   sync.Mutex
+	clickDown [2]bool // as lastClick saw them last
+)
+
 // In the order of menuKeyNames (craftmenu.go).
 var menuKeyCodes = []uintptr{0x26, 0x28, 0x25, 0x27, 0x0D, 0x1B}
 
 // menuKeys takes these of the menu keys (heldKeys) and gives the others back. Runs on the tray's thread, which owns the window the keys are registered for.
 func menuKeys(hwnd uintptr, names []string) {
-	on := slices.Contains(names, "enter")
-	if menuHeld.Swap(on) && !on {
-		menuLet.Store(time.Now().UnixMilli())
-	}
+	menuHeld.Store(slices.Contains(names, "enter"))
 	for i, vk := range menuKeyCodes {
 		id := uintptr(menuKeyBase + i)
 		if slices.Contains(names, menuKeyNames[i]) {
@@ -224,7 +226,23 @@ func init() {
 	enterMods = func() bool {
 		ctrl, _, _ := pGetAsyncKeyState.Call(0x11)
 		shift, _, _ := pGetAsyncKeyState.Call(0x10)
-		return (ctrl|shift)&0x8000 != 0
+		return (ctrl|shift)&0x8001 != 0
+	}
+	escSeen = func() bool { r, _, _ := pGetAsyncKeyState.Call(0x1B); return r&0x8001 != 0 }
+	lastClick = func() time.Time {
+		clickMu.Lock()
+		defer clickMu.Unlock()
+		news := false
+		for i := range clickDown { // the left and the right button: the press counts, not that it is still held
+			r, _, _ := pGetAsyncKeyState.Call(uintptr(i + 1))
+			down := r&0x8000 != 0
+			news = news || r&1 != 0 || down && !clickDown[i]
+			clickDown[i] = down
+		}
+		if !news {
+			return time.Time{}
+		}
+		return time.Now()
 	}
 	menuKeyDown = func(key string) bool {
 		i := slices.Index(menuKeyNames, key)
@@ -258,7 +276,7 @@ var (
 	watchRun          atomic.Int64 // the run of watchKeys that counts
 	watchChat         atomic.Int64 // since when the chat is open (UnixMilli, 0: closed): the keys are taken anew whenever the game comes to the front (craftkey.go)
 	menuHeld          atomic.Bool  // the menu holds Enter and Esc
-	menuLet           atomic.Int64 // when it gave them back (UnixMilli)
+	menuLet           atomic.Int64 // when it got one of the two last (UnixMilli): that press is not the game's
 )
 
 func watchKeys(a *app, hwnd uintptr, run int64, keys []watchedKey) {
@@ -386,7 +404,14 @@ func trayProc(hwnd, msg, wp, lp uintptr) uintptr {
 		case id == craftTooID:
 			go a.hotkey(hotkeyCraftID)
 		case id >= menuKeyBase:
-			if !a.menuKey(menuKeyNames[id-menuKeyBase]) { // the menu is closed; a card may have its keys
+			let := func() {
+				if vk := menuKeyCodes[id-menuKeyBase]; vk == 0x0D || vk == 0x1B {
+					menuLet.Store(time.Now().UnixMilli())
+				}
+			}
+			let()
+			keeps := a.menuKey(menuKeyNames[id-menuKeyBase])
+			if let(); !keeps { // the menu is closed; a card may have its keys
 				a.mu.Lock()
 				held := a.heldKeys()
 				a.mu.Unlock()

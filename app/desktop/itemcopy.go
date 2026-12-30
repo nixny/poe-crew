@@ -42,6 +42,9 @@ func (w *copyWatch) look(n int64, front func() bool) bool {
 func (a *app) lookCopy(w *copyWatch) {
 	st := &a.tools.item
 	a.lookEnter()
+	if escSeen() && !st.named.Load() { // the game had it: what was copied is closed, and its card would only come late
+		a.itemDone()
+	}
 	if st.named.Load() || a.tools.craft.held.Load() { // what they hold is missed in another program at once
 		a.craftFrontNow(core.GameFocused())
 		a.planKeys(time.Now())
@@ -66,25 +69,52 @@ func (a *app) lookCopy(w *copyWatch) {
 var (
 	lastEnter = func() (time.Time, bool) { return time.Time{}, false }
 	enterLead time.Duration
-	enterMods = func() bool { return false } // Ctrl or Shift is held: with them Enter answers a whisper, and no card gets that press
+	// enterVague: where any key counts, a press may be an arrow of the card's own. So long that takes to reach cardPick.
+	enterVague time.Duration
+	enterMods  = func() bool { return false } // Ctrl or Shift is held, or was since the last question: with them Enter answers a whisper, and no card gets that press
+	// replyWait: so long after a press with Ctrl or Shift it is decided whether it was Enter for the chat (lookEnter).
+	replyWait = copyLook
+	escSeen   = func() bool { return false } // Esc was pressed since the last question (Windows)
+	// lastClick is when a mouse button was pressed last. A click goes through the card into the game and may have opened a field
+	// that wants Enter: a price, a number to split off.
+	lastClick = func() time.Time { return time.Time{} }
 )
 
 // lookEnter notes a press of Enter. One that opened the chat although a card or the plan has the plain key takes the keys off it:
 // the next Enter sends the message.
 func (a *app) lookEnter() {
-	t, ok := lastEnter()
-	if !ok {
-		return
+	st, now := &a.tools.item, time.Now()
+	if enterMods() { // asked at every look: a short press is over by the next one
+		st.modsAt.Store(now.UnixNano())
 	}
-	st := &a.tools.item
-	st.enterAt.Store(t.UnixNano())
-	if !st.held.Load() && !a.tools.craft.held.Load() || !enterMods() {
-		return
+	if t := lastClick(); !t.IsZero() {
+		st.clickAt.Store(t.UnixNano())
 	}
+	t, pressed := lastEnter()
+	count := copyCount()
 	st.mu.Lock()
-	st.card.quiet = true
+	before := st.count
+	st.count = count
+	if pressed {
+		st.enterAt.Store(t.UnixNano())
+		if (st.held.Load() || a.tools.craft.held.Load()) && st.reply.IsZero() && now.UnixNano()-st.modsAt.Load() <= int64(2*copyLook) {
+			st.reply, st.replyCount = t, before
+		}
+	}
+	chat := false
+	if !st.reply.IsZero() && time.Since(st.reply) >= replyWait {
+		// It was no reply if something was copied (on a Mac the copying key looks the same), or if Crew got that press itself:
+		// Ctrl or Shift was let go right before.
+		chat = count == st.replyCount && st.ownAt.Load() < st.reply.Add(-2*copyLook).UnixNano()
+		st.reply = time.Time{}
+	}
+	if chat {
+		st.card.chat = true
+	}
 	st.mu.Unlock()
-	a.planShut()
+	if chat {
+		a.planShut()
+	}
 }
 
 func gameFront() bool {
@@ -117,6 +147,11 @@ func (a *app) copied(n int64, now time.Time) {
 	was, again := st.took(n, text, now)
 	if again { // the keys know it by the new number as well
 		st.copied.CompareAndSwap(was, n)
+		st.mu.Lock()
+		if st.twice = now; st.card.n == seq {
+			st.card.mine(now)
+		}
+		st.mu.Unlock()
 		return
 	}
 	if !isItem(text) || !st.seq.CompareAndSwap(seq, seq+1) {
@@ -191,8 +226,20 @@ func (a *app) craftGoesOn(f *craft.Found, now time.Time) bool {
 	if !a.craftFollows(now) {
 		return false
 	}
-	st := &a.tools.craft
+	st, plan := &a.tools.craft, a.planNow(f.Base)
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	return st.item != nil && st.item.Base == f.Base
+	if st.item == nil || st.item.Base != f.Base {
+		return false
+	}
+	if st.item.Rarity != craft.Rare || f.Rarity != craft.Rare || st.item.Name == f.Name {
+		return true
+	}
+	// A rare one of another name is only looked at, unless the plan said to take another one: then it is that one, after its first clicks.
+	ways := st.res.Ways
+	if st.res.Wait {
+		ways = st.kept
+	}
+	w := craftChosen(ways, plan.Way)
+	return w != nil && w.Next != nil && w.Next.Do == "new"
 }

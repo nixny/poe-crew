@@ -418,10 +418,11 @@ func (a *app) menuKey(key string) bool {
 	menu := a.menu.Open
 	a.mu.Unlock()
 	a.gate.seen(&a.gate.show) // used: its window stays (live.go)
+	a.tools.item.ownAt.Store(time.Now().UnixNano())
 	if !menu && a.tools.craft.held.Load() {
 		return a.planMenuKey(key)
 	}
-	if !menu && a.tools.item.held.Load() {
+	if !menu && (a.tools.item.held.Load() || a.tools.item.named.Load()) {
 		return a.cardMenuKey(key)
 	}
 	if !menu { // pressed as the keys were given back: there is nothing it could mean

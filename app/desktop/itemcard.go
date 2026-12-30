@@ -58,7 +58,8 @@ type itemCard struct {
 	crafts bool         // the crafting helper is at it: its next click is on the card
 	try    bool         // the example from the settings: there without the game
 	quiet  bool         // it has no keys
-	asked  time.Time    // copied, or the key pressed
+	chat   bool         // Enter was pressed since asked: the chat is open, and it needs the next one; or the game was clicked
+	asked  time.Time    // copied, or the key pressed; also the last press that was Crew's own (mine)
 	due    bool         // on its way to its page
 	from   time.Time    // since when it can have the keys
 	until  time.Time    // how long it is there, or while it is due how long it is waited for
@@ -73,6 +74,10 @@ func (c *itemCard) hold(now time.Time) {
 		c.until = now.Add(cardCraft)
 	}
 }
+
+// mine: this press was the player's copying once more, or an arrow the card has. On a Mac nobody can tell it from Enter
+// (lastEnter), so what was pressed until now is no reason to leave the keys to the chat.
+func (c *itemCard) mine(now time.Time) { c.asked, c.chat = now, false }
 
 // itemAsk looks the item up and shows its card, unless something newer was asked for meanwhile (then seq is not n any
 // more). pick: the way on that is asked for; "": as things are. again: this copy had its answer already.
@@ -130,6 +135,9 @@ func (a *app) cardPut(card itemCard, n int64) {
 		card.pick = card.picks[0]
 	}
 	card.quiet = card.quiet || len(card.picks) == 0 || now.Sub(card.asked) >= cardLate
+	if st.twice.After(card.asked) {
+		card.asked = st.twice
+	}
 	card.until = now.Add(cardLate) // nobody asked for it by then: there is no page
 	st.card = card
 }
@@ -149,8 +157,8 @@ func (x *itemAnswer) trade() string {
 
 // ── The keys ──
 
-// cardKeys are the menu keys the card has; ← → stay the game's. Esc closes the card and nothing else (nixny, 30.12.).
-var cardKeys = []string{"up", "down", "enter", "esc"}
+// The card has ↑ ↓ (where there is something to choose), Enter and Esc of the menu keys (heldKeys); ← → stay the game's.
+// Esc closes the card and nothing else (nixny, 30.12.).
 
 // itemKeys takes the keys for the card or gives them back, as things are now, and takes the card away once its time is
 // over or the game is no longer in front.
@@ -164,7 +172,7 @@ func (a *app) itemKeys(now time.Time) {
 	choosing := a.keysFree // a new key is being chosen in the app: it has to get them all
 	a.mu.Unlock()
 	st.mu.Lock()
-	card, gone := &st.card, false
+	card, gone, wait := &st.card, false, false
 	if c.front.Load() {
 		card.try = false // from here on as in the game
 	}
@@ -172,17 +180,23 @@ func (a *app) itemKeys(now time.Time) {
 	if !card.until.IsZero() && (!now.Before(card.until) || !card.due && !free) {
 		*card, gone = itemCard{}, true
 	}
-	if card.there(now) && !st.held.Load() && !card.try && st.enterAt.Load() >= card.asked.Add(-enterLead).UnixNano() {
-		card.quiet = true // Enter was pressed since the copy: the chat is open, and it needs the next one
+	if card.there(now) && !st.held.Load() && !card.try && !card.chat && st.enterAt.Load() >= card.asked.Add(-enterLead).UnixNano() {
+		if card.chat = now.UnixNano()-st.enterAt.Load() >= int64(enterVague); !card.chat {
+			wait = true // it may be an arrow of the card's own, which is on its way (cardPick)
+		}
 	}
-	named := card.there(now) && !card.quiet && !choosing
-	on := named && !now.Before(card.from)
-	news, changed := st.named.Swap(named) != named, st.held.Swap(on) != on
+	if card.there(now) && !card.try && st.clickAt.Load() > card.asked.UnixNano() {
+		card.chat = true // the player is at the game again: copying once more brings the keys back
+	}
+	named := card.there(now) && !card.quiet && !card.chat && !choosing
+	on := named && !wait && !now.Before(card.from)
+	news, changed, two := st.named.Swap(named) != named, st.held.Swap(on) != on, len(card.picks) > 1
+	changed = st.choice.Swap(two) != two || changed
 	st.mu.Unlock()
 	if gone || news {
 		a.bump()
 	}
-	if changed {
+	if changed || news {
 		hotkeysChanged(a)
 	}
 }
@@ -226,6 +240,7 @@ func (a *app) cardPick(pick string) {
 		return
 	}
 	card.pick = pick
+	card.mine(now)
 	take := pick == pickCraft && !card.crafts
 	card.crafts = card.crafts || take
 	card.hold(now)
@@ -266,6 +281,9 @@ func (a *app) cardMenuKey(key string) bool {
 func (a *app) cardOpen(card itemCard) {
 	if front, known := core.GameFocused(); known && !front && !card.try { // the player has left the game a moment ago
 		a.itemDone()
+		return
+	}
+	if card.pick == "" { // the next card has taken the place a moment ago, and it has nothing to open
 		return
 	}
 	if card.pick == pickTrade {

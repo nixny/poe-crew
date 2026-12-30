@@ -49,6 +49,7 @@ type craftState struct {
 	kept  []*craft.Way // the ways the card still shows while the next ones are worked out
 
 	plan      bool      // the full plan is open over the game
+	shown     bool      // and its page is there: until then nothing is to be seen
 	try       bool      // for the example: without the game
 	at        time.Time // the last key on it
 	row, rows int       // the row of it the keys are on, and how many there are

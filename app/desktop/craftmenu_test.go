@@ -58,6 +58,10 @@ func TestPlanKeys(t *testing.T) {
 	}
 	st.front.Store(true)
 	show()
+	if held := a.menuKey("enter"); !held || !st.plan { // pressed once more while the window starts: nothing is to be seen yet
+		t.Error("the plan goes before it was there")
+	}
+	a.handleCraftOver(nil, httptest.NewRequest("GET", "/api/craft/over?rows=3", nil))
 	if held := a.menuKey("enter"); held || st.plan {
 		t.Error("the browser is in front and the game's keys are still taken")
 	}

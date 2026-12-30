@@ -39,6 +39,9 @@ func aWindow(t *testing.T, a *app, kind string) {
 	a.tools.wins[kind] = c
 }
 
+// cardKeys are what a card with two ways on holds.
+var cardKeys = []string{"up", "down", "enter", "esc"}
+
 // cardTest is an app with the card's window there, the game in front, and a file as the clipboard.
 func cardTest(t *testing.T) (a *app, copies func(string)) {
 	a = craftTest(t)
@@ -46,11 +49,19 @@ func cardTest(t *testing.T) (a *app, copies func(string)) {
 	aWindow(t, a, cardKind)
 	a.tools.item.pages.Store(1)
 	a.tools.craft.front.Store(true)
-	front, changed, grace := core.GameFocused, hotkeysChanged, itemGrace
+	front, changed, grace, vague := core.GameFocused, hotkeysChanged, itemGrace, enterVague
+	enter, mods, esc, click := lastEnter, enterMods, escSeen, lastClick // nobody at the real keyboard and mouse has a say here
+	lastEnter = func() (time.Time, bool) { return time.Time{}, false }
+	opens(t) // nothing opens the browser of whoever runs the tests
+	wait := replyWait
+	replyWait = 0
+	t.Cleanup(func() { replyWait = wait })
+	enterMods, escSeen, lastClick = func() bool { return false }, func() bool { return false }, func() time.Time { return time.Time{} }
+	t.Cleanup(func() { lastEnter, enterMods, escSeen, lastClick = enter, mods, esc, click })
 	core.GameFocused = func() (bool, bool) { return a.tools.craft.front.Load(), true }
 	hotkeysChanged = func(*app) {}
-	itemGrace = 0
-	t.Cleanup(func() { core.GameFocused, hotkeysChanged, itemGrace = front, changed, grace })
+	itemGrace, enterVague = 0, 0
+	t.Cleanup(func() { core.GameFocused, hotkeysChanged, itemGrace, enterVague = front, changed, grace, vague })
 	f := filepath.Join(t.TempDir(), "clip.txt")
 	t.Setenv("POECREW_DEV_CLIP", f)
 	n := time.Now()
@@ -63,7 +74,7 @@ func cardTest(t *testing.T) (a *app, copies func(string)) {
 
 // opens notes what the browser is asked to open.
 func opens(t *testing.T) chan string {
-	opened, old := make(chan string, 4), openBrowser
+	opened, old := make(chan string, 9), openBrowser
 	openBrowser = func(u string) error { opened <- u; return nil }
 	t.Cleanup(func() { openBrowser = old })
 	return opened
@@ -355,11 +366,11 @@ func TestCardGivesKeysBack(t *testing.T) {
 	press := time.Time{}
 	lastEnter, enterLead = func() (time.Time, bool) { t := press; press = time.Time{}; return t, !t.IsZero() }, 0
 	st.enterAt.Store(0)
-	if c := card(); c["keys"] != true || a.keysHeld() {
-		t.Error("the card takes the keys the moment it appears")
+	if c := card(); c["keys"] != true || !slices.Equal(a.heldKeys(), []string{"up", "down", "esc"}) {
+		t.Errorf("the card that has just appeared has %v, not all but Enter", a.heldKeys())
 	}
-	if a.itemKeys(time.Now().Add(itemGrace + time.Millisecond)); !a.keysHeld() {
-		t.Error("and never gets them")
+	if a.itemKeys(time.Now().Add(itemGrace + time.Millisecond)); !slices.Equal(a.heldKeys(), cardKeys) {
+		t.Errorf("and later it has %v", a.heldKeys())
 	}
 	card()
 	press = time.Now()
@@ -433,6 +444,109 @@ func TestChatTakesKeysBack(t *testing.T) {
 	press = true
 	if a.lookCopy(&w); a.keysHeld() {
 		t.Error("the chat is open, and the plan has its Enter")
+	}
+}
+
+// A click with the card there goes into the game, and may have opened a field that wants Enter (a price, a number to split off):
+// the card stays, its keys are the game's, and copying the same once more brings them back.
+func TestClickGivesKeysBack(t *testing.T) {
+	a, copies := cardTest(t)
+	click := time.Time{}
+	lastClick = func() time.Time { return click }
+	copies(ringText)
+	click = time.Now().Add(-time.Millisecond) // the last click of the crafting itself, right before the copy
+	a.lookEnter()
+	a.copyNow()
+	nextCard(t, a)
+	w := copyWatch{at: copyCount()}
+	if a.lookCopy(&w); !slices.Equal(a.heldKeys(), cardKeys) {
+		t.Fatalf("clicked before the copy: the card has %v", a.heldKeys())
+	}
+	click = time.Now()
+	if a.lookCopy(&w); a.keysHeld() || a.cardView(time.Now())["keys"] != false || !a.itemShown(time.Now()) {
+		t.Error("the game was clicked, and the card has its Enter, or is gone")
+	}
+	time.Sleep(time.Millisecond)
+	copies(ringText)
+	a.copyNow()
+	if a.itemKeys(time.Now()); !slices.Equal(a.heldKeys(), cardKeys) {
+		t.Errorf("copied once more: the card has %v", a.heldKeys())
+	}
+}
+
+// With Ctrl or Shift just let go, or still held for copying, a press may look like the reply to a whisper: the copying key itself
+// on a Mac, where any key counts, and Crew's own Enter and arrows. None of them takes the keys away; a real reply does.
+func TestNoReplyToWhisper(t *testing.T) {
+	a, copies := cardTest(t)
+	pressed, mods := time.Time{}, false
+	lastEnter = func() (time.Time, bool) { p := pressed; pressed = time.Time{}; return p, !p.IsZero() }
+	enterMods = func() bool { return mods }
+	replyWait = 60 * time.Millisecond
+	w := copyWatch{}
+	looks := func(d time.Duration) {
+		for end := time.Now().Add(d); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+			a.lookCopy(&w)
+		}
+	}
+	st := &a.tools.craft
+	planOpen := func() bool { st.mu.Lock(); defer st.mu.Unlock(); return st.plan }
+	aWindow(t, a, planKind)
+	card := func() {
+		a.itemDone()
+		copies(ringText)
+		w = copyWatch{at: copyCount()}
+		a.copyNow()
+		nextCard(t, a)
+		looks(30 * time.Millisecond)
+	}
+
+	a.pressed(t, bootsText(t))
+	setCraft(t, a, `{"goals":["FireResist5","ColdResist5"]}`)
+	a.planShow(false)
+	w = copyWatch{at: copyCount()}
+	looks(30 * time.Millisecond)
+	mods, pressed = true, time.Now()
+	copies(bootsText(t, coldText))
+	if looks(150 * time.Millisecond); !planOpen() {
+		t.Error("copying the item closes the plan it is to go on with")
+	}
+	mods, pressed = true, time.Now()
+	if looks(150 * time.Millisecond); planOpen() || a.keysHeld() {
+		t.Error("the chat is open, and the plan has its Enter")
+	}
+
+	for _, key := range []string{"down", "enter"} {
+		mods = false
+		if key == "enter" {
+			a.planShut()
+			a.itemDone()
+			copies(bootsText(t))
+			a.copyNow()
+			nextCard(t, a)
+			w = copyWatch{at: copyCount()}
+			a.cardPick(pickCraft)
+		} else {
+			card()
+		}
+		if !a.tools.item.held.Load() {
+			t.Fatalf("%s: the card has no keys", key)
+		}
+		mods = true
+		a.lookCopy(&w)
+		mods, pressed = false, time.Now()
+		a.lookCopy(&w) // seen before the key arrives
+		aWindow(t, a, planKind)
+		a.menuKey(key)
+		if looks(150 * time.Millisecond); !a.keysHeld() || key == "enter" && !planOpen() {
+			t.Errorf("%s right after Ctrl was let go takes the keys away", key)
+		}
+	}
+	a.planShut()
+
+	card()
+	mods, pressed = true, time.Now()
+	if looks(150 * time.Millisecond); a.keysHeld() {
+		t.Error("the chat is open, and the card has its Enter")
 	}
 }
 
@@ -659,6 +773,19 @@ func TestCopyGoesOnCrafting(t *testing.T) {
 	if goes(bootsText(t), time.Now().Add(craftWith+time.Minute)) {
 		t.Error("long over, it still takes the item")
 	}
+	st.mu.Lock()
+	name, ways := st.item.Name, st.res.Ways
+	st.mu.Unlock()
+	other := strings.Replace(bootsText(t), name, "Kraken Turn", 1)
+	if goes(other, time.Now()) {
+		t.Error("another rare one of the same kind, only looked at, goes on")
+	}
+	next := func(w []*craft.Way) { st.mu.Lock(); st.res.Ways = w; st.mu.Unlock() }
+	next([]*craft.Way{{Next: &craft.Step{Do: "new"}}})
+	if !goes(other, time.Now()) {
+		t.Error("the plan wanted another one, and the one the player took does not count")
+	}
+	next(ways)
 	copies(bootsText(t, coldText))
 	a.copyNow()
 	c := nextCard(t, a)

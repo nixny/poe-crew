@@ -198,7 +198,7 @@ func Read(text string) (*Found, error) {
 // findBases finds the kinds of items of that name, the longest name first. A magic item's name has its modifiers around
 // it, and some of them look like the start of another kind: Heavy + Crown Mace.
 func findBases(name string, within bool) []*Base {
-	name = " " + strings.ToLower(name) + " "
+	name = " " + strings.TrimSuffix(strings.ToLower(name), " (hochwertig)") + " "         // "Superior": the German game has it behind the name
 	if strings.Contains(name, " time-lost ") || strings.Contains(name, " zeitverloren") { // jewels of their own kind
 		return nil
 	}

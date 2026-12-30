@@ -56,10 +56,17 @@ func (a *app) heldKeys() []string {
 	if a.menu.Open || a.tools.craft.held.Load() {
 		return menuKeyNames
 	}
-	if a.tools.item.held.Load() {
-		return cardKeys
+	it, keys := &a.tools.item, []string(nil)
+	if !it.named.Load() {
+		return nil
 	}
-	return nil
+	if it.choice.Load() {
+		keys = append(keys, "up", "down")
+	}
+	if it.held.Load() { // only Enter waits (itemGrace): it could have been meant for the chat
+		keys = append(keys, "enter")
+	}
+	return append(keys, "esc")
 }
 
 func (a *app) keysHeld() bool { return len(a.heldKeys()) > 0 }
@@ -68,7 +75,7 @@ func (a *app) keysHeld() bool { return len(a.heldKeys()) > 0 }
 func (a *app) planShow(try bool) {
 	st, now := &a.tools.craft, time.Now()
 	st.mu.Lock()
-	st.plan, st.try, st.at, st.row, st.rows = true, try, now, 0, 0
+	st.plan, st.shown, st.try, st.at, st.row, st.rows = true, false, try, now, 0, 0
 	st.mu.Unlock()
 	a.planKeys(now)
 	go a.planOpen()
@@ -92,6 +99,10 @@ func (a *app) planMenuKey(key string) bool {
 	st := &a.tools.craft
 	st.mu.Lock()
 	st.at = time.Now()
+	if key != "esc" && !st.shown { // its window takes a moment to start: nobody sees yet what a key would do
+		st.mu.Unlock()
+		return st.held.Load()
+	}
 	item, ways := st.item, st.res.Ways
 	switch key {
 	case "down":
@@ -174,6 +185,7 @@ func (a *app) handleCraftOver(w http.ResponseWriter, r *http.Request) any {
 	st := &a.tools.craft
 	st.mu.Lock()
 	defer st.mu.Unlock()
+	st.shown = true
 	if rows > 0 {
 		st.rows, st.row = rows, min(st.row, rows-1)
 	}

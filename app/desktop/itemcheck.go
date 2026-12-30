@@ -170,12 +170,21 @@ type itemState struct {
 	busy    atomic.Bool  // a key is being answered
 	named   atomic.Bool  // it names its keys
 	held    atomic.Bool  // and has them
+	modsAt  atomic.Int64 // when Ctrl or Shift was seen last
+	clickAt atomic.Int64 // when a mouse button was pressed last
+	ownAt   atomic.Int64 // when Crew got one of the menu keys last
+	choice  atomic.Bool  // there is something to choose: it has the arrows too
 	pages   atomic.Int64 // questions of the card's page that wait for an answer: its window runs
 	shut    atomic.Int64 // goes up when a key of the player's took a card away
 	seq     atomic.Int64 // goes up with every item a card was asked for, and when a card is taken away
 	copied  atomic.Int64 // the clipboard's count (copyCount) of the item it was asked for last
 
-	lastN    int64 // the copy answered last, its text and when; mu guards them
+	reply      time.Time // a press with Ctrl or Shift that may have opened the chat, and copyCount before it; mu guards them
+	replyCount int64
+	count      int64 // copyCount at the last look (lookEnter)
+
+	twice    time.Time // the last time the same text was copied again right away; mu guards it
+	lastN    int64     // the copy answered last, its text and when; mu guards them
 	lastText string
 	lastAt   time.Time
 	card     itemCard
