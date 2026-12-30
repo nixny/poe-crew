@@ -18,6 +18,7 @@ function craftSound(c) {
 }
 
 function drawCraft(c) {
+  if (c && c.away) return craftOver(document.getElementById('ocraft')); // it makes room for an item's value and comes back: no sound
   craftSound(c);
   let box = document.getElementById('ocraft');
   if (!c || document.getElementById('omenu')) return craftOver(box); // the menu has the place
@@ -132,7 +133,7 @@ function craftCard(c, old) {
     if (c.err !== 'goals') cap('↓', t('craft.g_plan'));
     if (ready && x.ways.length > 1) cap('← →', t('craft.g_way'), 'neben');
     cap('Esc', t('craft.g_close'), 'neben');
-  } else cap(key, t(c.err === 'goals' ? 'craft.key_open' : 'craft.key_back'));
+  } else if (key) cap(key, t(c.err === 'goals' ? 'craft.key_open' : 'craft.key_back'));
   out.push(foot);
   return out;
 }

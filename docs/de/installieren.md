@@ -78,10 +78,14 @@ Das Fenster der App kannst du schließen. Sie läuft unten rechts im Infobereich
 | Shift+F9 | Ton aus und an |
 | Shift+F10 | Menü: Lautstärke, Größe, Ecke, Dashboard |
 | Shift+F6 | Überblick: Ausrüstung, Fertigkeiten und Passivbaum deines Builds |
-| Shift+F7 | Preis des Gegenstands, den du im Spiel mit Strg+C kopiert hast |
+| Strg+C über einem Gegenstand | kopiert ihn (das macht das Spiel), und seine Karte geht von selbst auf: was er wert ist, Enter für die Handelsseite, F3 fürs Crafting |
+| Shift+F7 | dieselbe Karte noch einmal |
 | F3 | Crafting-Hilfe für den Gegenstand, den du im Spiel mit Strg+C kopiert hast (nur solange das Spiel vorne ist) |
 
-Andere Tasten stellst du in der App unter „Overlay & Töne“ ein.
+Solange die Karte des Gegenstands zu sehen ist, öffnet Enter die Handelsseite statt des Chats. Soll sie beim Kopieren nicht
+aufgehen, schalte in der App unter „Werkzeuge“ „Karte beim Kopieren“ aus.
+
+Andere Tasten stellst du in der App unter „Overlay & Töne“ ein, die der Werkzeuge unter „Werkzeuge“.
 
 ### Update
 
@@ -165,7 +169,8 @@ oben in der **Menüleiste**: Dort läuft es weiter, wenn du das Fenster schließ
 | ⌘⌥M | Ton aus und an |
 | ⌘⌥P | Menü: Lautstärke, Größe, Ecke, Dashboard |
 | ⌃⌥B | Überblick: Ausrüstung, Fertigkeiten und Passivbaum deines Builds |
-| ⌃⌥W | Preis des Gegenstands, den du im Spiel kopiert hast |
+| Gegenstand kopieren | seine Karte geht von selbst auf: was er wert ist, Enter für die Handelsseite, ⌥C fürs Crafting |
+| ⌃⌥W | dieselbe Karte noch einmal |
 | ⌥C | Crafting-Hilfe für den Gegenstand, den du im Spiel kopiert hast (nur solange das Spiel vorne ist) |
 
 ⌥ ist die Wahltaste (Option). Shift+F8, F9 und F10 gehen auch, solange du keine eigenen Tasten gewählt hast.

@@ -42,6 +42,7 @@ func (a *app) craftKeys(now time.Time) {
 	on = on && front && st.shown(now) && (st.plan || now.Before(st.until)) && (runtime.GOOS != "windows" || webView2Version() != "") // without it there is no card to see
 	plan := st.plan
 	st.mu.Unlock()
+	on = on && (plan || !a.itemShown(now)) // the value's card is in its place
 	if !plan {
 		a.planClose()
 	}
@@ -98,7 +99,7 @@ func (a *app) craftMenuKey(key string) bool {
 	case "esc": // from the plan back to the card, from there back to the game
 		st.mu.Lock()
 		if !st.plan {
-			st.open, st.try = false, false
+			st.open, st.try, st.with = false, false, time.Time{}
 		}
 		st.plan = false
 		st.mu.Unlock()

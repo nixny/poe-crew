@@ -465,7 +465,7 @@ func TestItemKeyReadsOnceAndAnswersAsACard(t *testing.T) {
 	a.hotkey(hotkeyItemID)
 	a.hotkey(hotkeyItemID) // pressed again while it looks: one answer
 	close(twice)
-	for end := time.Now().Add(20 * time.Second); a.tools.item.busy.Load(); time.Sleep(10 * time.Millisecond) {
+	for end := time.Now().Add(20 * time.Second); !a.cards.newer(0); time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(end) {
 			t.Fatal("no answer")
 		}

@@ -11,10 +11,18 @@ package core
 static double crewIdleSeconds(void) {
 	return CGEventSourceSecondsSinceLastEventType(kCGEventSourceStateCombinedSessionState, kCGAnyInputEventType);
 }
+
+// crewKeySeconds: seconds since any key was pressed; which one it does not say. Needs no permission either.
+static double crewKeySeconds(void) {
+	return CGEventSourceSecondsSinceLastEventType(kCGEventSourceStateCombinedSessionState, kCGEventKeyDown);
+}
 */
 import "C"
 
 import "math"
+
+// KeySeconds is how long ago a key was pressed last, in any program.
+func KeySeconds() float64 { return float64(C.crewKeySeconds()) }
 
 func init() {
 	IdleSeconds = func() (float64, bool) {

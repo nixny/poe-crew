@@ -8,6 +8,7 @@
 
 const SECRET = location.hash.slice(1);
 let lastID = 0;
+let seen = ''; // the app's count of changes at its last answer: the next one waits for something newer
 let dict = {};
 let fallback = {};
 
@@ -565,8 +566,8 @@ function priceCard(e, card) {
     card.append(way);
   }
   // What goes on from here, only while the app has the key: Enter to the trade site, the crafting key to the helper.
-  const foot = el('div', 'pk'), cap = (k, text) => { const s = el('span'); s.append(el('kbd', '', k), text); foot.append(s); };
-  if (e.enter) cap('Enter', t(x.offers ? 'overlay.price.offers' : 'overlay.price.trade'));
+  const foot = el('div', 'pk'), cap = (k, text, cls) => { const s = el('span', cls); s.append(el('kbd', '', k), text); foot.append(s); };
+  if (e.enter) cap('Enter', t(x.offers ? 'overlay.price.offers' : 'overlay.price.trade'), 'ent');
   if (e.craft_key) cap(keyText(e.craft_key), t('overlay.price.craft'));
   if (foot.firstChild) card.append(foot);
   return card;
@@ -798,7 +799,7 @@ function present(e, next) {
   // without it no GIF shows, as with a song. (nixny, 28.12.: "wenn man jeden song gelöscht hat und der pool leer ist
   // soll das gif trotzdem kommen".)
   if (e.gif && !e.song && e.kind !== 'test' && card.isConnected && !card.classList.contains('gif')) {
-    stack().querySelectorAll('.oc2:not(.out)').forEach((c) => { if (c !== card) drop(c); }); // it stands alone
+    stack().querySelectorAll('.oc2:not(.out)').forEach((c) => { if (c !== card && c.dataset.kind !== 'price') drop(c); }); // it stands alone, but for what the player has just asked for
     card.classList.remove('dim');
     card.classList.add('gif');
     card.append(gifBox(e));
@@ -808,7 +809,7 @@ function present(e, next) {
   playFor(e, {
     start() {
       if (!e.gif || !card.isConnected || card.classList.contains('gif')) return;
-      stack().querySelectorAll('.oc2:not(.out)').forEach((c) => { if (c !== card) drop(c); }); // it stands alone
+      stack().querySelectorAll('.oc2:not(.out)').forEach((c) => { if (c !== card && c.dataset.kind !== 'price') drop(c); }); // it stands alone, but for what the player has just asked for
       card.classList.remove('dim');
       card.classList.add('gif');
       card.append(gifBox(e));
@@ -902,7 +903,7 @@ function applyLook(d) {
   if (d.corner === undefined) return;
   const before = { ...look };
   Object.assign(look, { corner: d.corner, size: d.size || 100, opacity: d.opacity || 100, volume: d.volume || 80,
-    muted: !!d.muted, hidden: !!d.hidden, keys: d.keys || look.keys });
+    muted: !!d.muted, hidden: !!d.hidden, keys: d.keys || look.keys, copies: !!d.copies });
   if (look.corner !== corner) setCorner(look.corner);
   const s = stack();
   // Set only on a change: the page asks every second, and a style written anew makes the page lay out again.
@@ -1001,10 +1002,11 @@ async function poll() {
   if (poll.busy) return; // the open menu asks more often: never two at once, or a card came twice
   poll.busy = true;
   try {
-    const r = await fetch('/api/overlay/events?after=' + lastID, { headers: { 'X-PoeCrew-UI': SECRET } });
+    const r = await fetch('/api/overlay/events?wait=' + seen + '&after=' + lastID, { headers: { 'X-PoeCrew-UI': SECRET } });
     const d = await r.json();
     if (d.lang !== undefined && langFor(d.lang) !== langNow) await loadLang(langFor(d.lang)); // follows a change in the app
     applyLook(d);
+    if (!d.enter) document.querySelectorAll('.oc2.price .ent').forEach((n) => n.remove()); // the game has the key again
     showNet(d.net || '');
     for (const e of order(d.events || [])) {
       lastID = Math.max(lastID, e.id);
@@ -1015,6 +1017,8 @@ async function poll() {
       }
       else enqueue(e);
     }
+    lastID = Math.max(lastID, d.last || 0); // one left out because something newer has come counts too
+    seen = d.seen ?? '';
   } catch (e) { /* the app is restarting: try again */ } finally { poll.busy = false; }
 }
 

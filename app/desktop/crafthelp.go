@@ -47,6 +47,7 @@ type craftState struct {
 	text   string          // as it was copied; "": chosen in the window
 	open   bool            // the card is to be seen
 	at     time.Time       // the last press
+	with   time.Time       // when it was last worked on; zero: not any more (craftFollows)
 	note   string          // why there is no item, for a moment
 	noteAt time.Time       //
 	demo   *core.CraftPlan // the example's plan: never kept
@@ -247,7 +248,7 @@ func (a *app) craftPressed(text string, fresh bool) {
 	shown := st.shown(now)
 	if f == nil {
 		if shown && note == "noitem" {
-			st.open, st.plan = false, false
+			st.open, st.plan, st.with = false, false, time.Time{}
 		} else {
 			st.note, st.noteAt = note, now
 		}
@@ -273,8 +274,12 @@ func (a *app) craftPressed(text string, fresh bool) {
 			return
 		}
 		st.open, st.plan = false, false
+		choose := len(craftGoals(plan, f.Base)) == 0
+		if st.with = now; !choose {
+			st.with = time.Time{}
+		}
 		st.mu.Unlock()
-		if len(craftGoals(plan, f.Base)) == 0 {
+		if choose {
 			a.openTool("craft")
 		}
 		return
@@ -310,7 +315,7 @@ func (a *app) craftPressed(text string, fresh bool) {
 		}
 	}
 	st.mu.Lock()
-	st.item, st.text, st.open, st.at, st.until, st.try, st.row = f, text, true, now, now.Add(craftHold), false, 0
+	st.item, st.text, st.open, st.at, st.with, st.until, st.try, st.row = f, text, true, now, now, now.Add(craftHold), false, 0
 	if st.news = news; !same {
 		hit := news != nil && slices.ContainsFunc(news.Gained, func(i int) bool {
 			return !f.Lines[i].Hidden && slices.ContainsFunc(goals, func(g craft.Goal) bool { return g.Reached(f.Lines[i].Mod) })
@@ -792,8 +797,11 @@ func (a *app) craftCard(now time.Time) map[string]any {
 	if note != "" {
 		return map[string]any{"note": note}
 	}
-	if !open || !plan && a.itemShown(now) {
+	if !open {
 		return nil
+	}
+	if !plan && a.itemShown(now) {
+		return map[string]any{"away": true} // back when the value's card has gone
 	}
 	out := a.craftView(false)
 	out["keys"], out["plan"], out["row"] = st.held.Load(), plan, row
@@ -818,6 +826,7 @@ func (a *app) handleCraft(w http.ResponseWriter, r *http.Request) any {
 	plans := slices.Clone(a.set.Craft)
 	a.mu.Unlock()
 	out["auto"] = a.copyCards()
+	out["follow"] = out["auto"] == true && a.craftFollows(time.Now())
 	recent := []craftRecent{}
 	for _, p := range plans {
 		if b := craft.FindBase(p.Base); b != nil && len(p.Goals) > 0 && len(recent) < craftLately {
@@ -874,6 +883,9 @@ func (a *app) handleCraftSet(w http.ResponseWriter, r *http.Request) any {
 	}
 	st.mu.Lock()
 	f := st.item
+	if st.with = time.Now(); st.demo != nil {
+		st.with = time.Time{}
+	}
 	st.mu.Unlock()
 	if f == nil {
 		return map[string]string{"error": "input.invalid"}

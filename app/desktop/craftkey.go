@@ -38,9 +38,7 @@ func (a *app) craftFront() {
 		}
 		for range craftLook / copyLook { // what is copied is looked at more often: its card should be there at once
 			time.Sleep(copyLook)
-			if w.look(copyCount(), a.tools.craft.front.Load()) {
-				a.copied(&w, time.Now())
-			}
+			a.lookCopy(&w)
 		}
 	}
 }
@@ -77,13 +75,24 @@ func (a *app) craftKey() {
 	}
 	defer a.tools.craft.busy.Store(false)
 	a.menuOver() // only one of the three cards is open
-	a.itemDone() // and the value's card has led here
-	n := copyCount()
-	fresh := a.tools.craft.copied.Swap(n) != n
-	if !fresh && time.Since(time.UnixMilli(a.tools.craft.auto.Load())) < craftEcho {
-		return // pressed out of habit after copying: the card is there already
-	}
-	a.craftPressed(clipboard(), fresh)
+	st, now, n := &a.tools.craft, time.Now(), copyCount()
+	value := a.itemShown(now) || a.tools.item.waits.Load() // there, or on its way
+	a.itemDone()                                           // the value's card has led here
+	st.mu.Lock()
+	shown, own := st.shown(now), st.text
+	st.mu.Unlock()
+	if shown && value && st.copied.Load() == n { // the value of the item on the card was looked at: the card comes back
+		st.mu.Lock()
+		st.at, st.until, st.with = now, now.Add(craftHold), now
+		st.mu.Unlock()
+		a.bump()
+	} else if shown && !value && own != "" && st.copied.Load() != n && a.tools.item.copied.Load() == n {
+		a.craftPressed(own, false) // another item was looked at in between, its card has gone: this one is meant
+	} else if fresh := st.copied.Swap(n) != n; fresh || !shown || now.Sub(time.UnixMilli(st.auto.Load())) >= craftEcho {
+		text := clipboard()
+		a.tools.item.took(n, text, now)
+		a.craftPressed(text, fresh)
+	} // else pressed out of habit after copying: the card is there already
 	a.craftKeys(time.Now())
 	a.awaitOverlay()
 }

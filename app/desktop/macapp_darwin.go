@@ -25,6 +25,8 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+
+	"poecrew/app/core"
 )
 
 // Cocoa wants all window work on the process's first thread: keep main() there.
@@ -372,6 +374,8 @@ func registerMacKeys(a *app) {
 }
 
 func init() {
+	// The system does not say which key it was, not without a permission: any key counts, and the card comes without Enter.
+	enterDown = func() bool { return core.KeySeconds() < 0.07 }
 	menuKeyDown = func(key string) bool {
 		return int(macKeyDown.Load()) == menuKeyBase+slices.Index(menuKeyNames, key)
 	}

@@ -33,8 +33,8 @@ Each of you installs only the app. You do not need a server.
 4. **Play:** Set Path of Exile 2 to **Windowed Fullscreen**, otherwise the overlay cannot lie over the game. The app sits
    in the notification area and rests while the game is not running.
 
-Keys in the game: `Shift+F8` overlay, `Shift+F9` sound, `Shift+F10` menu, `Shift+F6` your build, `Shift+F7` price of
-the copied item, `F3` crafting helper for it. All of them can be changed in the app.
+Keys in the game: `Shift+F8` overlay, `Shift+F9` sound, `Shift+F10` menu, `Shift+F6` your build, `F3`
+crafting helper. Copy an item, and the card with its worth opens by itself. All keys can be changed in the app.
 
 ### Mac
 

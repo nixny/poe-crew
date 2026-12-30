@@ -77,10 +77,14 @@ You can close the app's window. The app keeps running in the notification area a
 | Shift+F9 | sound off and on |
 | Shift+F10 | menu: volume, size, corner, dashboard |
 | Shift+F6 | overview: gear, skills and passive tree of your build |
-| Shift+F7 | price of the item you copied in the game with Ctrl+C |
+| Ctrl+C over an item | copies it (the game does that), and its card opens by itself: what it is worth, Enter for the trade site, F3 for crafting |
+| Shift+F7 | the same card once more |
 | F3 | crafting helper for the item you copied in the game with Ctrl+C (only while the game is in front) |
 
-You can set other keys in the app under "Overlay & sounds".
+As long as the item's card is there, Enter opens the trade site instead of the chat. If it should not open when you copy,
+switch off "Card when copying" in the app under "Tools".
+
+You can set other keys in the app under "Overlay & sounds", those of the tools under "Tools".
 
 ### Update
 
@@ -149,7 +153,8 @@ in the **menu bar** at the top: it keeps running there when you close the window
 | ⌘⌥M | sound off and on |
 | ⌘⌥P | menu: volume, size, corner, dashboard |
 | ⌃⌥B | overview: gear, skills and passive tree of your build |
-| ⌃⌥W | price of the item you copied in the game |
+| copy an item | its card opens by itself: what it is worth, Enter for the trade site, ⌥C for crafting |
+| ⌃⌥W | the same card once more |
 | ⌥C | crafting helper for the item you copied in the game (only while the game is in front) |
 
 ⌥ is the Option key. Shift+F8, F9 and F10 work as well, as long as you have not chosen keys of your own.

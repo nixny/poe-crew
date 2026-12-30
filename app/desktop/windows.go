@@ -607,12 +607,13 @@ type overlayEvent struct {
 	Msg       string         `json:"msg,omitempty"`   // map card: deadly, tier, unique, maps, best; crash: reason
 	Num       int            `json:"num,omitempty"`
 	Was       int            `json:"was,omitempty"`
-	With      string         `json:"with,omitempty"`       // best time equalled: whose it is, if somebody else's
-	Silent    bool           `json:"silent,omitempty"`     // the card without sound (soundPrefs)
-	NoSay     bool           `json:"no_say,omitempty"`     // the player switched the lines read aloud off: the line shows, unread
-	NoStd     bool           `json:"no_std,omitempty"`     // the crew switched the app's sounds off (its setting): no sound or song of the app's
-	Enter     bool           `json:"enter,omitempty"`      // an item's card: Enter opens the trade site now
-	CraftKey  string         `json:"craft_key,omitempty"`  // and this key the crafting helper
+	With      string         `json:"with,omitempty"`      // best time equalled: whose it is, if somebody else's
+	Silent    bool           `json:"silent,omitempty"`    // the card without sound (soundPrefs)
+	NoSay     bool           `json:"no_say,omitempty"`    // the player switched the lines read aloud off: the line shows, unread
+	NoStd     bool           `json:"no_std,omitempty"`    // the crew switched the app's sounds off (its setting): no sound or song of the app's
+	Enter     bool           `json:"enter,omitempty"`     // an item's card: Enter opens the trade site now
+	CraftKey  string         `json:"craft_key,omitempty"` // and this key the crafting helper
+	seq       int64          // which copied item it is for (itemcopy.go)
 	NoStdGif  bool           `json:"no_std_gif,omitempty"` // and its GIFs: no picture of the app's, nor its animation
 	GifAlt    string         `json:"gif_alt,omitempty"`    // with a GIF from Giphy: the standard GIF shown if that one does not come
 	Solo      bool           `json:"solo,omitempty"`       // solo mode: the card's words do not speak of a crew (overlay.js)
@@ -796,6 +797,13 @@ func (q *overlayQueue) push(e overlayEvent) {
 	}
 }
 
+// newer tells whether there is a card after that one.
+func (q *overlayQueue) newer(id int64) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return len(q.items) > 0 && q.items[len(q.items)-1].ID > id
+}
+
 func (q *overlayQueue) after(id int64) []overlayEvent {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -950,9 +958,27 @@ func lastCards[T any](fresh []T) []T {
 	return fresh
 }
 
+// overlayWait is how long an answer to the overlay waits for something new; its page asks once a second.
+const overlayWait = 800 * time.Millisecond
+
 func (a *app) handleOverlayEvents(w http.ResponseWriter, r *http.Request) any {
 	a.gate.polled.Store(time.Now().UnixNano()) // the overlay window runs (live.go awaitOverlay)
 	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
+	page := r.URL.Query().Has("wait") // the running page, not its first look, which only finds out where it starts
+	if seen, err := strconv.ParseInt(r.URL.Query().Get("wait"), 10, 64); err == nil && a.tools.craft.front.Load() {
+		// In the game a card should be there at once: the answer waits for something the page has not seen, so it asks no
+		// more often.
+		for t0 := time.Now(); int64(a.changes.Load()) == seen && !a.cards.newer(after) && r.Context().Err() == nil && time.Since(t0) < overlayWait; {
+			time.Sleep(25 * time.Millisecond)
+		}
+	}
+	seen, events := a.changes.Load(), a.cards.after(after) // counted first: what changes from here on is new to the page
+	for _, e := range events {
+		after = max(after, e.ID)
+	}
+	if page {
+		events = a.itemEvents(events, time.Now())
+	}
 	a.mu.Lock()
 	lang, hidden, muted, menu, clicks := a.set.Lang, a.set.OverlayHidden, a.set.OverlayMuted, a.menu, !a.set.UISoundOff
 	corner, size, opacity, volume := a.set.OverlayLook()
@@ -966,9 +992,9 @@ func (a *app) handleOverlayEvents(w http.ResponseWriter, r *http.Request) any {
 		a.menuOver()
 		menu = overlayMenu{}
 	}
-	return map[string]any{"events": a.cards.after(after), "lang": lang, "corner": corner, "size": size,
+	return map[string]any{"events": events, "last": after, "seen": seen, "enter": a.tools.item.held.Load(), "lang": lang, "corner": corner, "size": size,
 		"opacity": opacity, "volume": volume, "muted": muted, "ui_sound": clicks, "hidden": hidden, "menu": menu, "keys": keys,
-		"net": a.overlayNet(time.Now()), "craft": a.craftCard(time.Now())}
+		"copies": a.copyCards(), "net": a.overlayNet(time.Now()), "craft": a.craftCard(time.Now())}
 }
 
 // cardsNow says whether the crew's cards are shown now: while the game runs, or always for someone who only watches

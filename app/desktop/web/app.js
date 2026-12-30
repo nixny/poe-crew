@@ -3924,7 +3924,7 @@ function apTools(st) {
     h('div', { class: 'seg', role: 'group', 'aria-label': t('tools.names') }, ...[['en', 'English'], ['de', 'Deutsch']].map(([v, txt]) =>
       h('button', { type: 'button', 'data-k': 'names ' + v, 'aria-pressed': String(st.items === v), onclick: () => setSetting({ item_lang: v }) }, ic('check', 's'), txt)))));
   return [h('h2', {}, t('ap.tools')), h('p', { class: 'lead' }, t('tools.lead')),
-    h('div', { class: 'cards2 addon' }, tool('prices', 'muenzen'), tool('item', 'suche', { key: keyName('item'), auto: st.copy_card && st.overlay }),
+    h('div', { class: 'cards2 addon' }, tool('prices', 'muenzen'), tool('item', 'suche', { key: keyName('item'), auto: st.copy_card && st.overlay && !(st.overlay_look || {}).hidden }),
       // A build stands at its character in the profile. Who has none there (no crew, no character yet) has it here.
       buildAtChar(st) || !B.list ? tool('builds', 'plan') : h('section', { class: 'card wide' }, buildPart('')), tool('craft', 'amboss', { key: keyName('craft') }),
       h('section', { class: 'card' }, h('p', { class: 'ch' }, ic('chat', 's'), t('tools.status')),

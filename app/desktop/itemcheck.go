@@ -162,10 +162,19 @@ func (x *itemAnswer) in(lang string) *itemAnswer {
 }
 
 type itemState struct {
-	busy atomic.Bool
-	held atomic.Bool  // the card has Enter (itemcopy.go)
-	seq  atomic.Int64 // goes up with every item a card was asked for
-	card itemCard
+	// The card of a copied item (itemcopy.go).
+	reading atomic.Bool  // the clipboard is being read
+	waits   atomic.Bool  // a card is on its way
+	chat    atomic.Bool  // Enter was pressed meanwhile
+	held    atomic.Bool  // it has Enter
+	seq     atomic.Int64 // goes up with every item a card was asked for, and when crafting takes over
+	copied  atomic.Int64 // the clipboard's count (copyCount) of the item it was asked for last
+
+	lastN    int64 // the copy answered last, its text and when; mu guards them
+	lastText string
+	lastAt   time.Time
+	card     itemCard
+
 	mu   sync.Mutex
 	last *itemAnswer
 	n    int // checks begun
@@ -424,18 +433,13 @@ func clipboard() string {
 	return clipboardText(itemTextMax)
 }
 
-// itemKey is the key "check the copied item": the answer comes as a card. Pressed again while it still looks, nothing
-// more happens.
+// itemKey is the key "check the copied item": the answer comes as a card, as it does by itself after copying (itemcopy.go).
 func (a *app) itemKey() {
-	if !a.tools.item.busy.CompareAndSwap(false, true) {
-		return
-	}
-	text := clipboard() // right now: a moment later something else may have been copied
-	a.tools.item.seq.Add(1)
-	go func() {
-		defer a.tools.item.busy.Store(false)
-		a.itemShow(a.checkText(text))
-	}()
+	st, n := &a.tools.item, copyCount()
+	st.copied.Store(n)
+	seq, text := st.seq.Add(1), clipboard() // read right now: a moment later something else may have been copied
+	st.took(n, text, time.Now())
+	a.itemAsk(text, seq)
 }
 
 // handleItem is the last answer, for the window.
@@ -492,6 +496,9 @@ func (a *app) handleItemCraft(w http.ResponseWriter, r *http.Request) any {
 	}
 	a.craftTake(f, text, nil)
 	a.craftFresh(f)
+	a.tools.craft.mu.Lock()
+	a.tools.craft.with = time.Now()
+	a.tools.craft.mu.Unlock()
 	a.craftAsk()
 	a.bump()
 	a.openTool("craft")

@@ -35,8 +35,8 @@ Jeder von euch installiert nur die App. Einen Server braucht ihr nicht.
 4. **Spielen:** Stell Path of Exile 2 auf **Fenster-Vollbild**, sonst kann das Overlay nicht über dem Spiel liegen. Die
    App sitzt unten rechts im Infobereich und ruht, solange das Spiel nicht läuft.
 
-Tasten im Spiel: `Shift+F8` Overlay, `Shift+F9` Ton, `Shift+F10` Menü, `Shift+F6` dein Build, `Shift+F7` Preis des
-kopierten Gegenstands, `F3` Crafting-Hilfe dafür. Alle lassen sich in der App ändern.
+Tasten im Spiel: `Shift+F8` Overlay, `Shift+F9` Ton, `Shift+F10` Menü, `Shift+F6` dein Build, `F3`
+Crafting-Hilfe. Kopierst du einen Gegenstand, geht die Karte mit seinem Wert von selbst auf. Alle Tasten lassen sich in der App ändern.
 
 ### Mac
 

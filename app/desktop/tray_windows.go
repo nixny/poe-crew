@@ -219,6 +219,7 @@ func menuKeys(hwnd uintptr, names []string) {
 }
 
 func init() {
+	enterDown = func() bool { r, _, _ := pGetAsyncKeyState.Call(0x0D); return r&0x8001 != 0 }
 	menuKeyDown = func(key string) bool {
 		i := slices.Index(menuKeyNames, key)
 		if i < 0 {
