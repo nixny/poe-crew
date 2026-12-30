@@ -392,7 +392,7 @@ func (a *app) handleItemCard(w http.ResponseWriter, r *http.Request) any {
 	defer a.mu.Unlock()
 	_, size, opacity, volume := a.set.OverlayLook()
 	return map[string]any{"seen": seen, "card": card, "shut": st.shut.Load(), "lang": a.set.Lang, "size": size, "opacity": opacity, "volume": volume,
-		"ui_sound": !a.set.UISoundOff && !a.set.OverlayMuted}
+		"ui_sound": !a.set.UISoundOff && !a.set.OverlayMuted, "ui_volume": a.set.ClickVolume()}
 }
 
 // ── The window ──

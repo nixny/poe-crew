@@ -2649,6 +2649,8 @@ function medStop() {
   P.audio.pause();
   medMark();
 }
+// loudness is the volume of everything, 0 to 1.
+const loudness = () => (((S.state || {}).overlay_look || {}).volume || 80) / 100;
 const medSeen = () => { if ((S.medPlay || {}).id && !medMark()) medStop(); };
 async function medPlay(m, next) {
   const P = S.medPlay = S.medPlay || { audio: new Audio(), id: '', run: 0 };
@@ -2663,6 +2665,7 @@ async function medPlay(m, next) {
     if (P.run !== run) return; // stopped, or another file chosen, while this one was fetched
     P.audio.onended = () => { if (P.run === run) { medStop(); if (next) next(); } };
     P.audio.src = src;
+    P.audio.volume = loudness();
     await P.audio.play();
   } catch (e) {
     if (P.run !== run) return;
@@ -3248,6 +3251,7 @@ function medCutDialog(file, p, lim, one) {
       P.row = i;
       mark();
       P.audio.currentTime = r.from;
+      P.audio.volume = loudness();
       P.audio.play().catch(() => { if (P.row === i) { stop(); msg(t('media.play_failed'), true); } });
     };
     P.audio.ontimeupdate = () => { if (P.row >= 0 && P.audio.currentTime >= rows[P.row].to) stop(); };
@@ -3793,6 +3797,12 @@ function serverPage(st) {
   return { top: out, end }; // signing out stands at the very bottom of the crew page (design §44)
 }
 
+// lookHeard: a volume is heard while it is dragged, in the ticks of its own slider and in what is just played.
+function lookHeard(key, v) {
+  const which = { overlay_volume: 'volume', ui_sound_volume: 'own' }[key];
+  if (which && window.crewKlick) crewKlick.set({ [which]: v });
+  if (which === 'volume' && S.medPlay) S.medPlay.audio.volume = v;
+}
 // The overlay's controls that the assistant's short test offers too: a slider that saves when let go, and the corner.
 function lookSlider(label, key, val, min, max, step) {
   const id = 'sl-' + key;
@@ -3800,7 +3810,7 @@ function lookSlider(label, key, val, min, max, step) {
   // --p fills the track up to the knob (design §21); a data value, set per property.
   const fill = (el, v) => el.style.setProperty('--p', ((v - min) / (max - min) * 100) + '%');
   const input = h('input', { id, type: 'range', min, max, step, value: val,
-    oninput: (e) => { outp.textContent = e.target.value + ' %'; fill(e.target, Number(e.target.value)); }, onchange: (e) => setSetting({ [key]: Number(e.target.value) }) });
+    oninput: (e) => { const v = Number(e.target.value); outp.textContent = v + ' %'; fill(e.target, v); lookHeard(key, v / 100); }, onchange: (e) => setSetting({ [key]: Number(e.target.value) }) });
   fill(input, val);
   return h('div', { class: 'sl' }, h('label', { for: id }, label), input, outp);
 }
@@ -3856,11 +3866,15 @@ function apOverlay(st) {
   // trying it out. In the wide window they stand in two columns (.cards2, §38).
   const card = (icon, key, ...kids) => h('section', { class: 'card' }, h('p', { class: 'ch' }, ic(icon, 's'), t(key)), ...kids);
   const main = tgl([h('b', {}, t('ap.overlay_on')), h('small', {}, t('settings.overlay_hint'))], st.overlay, (on) => setSetting({ overlay: on }), { big: true });
-  if (!st.overlay) return out.concat(h('div', { class: 'cards2' }, card('ton', 'ovt.g_sound', main)));
   const slider = lookSlider;
+  // How loud: the first is for everything the app lets hear, the second for the click sounds alone (nixny, 30.12.). Both stay
+  // without the overlay, for the click sounds do.
+  const loud = [h('div', { class: 'sliders' }, slider(t('overlay.volume'), 'overlay_volume', o.volume || 80, 1, 100, 1), st.ui_sound ? slider(t('settings.klick'), 'ui_sound_volume', o.ui_volume || 70, 1, 100, 1) : ''),
+    h('p', { class: 'hlp' }, t(st.ui_sound ? 'overlay.volume_hint' : 'overlay.volume_only'))];
+  if (!st.overlay) return out.concat(h('div', { class: 'cards2' }, card('ton', 'ovt.g_sound', main, ...loud)));
   const sound = card('ton', 'ovt.g_sound', main,
     tgl([h('b', {}, t('overlay.sounds')), h('small', {}, t('overlay.sounds_hint'))], !o.muted, (on) => setSetting({ overlay_muted: !on })), tgl([h('b', {}, t('overlay.shown'))], !o.hidden, (on) => setSetting({ overlay_hidden: !on })),
-    h('div', { class: 'sliders' }, slider(t('overlay.volume'), 'overlay_volume', o.volume || 80, 1, 100, 1)));
+    ...loud);
   // What the player hears, for themselves only: for each occasion and each kind of sound from everyone, only their own,
   // only the others' or not at all (nixny, 28.12.). A card without its sound still shows. Playing alone all cards are
   // one's own: there it is on or off.
@@ -4920,7 +4934,7 @@ async function refresh(quietly) {
   loginEnded(st); // wherever the sign-in was started: the setup, the crew page, the overview
   // The click sounds and trackpad pulses (klick.js) follow their own switches, the overlay's sound switch and its volume.
   if (window.crewKlick && st.overlay_look) {
-    crewKlick.set({ sound: !!st.ui_sound && !st.overlay_look.muted, haptic: !!st.ui_haptic, volume: (st.overlay_look.volume || 80) / 100 });
+    crewKlick.set({ sound: !!st.ui_sound && !st.overlay_look.muted, haptic: !!st.ui_haptic, volume: loudness(), own: (st.overlay_look.ui_volume || 70) / 100 });
     // Something got set up just now: it is heard (nixny, 23.12.: sounds for "erfolgreich dc verbunden, erfolgreich
     // sachen eingerichtet wie tailscale"). Signed in, Discord connected, a crew made or joined, its network set up,
     // the solo server started. Several at once are one success (klick.js).

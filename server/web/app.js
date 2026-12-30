@@ -275,7 +275,7 @@ async function appLang() {
 function klickSet() {
   if (!window.crewKlick) return;
   const s = S.info.local && !S.kino ? S.sound : null; // the trailer has its own sound
-  crewKlick.set(s ? { sound: !!(s.on && s.ui), haptic: !!s.haptic, volume: Math.max(0, Math.min(100, s.volume || 80)) / 100 } : { sound: false, haptic: false });
+  crewKlick.set(s ? { sound: !!(s.on && s.ui), haptic: !!s.haptic, volume: Math.max(0, Math.min(100, s.volume || 80)) / 100, own: (s.ui_volume || 70) / 100 } : { sound: false, haptic: false });
 }
 function followAppLang() {
   const check = async () => {

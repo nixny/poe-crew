@@ -217,7 +217,7 @@ window.addEventListener('resize', () => {
 // By itself it goes without a sound.
 function cardSound(d) {
   const c = d.card, k = window.crewKlick, was = P.card, done = !!(c && c.craft && c.craft.done);
-  if (k) k.set({ sound: !!d.ui_sound, haptic: false, volume: (d.volume || 80) / 100 });
+  if (k) k.set({ sound: !!d.ui_sound, haptic: false, volume: (d.volume || 80) / 100, own: (d.ui_volume || 70) / 100 });
   const kind = c && (!was || c.n !== was.n) ? (done && !P.done ? 'ok' : 'main') : c && c.pick !== was.pick ? 'step' : !c && was && d.shut !== P.shut ? 'back' : '';
   P.card = c;
   P.done = done;

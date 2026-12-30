@@ -1195,6 +1195,17 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       eq(heard.join(' '), 'nav', 'and the next key is heard again');
       for (const page of ['overlay.html', 'tools.html']) ok(file(page).includes('klick.js'), page);
     },
+    'click sounds: the volume of everything turns them down as much as the cards, their own on top of it': async () => {
+      const node = () => ({ gain: { value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {} }, frequency: { value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {} }, Q: {}, connect() {}, start() {}, stop() {} });
+      const made = [], ctx = function () { return { state: 'running', sampleRate: 100, currentTime: 0, createGain: () => { const n = node(); made.push(n); return n; }, createBiquadFilter: node, createOscillator: node, createBufferSource: node, createBuffer: () => ({ getChannelData: () => [] }), suspend: async () => {} }; };
+      const win = { AudioContext: ctx }; let now = 0;
+      new Function('window', 'document', 'performance', 'setTimeout', 'clearTimeout', file('klick.js'))(win, { addEventListener() {}, hidden: false }, { now: () => (now += 1e4) }, () => 1, () => {});
+      const gain = (volume, own) => { win.crewKlick.set({ sound: true, volume, own }); win.crewKlick.play('tap'); return made[0].gain.value; };
+      const all = gain(0.8, 0.7);
+      ok(all > 1 && all < 1.1, 'as loud as before where both sliders stand at first: ' + all);
+      ok(Math.abs(gain(0.08, 0.7) - all / 10) < 1e-9 && Math.abs(gain(0.8, 0.07) - all / 10) < 1e-9, 'a tenth of either is a tenth');
+      ok(gain(1, 1) < 1.9, 'never so loud that it breaks up');
+    },
     'overview: an act shows only the points it adds, and all where it adds none with a name': async () => {
       const src = /function glancePoints[\s\S]*?\n}\n/.exec(file('glance.js'))[0];
       const points = new Function('glanceNow', 'glanceEnd', 'glanceSoon', 'treePic', 't', 'glanceWhen', 'glanceMod', 'b', 'tree', src + 'return glancePoints(b, tree).map((c) => c.name).join();');

@@ -72,7 +72,9 @@ type Settings struct {
 	// both are on unless switched off.
 	UISoundOff  bool `json:"ui_sound_off,omitempty"`
 	UIHapticOff bool `json:"ui_haptic_off,omitempty"`
-	Autostart   bool `json:"autostart,omitempty"`
+	// UISoundVolume is how loud the click sounds are, 1–100, on top of the volume of everything (OverlayVolume); 0 = the default.
+	UISoundVolume int  `json:"ui_sound_volume,omitempty"`
+	Autostart     bool `json:"autostart,omitempty"`
 	// Hotkeys are the overlay's keys the player chose (show, sound, menu → "Shift+F8" …); missing = default.
 	Hotkeys map[string]string `json:"hotkeys,omitempty"`
 	// OverlayAnyTime shows the crew's cards also while the game does not run (1.x: "also without PoE").
@@ -184,6 +186,14 @@ func (s *Settings) OverlayLook() (corner string, size, opacity, volume int) {
 		volume = 80
 	}
 	return corner, min(max(size, 50), 200), min(max(opacity, 30), 100), min(max(volume, 1), 100)
+}
+
+// ClickVolume is UISoundVolume with the default filled in.
+func (s *Settings) ClickVolume() int {
+	if s.UISoundVolume == 0 {
+		return 70
+	}
+	return min(max(s.UISoundVolume, 1), 100)
 }
 
 // SettingsPath is where the settings live.

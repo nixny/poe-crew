@@ -197,9 +197,9 @@ func (a *app) dashHandler(key string, d *dashRun) http.Handler {
 			a.mu.Lock()
 			_, _, _, vol := a.set.OverlayLook()
 			on := !a.set.OverlayMuted
-			ui, haptic := !a.set.UISoundOff, !a.set.UIHapticOff
+			ui, clicks, haptic := !a.set.UISoundOff, a.set.ClickVolume(), !a.set.UIHapticOff
 			a.mu.Unlock()
-			writeJSONStatus(w, http.StatusOK, map[string]any{"on": on, "volume": vol, "ui": ui, "haptic": haptic})
+			writeJSONStatus(w, http.StatusOK, map[string]any{"on": on, "volume": vol, "ui": ui, "ui_volume": clicks, "haptic": haptic})
 		case p == "/local/lang" && r.Method == http.MethodGet:
 			// The dashboard on this PC speaks the app's language and follows it (wish 22.12.); it has no choice of its own.
 			a.mu.Lock()
