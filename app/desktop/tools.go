@@ -1,7 +1,7 @@
 package main
 
-// The tools (nixny, 29.12.): prices of the currency exchange, what a copied item is worth, builds, and the status in
-// Discord. Each of the first three has a window of its own, independent of the dashboard and of the app window
+// The tools (nixny, 29.12.): prices of the currency exchange, what a copied item is worth, builds, the crafting
+// helper, and the status in Discord. Each but the last has a window of its own, independent of the dashboard and of the app window
 // (web/tools.html). They work without a crew. Nothing of them runs in the background: prices are fetched when a window
 // asks or a key is pressed, the clipboard is read once per key press, and the status only sends while the game runs.
 
@@ -23,6 +23,8 @@ func winSize(kind string) (w, h int) {
 		return 820, 600
 	case toolKind + "builds":
 		return 1180, 840
+	case toolKind + "craft":
+		return 1180, 860
 	}
 	return 900, 760
 }
@@ -32,6 +34,7 @@ var toolNames = map[string][2]string{
 	"prices": {"Exchange prices", "Börsenpreise"},
 	"item":   {"Check an item", "Gegenstand prüfen"},
 	"builds": {"Builds", "Builds"},
+	"craft":  {"Crafting", "Crafting"},
 }
 
 // toolKind is a tool's window kind ("-webwin tool-prices").
@@ -59,6 +62,7 @@ type toolState struct {
 	item   itemState   // itemcheck.go
 	find   findState   // itemfind.go
 	status statusState // status.go
+	craft  craftState  // crafthelp.go
 }
 
 func (a *app) toolRoutes(mux *http.ServeMux) {
@@ -76,6 +80,7 @@ func (a *app) toolRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/item", a.api(a.handleItemCheck))
 	mux.HandleFunc("GET /api/item/names", a.api(a.handleItemNames))
 	mux.HandleFunc("POST /api/item/trade", a.api(a.handleItemTrade))
+	mux.HandleFunc("POST /api/item/craft", a.api(a.handleItemCraft))
 	mux.HandleFunc("GET /api/builds", a.api(a.handleBuilds))
 	mux.HandleFunc("GET /api/builds/one", a.api(a.handleBuild))
 	mux.HandleFunc("GET /api/builds/tree", a.api(a.handleBuildTree))
@@ -88,6 +93,12 @@ func (a *app) toolRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/builds/dir", a.api(a.handleBuildDir))
 	mux.HandleFunc("POST /api/builds/folder", a.api(a.handleBuildFolder))
 	mux.HandleFunc("POST /api/builds/site", a.api(a.handleBuildSite))
+	mux.HandleFunc("GET /api/craft", a.api(a.handleCraft))
+	mux.HandleFunc("POST /api/craft", a.api(a.handleCraftSet))
+	mux.HandleFunc("GET /api/craft/over", a.api(a.handleCraftOver))
+	mux.HandleFunc("POST /api/craft/trade", a.api(a.handleCraftTrade))
+	mux.HandleFunc("GET /api/craft/bases", a.api(a.handleCraftBases))
+	mux.HandleFunc("GET /api/craft/choices", a.api(a.handleCraftChoices))
 	mux.HandleFunc("GET /api/glance", a.api(a.handleGlance))
 	mux.HandleFunc("GET /api/status", a.api(a.handleStatus))
 }

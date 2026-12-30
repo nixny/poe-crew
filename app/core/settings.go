@@ -17,6 +17,18 @@ import (
 // the crew's server address; a solo mode without any server is planned (v2/FRAGEN.md, F).
 const DefaultServer = ""
 
+// CraftPlan is what the player wants on a kind of item, and what it may cost, in exalted orbs.
+type CraftPlan struct {
+	Base  string   `json:"base"`            // its English name
+	Goals []string `json:"goals,omitempty"` // modifiers by their ids in the game's files, in the least tier that is good enough
+	Way   string   `json:"way,omitempty"`   // the way chosen; "": the recommended one
+	New   *float64 `json:"new,omitempty"`   // what another plain item costs; nil: not said
+	Alone bool     `json:"alone,omitempty"` // there is only this one
+	Limit float64  `json:"limit,omitempty"` // 0: none
+	Spent float64  `json:"spent,omitempty"`
+	Done  bool     `json:"done,omitempty"` // the last one had all of it: with the next one the spending starts anew
+}
+
 // Settings are everything the app remembers between starts.
 type Settings struct {
 	Server     string `json:"server"`
@@ -75,6 +87,7 @@ type Settings struct {
 	CharIDs       map[string]string `json:"char_ids,omitempty"`   // id → name (lower case) of the profile's characters: a build follows a new name
 	MenuFold      string            `json:"menu_fold,omitempty"`  // the glance's row that was folded out last ("-": none)
 	DiscordStatus bool              `json:"discord_status,omitempty"`
+	Craft         []CraftPlan       `json:"craft,omitempty"` // what is wanted on which items, the one used last first (app/desktop/crafthelp.go)
 	// The overlay's settings and its overview were used once: until then each says large how its keys work.
 	MenuSeen   bool `json:"menu_seen,omitempty"`
 	GlanceSeen bool `json:"glance_seen,omitempty"`

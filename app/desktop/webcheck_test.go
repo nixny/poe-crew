@@ -15,7 +15,7 @@ func TestPagesCallOnlyWhatExists(t *testing.T) {
 	globals := map[string]bool{}
 	for _, g := range strings.Fields(`setTimeout FileReader clearTimeout setInterval clearInterval fetch String Number Boolean Array Object JSON
 		Math Date Promise Set Map URL URLSearchParams Error parseInt parseFloat isNaN isFinite encodeURIComponent decodeURIComponent
-		requestAnimationFrame addEventListener removeEventListener scrollTo Audio Blob Image Event getComputedStyle SpeechSynthesisUtterance atob btoa
+		requestAnimationFrame addEventListener removeEventListener scrollTo scrollBy Audio Blob Image Event getComputedStyle SpeechSynthesisUtterance atob btoa
 		Intl RegExp Symbol IntersectionObserver MutationObserver ResizeObserver Uint8Array matchMedia crewWelcome crewTurn
 		if for while switch catch function return typeof new await async void delete in of do else try throw case super`) {
 		globals[g] = true
@@ -34,7 +34,7 @@ func TestPagesCallOnlyWhatExists(t *testing.T) {
 	params := regexp.MustCompile(`\(([^()]*)\)\s*=>|function\s*[\w$]*\s*\(([^)]*)\)|(?:const|let|var)\s*\{([^}]*)\}`)
 	calls := regexp.MustCompile(`(^|[^.\w$]|\.\.\.)([A-Za-z_$][\w$]*)\s*\(`) // after a dot a method, after ... a spread call
 	// Each page with the scripts it shares one scope with (they use each other's functions).
-	for _, page := range [][]string{{"web/app.js", "web/keys.js", "web/buildfile.js", "web/worth.js", "web/charbuild.js"}, {"web/overlay.js", "web/keys.js", "web/worth.js", "web/glance.js", "web/buildtree.js"}, {"web/overlay-demo.js", "web/overlay.js", "web/keys.js", "web/worth.js", "web/glance.js", "web/buildtree.js"}, {"web/tools.js", "web/keys.js", "web/worth.js", "web/art.js", "web/buildfile.js", "web/buildtree.js", "web/buildview.js"},
+	for _, page := range [][]string{{"web/app.js", "web/keys.js", "web/buildfile.js", "web/worth.js", "web/charbuild.js"}, {"web/overlay.js", "web/keys.js", "web/worth.js", "web/glance.js", "web/buildtree.js", "web/craftwords.js", "web/craftcard.js"}, {"web/overlay-demo.js", "web/overlay.js", "web/keys.js", "web/worth.js", "web/glance.js", "web/buildtree.js", "web/craftwords.js", "web/craftcard.js"}, {"web/tools.js", "web/keys.js", "web/worth.js", "web/art.js", "web/buildfile.js", "web/buildtree.js", "web/buildview.js", "web/craftwords.js", "web/crafting.js"},
 		{"../../server/web/app.js", "../../server/web/stats.js"}} {
 		f, src := page[0], ""
 		for _, name := range page {

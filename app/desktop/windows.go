@@ -43,7 +43,7 @@ func (a *app) startChild(kind, url string) (*exec.Cmd, error) {
 	err = cmd.Start()
 	if err == nil {
 		perfNote(cmd.Process.Pid, kind) // which window this process is
-		if kind != "overlay" {          // the overlay never takes the focus from the game
+		if !overlayKind(kind) {         // the overlay never takes the focus from the game
 			allowForeground(cmd.Process.Pid)
 		}
 	}
@@ -256,6 +256,10 @@ func (a *app) hotkey(id int) {
 		a.itemKey() // itemcheck.go
 		return
 	}
+	if id == hotkeyCraftID {
+		a.craftKey() // crafthelp.go
+		return
+	}
 	none, now := false, glanceSteps{}
 	if id == hotkeyGlanceID { // reads the folder: not while everything waits for a.mu
 		_, f, who, all := a.buildNow()
@@ -305,6 +309,9 @@ func (a *app) hotkey(id int) {
 			a.menu.try = true
 			a.trySet = *a.set
 		}
+		if a.menu.Open {
+			defer a.craftClose()
+		}
 	default:
 		a.mu.Unlock()
 		return
@@ -327,7 +334,7 @@ func (a *app) menuOver() {
 	}
 }
 
-const hotkeyShowID, hotkeySoundID, hotkeyMenuID, hotkeyItemID, hotkeyGlanceID = 1, 2, 3, 4, 5
+const hotkeyShowID, hotkeySoundID, hotkeyMenuID, hotkeyItemID, hotkeyGlanceID, hotkeyCraftID = 1, 2, 3, 4, 5, 6
 
 // The overlay menu (design: Shift+F10): a card over the stack with rows the arrow keys change. While it is open the
 // app holds ↑ ↓ ← → Enter Esc (so they do not reach the game); the game keeps the focus.
@@ -407,7 +414,13 @@ func (a *app) handleOverlayMenu(w http.ResponseWriter, r *http.Request) any {
 // menuKey handles a key while the menu is open: up, down, left, right, enter, esc. It returns whether the menu is
 // still open.
 func (a *app) menuKey(key string) bool {
+	a.mu.Lock()
+	menu := a.menu.Open
+	a.mu.Unlock()
 	a.gate.seen(&a.gate.show) // used: its window stays (live.go)
+	if !menu && a.tools.craft.held.Load() {
+		return a.craftMenuKey(key)
+	}
 	a.mu.Lock()
 	a.menuPress++
 	m, set := &a.menu, a.set
@@ -949,7 +962,7 @@ func (a *app) handleOverlayEvents(w http.ResponseWriter, r *http.Request) any {
 	}
 	return map[string]any{"events": a.cards.after(after), "lang": lang, "corner": corner, "size": size,
 		"opacity": opacity, "volume": volume, "muted": muted, "ui_sound": clicks, "hidden": hidden, "menu": menu, "keys": keys,
-		"net": a.overlayNet(time.Now())}
+		"net": a.overlayNet(time.Now()), "craft": a.craftCard(time.Now())}
 }
 
 // cardsNow says whether the crew's cards are shown now: while the game runs, or always for someone who only watches
@@ -970,7 +983,7 @@ var overlayExamples = map[string]bool{"streak": true, "level70": true, "map1": t
 	"crash": true, "info": true, "error": true, "title-G": true, "title-S": true, "title-E": true, "title-L": true, "title-M": true,
 	"m35": true, "s69": true, "s100": true, "slevel": true, "sact": true, "screw": true}
 
-// handleOverlayTest shows a test card with sound, the overlay's menu, the glance or an item's price, so the overlay can be
+// handleOverlayTest shows a test card with sound, the overlay's menu, the glance, an item's price or the crafting card, so the overlay can be
 // checked without the game.
 func (a *app) handleOverlayTest(w http.ResponseWriter, r *http.Request) any {
 	var in struct {
@@ -991,6 +1004,20 @@ func (a *app) handleOverlayTest(w http.ResponseWriter, r *http.Request) any {
 	a.menuOver() // an open menu would lie over the card
 	if in.Kind == "price" {
 		a.cards.push(overlayEvent{Kind: "price", Price: a.checkText(itemSample[a.itemLang()]).in(a.itemLang())})
+		return map[string]bool{"ok": true}
+	}
+	if in.Kind == "craft" { // pressed again it closes, as its key does
+		st := &a.tools.craft
+		st.mu.Lock()
+		open := st.demo != nil && st.shown(time.Now())
+		st.mu.Unlock()
+		f, text, plan := craftSample(a.itemLang())
+		st.mu.Lock()
+		st.item, st.text, st.note, st.demo, st.open, st.at = f, text, "", plan, !open, time.Now()
+		st.plan, st.try, st.until = false, !open, time.Now().Add(craftHold)
+		st.mu.Unlock()
+		a.craftAsk()
+		a.craftKeys(time.Now())
 		return map[string]bool{"ok": true}
 	}
 	if overlayExamples[in.Kind] {

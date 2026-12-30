@@ -181,7 +181,7 @@ func showRunningApp() bool {
 }
 
 // Global keys (design, „Overlay & Töne“; the player may choose others, hotkeys.go): Shift+F8 shows or hides the
-// overlay, Shift+F9 switches its sound, Shift+F10 opens its menu, Shift+F6 the glance. They reach the app wherever the focus is, also in
+// overlay, Shift+F9 switches its sound, Shift+F10 opens its menu, Shift+F6 the glance, F3 the crafting helper (only while the game is in front). They reach the app wherever the focus is, also in
 // the game. A key another program holds is reported once on the overlay.
 const (
 	wmHotkey    = 0x0312
@@ -196,6 +196,8 @@ var (
 
 // The keys the open overlay menu holds (no modifier), ids from menuKeyBase.
 const menuKeyBase = 10
+
+const craftTooID = 30 // the crafting key with Ctrl still down from copying (craftToo)
 
 var menuKeyNames = []string{"up", "down", "left", "right", "enter", "esc"}
 var menuKeyCodes = []uintptr{0x26, 0x28, 0x25, 0x27, 0x0D, 0x1B}
@@ -247,6 +249,7 @@ var winKeyCodes = map[string]uintptr{"Insert": 0x2D, "Delete": 0x2E, "Home": 0x2
 var (
 	pGetAsyncKeyState = user32.NewProc("GetAsyncKeyState")
 	watchRun          atomic.Int64 // the run of watchKeys that counts
+	watchChat         atomic.Int64 // since when the chat is open (UnixMilli, 0: closed): the keys are taken anew whenever the game comes to the front (craftkey.go)
 	menuHeld          atomic.Bool  // the menu holds Enter and Esc
 	menuLet           atomic.Int64 // when it gave them back (UnixMilli)
 )
@@ -268,9 +271,17 @@ func watchKeys(a *app, hwnd uintptr, run int64, keys []watchedKey) {
 		menu:   func() bool { return menuHeld.Load() || time.Now().UnixMilli()-menuLet.Load() < 300 },
 		press:  func(id uintptr) { pPostMessageW.Call(hwnd, wmHotkey, id, 0) },
 	}
+	if t := watchChat.Load(); t != 0 {
+		w.chat = time.UnixMilli(t)
+	}
 	w.start()
 	for watchRun.Load() == run {
-		time.Sleep(w.look(time.Now()))
+		wait, t := w.look(time.Now()), int64(0)
+		if !w.chat.IsZero() {
+			t = w.chat.UnixMilli()
+		}
+		watchChat.Store(t)
+		time.Sleep(wait)
 	}
 }
 
@@ -298,7 +309,7 @@ func winKey(k hotkey) (mods, vk uintptr) {
 // registerHotkeys takes the overlay's keys (the player's choice or the default), and gives back the old ones first.
 func registerHotkeys(a *app, hwnd uintptr) {
 	a.mu.Lock()
-	keys, menu := a.hotkeysHeld(), a.menu.Open
+	keys, menu := a.hotkeysHeld(), a.keysHeld()
 	a.mu.Unlock()
 	menuKeys(hwnd, false) // closed by the app itself (menuOver)
 	if menu {             // opened by a button of the app (handleOverlayTest)
@@ -321,6 +332,11 @@ func registerHotkeys(a *app, hwnd uintptr) {
 			log.Printf("hotkey %s: %v", k, err)
 			a.keyTaken(k.String())
 		}
+	}
+	pUnregisterHotKey.Call(hwnd, craftTooID)
+	for _, k := range craftToo(keys) {
+		mods, vk := winKey(k)
+		pRegisterHotKey.Call(hwnd, craftTooID, mods|modNoRepeat, vk) // silent: an extra
 	}
 	if run := watchRun.Add(1); len(watched) > 0 {
 		go watchKeys(a, hwnd, run, watched)
@@ -354,9 +370,11 @@ func trayProc(hwnd, msg, wp, lp uintptr) uintptr {
 		case id == hotkeyMenuID || id == hotkeyGlanceID:
 			a.hotkey(id)
 			a.mu.Lock()
-			open := a.menu.Open
+			open := a.keysHeld()
 			a.mu.Unlock()
 			menuKeys(hwnd, open)
+		case id == craftTooID:
+			go a.hotkey(hotkeyCraftID)
 		case id >= menuKeyBase:
 			if !a.menuKey(menuKeyNames[id-menuKeyBase]) {
 				menuKeys(hwnd, false)

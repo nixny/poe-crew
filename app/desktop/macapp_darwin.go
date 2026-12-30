@@ -282,13 +282,14 @@ func goMacMenu(cmd C.int) {
 // ── Global keys ──
 //
 // The overlay's keys are the player's choice or the default (hotkeys.go): ⌘⌥O shows or hides the overlay, ⌘⌥M
-// switches its sound, ⌘⌥P opens its menu, ⌃⌥W prices the copied item, ⌃⌥B opens the glance. While the keys are the default, Shift+F8/F9/F10/F7/F6 work as well, as on
+// switches its sound, ⌘⌥P opens its menu, ⌃⌥W prices the copied item, ⌃⌥B opens the glance, ⌥C the crafting helper while the game is in front. While the keys are the default, Shift+F8/F9/F10/F7/F6 and F3 work as well, as on
 // Windows (on a MacBook with fn). While the overlay menu is open the app holds ↑ ↓ ← → Return Esc.
 
 const (
 	macCmd, macShift, macOption, macControl = 0x0100, 0x0200, 0x0800, 0x1000 // Carbon modifier bits
 	menuKeySlot                             = 10
-	extraKeySlot                            = 20 // Shift+F8/F9/F10/F7/F6 next to the default keys (0–4 are hotkeyNames, 10–15 the menu's)
+	craftKeySlot                            = 30 // the crafting key with ⌃ or ⌘ still down from copying
+	extraKeySlot                            = 20 // Shift+F8/F9/F10/F7/F6 and F3 next to the default keys (0–5 are hotkeyNames, 10–15 the menu's)
 )
 
 var macMenuKeyCodes = []int{0x7E, 0x7D, 0x7B, 0x7C, 0x24, 0x35} // in the order of menuKeyNames
@@ -344,14 +345,27 @@ func registerMacKeys(a *app) {
 			a.keyTaken(k.String())
 		}
 	}
-	for i, code := range []int{0x64, 0x65, 0x6D, 0x62, 0x61} { // Shift+F8/F9/F10/F7/F6, only next to the default keys
+	for i, code := range []int{0x64, 0x65, 0x6D, 0x62, 0x61, 0x63} { // Shift+F8/F9/F10/F7/F6 and F3, only next to the default keys
 		macUnhotkey(extraKeySlot + i)
-		if !chosen {
-			macHotkey(extraKeySlot+i, i+1, code, macShift) // silent: these are extra
+		if name := hotkeyNames[i]; !chosen && keys[name] != "" {
+			mods := macShift
+			if name == "craft" {
+				mods = 0
+			}
+			macHotkey(extraKeySlot+i, i+1, code, mods) // silent: these are extra
+		}
+	}
+	too := craftToo(keys)
+	for i := range 2 {
+		macUnhotkey(craftKeySlot + i)
+		if i < len(too) {
+			if code, mods, ok := macKey(too[i]); ok {
+				macHotkey(craftKeySlot+i, hotkeyCraftID, code, mods) // silent: extra as well
+			}
 		}
 	}
 	a.mu.Lock()
-	open := a.menu.Open
+	open := a.keysHeld()
 	a.mu.Unlock()
 	macMenuKeys(false) // the menu went with the overlay's window (menuOver): its keys go back too
 	if open {          // opened by a button of the app (handleOverlayTest)
@@ -438,7 +452,7 @@ func goMacHotkey(id C.int) {
 	case n == hotkeyMenuID || n == hotkeyGlanceID:
 		a.hotkey(n)
 		a.mu.Lock()
-		open := a.menu.Open
+		open := a.keysHeld()
 		a.mu.Unlock()
 		macMenuKeys(open)
 	case n >= menuKeyBase && n < menuKeyBase+len(menuKeyNames):

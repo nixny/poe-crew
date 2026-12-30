@@ -1,4 +1,4 @@
-// The tools' windows: exchange prices, what a copied item is worth, builds (tools.go). One page for all, the window says
+// The tools' windows: exchange prices, what a copied item is worth, builds, crafting (tools.go). One page for all, the window says
 // which (?w=). Like the app page it talks only to the app itself; the app fetches what comes from outside.
 'use strict';
 
@@ -62,7 +62,7 @@ function msg(text, bad) {
 const time = (unix) => new Date(unix * 1000).toLocaleTimeString(S.lang === 'de' ? 'de-DE' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
 const card = (icon, title, ...kids) => h('section', { class: 'card' }, h('p', { class: 'ch' }, ic(icon, 's'), title), ...kids);
 // head: the tool's sign and name, one line about it, and on the right what holds for the whole window.
-const SIGN = { prices: 'muenzen', item: 'suche', builds: 'plan' };
+const SIGN = { prices: 'muenzen', item: 'suche', builds: 'plan', craft: 'amboss' };
 const head = (sub, warn, ...right) => h('div', { class: 'thead' }, h('span', { class: 'marke' }, h('img', { src: 'logo.svg', alt: 'Crew', 'data-cw-target': true })), h('span', { class: 'mk' }, ic(SIGN[TOOL])),
   h('div', {}, h('h2', {}, t('tools.' + TOOL)), sub ? h('p', { class: 'sub' + (warn ? ' warnt' : '') }, sub) : ''), ...right);
 const foot = (text) => h('p', { class: 'fuss' }, text ? text + ' ' : '', t('tools.ggg'));
@@ -77,7 +77,7 @@ function draw(...nodes) {
   main.className = 'wrap tools w-' + TOOL;
   const page = main.querySelector(':scope > .ap'), next = h('div', { class: 'ap' }, ...nodes);
   if (page) page.replaceChildren(...next.childNodes); else main.replaceChildren(next); // the same element: it fades in only once
-  const now = was && [...main.querySelectorAll('button,input,select,textarea,a')].find((el) => key(el) === was);
+  const now = was && [...main.querySelectorAll('button,input,select,textarea,a,summary')].find((el) => key(el) === was);
   if (!now) return;
   now.focus({ preventScroll: true });
   if (at && at[0] !== null) now.setSelectionRange(...at);
@@ -287,7 +287,8 @@ function trendView(x) {
 function itemResult(x) {
   const priced = x.how === 'exchange' || x.how === 'unique', tr = priced && x.trend;
   const top = h('div', { class: 'itop' }, x.pic ? itemPic(x.pic, 'big') : '', h('div', {}, x.name ? h('h3', {}, x.name) : '', h('p', { class: 'sub' }, [x.base, x.league].filter(Boolean).join(' · '))),
-    ['unique', 'rare', 'none'].includes(x.how) ? h('button', { class: 'btn ter', onclick: () => api('POST', '/api/item/trade', {}) }, ic('pfeil', 's'), t(x.offers ? 'item.offers' : 'item.trade')) : '');
+    ['unique', 'rare', 'none'].includes(x.how) || x.craft ? h('div', { class: 'itun' }, x.craft ? h('button', { class: 'btn sec', onclick: async () => { const r = await api('POST', '/api/item/craft'); if (r.error) msg(t('err.' + r.error), true); } }, ic('amboss', 's'), t('item.craft')) : '',
+      h('button', { class: 'btn ter', onclick: () => api('POST', '/api/item/trade', {}) }, ic('pfeil', 's'), t(x.offers ? 'item.offers' : 'item.trade'))) : '');
   if (!priced) return h('section', { class: 'card buehne' }, x.name ? top : '', h('p', { class: x.how === 'offline' ? 'hlp warnt' : 'grund' }, x.how === 'offline' ? ic('warn', 's') : '', t('item.' + x.how)));
   const known = tr ? tr.points.filter((p) => p !== null) : [];
   const worth = (p) => trendWorth(p, x, S.lang); // each day in the money of today, so the numbers fit the price
@@ -394,7 +395,7 @@ function drawBuilds() {
 
 // ── Start ──
 
-const TOOLS = { prices: [loadPrices, drawPrices], item: [loadItem, drawItem], builds: [() => loadBuilds(true), drawBuilds] };
+const TOOLS = { prices: [loadPrices, drawPrices], item: [loadItem, drawItem], builds: [() => loadBuilds(true), drawBuilds], craft: [loadCrafting, drawCrafting] };
 
 // welcome runs the welcome animation once for each window that opens, as in the dashboard (nixny, 29.12.); loaded anew, the
 // window shows itself at once. What it shows is fetched behind the animation; a click or a key ends it.
@@ -415,7 +416,7 @@ async function look() {
   const first = S.n < 0;
   S.n = c.n;
   S.mac = st.platform === 'darwin';
-  crewKlick.set({ sound: st.ui_sound, haptic: false, volume: st.volume / 100 });
+  crewKlick.set({ sound: st.ui_sound && !CRAFT_OVER, haptic: false, volume: st.volume / 100 });
   // The game's names have a language of their own (itemlang.go): what shows them is fetched anew when it changes.
   const lang = st.lang || 'en', words = first || lang !== S.lang, other = words || st.items !== S.items;
   S.items = st.items;
@@ -424,8 +425,8 @@ async function look() {
     await loadLang(lang);
     document.title = 'Crew – ' + t('tools.' + TOOL);
   }
-  if (first) { TOOLS[TOOL][1](); welcome(st); }
-  if (first || other) TOOLS[TOOL][0](); // names come from the app in its language
+  if (first) { TOOLS[TOOL][1](); if (CRAFT_OVER) overStart(); else welcome(st); }
+  if (first || other || TOOL === 'craft') TOOLS[TOOL][0](); // names come from the app in its language
   else if (TOOL === 'builds') loadBuilds(); // given to somebody else, a level more, or another character asked for
   else if (TOOL === 'item' && !I.busy) {
     const d = await api('GET', '/api/item');

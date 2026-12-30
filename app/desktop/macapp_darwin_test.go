@@ -86,6 +86,8 @@ func TestMacKeyDefaults(t *testing.T) {
 		want := macCmd | macOption
 		if name == "item" || name == "glance" { // many letters with ⌥⌘ belong to drawing programs
 			want = macControl | macOption
+		} else if name == "craft" { // the simplest: it is Crew's only while the game is in front
+			want = macOption
 		}
 		if !ok || mods != want {
 			t.Errorf("%s = %s: code %#x mods %#x ok %v", name, s, code, mods, ok)

@@ -70,6 +70,7 @@ html.app main.tools{max-width:1200px;padding:20px 20px 24px}
 .tools .buehne>.wege+.hlp{margin-top:16px}
 .tools .einf>.ch{display:flex;align-items:center}.tools .einf>.ch>.lnk{margin-left:auto;font-size:var(--t-s);letter-spacing:0;text-transform:none}
 .tools .itop{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}.tools .itop>div{flex:1;min-width:0}
+.tools .itop>.itun{flex:none;display:grid;gap:8px}
 .tools .itop h3{margin:0;font-size:1.25rem;line-height:1.25;overflow-wrap:anywhere}.tools .itop .btn{flex:none;min-height:40px;padding:0 16px}
 .tools .card>p:first-child{margin-top:0}
 .tools .wert{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:16px 40px;margin:16px 0}

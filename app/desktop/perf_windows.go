@@ -139,10 +139,12 @@ func perfKindOf(pid int) string {
 	perfKindsMu.Lock()
 	defer perfKindsMu.Unlock()
 	switch k := perfKinds[pid]; k {
-	case "app", "tool-prices", "tool-item", "tool-builds":
+	case "app", "tool-prices", "tool-item", "tool-builds", "tool-craft":
 		return "window"
 	case "overlay", "dash":
 		return k
+	case planKind:
+		return "overlay"
 	case "solo":
 		return "main"
 	}

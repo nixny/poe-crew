@@ -3926,7 +3926,7 @@ function apTools(st) {
   return [h('h2', {}, t('ap.tools')), h('p', { class: 'lead' }, t('tools.lead')),
     h('div', { class: 'cards2 addon' }, tool('prices', 'muenzen'), tool('item', 'suche', { key: keyName('item') }),
       // A build stands at its character in the profile. Who has none there (no crew, no character yet) has it here.
-      buildAtChar(st) || !B.list ? tool('builds', 'plan') : h('section', { class: 'card wide' }, buildPart('')),
+      buildAtChar(st) || !B.list ? tool('builds', 'plan') : h('section', { class: 'card wide' }, buildPart('')), tool('craft', 'amboss', { key: keyName('craft') }),
       h('section', { class: 'card' }, h('p', { class: 'ch' }, ic('chat', 's'), t('tools.status')),
         tgl([h('b', {}, t('tools.status_on')), h('small', {}, t('tools.status_hint'))], st.discord_status, async (on) => { await setSetting({ discord_status: on }); loadDcStatus(); }),
         // Always there, also while it is off: the card does not grow with the switch and nothing moves (nixny, 29.12.).
@@ -3934,8 +3934,8 @@ function apTools(st) {
       names,
       // Their keys and what they show in the overlay stand here, not among the overlay's own (nixny, 29.12.).
       ...(st.overlay ? [
-        card('schluessel', 'ovt.g_keys', h('div', { class: 'keys addon' }, ...[['glance', 'ap.key_glance'], ['item', 'ap.key_item']].map(keyField)), h('p', { class: 'hlp' }, t('tools.keys_hint'))),
-        card('play', 'ovt.g_try', h('div', { class: 'proben' }, ...[['glance', 'ovt.try_glance'], ['price', 'ovt.try_price']].map(([k, label]) => h('div', { class: 'addon' }, tryBtn(k, t(label))))),
+        card('schluessel', 'ovt.g_keys', h('div', { class: 'keys addon' }, ...[['glance', 'ap.key_glance'], ['item', 'ap.key_item'], ['craft', 'ap.key_craft']].map(keyField)), h('p', { class: 'hlp' }, t('tools.keys_front') + ' ' + t('tools.keys_hint'))),
+        card('play', 'ovt.g_try', h('div', { class: 'proben' }, ...[['glance', 'ovt.try_glance'], ['price', 'ovt.try_price'], ['craft', 'ovt.try_craft']].map(([k, label]) => h('div', { class: 'addon' }, tryBtn(k, t(label))))),
           h('p', { class: 'hlp' }, t((st.overlay_look || {}).hidden ? 'tools.try_hidden' : 'ovt.try_hint')))]
         : [card('schluessel', 'ovt.g_keys', h('p', { class: 'hlp' }, t('tools.over_off')))])),
     h('p', { class: 'hlp' }, t('tools.ggg'))];

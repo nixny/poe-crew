@@ -32,7 +32,7 @@ function chain(el, steps) {
 }
 const matches = (el, sel) => parts(sel).some((s) => chain(el, s.replace(/>/g, ' > ').split(/\s+(?![^(]*\))/).filter(Boolean)));
 class El {
-  constructor(tag) { this.tagName = tag.toUpperCase(); this.childNodes = []; this.attrs = {}; this.on = {}; this.parentElement = null; this.value = ''; this.scrollTop = 0; this.style = { setProperty() {}, removeProperty() {} }; }
+  constructor(tag) { this.tagName = tag.toUpperCase(); this.childNodes = []; this.attrs = {}; this.on = {}; this.parentElement = null; this.value = ''; this.scrollTop = 0; this.style = { setProperty(k, v) { this[k] = v; }, removeProperty() {} }; }
   get children() { return this.childNodes.filter((x) => x instanceof El); }
   get firstChild() { return this.childNodes[0] || null; }
   get id() { return this.attrs.id || ''; }
@@ -43,6 +43,9 @@ class El {
   set className(v) { this.attrs.class = v; }
   get disabled() { return 'disabled' in this.attrs; }
   set disabled(v) { if (v) this.attrs.disabled = ''; else delete this.attrs.disabled; }
+  get open() { return 'open' in this.attrs; }
+  set open(v) { if (v) this.attrs.open = ''; else delete this.attrs.open; }
+  get parentNode() { return this.parentElement; }
   get src() { return this.attrs.src || ''; }
   set src(v) { this.attrs.src = v; }
   get elements() { return this.querySelectorAll('input, select, textarea, button'); }
@@ -153,11 +156,11 @@ const wiz = (w) => { ctx.W = { active: true, began: true, again: true, ...w }; r
 // tool opens a tool's window (web/tools.js) on the same document, with its own scripts: gives its run.
 async function tool(name) {
   doc.body.children.find((x) => x.id === 'main').replaceChildren();
-  const win = world({ location: { hash: '#key', search: '?w=' + name }, URLSearchParams, sessionStorage: { getItem: () => '1', setItem() {} }, scrollTo() {}, crewKlick: { set() {}, play() {} } });
+  const win = world({ location: { hash: '#key', search: '?w=' + name }, URLSearchParams, sessionStorage: { getItem: () => '1', setItem() {} }, scrollTo() {}, scrollBy() {}, crewKlick: { set() {}, play() {} } });
   win.window = win;
   const go = (code) => vm.runInContext(code, win), from = tickers.length;
   app.answers['GET /api/tools'] = { lang: 'en', items: 'en', platform: 'darwin', volume: 50 };
-  for (const f of ['keys.js', 'worth.js', 'art.js', 'buildfile.js', 'buildtree.js', 'buildview.js', 'tools.js']) go(fs.readFileSync(path.join(web, f), 'utf8'));
+  for (const f of ['keys.js', 'worth.js', 'art.js', 'buildfile.js', 'buildtree.js', 'buildview.js', 'craftwords.js', 'crafting.js', 'tools.js']) go(fs.readFileSync(path.join(web, f), 'utf8'));
   return { run: go, poll: () => { app.changes++; return tickers.slice(from).find((x) => x[1] === 2000)[0](); } };
 }
 const tests = require('./page_tests.js')({ app, run, wait, until, look, said, T, button, press, poll, asked, eq, ok, me, at, wiz, doc, ahead: (ms) => { shift += ms; }, file: (p) => fs.readFileSync(path.join(web, p), 'utf8'), ctx: (k, v) => { ctx[k] = v; }, tool });
