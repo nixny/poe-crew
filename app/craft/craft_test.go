@@ -48,7 +48,7 @@ func ask(t testing.TB, base string, level int, r Rarity, have []Have, goals ...s
 	if b == nil {
 		t.Fatalf("no base %s", base)
 	}
-	q := &Ask{Item: &Item{Base: b, Level: level, Rarity: r, Mods: have}, Price: testPrice, New: 1}
+	q := &Ask{Item: &Item{Base: b, Level: level, Rarity: r, Mods: have}, Price: testPrice, New: 1, Click: 3.7}
 	for _, g := range goals {
 		q.Goals = append(q.Goals, Goal{mod(t, g)})
 	}
@@ -111,7 +111,13 @@ func show(t *testing.T, q *Ask) []*Way {
 }
 
 func TestWaysLook(t *testing.T) {
-	show(t, ask(t, "Sapphire Ring", 82, Normal, nil, "IncreasedLife8", "FireResist6", "ColdResist6"))
+	ring := show(t, ask(t, "Sapphire Ring", 82, Normal, nil, "IncreasedLife8", "FireResist6", "ColdResist6"))
+	for _, w := range ring[1:] {
+		switch {
+		case w.Kind == "cheap" && w.Mean[Middle] >= ring[0].Mean[Middle], w.Kind == "fast" && w.Steps >= ring[0].Steps:
+			t.Errorf("%s is not", w.Kind)
+		}
+	}
 	show(t, ask(t, "Heavy Belt", 80, Rare, []Have{{Mod: mod(t, "IncreasedLife8")}, {Mod: mod(t, "FireResist6")}, {Mod: mod(t, "Strength2")}}, "IncreasedLife8", "FireResist5", "ColdResist5", "LightningResist5"))
 	show(t, ask(t, "Sapphire Ring", 82, Normal, nil, "IncreasedLife8", "AddedFireDamage9", "IncreasedMana10", "FireResist6", "ColdResist6", "LightningResist6"))
 	show(t, ask(t, "Gemini Bow", 82, Normal, nil, "LocalIncreasedPhysicalDamagePercent7", "LocalAddedPhysicalDamage8", "LocalIncreasedAttackSpeed3"))

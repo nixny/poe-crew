@@ -18,7 +18,7 @@ type Step struct {
 
 // Way is one way to the goals. Every number is an estimate: see Guess.
 type Way struct {
-	Kind  string     // "cheap", "on" (the cheapest that goes on with this item, if another one is cheaper), "fast", "safe"
+	Kind  string     // "best", "on" (the best that goes on with this item, if another one is better), "cheap", "fast", "safe"
 	Next  *Step      // what to do now; nil: nothing can be done
 	Hit   [3]float64 // the chance that it brings a goal closer, for each Guess
 	Lose  float64    // the chance that it takes something wanted away
@@ -58,6 +58,7 @@ type Ask struct {
 	Goals []Goal
 	Price func(id string) float64 // in exalted orbs; 0: not known, then it is not used
 	New   float64                 // what another plain item of this kind costs; below 0: there is none
+	Click float64                 // what a click counts beside its price: about a hundredth of a Divine Orb
 }
 
 var (
@@ -116,7 +117,10 @@ type do struct {
 	on   func(s situation) spread
 }
 
-// Ways works out the ways: the cheapest, one with fewer steps, and one that never puts at risk what is there already.
+// Ways works out the ways, the recommended one first, then those that differ enough from it to be worth a thought.
+//
+// The cheapest way of all is often one that nobody goes: two thousand clicks and eight hundred plain rings to save a
+// third. So every click counts something (Ask.Click), and for the fast way ten times as much.
 func (q *Ask) Ways() ([]*Way, error) {
 	if err := q.Check(); err != nil {
 		return nil, err
@@ -125,44 +129,47 @@ func (q *Ask) Ways() ([]*Way, error) {
 	if p.done[0] {
 		return nil, nil
 	}
-	const never = 1e9
-	value, pick := p.solve(0, never, nil, nil)
+	never := 1e9
+	value, pick := p.solve(q.Click, never, nil, nil)
 	if value[0] >= never*0.99 { // nothing leads there, or not for sure: then as far as it goes
-		value, pick = p.solve(0, 1e6, nil, nil)
-		if pick[0] == giveUp {
+		never = 1e6
+		if value, pick = p.solve(q.Click, never, nil, nil); pick[0] == giveUp {
 			return nil, nil
 		}
 	}
-	cheap := p.way("cheap", pick)
-	out := []*Way{cheap}
-	if on := p.goOn(value, pick); on != nil {
+	best := p.way("best", pick)
+	out := []*Way{best}
+	if on := p.goOn(value, pick, q.Click); on != nil {
 		out = append(out, p.way("on", on))
 	}
 
-	var fast, safe *Way
-	var both sync.WaitGroup
-	both.Go(func() {
-		// Every step counts as if it cost something, as much as it may without the whole getting out of hand.
-		for _, f := range []float64{30, 10, 3, 1} {
-			_, pick := p.solve(f*cheap.Mean[Middle]/cheap.Steps, never, nil, pick)
-			if mean, steps := p.mean(pick); mean <= 4*cheap.Mean[Middle] {
-				if steps < 0.7*cheap.Steps {
-					fast = p.way("fast", pick)
-				}
-				return
-			}
+	var cheap, fast, safe *Way
+	var all sync.WaitGroup
+	all.Go(func() {
+		_, pick := p.solve(q.Click/10, never, nil, pick)
+		if mean, _ := p.mean(pick); mean < 0.85*best.Mean[Middle] {
+			cheap = p.way("cheap", pick)
+		}
+	})
+	all.Go(func() {
+		_, pick := p.solve(q.Click*10, never, nil, pick)
+		if mean, steps := p.mean(pick); steps < 0.7*best.Steps && mean < 5*best.Mean[Middle] {
+			fast = p.way("fast", pick)
 		}
 	})
 	if p.has > 0 {
-		both.Go(func() { // it may end without the goals, so it does not pay any price for the last bit of luck
-			if _, pick := p.solve(0, 3*cheap.Mean[Middle], p.keeps, nil); pick[0] != giveUp {
+		all.Go(func() { // it may end without the goals, so it does not pay any price for the last bit of luck
+			_, pick := p.solve(q.Click, 3*best.Mean[Middle], p.keeps, nil)
+			if pick[0] != giveUp {
 				safe = p.way("safe", pick)
 			}
 		})
 	}
-	both.Wait()
-	if fast != nil {
-		out = append(out, fast)
+	all.Wait()
+	for _, w := range []*Way{cheap, fast} {
+		if w != nil {
+			out = append(out, w)
+		}
 	}
 	if safe != nil && safe.Works >= 0.1 { // below that it is a lottery ticket, not a way
 		out = append(out, safe)
@@ -266,8 +273,8 @@ func (p *plan) lost(from, to int) bool {
 	return false
 }
 
-// goOn is the cheapest way that does not begin with another item, if the cheapest of all does.
-func (p *plan) goOn(value []float64, pick []int) []int {
+// goOn is the best way that does not begin with another item, if the best of all does.
+func (p *plan) goOn(value []float64, pick []int, each float64) []int {
 	if pick[0] == giveUp || p.opts[0][pick[0]].step.Do != "new" {
 		return nil
 	}
@@ -277,7 +284,7 @@ func (p *plan) goOn(value []float64, pick []int) []int {
 		if o.step.Do == "new" {
 			continue
 		}
-		v := o.step.Price
+		v := o.step.Price + each
 		for _, x := range o.out {
 			if x.to == 0 {
 				same += x.p
