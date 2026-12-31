@@ -57,7 +57,8 @@ Er beginnt auf Englisch. Auf der ersten Seite kannst du **Deutsch** wählen. Dan
 3. **Wer bist du?** Für eine Crew ohne Server meldest du dich mit Discord an.
 4. **Deine Crew:** Erstell eine, oder tritt mit dem Einladungscode bei, den du bekommen hast.
 5. **Deine Charaktere:** Schalte die an, die dir gehören. Nur für sie zählt die App Tode, Level und Maps. Wer vorher „Ich
-   schaue nur zu“ gewählt hat, braucht keine.
+   schaue nur zu“ gewählt hat, braucht keine. Findet die App keinen, sagt sie dort, warum, und du kannst das Spiel-Log
+   selbst auswählen.
 6. **Dein Build über dem Spiel:** Hast du eine `.build`-Datei, ein ZIP davon oder den Code eines Freundes, füg das hier
    hinzu. Das geht auch später im Profil bei deinem Charakter. Ohne Charakter
    und beim reinen Zuschauen kommt diese Seite nicht.

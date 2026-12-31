@@ -56,7 +56,8 @@ It starts in English; you can choose another language on the first page. Then it
 3. **Who are you?** For a crew without a server you sign in with Discord.
 4. **Your crew:** create one, or join with the invitation code you got.
 5. **Your characters:** switch on the ones that are yours. The app counts deaths, levels and maps only for them. If you
-   chose "I only watch" before, you need none.
+   chose "I only watch" before, you need none. If the app finds none, it says why, and you can choose the game log
+   yourself.
 6. **Your build over the game:** if you have a `.build` file, a ZIP of them or a friend's code, add it here. You can also
    do that later in your profile, at your character. Without a character, or if you only watch,
    this page does not come.

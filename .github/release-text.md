@@ -10,11 +10,12 @@ You need only one of these two files: [how to install it](https://github.com/nix
 
 ## Fixed in 2.1.1
 
-- **Setup**: without a character it no longer asks for a build, and "Next" waits until you have pressed the keys for menu, sound and overlay once each. The menu you open there to try it out closes by itself.
+- **Setup**: without a character it no longer asks for a build, and "Next" waits until you have pressed the keys for menu, sound and overlay once each. The menu you open there to try it out closes by itself. The step for your characters always comes before the build and says why if none was found. If the window's page is loaded anew, the setup goes on where it was; "Back" could take you to the second step before.
+- **Game log**: it is found also if you only played maps lately. It was reported as missing then, and no characters were found.
 - **Media**: the creator of a crew can delete a whole playlist at once and is asked first. The page "Media" is now there only for the creator.
 - **Crafting**: the list under "Choose yourself" stays where it is when you click, and four ways no longer lie on top of each other.
 
-*Deutsch:* Die Einrichtung fragt ohne Charakter nicht mehr nach einem Build, und „Weiter“ geht erst, wenn du die Tasten für Menü, Ton und Overlay je einmal gedrückt hast. Wer die Crew erstellt hat, kann eine ganze Playlist auf einmal löschen. Die Seite „Medien“ sieht nur noch, wer die Crew erstellt hat. Beim Crafting springt die Liste unter „Selbst aussuchen“ nicht mehr.
+*Deutsch:* Die Einrichtung fragt ohne Charakter nicht mehr nach einem Build, und „Weiter“ geht erst, wenn du die Tasten für Menü, Ton und Overlay je einmal gedrückt hast. Der Schritt für deine Charaktere kommt immer vor dem Build, und wird die Seite neu geladen, geht die Einrichtung dort weiter, wo du warst. Das Spiel-Log wird jetzt auch gefunden, wenn du zuletzt nur Maps gespielt hast. Wer die Crew erstellt hat, kann eine ganze Playlist auf einmal löschen. Die Seite „Medien“ sieht nur noch, wer die Crew erstellt hat. Beim Crafting springt die Liste unter „Selbst aussuchen“ nicht mehr.
 
 ## New in 2.1.0
 

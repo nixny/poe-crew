@@ -26,6 +26,10 @@ func TestPickGameLog(t *testing.T) {
 	if got != cur {
 		t.Fatalf("picked %q, want %q", got, cur)
 	}
+	maps := mk("steam/Path of Exile 2", `Generating level 80 area "MapPit" with seed 1`+"\n"+`Generating level 70 area "HideoutCanal" with seed 1`+"\n", 0)
+	if got := PickGameLog([]string{poe1, old, cur, maps}); got != maps {
+		t.Fatalf("endgame only: picked %q, want %q", got, maps)
+	}
 	if FindGameLog(old) != old {
 		t.Fatal("user setting ignored")
 	}

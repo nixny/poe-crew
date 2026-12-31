@@ -364,8 +364,9 @@ function wizard(st) {
     return h('div', { class: 'done' }, mk, h('h3', {}, text), ...under);
   };
   // Steps with nothing to do are left out (nixny, 23.12.: "leere unnütze slides"): alone there is no crew to choose
-  // (step 4), and where the game log and the profile have no character yet, or the player only watches, there is
-  // none to switch on (step 5). The characters are read before that step, so it is known in time.
+  // (step 4), and who only watches has no character to switch on (step 5). Where none was found that step stays and says
+  // why, with the way to choose the game's log: left out, it looked as if the app had forgotten to ask (nixny, 31.12.:
+  // "character auswählen soll vor dem build auswählen im assistenten sein").
   // Who is in a crew already has none to choose either: the step only said "In der Crew …" (nixny, 23.12.: "eine
   // tote seite... die mir nichts sagt"). The crew stands under the sign-in and in the summary instead. A crew made
   // or joined on the step itself keeps the step, as its confirmation (w.crewHere).
@@ -385,9 +386,11 @@ function wizard(st) {
       w.charsFor = from;
       w.charsLoad = Promise.all([api('GET', '/api/log/characters'), have]).then(([r, me]) => {
         if (w.charsFor !== from) return;
+        w.log = !!r.log; // the game's log was found
         w.have = ((me && me.ok && me.data.characters) || []).filter((c) => c.name);
         const known = new Set(w.have.map((c) => c.name.toLowerCase()));
         w.chars = (r.characters || []).filter((c) => !known.has(c.name.toLowerCase())).map((c, i) => ({ ...c, on: i === 0 && !w.have.length, build: '' }));
+        if (w.wants) { for (const c of w.chars) c.on = w.wants.includes(c.name); w.wants = null; } // the page was loaded anew (wizKeep)
         w.charsLoaded = true;
         // A link chosen before this profile was known does not take the place of the one it has.
         for (const c of w.have) if (c.build_url) delete ((w.per || {})[c.name.toLowerCase()] || {}).link;
@@ -396,9 +399,10 @@ function wizard(st) {
     return w.charsLoad;
   };
   const watching = !!w.watcher && w.mode !== 'solo';
+  if (w.wants && step > 5 && !w.charsLoad) loadChars().then(() => refresh());
   const inCrewAlready = !w.crewHere && ((w.mode === 'server' && st.logged_in && !!((st.me || {}).crew)) || (w.mode === 'p2p' && !!(st.p2p || {}).on));
   // Where the system has no overlay window (Windows without WebView2, Linux) there is nothing to test (step 6).
-  const gone = (n) => (n === 4 && (w.mode === 'solo' || inCrewAlready)) || (n === 5 && (watching || (!!w.charsLoaded && !w.chars.length && !(w.have || []).length))) || (n === 6 && !st.webview2);
+  const gone = (n) => (n === 4 && (w.mode === 'solo' || inCrewAlready)) || (n === 5 && watching) || (n === 6 && !st.webview2);
   const fld = (id, label, input, hint) => h('div', { class: 'fld' }, h('label', { for: id }, label), input, hint || '');
   // overDiscord: the crew about to be created or joined meets over Discord only (chosen, or the code has nothing else).
   const overDiscord = () => {
@@ -633,10 +637,19 @@ function wizard(st) {
       }
     }
   } else if (step === 5) {
-    body.push(h('h2', {}, t('wiz.chars_title')), h('p', { class: 'lead' }, t('wiz.chars_lead')));
+    const none = !!w.charsLoaded && !w.chars.length && !(w.have || []).length;
+    body.push(h('h2', {}, t('wiz.chars_title')), h('p', { class: 'lead' }, t(none ? 'wiz.chars_lead_none' : 'wiz.chars_lead')));
     if (!w.charsLoaded) loadChars().then(() => refresh());
     if (!w.charsLoaded) body.push(skel());
-    else if (!w.chars.length && !(w.have || []).length) body.push(h('div', { class: 'empty' }, h('span', { class: 'mk' }, ic('spieler')), h('div', {}, h('b', {}, t('wiz.chars_none_title')), h('p', {}, t('wiz.chars_none')))));
+    else if (none) {
+      const anew = () => { w.charsLoad = null; w.charsLoaded = false; refresh(); };
+      body.push(h('div', { class: 'empty' }, h('span', { class: 'mk' }, ic('spieler')), h('div', {}, h('b', {}, t(w.log ? 'wiz.chars_none_title' : 'alarm.log')), h('p', {}, t(w.log ? 'wiz.chars_none' : 'wiz.chars_nolog')))),
+        h('div', { class: 'arow' }, h('button', { type: 'button', class: 'btn sec', onclick: async () => {
+          const r = await api('POST', '/api/pick-log', {});
+          if (r.error) return msg(errText(r.error), true);
+          if (r.path) anew();
+        } }, t('wiz.chars_pick')), h('button', { type: 'button', class: 'btn ter', onclick: anew }, t('wiz.chars_again'))));
+    }
     const list = h('div', { class: 'chars', id: 'wtarget' });
     for (const c of w.have || []) { // already in the profile: they stay, whatever is picked below
       list.append(h('label', { class: 'charrow' }, h('span', { class: 'mk' }, ic('spieler')), h('b', {}, c.name),
@@ -907,6 +920,7 @@ function wizard(st) {
     if (skipped) S.accessDone = null;
     await api('POST', '/api/onboarded', { done: true });
     S.wiz = { active: false };
+    wizKeep(S.wiz);
     if (!skipped) S.ap = 'ueb'; // set up: the overview, not the page the assistant was started from (after a reset that was "Settings")
     // Set up: the log is read once from its start, and the app says so at the top (logNote). Without a log or for a
     // spectator the app answers with an error; the overview says what is missing.
@@ -941,7 +955,7 @@ function wizard(st) {
           msg('');
         }
         // The characters were read for another way to play: its profile is not this one's.
-        if (w.charsFor && w.charsFor.split('|')[0] !== w.mode) { w.charsLoad = null; w.charsLoaded = false; w.chars = undefined; w.have = undefined; w.charsFor = ''; }
+        if (w.charsFor && w.charsFor.split('|')[0] !== w.mode) { w.charsLoad = null; w.charsLoaded = false; w.chars = undefined; w.have = undefined; w.wants = null; w.charsFor = ''; }
         w.applied = w.mode;
       }
       // An access code is redeemed by the button of the next step. Signed in already (at another server, or alone) that
@@ -973,7 +987,7 @@ function wizard(st) {
         return refresh();
       }
       if (step === 6 && st.webview2 && !w.menuPage) { w.menuPage = true; w.menuFrom = null; w.menuDone = {}; return refresh(); }
-      if (step === WIZ_STEPS) return wizHold(w, apply); // "Yes, set it up"
+      if (step === WIZ_STEPS) return wizHold(w, async () => { if (w.wants) await loadChars(); return apply(); }); // "Yes, set it up"
       let n = step + 1;
       if (n === 4 && gone(4)) n = 5;
       if (n === 5) { // before the characters' step: is there anything to show?
@@ -994,7 +1008,7 @@ function wizard(st) {
     2: () => { w.mode = ''; w.server = ''; w.watcher = undefined; }, // watcher: back to what the app holds (wizard)
     3: async () => {
       w.name = ''; wizPic(w, null);
-      w.charsLoad = null; w.charsLoaded = false; w.chars = undefined; w.have = undefined; // they come from the profile of who is signed in
+      w.charsLoad = null; w.charsLoaded = false; w.chars = undefined; w.have = undefined; w.wants = null; // they come from the profile of who is signed in
       msg(t('wiz.undoing'), 'busy');
       if (disc.state === 'waiting') await api('POST', '/api/discord/cancel', {});
       await api('POST', '/api/wizard/undo', { keep_lang: true });
@@ -1035,6 +1049,7 @@ function wizard(st) {
   const page = onAddon ? 'addon' : step === 6 && w.menuPage ? 'menu' : step;
   if (S.wizDrawn === page) pane.style.animation = 'none';
   S.wizDrawn = page;
+  wizKeep(w);
   // "All ready" is no step: no counter (it jumped from 7 of 7 to 5 of 5, the steps left out for an existing crew do not
   // count) and no foot, only the success and what follows (design §75).
   if (step === WIZ_STEPS && w.setupDone && !net) return [h('div', { class: 'wiz' }, art, h('div', { class: 'wizmain fertig' }, pane))];
@@ -1488,15 +1503,45 @@ function wizPic(w, file) {
   w.picURL = file ? URL.createObjectURL(file) : '';
 }
 
+// wizKeep notes where the assistant stands, for the page being loaded anew: F5, or the window closed and opened again.
+// It began at the sign-in again then, and one "Back" from there gave up the server as well (a friend's setup, 31.12.).
+// What only this page holds is not written down: codes, a webhook, a PIN, a picture, a chosen build. Whoever had one goes
+// on at the step where it is asked for. The browser's storage belongs to the app's address, which is new at every start.
+const WIZ_KEEP = ['step', 'mode', 'applied', 'watcher', 'again', 'name', 'crew', 'crewPick', 'way', 'crewHere', 'backTo', 'addonDone', 'menuPage', 'menuFrom', 'menuDone', 'testDone', 'wvSeen', 'wvShown'];
+function wizKeep(w) {
+  try {
+    if (!w.active || w.setupDone) return localStorage.removeItem('wiz');
+    const k = {}, code = /^POECREW/i.test((w.server || '').trim()), signed = !!(S.state || {}).logged_in;
+    for (const x of WIZ_KEEP) if (w[x] !== undefined) k[x] = w[x];
+    if (!code) k.server = w.server || '';
+    k.wants = w.charsLoaded ? (w.chars || []).filter((c) => c.on).map((c) => c.name) : w.wants || null;
+    if (Object.values(w.per || {}).some((p) => p.build || p.link || p.code) && k.step > 6) k.step = 6;
+    if (k.step === 6 && Object.values(w.per || {}).some((p) => p.build || p.link || p.code)) k.addonDone = k.menuPage = false;
+    if (w.mode === 'p2p' && (w.code || w.hook)) k.step = Math.min(k.step, 4);
+    if (w.picFile) k.step = Math.min(k.step, 3);
+    if (w.mode === 'server' && !signed) k.step = Math.min(k.step, code ? 2 : 3);
+    localStorage.setItem('wiz', JSON.stringify(k));
+  } catch (e) { /* no storage: it begins where the app's state tells */ }
+}
+function wizKept(st) {
+  let k = null;
+  try { k = JSON.parse(localStorage.getItem('wiz')); } catch (e) { /* none */ }
+  if (!k || !(k.step >= 1 && k.step <= WIZ_STEPS) || !!k.again !== !!st.onboarded) return null;
+  if (k.mode === 'server' && !st.logged_in) k.step = Math.min(k.step, 3); // signed out meanwhile
+  return { ...k, active: true, began: true };
+}
+
 function resumeWizard(st) {
   const p2p = st.p2p || {}, solo = st.solo || {};
+  const kept = !st.onboarded && (p2p.on || solo.on) ? null : wizKept(st);
+  if (kept) return kept;
   // Run once more, the crew or solo there is may be the one from before: only the player knows how far they were.
   // What stands there counts as this run's: another way chosen now takes it back.
   if (st.onboarded) return { active: true, step: 1, mode: '', applied: p2p.on ? 'p2p' : solo.on ? 'solo' : st.server ? 'server' : '', began: true, again: true };
   const mode = p2p.on ? 'p2p' : solo.on ? 'solo' : st.logged_in ? 'server' : '';
   const w = { active: true, step: 1, mode, applied: mode, began: true };
   if (p2p.on || solo.on) { w.step = WIZ_STEPS; w.setupDone = true; w.crewHere = true; w.crewPick = p2p.on ? (p2p.creator ? 'new' : 'join') : ''; }
-  else if (mode === 'server') { w.step = 3; w.server = st.server || ''; }
+  else if (mode === 'server') w.step = 3; // the address is the app's, not typed: after "Back" the one behind an access code leads nowhere
   return w;
 }
 
@@ -4123,6 +4168,7 @@ async function menuTick() {
   const before = keysDone(w);
   for (const k of ['menu', 'sound', 'show']) if (d.used[k] > (w.menuFrom[k] || 0)) w.menuDone[k] = true;
   menuPaint();
+  wizKeep(w);
   if (!before && keysDone(w)) setTimeout(refresh, 400); // "Next" is free, after the last check has popped up
 }
 function menuPaint(still) {

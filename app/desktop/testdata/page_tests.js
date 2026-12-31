@@ -169,7 +169,7 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       await wiz({ ...none, step: 6, chars: [{ name: 'Left', on: false }] });
       ok(!look().includes(T('wiz.addon_title')), 'one was found and not taken');
       await wiz({ ...none, step: 6, chars: [{ name: 'Hero', on: true }] });
-      eq([look().includes(T('wiz.addon_title')), steps()], [true, few + 2], 'with one the page is there, and counted like the characters\' own');
+      eq([look().includes(T('wiz.addon_title')), steps()], [true, few + 1], 'with one the page is there, and counted');
       await wiz({ step: 6, mode: 'solo', applied: 'solo' });
       byId('wbcode').value = 'CREWBUILD1:x';
       byId('wbcode').dispatchEvent({ type: 'input', inputType: 'insertFromPaste', target: byId('wbcode') });
@@ -529,6 +529,50 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       await wiz({ step: 4, mode: 'server', applied: 'server', jpick: 'join', jname: 'n', jcode: 'c', v1name: 'v', v1pin: 'p', v1code: 'k' });
       await byId('wback').click();
       eq(run('[S.wiz.jpick, S.wiz.jname, S.wiz.jcode, S.wiz.v1name, S.wiz.v1pin, S.wiz.v1code].join("")'), '', 'left');
+    },
+    'wizard: loaded anew it goes on where it was, and "Back" is one step': async () => {
+      const store = {}, member = me('a1', 'Anna', { crew: { id: 'c1', name: 'Crew', role: 'member' } }), log = { characters: [{ name: 'Eins', class: 'Monk', level: 9 }, { name: 'Zwei', class: 'Monk', level: 8 }] };
+      ctx('localStorage', { getItem: (k) => store[k] || null, setItem: (k, v) => { store[k] = v; }, removeItem: (k) => { delete store[k]; } });
+      const again = async (more) => { app.state = { ...app.state, wizard_open: true, onboarded: false, ...more }; run('S.wiz = undefined'); await run('refresh()'); };
+      try {
+        await at({ ...srv, server: 'http://100.64.0.1', webview2: true, me: member }, '', { 'GET /api/log/characters': log, 'GET /api/crew/v2/me': member });
+        await wiz({ step: 5, mode: 'server', applied: 'server', server: 'POECREWSRV1.secret', crewHere: true, jcode: 'AAAA-BBBB', v1pin: '1234' });
+        await until(() => run('!!S.wiz.charsLoaded'), 'the characters');
+        run('S.wiz.chars[0].on = false; S.wiz.chars[1].on = true');
+        await wiz({ ...run('S.wiz'), step: 6, again: false, addonDone: true, menuPage: true, menuDone: { menu: true } });
+        eq(['secret', 'BBBB', '1234'].filter((x) => store.wiz.includes(x)), [], 'nothing secret is written down');
+        await again();
+        await until(() => run('!!S.wiz.charsLoaded'), 'the characters anew');
+        eq(run('[S.wiz.step, S.wiz.menuPage, S.wiz.menuDone.menu, S.wiz.chars.map((c) => !!c.on).join()]'), [6, true, true, 'false,true'], 'the same page');
+        await byId('wback').click();
+        eq([run('S.wiz.step'), run('!!S.wiz.menuPage'), asked('POST', '/api/wizard/undo').length], [6, false, 0], 'one step back, nothing given up');
+        run("S.wiz.per = { zwei: { on: true, build: { what: [], builds: [] } } }; S.wiz.step = 7; S.wiz.addonDone = true");
+        await run('refresh()');
+        await again();
+        eq(run('[S.wiz.step, !!S.wiz.addonDone]'), [6, false], 'a build that was only looked at is asked for again');
+        await again({ logged_in: false, me: undefined });
+        eq(run('S.wiz.step'), 3, 'signed out meanwhile');
+        await wiz({ step: 5, mode: 'p2p', applied: 'p2p', again: false, crewPick: 'join', code: 'POECREW1.x' });
+        await again({ server: '' });
+        eq(run('[S.wiz.step, S.wiz.mode, S.wiz.crewPick]'), [4, 'p2p', 'join'], 'the code is asked for again');
+        delete store.wiz; // without a note, as before
+        await again({ ...srv, server: 'http://100.64.0.1', me: member });
+        await byId('wback').click();
+        eq(run('[S.wiz.step, S.wiz.server || ""]'), [2, ''], 'no bare address of a server behind a code');
+      } finally { ctx('localStorage', undefined); }
+    },
+    'wizard: no character found, the step stays and says why': async () => {
+      let log = { characters: [], log: false };
+      await at({ ...srv, webview2: true }, '', { 'GET /api/log/characters': () => log, 'POST /api/pick-log': () => { log = { characters: [{ name: 'Eins', class: 'Monk', level: 9 }], log: true }; return { path: 'x' }; } });
+      await wiz({ step: 3, mode: 'server', applied: 'server' });
+      await next();
+      await until(() => look().includes(T('alarm.log')), 'the page without a log');
+      eq(run('S.wiz.step'), 5, 'no log');
+      await button(T('wiz.chars_pick')).click();
+      await until(() => look().includes('Eins'), 'the character of the chosen log');
+      ok(!look().includes(T('alarm.log')), 'nothing is missing any more');
+      await next();
+      await until(() => look().includes(T('wiz.addon_title')), 'and then the build');
     },
     'wizard: run again and closed in the middle, nothing is claimed to be ready': async () => {
       await at({ wizard_open: true, solo: { on: true, running: true }, logged_in: true, me: me('s', 'Solo') });
