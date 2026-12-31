@@ -180,15 +180,15 @@ func (a *app) openTool(tool string) { a.openToolAt(tool, "") }
 
 func (a *app) openToolAt(tool, more string) {
 	url, kind := a.toolURLAt(tool, more), toolKind+tool
-	if webView2Version() == "" {
-		openBrowser(url)
-		return
-	}
 	t := &a.tools
 	t.winMu.Lock()
 	defer t.winMu.Unlock()
 	if t.wins[tool] != nil {
 		toolFront(kind)
+		return
+	}
+	if webView2Version() == "" { // no windows of its own here: the browser
+		openBrowser(url)
 		return
 	}
 	cmd, err := a.startChild(kind, url)
