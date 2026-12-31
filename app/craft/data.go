@@ -33,7 +33,8 @@ type Mod struct {
 	NameDe     []string // its forms
 	Values     [][2]float64
 
-	loose bool // its text is another one each time
+	sold  []soldAs // what the trade site calls its values
+	loose bool     // its text is another one each time
 	where []tagWeight
 	adds  []string // tags it gives the item: they can keep other modifiers away
 }
@@ -79,7 +80,7 @@ var lists = sync.OnceValue(func() *data {
 			if de != en {
 				d.bases[de] = append(d.bases[de], b)
 			}
-		case f[0] == "m" && len(f) == 15:
+		case f[0] == "m" && len(f) == 16:
 			m := &Mod{ID: f[1], Suffix: f[2] == "s", Desecrated: f[3] == "d", Crafted: f[3] == "c", Type: f[5], Groups: split(f[6], ","),
 				Tags: split(f[7], ","), Name: f[9], NameDe: split(f[10], "/"), adds: split(f[12], ","),
 				En: split(f[13], `\n`), De: split(f[14], `\n`)}
@@ -87,6 +88,12 @@ var lists = sync.OnceValue(func() *data {
 			for _, w := range split(f[8], ",") {
 				tag, on, _ := strings.Cut(w, ":")
 				m.where = append(m.where, tagWeight{tag, on != "0"})
+			}
+			for _, x := range split(f[15], ",") {
+				if y := strings.Split(x, ":"); len(y) == 3 {
+					least, _ := strconv.ParseFloat(y[1], 64)
+					m.sold = append(m.sold, soldAs{y[0], least, strings.Contains(y[2], "f"), strings.Contains(y[2], "c")})
+				}
 			}
 			for _, v := range split(f[11], ",") {
 				lo, hi, _ := strings.Cut(v, ":")

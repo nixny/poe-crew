@@ -9,8 +9,8 @@ package main
 //     list for a league and looks the item up itself, so nobody is told what was copied.
 //     (Its picture is another matter: the first time it comes from GitHub, buildart.go.)
 //   - How a price moved in the last days: trend.go.
-//   - Anything else depends on its modifiers: for that there is the official trade site, opened in the browser. For a
-//     unique item the link holds the search for its offers (tradeURL); the app itself asks the site nothing.
+//   - Anything else depends on its modifiers: for that there is the official trade site, opened in the browser. The
+//     link holds the search for its offers (tradeURL); the app itself asks the site nothing.
 
 import (
 	"encoding/json"
@@ -394,17 +394,20 @@ func (a *app) priceText(text string, now time.Time) *itemAnswer {
 	x := a.priceItem(it, now)
 	if f, err := craft.Read(text); err == nil {
 		x.Craft, x.text = true, text
-		if x.sold == (soldItem{}) { // no price of its own: what the site has of its kind
+		if x.sold.name == "" && x.sold.base == "" { // no price of its own: what the site has of its kind
 			x.sold = soldLike(f)
 		}
 	}
 	return x
 }
 
-// soldLike is the search for items of this kind.
+// soldLike is the search for items like this one: what is fractured on it, and two thirds of its other modifiers. With all of
+// them there would hardly ever be an offer.
 func soldLike(f *craft.Found) soldItem {
 	s := soldItem{base: f.Base.En, rarity: soldRarity[f.Rarity]}
-	if f.Rarity != craft.Rare { // to craft on, its level decides; what a rare one is worth, its modifiers
+	s.all, s.some = f.Sought()
+	s.least = len(s.some) - len(s.some)/3
+	if len(s.all)+len(s.some) == 0 && f.Rarity != craft.Rare { // to craft on, its level decides
 		s.level = f.Level
 	}
 	return s
@@ -533,10 +536,47 @@ func (a *app) handleItemCraft(w http.ResponseWriter, r *http.Request) any {
 }
 
 // soldItem is what the trade site is asked for, in English: a unique item's name and its base type, or what is no unique one,
-// by its base type, rarity and the least level.
+// by its base type, rarity, the least level and its modifiers.
 type soldItem struct {
 	name, base, rarity string
 	level              int
+	all                []craft.Sought // it has to have every one of these
+	some               []craft.Sought // and as many of these as least says
+	least              int
+}
+
+// stats are the modifiers as the site takes them, in groups.
+func (s soldItem) stats() (groups []map[string]any) {
+	filters := func(in ...craft.Sought) (out []map[string]any) {
+		for _, x := range in {
+			for _, id := range x.Stats {
+				f := map[string]any{"id": id}
+				if x.Least > 0 {
+					f["value"] = map[string]float64{"min": x.Least}
+				}
+				out = append(out, f)
+			}
+		}
+		return out
+	}
+	count := func(n int, in ...craft.Sought) {
+		groups = append(groups, map[string]any{"type": "count", "value": map[string]int{"min": n}, "filters": filters(in...)})
+	}
+	var plain []craft.Sought
+	for _, x := range s.all {
+		if len(x.Stats) == 1 {
+			plain = append(plain, x)
+		} else {
+			count(1, x)
+		}
+	}
+	if len(plain) > 0 {
+		groups = append(groups, map[string]any{"type": "and", "filters": filters(plain...)})
+	}
+	if s.least > 0 {
+		count(s.least, s.some...)
+	}
+	return groups
 }
 
 var soldRarity = map[craft.Rarity]string{craft.Normal: "normal", craft.Magic: "magic", craft.Rare: "rare"}
@@ -562,6 +602,9 @@ func tradeURL(league string, sold soldItem) string {
 			only["ilvl"] = map[string]int{"min": sold.level}
 		}
 		query["filters"] = map[string]any{"type_filters": map[string]any{"filters": only}}
+	}
+	if stats := sold.stats(); stats != nil {
+		query["stats"] = stats
 	}
 	q, _ := json.Marshal(map[string]any{"query": query, "sort": map[string]string{"price": "asc"}})
 	return u + "?q=" + strings.ReplaceAll(url.QueryEscape(string(q)), "+", "%20")

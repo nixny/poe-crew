@@ -364,6 +364,10 @@ func (a *app) craftPressed(f *craft.Found, text string) {
 	goals := craftGoals(plan, f.Base)
 	var news *craftNews
 	var last *craft.Step
+	other := !same && old != nil && craftOther(old, f, craftChosen(ways, plan.Way))
+	if other {
+		old, guess = nil, nil
+	}
 	if old != nil && copied && (!same || shown) { // looked at again later, the same item is no news; one chosen in the window never was in the game
 		news = craftChange(old, f, goals)
 	}
@@ -386,6 +390,9 @@ func (a *app) craftPressed(f *craft.Found, text string) {
 			for _, s := range w.Path[:ticked] {
 				steps = append(steps, s.Step)
 			}
+		}
+		if other {
+			craftZero(&plan)
 		}
 		if !clicked || !craftDone(old, goals) { // else more was wanted on the finished one
 			craftNext(&plan, f)
@@ -458,11 +465,11 @@ func craftHit(f *craft.Found, news *craftNews, goals []craft.Goal) bool {
 	})
 }
 
-// craftChosen is the way the player follows: the one chosen in the window, else the cheap one (nixny, 30.12.: "würde immer
-// günstig standard auswählen"). Where none is worth calling that, the first is the cheapest that anybody would go. The page
-// does the same (craftWay in craftwords.js).
+// craftChosen is the way the player follows: the one chosen in the window, else the balanced one (nixny, 31.12.: "doch immer
+// mit balanced gehen"). Where the cheap one is hardly any longer, it is called the balanced one (craft.Ways). The page does the
+// same (craftWay in craftwords.js).
 func craftChosen(ways []*craft.Way, kind string) *craft.Way {
-	for _, k := range []string{kind, "cheap"} {
+	for _, k := range []string{kind, "best", "cheap"} {
 		if i := slices.IndexFunc(ways, func(w *craft.Way) bool { return w.Kind == k }); i >= 0 {
 			return ways[i]
 		}
@@ -504,6 +511,16 @@ func craftAnew(w *craft.Way, rare bool) bool {
 		}
 	}
 	return false
+}
+
+// craftOther: something on it is fractured, and no click on the one before can have done that. So it was found or bought like this,
+// and what the way before took counts for nothing here.
+func craftOther(old, now *craft.Found, w *craft.Way) bool {
+	if !now.Fractured() || old.Fractured() || old.Rarity == craft.Rare && old.Name == now.Name {
+		return false
+	}
+	// Unless the way did it, by clicks nobody copied. An orb or a Forgemark does that on an item with four of them or more.
+	return w == nil || len(now.Lines) < 4 || !slices.ContainsFunc(w.Uses, func(u craft.Use) bool { return u.Do == "fracture" || u.Do == "forge" })
 }
 
 // craftSteps are the clicks from the way that made the item of the one before; none: it was something else. Nobody
@@ -575,6 +592,9 @@ func craftClicked(old, now *craft.Found, step *craft.Step) bool {
 	}
 	for _, n := range left {
 		lost += n
+	}
+	if fixed > 0 && step.Do != "fracture" && step.Do != "forge" && step.Do != "swap" { // nothing else fractures
+		return false
 	}
 	became := func(was, is craft.Rarity) bool { return old.Rarity == was && now.Rarity == is }
 	stayed := old.Rarity == now.Rarity
@@ -674,7 +694,7 @@ func (a *app) craftAsk() {
 		st.mu.Unlock()
 		a.bump()
 	}
-	q := &craft.Ask{Item: &f.Item, Goals: craftGoals(plan, f.Base), New: craftNew(plan)}
+	q := &craft.Ask{Item: &f.Item, Goals: craftGoals(plan, f.Base), New: craftNew(plan, &f.Item)}
 	if q.New >= 0 {
 		q.New = max(q.New, 0.01) // for nothing at all it would never use anything else
 	}
@@ -708,11 +728,6 @@ func (a *app) craftAsk() {
 			answer(craftResult{Err: craftError(err)})
 			return
 		}
-		if i := slices.IndexFunc(ways, func(w *craft.Way) bool { return w.Kind == "cheap" }); i > 0 { // it comes first: it is followed without a choice
-			cheap := ways[i]
-			copy(ways[1:i+1], ways[:i])
-			ways[0] = cheap
-		}
 		st.mu.Lock()
 		moved, guess, late := st.moved, st.guess, st.n != n
 		if !late {
@@ -728,10 +743,11 @@ func (a *app) craftAsk() {
 }
 
 // craftNew is what another plain item costs, below 0: there is none. Nobody publishes that; one exalted orb until the player says otherwise. Below
-// 0: the player has only this one.
-func craftNew(p core.CraftPlan) float64 {
+// 0: the player has only this one, or something on it is fractured: that is what such an item is for, and no plain one has it (nixny,
+// 31.12.). Whoever wants new ones counted all the same says so (CraftPlan.Anew).
+func craftNew(p core.CraftPlan, it *craft.Item) float64 {
 	switch {
-	case p.Alone:
+	case p.Alone, !p.Anew && it.Fractured():
 		return -1
 	case p.New != nil:
 		return *p.New
@@ -989,7 +1005,7 @@ func (a *app) craftView(all bool) map[string]any {
 	if chosen != nil {
 		out["at"], out["ticked"] = craftAt(no, chosen, n), n > 0 && n == len(chosen.Path)
 	}
-	out["way"], out["new"], out["limit"], out["spent"] = plan.Way, craftNew(plan), plan.Limit, plan.Spent
+	out["way"], out["new"], out["limit"], out["spent"] = plan.Way, craftNew(plan, &f.Item), plan.Limit, plan.Spent
 	if p := res.prices; p != nil {
 		ways := []craftWay{}
 		for _, w := range res.Ways {
@@ -1237,7 +1253,7 @@ func (a *app) handleCraftSet(w http.ResponseWriter, r *http.Request) any {
 		plan.New, again = &v, true
 	}
 	if in.Alone != nil {
-		plan.Alone, again = *in.Alone, true
+		plan.Alone, plan.Anew, again = *in.Alone, !*in.Alone && f.Fractured(), true
 	}
 	if in.Ticks != nil {
 		st.mu.Lock()
@@ -1338,6 +1354,8 @@ func (a *app) handleCraftChoices(w http.ResponseWriter, r *http.Request) any {
 	type choice struct {
 		Suffix bool     `json:"suffix,omitempty"`
 		From   string   `json:"from,omitempty"` // "bone": only from the Well of Souls, "essence"
+		By     string   `json:"by,omitempty"`   // the essence it comes from
+		Rare   bool     `json:"rare,omitempty"` // which works on a rare item only
 		Why    string   `json:"why,omitempty"`  // why it cannot be chosen
 		Not    string   `json:"not,omitempty"`  // the goal it cannot be beside
 		Tags   []string `json:"tags,omitempty"`
@@ -1364,6 +1382,12 @@ func (a *app) handleCraftChoices(w http.ResponseWriter, r *http.Request) any {
 			x.From = "bone"
 		case m.Crafted:
 			x.From = "essence"
+			ids, rare := f.Base.From(m)
+			names := make([]string, len(ids))
+			for i, id := range ids {
+				names[i] = partName(id, lang)
+			}
+			x.By, x.Rare = strings.Join(names, " / "), rare
 		}
 		if t := wishes[m]; t != nil {
 			x.Build = t.ID

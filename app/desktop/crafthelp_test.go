@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -221,10 +222,10 @@ func TestCraftOwnItem(t *testing.T) {
 
 	// Bases the player picks up cost nothing, and that is not the same as not said.
 	set(`{"new":0}`)
-	if got := craftNew(a.craftPlan(craft.FindBase("Sekhema Sandals"))); got != 0 {
+	if got := craftNew(a.craftPlan(craft.FindBase("Sekhema Sandals")), &craft.Item{}); got != 0 {
 		t.Errorf("a new one for nothing costs %v", got)
 	}
-	if got := craftNew(core.CraftPlan{}); got != 1 {
+	if got := craftNew(core.CraftPlan{}, &craft.Item{}); got != 1 {
 		t.Errorf("not said: %v", got)
 	}
 	craftWaits(t, a)
@@ -244,6 +245,8 @@ func TestCraftClicked(t *testing.T) {
 	other.Name = "Doom Band"
 	fixed := item(craft.Rare, "a", "b", "c")
 	fixed.Lines[1].Fractured = true
+	bought := item(craft.Rare, "a", "b")
+	bought.Lines[0].Fractured = true
 	for _, c := range []struct {
 		do       string
 		old, now *craft.Found
@@ -270,6 +273,8 @@ func TestCraftClicked(t *testing.T) {
 		{"fracture", rare, fixed, true},
 		{"fracture", fixed, fixed, false},
 		{"forge", rare, rare, false},
+		{"regal", magic, bought, false}, // no click but these fractures anything
+		{"magic", normal, bought, false},
 		{"new", rare, normal, true},
 		{"new", rare, magic, false}, // any other one: craftSteps tells
 		{"new", rare, item(craft.Rare, "a"), false},
@@ -494,7 +499,7 @@ func TestCraftNews(t *testing.T) {
 		}
 	}
 	set(`{"alone":false}`)
-	if got := craftNew(a.craftPlan(craft.FindBase("Sekhema Sandals"))); got != 1 {
+	if got := craftNew(a.craftPlan(craft.FindBase("Sekhema Sandals")), &craft.Item{}); got != 1 {
 		t.Errorf("another one again: %v", got)
 	}
 	if l := a.handleCraft(nil, httptest.NewRequest("GET", "/api/craft", nil)).(map[string]any)["recent"].([]craftRecent); len(l) != 1 || l[0].Goals != 2 {
@@ -855,5 +860,77 @@ func TestCraftUnseen(t *testing.T) {
 		if p.Unseen != unseen || n != map[bool]int{false: 1, true: 23}[unseen] || p.Mean <= 0 {
 			t.Errorf("after %v: %+v", wait, p)
 		}
+	}
+}
+
+// A sword with a fractured modifier, bought like this (nixny, 31.12.): Crew goes on with it and never advises a white one, which
+// would not have it. What was tried on others before counts for nothing, and it is no hit.
+func TestCraftFractured(t *testing.T) {
+	a := craftTest(t)
+	const head = "Item Class: Two Hand Swords\nRarity: "
+	const level = "Greatsword\n--------\nItem Level: 81\n--------\n"
+	melee := "{ Fractured Suffix Modifier \"of Battle\" (Tier: 2) — Attack }\n+4 to Level of all Melee Skills\n"
+	stun := "{ Suffix Modifier \"of the Champion\" (Tier: 1) }\nCauses 80(71-80)% increased Stun Buildup\n"
+	a.pressed(t, head+"Magic\nGreatsword of the Champion\n--------\nItem Level: 81\n--------\n"+stun)
+	setCraft(t, a, `{"goals":["GlobalMeleeSkillGemLevelTwoHandWeapon4","LocalIncreasedPhysicalDamagePercent7","LocalIncreasedAttackSpeed7"]}`)
+	setCraft(t, a, `{"spent":12}`)
+	if v := a.craftView(true); v["new"] != 1.0 {
+		t.Fatalf("a plain one: a new one costs %v", v["new"])
+	}
+	sword := head + "Rare\nApocalypse Needle\n" + level + melee + stun
+	a.pressed(t, sword)
+	anew := func(r craftResult) bool {
+		return slices.ContainsFunc(r.Ways, func(w *craft.Way) bool {
+			return slices.ContainsFunc(w.Uses, func(u craft.Use) bool { return u.Do == "new" })
+		})
+	}
+	r := craftWaits(t, a)
+	v := a.craftView(true)
+	if goals := v["goals"].([]craftGoal); len(goals) != 3 || goals[0].Have == nil {
+		t.Fatalf("the fractured goal is not seen: %+v", goals)
+	}
+	if len(r.Ways) == 0 || anew(r) || v["new"] != -1.0 {
+		t.Errorf("fractured: %d ways, with a white one %v, new %v", len(r.Ways), anew(r), v["new"])
+	}
+	if v["news"] != nil || v["spent"] != 0.0 {
+		t.Errorf("bought like this: news %+v, spent %v", v["news"], v["spent"])
+	}
+	setCraft(t, a, `{"alone":false}`)
+	if r = craftWaits(t, a); !anew(r) {
+		t.Error("asked for, new ones are still not counted")
+	}
+	setCraft(t, a, `{"alone":true}`)
+	if r = craftWaits(t, a); anew(r) {
+		t.Error("taken back, and new ones are still counted")
+	}
+	// The trade site looks for a finished one: every goal, whether it was put on or is fractured.
+	search := func(s soldItem) string {
+		u, err := url.Parse(tradeURL("Test", s))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return u.Query().Get("q")
+	}
+	one := func(stat, least, more string) string {
+		return `{"filters":[{"id":"explicit.` + stat + `","value":{"min":` + least + `}},{"id":"fractured.` + stat + `","value":{"min":` + least + `}}` + more + `],"type":"count","value":{"min":1}}`
+	}
+	want := `{"query":{"filters":{"type_filters":{"filters":{"rarity":{"option":"rare"}}}},"stats":[` + one("stat_9187492", "4", "") + `,` + one("stat_1509134228", "155", "") + `,` + one("stat_210067635", "23", `,{"id":"crafted.stat_210067635","value":{"min":23}}`) +
+		`],"status":{"option":"securable"},"type":"Greatsword"},"sort":{"price":"asc"}}`
+	if got := search(a.craftSold()); got != want {
+		t.Errorf("finished ones:\n%s\nwant\n%s", got, want)
+	}
+	// And from the item card for one like it, with what is fractured on it.
+	f, err := craft.Read(sword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = `{"query":{"filters":{"type_filters":{"filters":{"rarity":{"option":"rare"}}}},"stats":[{"filters":[{"id":"fractured.stat_9187492","value":{"min":4}}],"type":"and"},` +
+		`{"filters":[{"id":"explicit.stat_791928121","value":{"min":71}}],"type":"count","value":{"min":1}}],"status":{"option":"securable"},"type":"Greatsword"},"sort":{"price":"asc"}}`
+	if got := search(soldLike(f)); got != want {
+		t.Errorf("one like it:\n%s\nwant\n%s", got, want)
+	}
+	b, _ := json.Marshal(a.handleCraftChoices(nil, httptest.NewRequest("GET", "/api/craft/choices", nil)))
+	if !strings.Contains(string(b), `"from":"essence","by":"Perfect Essence of Abrasion","rare":true`) {
+		t.Errorf("which essence is not said: %.600s", b)
 	}
 }

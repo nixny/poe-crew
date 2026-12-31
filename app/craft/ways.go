@@ -183,7 +183,8 @@ func (t *together) wait() {
 // Ways works out the ways: the balanced one first, then those that differ enough from it to be worth a thought.
 //
 // The cheap one is the cheapest there is (nixny, 30.12.: "du musst sicher sein, dass es immer der günstigste ist"): a click counts
-// only so much that of two that cost the same the shorter one is taken. If the balanced one is hardly dearer, it takes its place.
+// only so much that of two that cost the same the shorter one is taken. If the balanced one is hardly dearer, it takes its place and
+// its name.
 // For that one every click counts something (Ask.Click), for the fast one ten times as much.
 func (q *Ask) Ways() ([]*Way, error) {
 	if err := q.Check(); err != nil {
@@ -236,6 +237,7 @@ func (q *Ask) Ways() ([]*Way, error) {
 	}
 	all.wait()
 	if cheap.Mean[Middle] > 0.95*best.Mean[Middle] && best.Steps > 0.8*cheap.Steps && best.Next.Do != "new" == (cheap.Next.Do != "new") {
+		cheap.Kind = "best"
 		out[0] = cheap
 	} else {
 		out = append(out, cheap)

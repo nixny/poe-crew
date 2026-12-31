@@ -11,12 +11,14 @@
 // prefixes and suffixes than others; m(odifier), id, p(refix) or s(uffix), "", d(esecrated) or
 // c(rafted, only by certain means), the item
 // level it needs, type, groups, tags, where it can be (the first tag the item has decides), names, German names (the
-// forms parted by /), values (min:max), tags it gives the item, text in English and German (lines parted by \n).
+// forms parted by /), values (min:max), tags it gives the item, text in English and German (lines parted by \n), what the
+// trade site calls its values (sought).
 //
 // The source has no chances: a modifier can be on an item or it cannot.
 package main
 
 import (
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -41,7 +43,10 @@ type mod struct {
 		Tag    string
 		Weight int
 	} `json:"spawn_weights"`
-	Stats []struct{ Min, Max float64 }
+	Stats []struct {
+		ID       string
+		Min, Max float64
+	}
 }
 
 type base struct {
@@ -122,6 +127,93 @@ func german(s string) string {
 	return strings.Join(out, "/")
 }
 
+// murmur is MurmurHash2.
+func murmur(b []byte, seed uint32) uint32 {
+	const m = 0x5bd1e995
+	h := seed ^ uint32(len(b))
+	for ; len(b) >= 4; b = b[4:] {
+		k := binary.LittleEndian.Uint32(b) * m
+		k ^= k >> 24
+		h = h*m ^ k*m
+	}
+	if len(b) > 0 {
+		for i, c := range b {
+			h ^= uint32(c) << (8 * i)
+		}
+		h *= m
+	}
+	h ^= h >> 13
+	h *= m
+	return h ^ h>>15
+}
+
+var (
+	numbers = regexp.MustCompile(`\((-?[\d.]+)-(-?[\d.]+)\)|(?:^|[^\w.(-])(\d+(?:\.\d+)?)`)
+	fewer   = regexp.MustCompile(`(?i)\b(?:reduced|less|fewer|slower)\b`)
+
+	// The site calls these by an older name, or does not know them.
+	renamed = map[string]uint32{"local_physical_damage_+%": 1509134228, "base_number_of_crossbow_bolts": 1967051901}
+	unknown = []string{"AbyssModJewelPrefixMinionAreaAndLife", "AbyssModTrapKurgalSuffixTrapCooldownRecoveryRate", "ConquerorsBootsDecompose1",
+		"ConquerorsGrantsSpendFrenzyChargeToTriggerBuriedBladeOnHit1", "ConquerorsGrantsTriggerBoneShrapnelOnPin1", "EssenceGrantedPassive"}
+	// It has these, but not as crafted ones.
+	uncrafted = []uint32{1998951374, 3984865854, 2150661403, 3523867985}
+)
+
+// sought is what the trade site calls the values of a modifier, each as number:least value:f if it can be fractured, c if
+// crafted; only: it is nothing else. The number follows from the names of the game's stats, a line of the text each; checked on 31 December 2026 against
+// the lists of Path of Building and Exiled Exchange 2. A line without a least value is only looked for.
+func (m mod) sought(id string, only, made bool) string {
+	if slices.Contains(unknown, id) {
+		return ""
+	}
+	out, stats, lines := []string{}, m.Stats, strings.Split(strings.TrimSpace(link.ReplaceAllString(m.Text, "$1")), "\n")
+	for _, l := range lines {
+		found := numbers.FindAllStringSubmatch(l, -1)
+		n := len(found)
+		if len(lines) == 1 {
+			n = len(stats)
+		}
+		if n == 0 {
+			continue
+		}
+		if n > len(stats) {
+			return "" // which is which cannot be told
+		}
+		var names []byte
+		for _, s := range stats[:n] {
+			names = binary.LittleEndian.AppendUint32(names, murmur([]byte(s.ID), 0xc58f1a7b))
+		}
+		hash, ok := renamed[stats[0].ID]
+		if !ok || n > 1 {
+			hash = murmur(names, 0x02312233)
+		}
+		stats = stats[n:]
+		least := ""
+		if len(found) == n && !fewer.MatchString(l) { // of two, "Adds 5 to 9", the site takes the middle
+			sum := 0.0
+			for _, f := range found {
+				x, _ := strconv.ParseFloat(f[1]+f[3], 64)
+				sum += x
+			}
+			if sum > 0 {
+				least = strconv.FormatFloat(sum/float64(n), 'f', -1, 64)
+			}
+		}
+		how := ""
+		if m.Domain == "item" && !only {
+			how = "f"
+		}
+		if made && !strings.HasPrefix(id, "Conquerors") && !slices.Contains(uncrafted, hash) {
+			how += "c"
+		}
+		out = append(out, fmt.Sprintf("%d:%s:%s", hash, least, how))
+	}
+	if len(stats) > 0 {
+		return ""
+	}
+	return strings.Join(out, ",")
+}
+
 func (m mod) on(tags []string) bool {
 	for _, w := range m.Weights {
 		if slices.Contains(tags, w.Tag) {
@@ -192,11 +284,11 @@ func main() {
 		}
 	}
 	// What only comes from an essence, an alloy, the Genesis Tree or a Bloodmark: to be recognised on an item.
-	crafted := map[string]bool{}
+	crafted, essence := map[string]bool{}, map[string]bool{}
 	for line := range strings.Lines(string(must(os.ReadFile("essences.tsv")))) {
 		if f := strings.Split(strings.TrimSpace(line), "\t"); mods[f[2]].Name == "" && mods[f[2]].Type == "" {
 			panic("no modifier " + f[2])
-		} else if !used[f[2]] {
+		} else if essence[f[2]] = true; !used[f[2]] {
 			crafted[f[2]] = true
 		}
 	}
@@ -231,7 +323,8 @@ func main() {
 		}
 		lines = append(lines, strings.Join([]string{"m", id, m.Gen[:1], kind, strconv.Itoa(m.Level), m.Type,
 			strings.Join(m.Groups, ","), strings.Join(m.Tags, ","), strings.Join(where, ","), plain(m.Name), german(de.Name),
-			strings.Join(vals, ","), strings.Join(m.Adds, ","), plain(m.Text), plain(de.Text)}, "\t"))
+			strings.Join(vals, ","), strings.Join(m.Adds, ","), plain(m.Text), plain(de.Text),
+			m.sought(id, crafted[id], crafted[id] || essence[id])}, "\t"))
 	}
 	fmt.Fprintln(os.Stderr, len(seen), "bases,", len(used), "modifiers, tags they add:", adds, short)
 	slices.Sort(lines)

@@ -808,9 +808,40 @@ func TestPinnedCardHasKeysInGame(t *testing.T) {
 		t.Errorf("clicked in the game: keys %v", a.heldKeys())
 	}
 
-	front(false) // another program
-	if front(true); !slices.Equal(a.heldKeys(), []string{"esc"}) {
+	front(false) // another program: nobody has to copy the item again (nixny, 31.12.)
+	if front(true); !slices.Equal(a.heldKeys(), wayKeys) {
 		t.Errorf("back from another program: keys %v", a.heldKeys())
+	}
+	enter := func(ago time.Duration) {
+		t.Helper()
+		time.Sleep(time.Millisecond)
+		click = time.Now() // else Enter would be the card's
+		a.lookEnter()
+		a.itemKeys(time.Now())
+		a.tools.item.enterAt.Store(time.Now().UnixNano())
+		if a.itemKeys(time.Now()); !slices.Equal(a.heldKeys(), []string{"esc"}) {
+			t.Fatalf("Enter in the game: keys %v", a.heldKeys())
+		}
+		a.tools.item.mu.Lock()
+		a.tools.item.card.asked = a.tools.item.card.asked.Add(-ago)
+		a.tools.item.mu.Unlock()
+		a.tools.item.enterAt.Add(-int64(ago))
+		front(false)
+	}
+	enter(0)                                          // the chat was opened and is open still
+	a.tools.item.enterAt.Store(time.Now().UnixNano()) // and so was one in the other program
+	if front(true); !slices.Equal(a.heldKeys(), []string{"esc"}) {
+		t.Errorf("back with the chat open: keys %v", a.heldKeys())
+	}
+	enterVague = time.Millisecond // a Mac cannot tell Enter from the keys that led away
+	front(false)
+	if front(true); !slices.Equal(a.heldKeys(), wayKeys) {
+		t.Errorf("back on a Mac: keys %v", a.heldKeys())
+	}
+	enterVague = 0
+	enter(2 * cardTalk)
+	if front(true); !slices.Equal(a.heldKeys(), wayKeys) {
+		t.Errorf("the chat was long ago: keys %v", a.heldKeys())
 	}
 	front(false) // the window again, only to look
 	a.handleCraft(nil, httptest.NewRequest("GET", "/api/craft?here=1", nil))
@@ -833,10 +864,10 @@ func TestPinnedCardHasKeysInGame(t *testing.T) {
 	click = time.Now()
 	a.lookEnter()
 	a.itemKeys(time.Now())
-	front(false) // the window, then a long time in the browser: back in the game the first Enter is the chat's
+	front(false) // the window, then a long time in the browser
 	a.handleChanges(nil, httptest.NewRequest("GET", "/api/changes?here=1", nil))
 	a.tools.item.card.ready = a.tools.item.card.ready.Add(-cardBack)
-	if front(true); !slices.Equal(a.heldKeys(), []string{"esc"}) {
+	if front(true); !slices.Equal(a.heldKeys(), wayKeys) {
 		t.Errorf("long after the window: keys %v", a.heldKeys())
 	}
 	front(false)
@@ -1313,15 +1344,21 @@ func TestCraftCardStays(t *testing.T) {
 	a.lookCopy(&w)
 	escSeen = func() bool { return false }
 	core.GameFocused = func() (bool, bool) { return craft.front.Load(), true }
+	mine := func(why string) {
+		t.Helper()
+		if a.itemKeys(time.Now()); !slices.Equal(a.heldKeys(), wayKeys) || a.cardView(time.Now())["keys"] != true {
+			t.Fatalf("%s: keys %v", why, a.heldKeys())
+		}
+	}
 	craft.front.Store(true)
-	esc("back in the game")
+	mine("back in the game")
 	back("back in the game")
 	a.set.OverlayHidden = true
 	if a.itemKeys(time.Now()); a.keysHeld() || a.cardView(time.Now()) != nil {
 		t.Fatal("the card stays in a hidden overlay")
 	}
 	a.set.OverlayHidden = false
-	esc("the overlay is shown again")
+	mine("the overlay is shown again")
 	back("the overlay is shown again")
 	setCraft(t, a, `{"goals":["FireResist5","ColdResist5"],"pin":true}`) // all on it: now it is about what it brings
 	if c := a.cardView(time.Now()); c["craft"] == nil || c["pick"] != pickTrade {

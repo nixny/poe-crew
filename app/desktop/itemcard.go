@@ -11,7 +11,8 @@ package main
 // the item is copied again. Over another program it is hidden, and it is back with the game, also after another item was looked at.
 //
 // ↑ ↓ and Enter are Crew's only for a moment after a copy or a key (cardLook), and a click into the game or the chat takes them
-// back at once: only copying again, or a key of the player's, brings them back. Esc is the card's as long as the pinned one can be seen.
+// back at once. Copying again brings them back, a key of the player's, or coming back to the game from another program, unless
+// the chat may still be open there (cardTalk). Esc is the card's as long as the pinned one can be seen.
 // Enter opens the game's chat as well: a card that found it pressed since the copy names no keys and has none, one that has
 // just appeared leaves it to the game for a moment (itemGrace), and a chat opened while it is there takes it back (lookEnter).
 //
@@ -42,6 +43,7 @@ const (
 	cardPoll  = 20 * time.Second       // how long the page's question waits for something new
 	cardStep  = 25 * time.Millisecond  // and how often it looks
 	cardIdle  = 100 * time.Millisecond // the same while the game is not in front
+	cardTalk  = 30 * time.Second       // so long after Enter in the game its chat may still be open
 	cardAgain = time.Minute            // a window that ended right after its start is not started again for so long
 )
 
@@ -75,6 +77,7 @@ type itemCard struct {
 	told   bool         // its page has it: a window made again shows it without a sound
 	over   bool         // one was there before it: until its page has it the crew's cards stay where they are
 	off    bool         // the pinned one is hidden: the game is not in front, or the overlay is off
+	talk   bool         // and right before that Enter had been pressed in the game: the chat may be open still
 	ready  time.Time    // when the player was last at the window "Crafting": back in the game it has its keys, as after a copy (cardReady)
 }
 
@@ -302,10 +305,13 @@ func (a *app) itemKeys(now time.Time) {
 			*card, gone = st.under, true
 			card.chat, card.off, st.under = true, !free && card.stays(), itemCard{}
 		}
-	case card.off == free: // hidden or shown again; the keys do not come back by themselves, for the chat may be open
+	case card.off == free: // hidden or shown again, and then with its keys: nobody has to copy the item once more (nixny, 31.12.)
 		card.off, gone = !free, true
-		card.chat = card.chat || card.off
-		if free && now.Sub(card.ready) < cardBack {
+		if card.off { // on a Mac any key counts as Enter, also the one that led away: there nobody can tell
+			at := st.enterAt.Load()
+			card.chat, card.talk = true, enterVague == 0 && at >= card.asked.UnixNano() && now.UnixNano()-at < int64(cardTalk)
+		}
+		if free && (!card.talk || now.Sub(card.ready) < cardBack) {
 			card.mine(now.Add(enterLead)) // the click or the keys that led back to the game are no reason to leave the keys to it
 			card.hold(now)
 			card.from = now.Add(itemGrace)
@@ -526,8 +532,8 @@ func (a *app) cardLoose() {
 }
 
 // cardReady: the player is at the window "Crafting", to pin the item or to look at its plan. Back in the game the pinned card has
-// its keys at once, for as long as after a copy; nobody has to copy the item again first (nixny, 30.12.). From any other program
-// it comes without them: the chat may be open. The window says so every two seconds for as long as it is in front (tools.js).
+// its keys at once, for as long as after a copy, whatever was pressed before; nobody has to copy the item again first (nixny,
+// 30.12.). The window says so every two seconds for as long as it is in front (tools.js).
 func (a *app) cardReady() {
 	front, known := core.GameFocused()                          // asked anew: the watch may still have the game in front when the window has just come
 	if front && known || !known && a.tools.craft.front.Load() { // it was the plan over the game

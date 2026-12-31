@@ -68,7 +68,7 @@ const craftTitle = (x) => (x.do === 'new' || x.names.length < 2 ? craftStepName(
 // craftDoes says what the step does to the item.
 const craftDoes = (x) => t('craft.do_' + x.do + (x.do === 'exalt' && (x.omens || []).includes('two') ? '2' : ''));
 // craftWay is the way the player follows: the chosen one, else the recommended one.
-const craftWay = (d) => { const find = (kind) => (d.ways || []).find((x) => x.kind === kind); return find(d.way) || find('cheap') || (d.ways || [])[0]; }; // as the app does (craftChosen)
+const craftWay = (d) => { const find = (kind) => (d.ways || []).find((x) => x.kind === kind); return find(d.way) || find('best') || find('cheap') || (d.ways || [])[0]; }; // as the app does (craftChosen)
 // craftBlind: the clicks that can follow without copying the item, for as long as none of the goals shows up (app/craft Stage.Miss).
 // first: after a new item the first click on it belongs to the same step. back: where it begins again, 0 with this click; below 0
 // what came decides, and the item is copied. null: it is copied after every click.

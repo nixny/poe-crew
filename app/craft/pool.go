@@ -50,6 +50,11 @@ func (it *Item) slots(r Rarity) [2]int {
 // Slots is how many prefixes and suffixes a rare item of this kind has: three each, a jewel two.
 func (it *Item) Slots() [2]int { return it.slots(Rare) }
 
+// Fractured says whether something on it is locked in place.
+func (it *Item) Fractured() bool {
+	return slices.ContainsFunc(it.Mods, func(h Have) bool { return h.Fractured })
+}
+
 // Free is how many more prefixes and suffixes a rare item of this kind can take.
 func (it *Item) Free() (pre, suf int) {
 	n := it.slots(Rare)

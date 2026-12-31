@@ -134,8 +134,8 @@ func TestItemToCraft(t *testing.T) {
 	}
 }
 
-// Without a choice the cheap way is followed (nixny, 30.12.), also with plans from before; what was chosen stays, "best" too.
-func TestCheapWayFirst(t *testing.T) {
+// Without a choice the balanced way is followed (nixny, 31.12.), also with plans from before; what was chosen stays, "cheap" too.
+func TestBalancedWayFirst(t *testing.T) {
 	ways := func(kinds ...string) (out []*craft.Way) {
 		for _, k := range kinds {
 			out = append(out, &craft.Way{Kind: k})
@@ -146,11 +146,11 @@ func TestCheapWayFirst(t *testing.T) {
 		ways         []*craft.Way
 		chosen, want string
 	}{
-		{ways("best", "on", "cheap", "fast"), "", "cheap"},
-		{ways("best", "cheap", "fast"), "best", "best"},
+		{ways("best", "on", "cheap", "fast"), "", "best"},
+		{ways("best", "cheap", "fast"), "cheap", "cheap"},
 		{ways("best", "cheap", "fast"), "fast", "fast"},
-		{ways("best", "cheap"), "safe", "cheap"}, // not to be had any more
-		{ways("best", "fast"), "", "best"},       // none is worth calling cheap
+		{ways("best", "cheap"), "safe", "best"}, // not to be had any more
+		{ways("cheap", "fast"), "", "cheap"},    // it takes the balanced one's place
 	} {
 		if got := craftChosen(c.ways, c.chosen); got.Kind != c.want {
 			t.Errorf("chosen %q: %q, want %q", c.chosen, got.Kind, c.want)

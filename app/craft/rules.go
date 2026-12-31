@@ -153,6 +153,16 @@ func (b *Base) essences() (out []essence) {
 	return out
 }
 
+// From are the essences that can add this modifier to an item of this kind. swaps: they need a rare one.
+func (b *Base) From(m *Mod) (ids []string, swaps bool) {
+	for _, e := range b.essences() {
+		if slices.Contains(e.mods, m) {
+			ids, swaps = append(ids, e.id), e.swaps
+		}
+	}
+	return ids, swaps
+}
+
 // Can says whether an item of this kind can have the modifier, by chance or from an essence.
 func (b *Base) Can(m *Mod) bool {
 	return !m.Crafted && m.fits(b.Tags) ||

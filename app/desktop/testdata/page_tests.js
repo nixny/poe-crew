@@ -1147,6 +1147,15 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       d = { ...d, new: -1, limit: 10, spent: 9, ways: [way('best', { news: 0 })] };
       await win.poll();
       await until(() => look().includes(T('craft.alone')), 'said');
+      ok(look().includes(T('craft.w_cheap')), 'why this way, without opening anything: the only one is the cheapest');
+      const plain = d;
+      d = { ...d, item: { ...d.item, lines: [line('Life', { goal: true, fractured: true }), line('Cold', { suffix: true, bad: true })] }, ways: [way('best', { news: 0 }), way('cheap', { news: 0 })] };
+      await win.poll();
+      await until(() => look().includes(T('craft.alone_fixed')), 'fractured: why it goes on with this one');
+      ok(look().includes(T('craft.w_best')) && look().includes(T('craft.w_fixed', { name: d.item.lines[0].text })), 'and why this way');
+      d = plain;
+      await win.poll();
+      await until(() => !look().includes(T('craft.alone_fixed')), 'as before');
       ok(look().includes(T('craft.over')), 'and the limit');
 
       // The way starts on a new item: what the old one has is no step done.
@@ -1253,12 +1262,12 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
         const bar = doc.body.querySelectorAll('.crpin').filter((x) => x.contains(b('pin')));
         eq([bar.length, all().filter((x) => x.getAttribute('data-k') === 'pin').length], [1, 1], 'pinning in step ' + n);
       }
-      // All ways are there, the cheap one chosen until the player chooses.
+      // All ways are there, the balanced one chosen until the player chooses.
       d = { ...known, auto: true, way: '', ways: [way('best'), way('cheap'), way('fast')] };
       await win.poll();
       const ways = () => all().filter((x) => /^way /.test(x.getAttribute('data-k') || '')), chosen = () => ways().filter((x) => x.getAttribute('aria-pressed') === 'true').map((x) => x.getAttribute('data-k'));
       await until(() => ways().length === 3, 'nothing to unfold');
-      eq(chosen(), ['way cheap'], 'cheap, unless told otherwise');
+      eq(chosen(), ['way best'], 'balanced, unless told otherwise');
       ok(look().includes(T('craft.ways_now')), 'and that it is estimated');
       b('way fast').click();
       await until(() => sent().way === 'fast', 'another one');

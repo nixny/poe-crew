@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strconv"
 	"time"
+
+	"poecrew/app/craft"
 )
 
 const (
@@ -153,7 +155,7 @@ func (a *app) planMenuKey(key string) bool {
 	st.mu.Unlock()
 	switch key {
 	case "enter":
-		go openBrowser(tradeURL(a.craftLeague(), soldItem{}))
+		go openBrowser(tradeURL(a.craftLeague(), a.craftSold()))
 	case "left", "right":
 		if len(ways) > 1 {
 			p, step := a.planNow(item.Base), 1
@@ -240,8 +242,24 @@ func (a *app) handleCraftOver(w http.ResponseWriter, r *http.Request) any {
 
 // handleCraftTrade opens the official trade site from the window, as Enter does in the game.
 func (a *app) handleCraftTrade(w http.ResponseWriter, r *http.Request) any {
-	go openBrowser(tradeURL(a.craftLeague(), soldItem{}))
+	go openBrowser(tradeURL(a.craftLeague(), a.craftSold()))
 	return map[string]bool{"ok": true}
+}
+
+// craftSold is the search for a finished one: the same kind of item with all the goals. Without goals it is for items like
+// this one.
+func (a *app) craftSold() soldItem {
+	a.tools.craft.mu.Lock()
+	f := a.tools.craft.item
+	a.tools.craft.mu.Unlock()
+	if f == nil {
+		return soldItem{}
+	}
+	goals := craftGoals(a.planNow(f.Base), f.Base)
+	if len(goals) == 0 {
+		return soldLike(f)
+	}
+	return soldItem{base: f.Base.En, rarity: "rare", all: craft.SoughtGoals(goals)}
 }
 
 // craftLeague is the league of the answer's prices.

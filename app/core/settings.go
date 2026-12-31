@@ -30,6 +30,7 @@ type CraftPlan struct {
 	Way   string   `json:"way,omitempty"`   // the way chosen; "": the cheap one
 	New   *float64 `json:"new,omitempty"`   // what another plain item costs; nil: not said
 	Alone bool     `json:"alone,omitempty"` // there is only this one
+	Anew  bool     `json:"anew,omitempty"`  // a new plain one counts even while something on this one is fractured
 	Limit float64  `json:"limit,omitempty"` // 0: none
 	Spent float64  `json:"spent,omitempty"`
 	Done  bool     `json:"done,omitempty"` // the last one had all of it: with the next one the spending starts anew

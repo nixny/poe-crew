@@ -76,8 +76,9 @@ profile pictures, sync, reporting a problem), Giphy (GIFs) and GitHub (updates).
 
 If you use the tools, Grinding Gear Games (exchange prices) and poe2scout.com (prices of unique items, price history)
 are added. They are not told which item you check; poe2scout.com learns only the league and its kind, armour for
-example. If you choose “See the offers”, “Open the trade site” or “Trade” on the item card, your browser searches for
-it or its kind on Grinding Gear Games' trade site. The pictures in the tools and in the overview come from GitHub,
+example. If you choose “See the offers”, “Open the trade site”, “Look for finished ones” in crafting or “Trade” on the
+item card, your browser searches for it on Grinding Gear Games' trade site, also by the modifiers it has or the ones
+you want. The pictures in the tools and in the overview come from GitHub,
 which sees which pictures are loaded, so also that of an item you check or look up.
 
 YouTube is added only if you play the trailer. These providers may process data outside the EU too.

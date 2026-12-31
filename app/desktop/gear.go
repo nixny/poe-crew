@@ -369,7 +369,7 @@ func gearKey(it *craft.Item, goals []craft.Goal, fresh float64, way string) stri
 
 // gearCost is what these goals cost on such an item, nil while it is worked out.
 func (a *app) gearCost(it *craft.Item, goals []craft.Goal, plan core.CraftPlan, ladder bool) *rung {
-	q := gearAsk{item: it, goals: goals, new: craftNew(plan), way: plan.Way, ladder: ladder}
+	q := gearAsk{item: it, goals: goals, new: craftNew(plan, it), way: plan.Way, ladder: ladder}
 	if err := (&craft.Ask{Item: it, Goals: goals}).Check(); err != nil {
 		return &rung{Err: craftError(err)}
 	}
