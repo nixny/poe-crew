@@ -5,7 +5,7 @@
 // One step at a time: which item, what is wanted on it and what that costs, what to buy, the plan. An item that is taken is asked
 // about first, also where goals are known from before (nixny, 30.12.: "überspringt reiter 2"). It begins with the build: gear.go
 // knows its pieces and what the player wears of them, and what each modifier more costs.
-const K = { d: null, gear: null, slot: '', rungs: {}, asks: '', wants: 0, more: null, step: 0, choices: [], of: '', find: '', kind: '', base: '', bases: null, asked: 0, soon: 0, limit: null, undo: null, before: 0, sect: '', sub: '', price: null, paid: null, level: null, down: false, later: false };
+const K = { d: null, gear: null, slot: '', rungs: {}, less: [], lower: null, lessOf: '', asks: '', wants: 0, more: null, step: 0, choices: [], of: '', find: '', kind: '', base: '', bases: null, asked: 0, soon: 0, limit: null, undo: null, before: 0, sect: '', sub: '', price: null, paid: null, level: null, down: false, later: false };
 // Filters by what a modifier is about, by the tags of the game's files.
 // The elements are found by typing them.
 const CRAFT_TAGS = { life: ['life'], resist: ['resistance'], defence: ['defences', 'armour', 'evasion', 'energy_shield'], damage: ['damage'], critical: ['critical'], speed: ['speed'],
@@ -79,6 +79,7 @@ async function craftGot(d, anew) {
     }
   }
   loadLadder();
+  loadLess();
   if (!same || anew) drawCrafting(); // the window asks every two seconds: what is typed or open stays
   clearTimeout(K.soon);
   if (K.d.wait) K.soon = setTimeout(loadCrafting, 250);
@@ -133,6 +134,7 @@ function goStep(n) {
   K.step = n;
   if (n < 3) loadGear();
   loadLadder();
+  loadLess();
   drawCrafting();
   scrollTo({ top: 0, behavior: 'instant' });
 }
@@ -238,6 +240,38 @@ async function loadLadder() {
   look();
 }
 
+// loadLess asks what it costs if the goals may be a little lower.
+async function loadLess() {
+  const d = K.d;
+  if (CRAFT_OVER || K.step !== 2 || !d || !d.item || d.wait) return;
+  const of = d.goals.length && !d.done && !d.err ? JSON.stringify([d.item.base, d.item.level, d.item.lines, craftIDs(), d.way, d.new, d.hour]) : '';
+  if (of === K.lessOf) return;
+  K.lessOf = of;
+  K.less = [];
+  const look = async () => {
+    const x = await api('GET', '/api/craft/less');
+    if (of !== K.lessOf || x.error || !x.less) return;
+    if (x.wait) setTimeout(() => { if (of === K.lessOf) { if (K.step === 2) look(); else K.lessOf = ''; } }, 600);
+    else if (x.less.length) { K.less = x.less; drawCrafting(); }
+  };
+  if (of) look();
+}
+
+// craftLess: the same goals a tier or two lower, where that saves a fifth or more. It stands last, so that nothing moves when it
+// comes.
+function craftLess(d, w) {
+  const back = K.lower && K.lower.now === craftIDs().join() && K.lower.was;
+  let least = w ? w.mean[1] * 0.8 : 0;
+  const list = !w || d.wait ? [] : K.less.filter((x) => !x.err && x.cost > 0 && x.cost <= least && x.works >= Math.min(w.works, 0.995) && (least = x.cost * 0.8));
+  if (!list.length && !back) return '';
+  const cost = craftColumn(w ? w.mean[1] : 0, d.div, S.lang);
+  const take = (x) => { const now = x.goals.map((g) => g.id); K.lower = { now: now.join(), was: back || craftIDs() }; setGoals(now); };
+  return h('section', { class: 'card' }, h('p', { class: 'ch' }, ic('idee', 's'), t('craft.less_ask')), h('p', { class: 'crsay0' }, t(list.length ? 'craft.less_text' : 'craft.less_done')),
+    list.length ? h('div', { class: 'crpick' }, list.map((x) => h('button', { type: 'button', 'data-k': 'less ' + x.lower, onclick: () => take(x) }, h('b', {}, t('craft.less_' + x.lower)), h('strong', {}, cost(x.cost)), h('small', {}, t('craft.n_clicks', { n: craftCount(x.steps, S.lang) })),
+      h('small', {}, x.goals.filter((g) => g.have === undefined).map((g) => craftLeast(g.text)).join(', '))))) : '',
+    back ? h('button', { type: 'button', class: 'btn ter crmore', 'data-k': 'more again', onclick: () => { K.lower = null; setGoals(back); } }, t('craft.less_back')) : '');
+}
+
 // craftReach: how many rows the limit pays for on average; null while that is not known.
 function craftReach(d, rows, limit) {
   const list = rows.filter((x) => !x.skip), rest = limit - d.spent;
@@ -304,7 +338,7 @@ function craftWishPage(d) {
   const x = craftBefore(d), w = d.goals.length && !d.done && (!d.err || d.wait) ? craftWay(x) : null, open = K.more ?? false;
   const more = h('details', { class: 'crmehr', open }, h('summary', { 'data-k': 'more', onclick: (e) => { e.preventDefault(); K.more = !open; drawCrafting(); } }, ic('stern', 's'), t('craft.l_more'), h('em', {}, t('craft.l_more_text'))), open ? h('div', {}, craftGoalPage(d).slice(0, 1)) : '');
   return [h('div', { class: 'crgrid crstufen' }, craftLadder(d, rows), h('div', { class: x !== d ? 'crbusy' : null }, h('section', { class: 'card crkosten' }, craftPriceBar(d), craftOrBuy(x, w)),
-    w && x.ways.length > 1 ? h('section', { class: 'card' }, h('p', { class: 'ch' }, ic('pfeil', 's'), t('craft.ways_ask')), craftWays(x, w, craftColumn(w.mean[1], x.div, S.lang))) : '')), h('section', { class: 'card crfalt' }, more)];
+    w && x.ways.length > 1 ? h('section', { class: 'card' }, h('p', { class: 'ch' }, ic('pfeil', 's'), t('craft.ways_ask')), craftWays(x, w, craftColumn(w.mean[1], x.div, S.lang))) : '', craftLess(d, craftWay(d)))), h('section', { class: 'card crfalt' }, more)];
 }
 
 // craftBy names the essence a modifier comes from. It cannot come by chance, and on a magic item most of them do nothing.
@@ -374,7 +408,7 @@ function craftGoalPage(d) {
       h('div', { class: 'crthema', role: 'group', 'aria-label': t('craft.filter') }, ['', ...kinds].map((id) => h('button', { type: 'button', 'data-k': 'kind ' + id, 'aria-pressed': String(K.kind === id), onclick: () => { K.kind = id; drawCrafting(); document.getElementById('crmods').scrollTop = 0; } }, t(id ? 'craft.t_' + id : 'craft.all_kinds')))),
       h('div', { class: 'crlist crwahl', id: 'crmods' }, ...side(0), ...side(1)),
       h('p', { class: 'hlp' }, t('craft.tier_what')))),
-  craftPriceBar(d), craftOrBuy(craftBefore(d), d.goals.length && !d.done && (!d.err || d.wait) ? craftWay(craftBefore(d)) : null)];
+  craftPriceBar(d), craftOrBuy(craftBefore(d), d.goals.length && !d.done && (!d.err || d.wait) ? craftWay(craftBefore(d)) : null), craftLess(d, craftWay(d))];
 }
 
 // craftPriceBar: what the wishes cost, while they are chosen.

@@ -1296,7 +1296,8 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       const piece = (slot, more) => ({ slot, x: 0, base: slot, kind: slot, class: slot, goals: ids.map((id) => ({ id, text: id, tier: 1, of: 1 })), first: 2, cost: { cost: 50, steps: 20, works: 1 }, ...more });
       let d = { ...base }, g = { build: 'My Build', char: '', level: 82, reading: false, copies: true, pieces: [piece('Boots1', { base: 'Boots', kind: 'Boots' }), piece('Helm1', { worn: { item: 'Hat', have: 3, at: 1 } }), piece('Ring1', { goals: [], first: 0, cost: null })] };
       const costs = { Life: 20, Cold: 50, Speed: 300, Mana: 2000 };
-      app.answers = { 'GET /api/craft': () => d, 'GET /api/craft/choices': () => ({ choices: ids.map((id) => choice(id, { build: id })) }), 'POST /api/craft': () => d, 'GET /api/craft/gear': () => g, 'POST /api/craft/gear': () => (g = { ...g, reading: true }),
+      const less = () => ({ wait: false, less: [{ lower: 1, cost: 20, steps: 9, works: 1, goals: [goal('Life'), goal('Cold2')] }, { lower: 2, cost: 19, steps: 9, works: 1, goals: [goal('Life'), goal('Cold3')] }] });
+      app.answers = { 'GET /api/craft': () => d, 'GET /api/craft/choices': () => ({ choices: ids.map((id) => choice(id, { build: id })) }), 'POST /api/craft': () => d, 'GET /api/craft/less': less, 'GET /api/craft/gear': () => g, 'POST /api/craft/gear': () => (g = { ...g, reading: true }),
         'GET /api/craft/ladder': (_, url) => ({ wait: false, rungs: decodeURIComponent(url.split('goals=')[1]).split(',').map((id) => ({ id, cost: costs[id], steps: 1, works: 1 })) }) };
       app.calls.length = 0;
       const win = await tool('craft'), all = () => doc.body.querySelectorAll('button'), b = (k) => all().find((x) => x.getAttribute('data-k') === k), sent = (path = '/api/craft') => { const l = asked('POST', path); return l.length ? l[l.length - 1][2] : null; };
@@ -1320,6 +1321,19 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       await until(() => rows().length === 4 && row(3).textContent.includes('2,000'), 'four steps with their costs');
       eq(rows().map(press), [true, true, false, false], 'what is chosen');
       ok(row(0).textContent.includes(T('craft.l_only')) && row(2).textContent.includes(T('craft.l_upto')), 'all up to there');
+      // A tier lower, where that saves enough; and back.
+      await until(() => b('less 1'), 'the cheaper goals');
+      ok(b('less 1').textContent.includes('20\u00a0Ex') && b('less 1').textContent.includes('Cold2') && !b('less 2'), 'the cost and what it is; hardly cheaper is no offer');
+      await b('less 1').click();
+      eq(sent(), { goals: ['Life', 'Cold2'] }, 'taken');
+      d = { ...d, goals: [goal('Life'), goal('Cold2')] };
+      await win.poll();
+      await until(() => b('more again'), 'the way back');
+      await b('more again').click();
+      eq(sent(), { goals: ['Life', 'Cold'] }, 'as it was');
+      d = { ...d, goals: [goal('Life'), goal('Cold')] };
+      await win.poll();
+      await until(() => !b('more again'), 'done');
       await row(2).click();
       eq(sent(), { goals: ['Life', 'Cold', 'Speed'] }, 'a row is up to here');
       await row(0).click();

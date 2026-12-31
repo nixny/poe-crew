@@ -895,6 +895,31 @@ func TestCraftFractured(t *testing.T) {
 	if v["news"] != nil || v["spent"] != 0.0 {
 		t.Errorf("bought like this: news %+v, spent %v", v["news"], v["spent"])
 	}
+	// A tier lower costs less, two tiers still less; what is there stays as it is.
+	type less struct {
+		Wait bool
+		Less []struct {
+			Lower       int
+			Cost, Works float64
+			Goals       []struct{ ID string }
+		}
+	}
+	var low less
+	for t0 := time.Now(); ; time.Sleep(10 * time.Millisecond) {
+		low = less{}
+		b, _ := json.Marshal(a.handleLess(nil, httptest.NewRequest("GET", "/api/craft/less", nil)))
+		if json.Unmarshal(b, &low); !low.Wait {
+			break
+		}
+		if time.Since(t0) > time.Minute {
+			t.Fatal("no cost of lower goals")
+		}
+	}
+	if now := craftChosen(r.Ways, "").Mean[craft.Middle]; len(low.Less) != 2 || low.Less[0].Cost <= 0 || low.Less[0].Cost > 0.6*now || low.Less[1].Cost >= low.Less[0].Cost {
+		t.Errorf("lower goals than for %.0f: %+v", now, low.Less)
+	} else if g := low.Less[1].Goals; g[0].ID != "GlobalMeleeSkillGemLevelTwoHandWeapon4" || g[1].ID != "LocalIncreasedPhysicalDamagePercent5" || g[2].ID != "LocalIncreasedAttackSpeed5" {
+		t.Errorf("two tiers lower: %+v", g)
+	}
 	setCraft(t, a, `{"alone":false}`)
 	if r = craftWaits(t, a); !anew(r) {
 		t.Error("asked for, new ones are still not counted")

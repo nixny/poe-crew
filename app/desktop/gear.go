@@ -45,6 +45,7 @@ type gearAsk struct {
 	new    float64
 	way    string
 	ladder bool // the window is waiting for it: before what the list needs
+	less   bool // for handleLess
 }
 
 // rung is what a goal and all before it cost.
@@ -369,7 +370,11 @@ func gearKey(it *craft.Item, goals []craft.Goal, fresh float64, way string) stri
 
 // gearCost is what these goals cost on such an item, nil while it is worked out.
 func (a *app) gearCost(it *craft.Item, goals []craft.Goal, plan core.CraftPlan, ladder bool) *rung {
-	q := gearAsk{item: it, goals: goals, new: craftNew(plan, it), way: plan.Way, ladder: ladder}
+	return a.gearAsked(gearAsk{item: it, goals: goals, new: craftNew(plan, it), way: plan.Way, ladder: ladder})
+}
+
+func (a *app) gearAsked(q gearAsk) *rung {
+	it, goals, ladder := q.item, q.goals, q.ladder
 	if err := (&craft.Ask{Item: it, Goals: goals}).Check(); err != nil {
 		return &rung{Err: craftError(err)}
 	}
@@ -641,4 +646,53 @@ func (a *app) handleLadder(w http.ResponseWriter, r *http.Request) any {
 		out = append(out, x)
 	}
 	return map[string]any{"wait": wait, "rungs": out}
+}
+
+// handleLess is what the item at hand costs if the goals still missing may be one tier or two lower (nixny, 31.12.: "auch
+// alternativ wege anbieten, weil es perfect zu hitten ja schon immer unwahrscheinlich ist").
+func (a *app) handleLess(w http.ResponseWriter, r *http.Request) any {
+	type offer struct {
+		Lower int         `json:"lower"`
+		Goals []craftGoal `json:"goals"`
+		*rung
+		Wait bool `json:"wait,omitempty"`
+	}
+	st, out, wait := &a.tools.craft, []offer{}, false
+	st.mu.Lock()
+	f := st.item
+	st.mu.Unlock()
+	if f == nil {
+		return map[string]any{"less": out}
+	}
+	plan := a.planNow(f.Base)
+	goals, was := craftGoals(plan, f.Base), ""
+	a.gearFresh()
+	g := &a.tools.gear
+	g.mu.Lock()
+	g.todo = slices.DeleteFunc(g.todo, func(q gearAsk) bool { return q.less && !q.ladder })
+	g.mu.Unlock()
+	for n := 1; n <= 2; n++ {
+		lower, ids, changed := slices.Clone(goals), "", false
+		for i, x := range goals {
+			if tiers := f.Base.Tiers(x.Mod); !craftReached(f, x) {
+				if at := slices.Index(tiers, x.Mod); at >= 0 && at+1 < len(tiers) {
+					lower[i].Mod, changed = tiers[min(at+n, len(tiers)-1)], true
+				}
+			}
+			ids += lower[i].Mod.ID + " "
+		}
+		if !changed || ids == was {
+			break
+		}
+		was = ids
+		x := offer{Lower: n}
+		for _, y := range lower {
+			x.Goals = append(x.Goals, gearGoalOf(y, f.Base, f, a.itemLang()))
+		}
+		if x.rung = a.gearAsked(gearAsk{item: &f.Item, goals: lower, new: craftNew(plan, &f.Item), way: plan.Way, less: true}); x.rung == nil {
+			x.Wait, wait = true, true
+		}
+		out = append(out, x)
+	}
+	return map[string]any{"wait": wait, "less": out}
 }
