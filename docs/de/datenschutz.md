@@ -79,9 +79,9 @@ Benutzt du die Werkzeuge, kommen Grinding Gear Games (Börsenpreise) und poe2sco
 Gegenstände, Preisverlauf) dazu. Welchen Gegenstand du prüfst, erfahren sie nicht, poe2scout.com nur die Liga und
 seine Art, zum Beispiel Rüstung. Wählst du „Angebote ansehen“, „Handelsseite öffnen“, beim Crafting „Fertige suchen“
 oder auf der Wertkarte „Handel“, sucht dein Browser auf der Handelsseite von Grinding Gear Games danach, auch nach den
-Eigenschaften, die drauf sind oder die du haben willst. Die Bilder in den Werkzeugen und
-im Überblick kommen von GitHub, das dabei sieht, welche Bilder geladen werden, also auch das Bild eines Gegenstands,
-den du prüfst oder suchst.
+Eigenschaften, die drauf sind oder die du haben willst. Die Bilder in den Werkzeugen und im Überblick kommen von
+GitHub, das dabei sieht, welche Bilder geladen werden, also auch das Bild eines Gegenstands, den du prüfst oder
+suchst.
 
 YouTube kommt nur dazu, wenn du den Trailer abspielst. Diese Anbieter können Daten auch außerhalb der EU verarbeiten.
 
