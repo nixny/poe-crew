@@ -568,6 +568,12 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       await next();
       await until(() => look().includes(T('alarm.log')), 'the page without a log');
       eq(run('S.wiz.step'), 5, 'no log');
+      const front = () => doc.querySelector('.wizmain .arow .btn').textContent;
+      eq(front(), T('wiz.chars_pick'), 'without a log choosing it comes first');
+      log = { characters: [], log: true };
+      await button(T('wiz.chars_again')).click();
+      await until(() => look().includes(T('wiz.chars_none_title')) && said() === T('wiz.chars_still'), 'searched again: it says so although nothing came');
+      eq(front(), T('wiz.chars_again'), 'the log is there: searching again comes first');
       await button(T('wiz.chars_pick')).click();
       await until(() => look().includes('Eins'), 'the character of the chosen log');
       ok(!look().includes(T('alarm.log')), 'nothing is missing any more');
@@ -1329,6 +1335,7 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       d = { ...d, goals: [goal('Life'), goal('Cold2')] };
       await win.poll();
       await until(() => b('more again'), 'the way back');
+      ok(!b('less 1') || all().indexOf(b('more again')) < all().indexOf(b('less 1')), 'above the offers, which come later');
       await b('more again').click();
       eq(sent(), { goals: ['Life', 'Cold'] }, 'as it was');
       d = { ...d, goals: [goal('Life'), goal('Cold')] };

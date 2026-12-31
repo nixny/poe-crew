@@ -2642,5 +2642,7 @@
   "sim.white_text": "That takes about {n} white items ({price} each) and {clicks} clicks. Crew stays with yours all the same because something on it is fractured. If it sells for a lot, better sell it.",
   "sim.white_go": "Count new ones",
   "craft.w_cheap_this": "Of all the ways with this item, this one costs the least on average.",
-  "sim.own": "Crew takes this one, it saves clicks"
+  "sim.own": "Crew takes this one, it saves clicks",
+  "craft.w_safe_once": "No click may take away what you want already. In return it does not always work out.",
+  "wiz.chars_still": "Nothing found yet."
 }

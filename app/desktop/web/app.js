@@ -642,13 +642,19 @@ function wizard(st) {
     if (!w.charsLoaded) loadChars().then(() => refresh());
     if (!w.charsLoaded) body.push(skel());
     else if (none) {
-      const anew = () => { w.charsLoad = null; w.charsLoaded = false; refresh(); };
+      const anew = async () => {
+        w.charsLoad = null; w.charsLoaded = false; refresh();
+        await loadChars();
+        if (S.wiz === w && w.step === 5 && !w.chars.length && !(w.have || []).length) msg(t('wiz.chars_still'), true); // the page looks as before: without a word nobody knows it has searched
+      };
+      const pick = (first) => h('button', { type: 'button', class: first ? 'btn sec' : 'btn ter', onclick: async () => {
+        const r = await api('POST', '/api/pick-log', {});
+        if (r.error) return msg(errText(r.error), true);
+        if (r.path) anew();
+      } }, t('wiz.chars_pick'));
+      const again = (first) => h('button', { type: 'button', class: first ? 'btn sec' : 'btn ter', onclick: anew }, t('wiz.chars_again'));
       body.push(h('div', { class: 'empty' }, h('span', { class: 'mk' }, ic('spieler')), h('div', {}, h('b', {}, t(w.log ? 'wiz.chars_none_title' : 'alarm.log')), h('p', {}, t(w.log ? 'wiz.chars_none' : 'wiz.chars_nolog')))),
-        h('div', { class: 'arow' }, h('button', { type: 'button', class: 'btn sec', onclick: async () => {
-          const r = await api('POST', '/api/pick-log', {});
-          if (r.error) return msg(errText(r.error), true);
-          if (r.path) anew();
-        } }, t('wiz.chars_pick')), h('button', { type: 'button', class: 'btn ter', onclick: anew }, t('wiz.chars_again'))));
+        h('div', { class: 'arow' }, ...(w.log ? [again(true), pick(false)] : [pick(true), again(false)])));
     }
     const list = h('div', { class: 'chars', id: 'wtarget' });
     for (const c of w.have || []) { // already in the profile: they stay, whatever is picked below

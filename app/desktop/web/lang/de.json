@@ -2642,5 +2642,7 @@
   "sim.white_text": "Dafür gehen etwa {n} weiße Teile (je {price}) und {clicks} Klicks drauf. Crew bleibt trotzdem bei deinem, weil darauf etwas fest ist. Bringt es beim Verkauf viel ein, verkauf es lieber.",
   "sim.white_go": "Mit neuen rechnen",
   "craft.w_cheap_this": "Von allen Wegen mit diesem Gegenstand kostet dieser im Schnitt am wenigsten.",
-  "sim.own": "Crew nimmt diesen, er spart Klicks"
+  "sim.own": "Crew nimmt diesen, er spart Klicks",
+  "craft.w_safe_once": "Kein Klick darf wegnehmen, was du schon willst. Dafür klappt es nicht immer.",
+  "wiz.chars_still": "Noch nichts gefunden."
 }

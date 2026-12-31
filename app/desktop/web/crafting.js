@@ -272,9 +272,10 @@ function craftLess(d, w) {
   const cost = craftColumn(w ? w.mean[1] : 0, d.div, S.lang);
   const take = (x) => { const now = x.goals.map((g) => g.id); K.lower = { now: now.join(), was: back || craftIDs() }; setGoals(now); };
   return h('section', { class: 'card' }, h('p', { class: 'ch' }, ic('idee', 's'), t('craft.less_ask')), h('p', { class: 'crsay0' }, t(list.length ? 'craft.less_text' : 'craft.less_done')),
+    // The way back stands above the offers: they come later, and a click meant for it must not lower the goals once more.
+    back ? h('button', { type: 'button', class: 'btn ter crmore', 'data-k': 'more again', onclick: () => { K.lower = null; setGoals(back); } }, t('craft.less_back')) : '',
     list.length ? h('div', { class: 'crpick' }, list.map((x) => h('button', { type: 'button', 'data-k': 'less ' + x.lower, onclick: () => take(x) }, h('b', {}, t('craft.less_' + x.lower)), h('strong', {}, cost(x.cost)), h('small', {}, t('craft.n_clicks', { n: craftCount(x.steps, S.lang) })),
-      h('small', {}, x.goals.filter((g) => g.have === undefined).map((g) => craftLeast(g.text)).join(', '))))) : '',
-    back ? h('button', { type: 'button', class: 'btn ter crmore', 'data-k': 'more again', onclick: () => { K.lower = null; setGoals(back); } }, t('craft.less_back')) : '');
+      h('small', {}, x.goals.filter((g) => g.have === undefined).map((g) => craftLeast(g.text)).join(', '))))) : '');
 }
 
 // craftReach: how many rows the limit pays for on average; null while that is not known.
@@ -343,7 +344,7 @@ function craftWishPage(d) {
   const x = craftBefore(d), w = d.goals.length && !d.done && (!d.err || d.wait) ? craftWay(x) : null, open = K.more ?? false;
   const more = h('details', { class: 'crmehr', open }, h('summary', { 'data-k': 'more', onclick: (e) => { e.preventDefault(); K.more = !open; drawCrafting(); } }, ic('stern', 's'), t('craft.l_more'), h('em', {}, t('craft.l_more_text'))), open ? h('div', {}, craftGoalPage(d).slice(0, 1)) : '');
   return [h('div', { class: 'crgrid crstufen' }, craftLadder(d, rows), h('div', { class: x !== d ? 'crbusy' : null }, h('section', { class: 'card crkosten' }, craftPriceBar(d), craftOrBuy(x, w)),
-    w && x.ways.length > 1 ? h('section', { class: 'card' }, h('p', { class: 'ch' }, ic('pfeil', 's'), t('craft.ways_ask')), craftWays(x, w, craftColumn(w.mean[1], x.div, S.lang))) : '', craftLess(d, craftWay(d)))), h('section', { class: 'card crfalt' }, more)];
+    w && x.ways.length > 1 ? h('section', { class: 'card' }, h('p', { class: 'ch' }, ic('pfeil', 's'), t('craft.ways_ask')), craftWays(x, w, craftColumn(w.mean[1], x.div, S.lang))) : '')), h('section', { class: 'card crfalt' }, more), craftLess(d, craftWay(d))];
 }
 
 // craftBy names the essence a modifier comes from. It cannot come by chance, and on a magic item most of them do nothing.
@@ -529,7 +530,7 @@ function craftWhyWay(d, w, cost) {
   const clicks = (x) => t('craft.n_clicks', { n: craftCount(x.steps, S.lang) });
   const sure = d.ways.filter((x) => x !== w && x.works >= 0.995), cheap = sure.find((x) => x.kind === 'cheap'), fast = sure.find((x) => x.kind === 'fast');
   const than = w.works < 0.995 ? null : w.kind === 'cheap' ? fast : cheap;
-  return craftWhy('craft.why_way', t(w.kind !== 'cheap' && (w.kind !== 'best' || d.ways.some((x) => x.kind === 'cheap')) ? 'craft.w_' + w.kind : d.new < 0 ? 'craft.w_cheap_this' : 'craft.w_cheap'), than ? t('craft.w_than', { way: t('craft.way_' + than.kind), cost: cost(than.mean[1]), clicks: clicks(than), cost2: cost(w.mean[1]), clicks2: clicks(w) }) : '',
+  return craftWhy('craft.why_way', t(w.kind === 'safe' && w.works < 0.995 ? 'craft.w_safe_once' : w.kind !== 'cheap' && (w.kind !== 'best' || d.ways.some((x) => x.kind === 'cheap')) ? 'craft.w_' + w.kind : d.new < 0 ? 'craft.w_cheap_this' : 'craft.w_cheap'), than ? t('craft.w_than', { way: t('craft.way_' + than.kind), cost: cost(than.mean[1]), clicks: clicks(than), cost2: cost(w.mean[1]), clicks2: clicks(w) }) : '',
     fixed ? t('craft.w_fixed', { name: fixed.text }) : '');
 }
 
