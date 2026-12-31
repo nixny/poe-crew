@@ -581,18 +581,20 @@ function drawCrafting() {
   if (CRAFT_OVER) return drawOver();
   const d = K.d, key = d && keyLabel(d.key);
   if (!d) return draw(head(t('craft.lead')));
-  const list = document.getElementById('crmods'), top = list ? list.scrollTop : 0, from = K.tick ? craftFrom(d) : null;
+  const list = document.getElementById('crmods'), top = list ? list.scrollTop : 0, at = list && K.own ? list.getBoundingClientRect().top : null, from = K.tick ? craftFrom(d) : null;
   const sample = h('button', { class: 'btn ter', onclick: () => { K.step = 3; setCraft({ demo: true }); } }, t('item.try'));
   const page = K.step === 1 || !d.item ? craftItemPage(d) : K.step === 2 ? craftWishPage(d) : [h('div', { class: 'crplan' + (d.wait ? ' crbusy' : ''), 'aria-busy': d.wait ? 'true' : null }, craftPlanPage(d))];
   draw(head(d.demo ? t('craft.demo') : t('craft.lead'), false, (d.auto || key) && d.item && K.step < 3 ? h('div', { class: 'tasten' }, h('kbd', {}, d.auto ? t('item.copy_key') : key), t(d.auto ? 'craft.copy_over' : 'craft.key_over')) : '', d.demo ? '' : sample), craftSteps(d), craftPin(d), ...page,
     d.item ? h('p', { class: 'fuss' }, t(d.auto ? 'item.once_auto' : key ? 'item.once' : 'item.once_none') + ' ' + t('tools.ggg')) : foot());
   const now = document.getElementById('crmods');
   if (now) now.scrollTop = top;
+  if (now && at !== null) scrollBy({ top: now.getBoundingClientRect().top - at, behavior: 'instant' }); // the build's list above it grows with every goal
   if (from !== null) craftStay(from);
   if (!d.wait) K.tick = '';
 }
 // craftFrom and craftStay: ticked off, the next box is where the one before was, under the pointer, and a step taken back opens
 // in its own place; but the head of the step is always to be seen (nixny, 30.12.). It holds until the plan is worked out.
+for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, (e) => { K.own = !!(e.target.closest && e.target.closest('.crmehr>div')); }, true); // K.own: the last click was in "Choose yourself"
 const craftTick = () => document.querySelector('#main .crab') || document.querySelector('#main .jetzt');
 function craftFrom(d) {
   const was = K.tick === 'back' ? document.querySelectorAll('#main .abgehakt')[d.ticks || 0] : craftTick();
