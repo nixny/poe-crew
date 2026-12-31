@@ -80,6 +80,9 @@ game itself has copied; it sends the game no keys and no clicks.
 
 ## How far the numbers can be trusted
 
+`TestAgainstRealItems` crafts some 40,000 real items to the end, three million clicks, and counts what comes out: averages, chances and
+shares of the steps agree within about 3%.
+
 A second program, written without looking at this one, played the ways click by click with the real modifiers. Rings,
 belts, boots, bows, swords and wands came out within about 4%, ways that lean on hidden modifiers from the Well of Souls
 up to 12% cheaper than said here. All that is less than what nobody knows, how rare the best tiers are: the three guesses

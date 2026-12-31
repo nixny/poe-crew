@@ -199,16 +199,15 @@ function cardNow(c, d, old) {
   if (s.do !== 'new' && first) {
     if (craftTry(w.path, 0)) say.push(t('craft.try_first') + '.', t('craft.try_odds', { odds: craftOdds(w.hit[1]) }));
     else if (!(first.gets || []).length) say.push(t('craft.prepares') + '.', craftSure(first) ? '' : t('craft.k_prep_on', { odds: craftOdds(first.hit) }));
-    else stats.push([t('card.l_odds'), cardOdds(first.hit)]);
+    else stats.push([t('card.l_odds'), craftNth(first.hit)]);
   }
   if (!x.ticks && w.works >= 0.995) stats.push([t('card.l_left'), t('craft.about', { cost: cost(w.mean[1]) })]);
+  if (first && !x.ticks && w.path.length > 1 && s.do !== 'new' && craftPart(w, first)) stats.push([t('card.l_step'), craftAbout(first.cost, x.div, langNow)]); // a part of what is left; with one step it is all of it
   if (say.length) out.push(el('p', 'crkq', say.filter(Boolean).join(' ')));
   if (stats.length) out.push(el('div', 'crkv', ...stats.map(([label, value]) => el('div', '', el('small', '', label), el('b', '', value)))));
   return [el('div', 'crkd' + (s.do === 'new' ? ' neu' : '') + (old ? ' alt' : ''), ...out)]; // paler: all of it is from before the click
 }
 
-// cardOdds: a small chance as "every 8th time", for that is how often one clicks.
-const cardOdds = (hit) => (hit >= 0.995 ? t('craft.b_sure') : hit > 0.35 || hit < 0.01 ? craftOdds(hit) : t('card.nth', { n: twoDigits(Math.round(1 / hit)) }));
 
 // ── The page ──
 

@@ -42,6 +42,8 @@
 /* Der Plan: eine Leiste von oben nach unten. Was drauf ist, der Schritt von jetzt (offen), die nächsten (zu), das Ziel. */
 .crz{display:flex;align-items:center;gap:12px 28px}.crz .crname{flex:1;min-width:0}.crz b{display:block;font:600 1.15rem/1.25 var(--disp)}.crz small{display:block;color:#D6CEF2;font-size:var(--t-xs);line-height:1.4}.crz .btn{flex:none;margin:0}
 .crzahl{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:14px}.crzahl>div{padding:12px 14px;border-radius:10px;background:var(--card2)}.crzahl strong{display:block;font:600 1.5rem/1.25 var(--disp);white-space:nowrap}.crzahl small{display:block;color:#D6CEF2;font-size:var(--t-xs);line-height:1.4}.crzahl .crl{color:var(--d4);font-weight:600}.crglueck{margin-top:12px}
+/* Die Chance und die Kosten des Klicks von jetzt, über allem anderen (nixny, 31.12.). */
+.crsums>div{background:rgba(18,8,42,.45)}.crsums strong{font-size:1.25rem}
 .crkopfz .crpick{margin-top:16px}
 .crweg>.fertig:not(:last-child)::before{background:var(--ok)}.crweg>.fertig .crschon{background:#0F2E2B;box-shadow:inset 0 0 0 1px rgba(76,242,154,.4)}
 .crweg>.crdann{display:block;padding:8px 0 0 42px;color:var(--d4);font:600 var(--t-s)/1.2 var(--disp)}.crfalts>.crjetzt{margin:8px 0 4px}

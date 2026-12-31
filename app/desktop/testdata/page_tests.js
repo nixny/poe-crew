@@ -1459,7 +1459,10 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       s = text({ ...guide(), keys: false }); // the game has Enter
       ok(s.endsWith(T('card.back', { key: T('item.copy_key') }) + 'Esc' + T('card.k_close')) && s.includes(T('craft.pin_off')) && !s.includes('Enter' + T('craft.pin_off')) && !s.includes('↓'), 'how Enter comes back: ' + s);
       has(craft({ ways: [way('best', { path: path({ hit: 0.67 }) })] }), '67 of 100');
-      has(craft({ ways: [way('best', { path: path({ hit: 0.004 }) })] }), T('craft.odds_rare'));
+      has(craft({ ways: [way('best', { path: path({ hit: 0.004 }) })] }), T('card.nth', { n: 250 }));
+      s = craft({ ways: [way('best', { path: [...path({ cost: 20, left: 30 }), ...path({ cost: 30, left: 0 })] })] }); // the share of this step, where more than one is left
+      order(s, T('card.l_left') + T('craft.about', { cost: '50\u00a0Ex' }), T('card.l_step') + T('craft.about', { cost: '20 Ex' }));
+      not(craft({ ways: [way('best', { path: path({ cost: 50, left: 0 }) })] }), T('card.l_step'));
       has(craft({ item: { ...c.item, lines: [...c.item.lines, { text: 'Rage', bad: true }] } }), 'Rage' + T('card.goes'));
       s = craft({ item: { ...c.item, lines: [...c.item.lines, { text: 'Hidden Suffix', bad: true, hidden: true }, { text: '+7 to Mana' }] } });
       has(s, 'Hidden Suffix', '+7 to Mana'); not(s, T('card.goes')); // it is to be revealed, not to go

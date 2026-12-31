@@ -799,6 +799,8 @@ type craftStage struct {
 	Else  *craftStep `json:"else,omitempty"`
 	Again bool       `json:"again,omitempty"` // if it does not work: the same once more
 	Times float64    `json:"times"`           // how often it is needed on the whole way, on average
+	Cost  float64    `json:"cost"`            // its share of the average cost, and what is left after it (craft.Stage)
+	Left  float64    `json:"left"`
 	// What follows without copying the item as long as no goal shows up, and where that begins again (craft.Stage).
 	Miss []*craftStep `json:"miss,omitempty"`
 	Back int          `json:"back"`
@@ -914,7 +916,7 @@ func craftWayOf(w *craft.Way, b *craft.Base, p *craftPrices, plan core.CraftPlan
 		out.Next = craftStepOf(w.Next, b, lang)
 	}
 	stage := func(s craft.Stage) craftStage {
-		x := craftStage{craftStep: *craftStepOf(s.Step, b, lang), Hit: s.Hit, Gets: s.Gets, Wins: s.Wins, Have: s.Have, Lose: s.Lose, Again: s.Else == s.Step, Back: s.Back}
+		x := craftStage{craftStep: *craftStepOf(s.Step, b, lang), Hit: s.Hit, Gets: s.Gets, Wins: s.Wins, Have: s.Have, Lose: s.Lose, Cost: s.Cost, Left: s.Left, Again: s.Else == s.Step, Back: s.Back}
 		for _, m := range s.Miss {
 			x.Miss = append(x.Miss, craftStepOf(m, b, lang))
 		}

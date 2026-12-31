@@ -45,7 +45,10 @@ type Stage struct {
 	Wins int     // and how many of them at once
 	Have int     // how many are there afterwards
 	Lose float64 // the chance that it takes one that is there away
-	Else *Step   // what to do if it does not; the same step: again. nil: it always works, or nothing is left then
+	// Cost is its share of what the way costs on average, with everything that goes wrong on it until it has worked, and Left what is
+	// to be paid after it. The shares of all steps add up to the average of the way.
+	Cost, Left float64
+	Else       *Step // what to do if it does not; the same step: again. nil: it always works, or nothing is left then
 	// Miss is what follows without a look at what came, as long as no goal shows up: these clicks, one after the other, and then
 	// from Back on again (0: from this step). Back below 0: after the last of them, or where Miss is empty after this step, the
 	// next click depends on what is on the item.
@@ -485,6 +488,8 @@ func (p *plan) path(from int, pick []int, each float64) (out []Stage, at []int) 
 		}
 	}
 	p.evaluate(value, pick, stop, func(s *Step) float64 { return s.Price + max(each, 0.001) })
+	money := make([]float64, len(p.opts)) // the same without what a click counts: this is what the player is told
+	p.evaluate(money, pick, math.Inf(1), price)
 	for i := from; !p.done[i] && pick[i] != giveUp; {
 		o := &p.opts[i][pick[i]]
 		wins := func(to int) bool { return p.closer(i, to) && !p.lost(i, to) }
@@ -518,7 +523,7 @@ func (p *plan) path(from int, pick []int, each float64) (out []Stage, at []int) 
 		if next == giveUp {
 			break
 		}
-		s := Stage{Step: o.step}
+		s := Stage{Step: o.step, Cost: money[i] - money[next], Left: money[next]}
 		other, mass, over := map[*Step]float64{}, 0.0, 0.0
 		for _, x := range o.out {
 			if p.lost(i, x.to) {

@@ -56,6 +56,12 @@ function craftHands(c, x, now) {
   return out;
 }
 const craftTimes = (x) => (x.times < 0.5 ? t('craft.times_few') : x.times < 1.5 ? t('craft.times_one') : t(x.do === 'new' ? 'craft.times_new' : 'craft.times', { n: craftCount(x.times, S.lang) }));
+// craftNth: a small chance as "every 8th time", for that is how often one clicks.
+const craftNth = (hit) => (hit >= 0.995 ? t('craft.b_sure') : hit > 0.35 || hit <= 0 ? craftOdds(hit) : t('card.nth', { n: twoDigits(Math.round(1 / hit)).toLocaleString(S.lang === 'de' ? 'de-DE' : 'en-US') }));
+// craftPart says whether a step has a share of the average cost to show: not on a way that can end without the goals. It is not what
+// the step costs until it works: often it goes on without a hit as well.
+const craftPart = (w, x) => w.works >= 0.995 && x.cost > 0;
+const craftAbout = (ex, div, lang) => (ex < 1 ? craftMoney(ex, div, lang) : t('craft.about', { cost: craftMoney(ex, div, lang) }));
 // craftRare: the same click again and again, and yet so few of them on the whole way, because it often does not come to it.
 const craftRare = (x) => !!x.again && x.times >= 0.5 && x.times * x.hit < 0.6;
 const craftSure = (x) => x.hit >= 0.995;

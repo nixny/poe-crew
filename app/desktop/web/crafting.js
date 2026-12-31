@@ -482,8 +482,21 @@ function craftCurve(w, max, limit, cost) {
 // The way chosen, or the first where that one is not to be had any more.
 const craftWayNow = (d) => { const w = craftWay(d); return w && w.next && w.path ? w : null; };
 
+// craftSums is what counts for the click now, in figures: how likely it is, the share of this step in the average cost, and
+// what comes after it (nixny, 31.12.: "step by step erwartungswert", "das man die chancen vor dem auge hat").
+function craftSums(d, w, i) {
+  const x = w.path[i], share = craftPart(w, x);
+  const about = (ex) => craftAbout(ex, d.div, S.lang);
+  if (x.do === 'new') return '';
+  const one = (label, big, small) => h('div', {}, h('small', { class: 'crl' }, t(label)), h('strong', {}, big), h('small', {}, small));
+  const odds = craftTry(w.path, i) ? '' : craftSure(x) ? one('craft.s_hit', t('craft.s_sure'), t('craft.s_sure_text')) : one('craft.s_hit', craftNth(x.hit), t('craft.s_hit_text', { odds: craftOdds(x.hit) }));
+  const list = [odds, share ? one('craft.s_cost', about(x.cost), t('craft.s_cost_text')) : '', share && x.left > 0 ? one('craft.s_left', about(x.left), t('craft.s_left_text')) : ''].filter(Boolean);
+  return list.length ? h('div', { class: 'crzahl crsums' }, list) : '';
+}
+
 // craftForks says what happens if a step works and if it does not. i: its place in the path; next: the number of the step after it.
-function craftForks(d, w, path, i, next) {
+// now: its odds stand above in figures.
+function craftForks(d, w, path, i, next, now) {
   const x = path[i], goals = (x.gets || []).map((g) => d.goals[g]);
   if (x.do === 'new') return h('div', { class: 'craeste' }, h('div', { class: 'crast' }, ic('idee'), h('div', {}, h('p', {}, h('b', {}, t('craft.why_new'))), h('p', {}, t(w.kind === 'fast' ? 'craft.new_fast' : 'craft.y_new')))),
     craftFree(x) ? h('div', { class: 'crast' }, ic('nochmal'), h('div', {}, h('p', {}, h('b', {}, t('craft.b_no'))), h('p', {}, t('craft.b_miss', { list: craftNext(x) })))) : '');
@@ -494,11 +507,11 @@ function craftForks(d, w, path, i, next) {
     return h('div', { class: 'craeste' }, h('div', { class: 'crast' }, ic('pfeil'), h('div', {}, h('p', {}, h('b', {}, t(first ? 'craft.try_first' : 'craft.prepares'))), h('p', {}, say))), lost);
   }
   const on = i === path.length - 1 ? t('craft.b_end') : t(goals.length > 1 ? 'craft.b_on_most' : 'craft.b_on', { n: next });
-  const ok = h('div', { class: 'crast' }, ic('stern'), h('div', {}, h('p', {}, h('b', {}, t(craftSure(x) ? 'craft.b_sure' : 'craft.b_ok')), craftSure(x) ? '' : h('strong', {}, craftOdds(x.hit))),
+  const ok = h('div', { class: 'crast' }, ic('stern'), h('div', {}, h('p', {}, h('b', {}, t(craftSure(x) ? 'craft.b_sure' : 'craft.b_ok')), now || craftSure(x) ? '' : h('strong', {}, craftOdds(x.hit))),
     h('p', {}, goals.length === 1 ? t('craft.b_one') : x.wins > 1 ? t('craft.b_more', { n: x.wins }) : t('craft.b_any')), h('ul', {}, goals.map((g) => h('li', {}, modLine(craftLeast(g.text))))), h('p', {}, on)));
   const lose = lost || (x.else && x.else.do === 'new' || !d.goals.some((g) => g.have !== undefined) ? '' : h('p', { class: 'crsay0' }, t('craft.safe')));
   if (craftSure(x)) return h('div', { class: 'craeste' }, ok, lose);
-  return h('div', { class: 'craeste' }, ok, h('div', { class: 'crast' }, ic('nochmal'), h('div', {}, h('p', {}, h('b', {}, t('craft.b_no')), h('strong', {}, craftOdds(1 - x.hit))),
+  return h('div', { class: 'craeste' }, ok, h('div', { class: 'crast' }, ic('nochmal'), h('div', {}, h('p', {}, h('b', {}, t('craft.b_no')), now ? '' : h('strong', {}, craftOdds(1 - x.hit))),
     h('p', {}, craftFree(x) ? t('craft.b_miss', { list: craftNext(x) }) : x.again ? t('craft.b_again') : x.else ? (x.else.do === 'new' ? t('craft.b_new') : t('craft.b_else', { name: craftStepName(x.else) })) : t('craft.b_stop')))), lose);
 }
 
@@ -529,7 +542,7 @@ function craftTrack(d, w) {
   const line = (path, i, nr) => {
     const x = path[i], own = path === w.path, id = (own ? 'a' : 'b') + i;
     return h('li', {}, h('i', { class: 'crnr' }, String(nr)), h('details', { class: 'crschritt', ...craftSect(own ? 'sect' : 'sub', id) },
-      h('summary', { 'data-k': 'stage ' + id, onclick: craftTurn }, h('span', { class: 'crwas' }, h('b', { class: x.do === 'new' ? 'crr0' : 'crw' }, craftTitle(x)), h('small', {}, craftBrings(d, path, i))), h('span', { class: 'crmal' }, x.do === 'new' || !(x.gets || []).length ? '' : h('b', {}, craftSure(x) ? t('craft.b_sure') : craftOdds(x.hit)), h('small', {}, craftTimes(x))), dots(x.have)),
+      h('summary', { 'data-k': 'stage ' + id, onclick: craftTurn }, h('span', { class: 'crwas' }, h('b', { class: x.do === 'new' ? 'crr0' : 'crw' }, craftTitle(x)), h('small', {}, craftBrings(d, path, i))), h('span', { class: 'crmal' }, x.do === 'new' || !(x.gets || []).length ? '' : h('b', {}, craftSure(x) ? t('craft.b_sure') : craftOdds(x.hit)), h('small', {}, craftTimes(x)), craftPart(w, x) && x.do !== 'new' ? h('small', {}, t('craft.s_row', { cost: craftAbout(x.cost, d.div, S.lang) })) : ''), dots(x.have)),
       h('p', { class: 'crsay0' }, craftDoes(x), x.do === 'new' ? '' : ' ' + money(x.price) + ' ' + each(x) + '.', craftRare(x) ? ' ' + t('craft.times_why') : ''),
       h('div', { class: 'crzwei' }, h('ol', { class: 'crhand' }, craftHands(d, x).map(hand)), craftForks(d, w, path, i, nr + 1)), x.do === 'new' ? '' : why(path, i)));
   };
@@ -539,8 +552,8 @@ function craftTrack(d, w) {
   const tick = (i, label) => h('input', { type: 'checkbox', class: 'crhak', 'data-k': 'tick ' + i, checked: i < done, disabled: CRAFT_OVER || !!K.d.wait, 'aria-label': label || null, onclick: (e) => { if (Math.abs(Date.now() - (K.ticked || 0)) < 500) e.preventDefault(); else K.ticked = Date.now(); }, onchange: () => { K.sect = ''; K.tick = i < done ? 'back' : 'on'; setCraft({ ticks: i < done ? i : i + 1, at: d.at }); } }), said = x && t(x.do === 'new' || craftSure(x) || !(x.gets || []).length ? 'craft.tick' : 'craft.tick_ok');
   const ticked = (i) => h('li', { class: 'abgehakt' }, h('i', { class: 'crnr' }, String(i + 1)), h('label', { class: 'crschon' }, tick(i), h('span', { class: 'crwas' }, h('b', {}, craftTitle(w.path[i])), h('small', {}, t('craft.ticked')))));
   const now = !x ? h('li', { class: 'jetzt' }, h('i', { class: 'crnr' }, ic('kopie')), h('section', { class: 'card' }, h('div', { class: 'crkopf' }, h('div', {}, h('h3', {}, t('craft.ticked_all')), h('p', {}, t('craft.ticked_all_text')))))) : h('li', { class: 'jetzt' + (x.do === 'new' ? ' neu' : '') }, h('i', { class: 'crnr' }, String(done + 1)), h('section', { class: 'card' }, h('p', { class: 'crjetzt' }, t('craft.now')),
-    h('div', { class: 'crkopf' }, x.pic ? itemPic(x.pic, 'big') : '', h('div', {}, h('h3', { class: x.do === 'new' ? 'crr0' : 'crw' }, craftStepName(x)), x.do === 'new' ? h('p', { class: 'warnt' }, ic('warn', 's'), craftNewNote(w)) : h('p', {}, craftDoes(x))), h('div', { class: 'crpreis' }, h('b', {}, money(x.price)), x.do === 'new' ? '' : h('small', {}, each(x)), h('small', {}, craftTimes(x)))),
-    h('div', { class: 'crzwei' }, h('ol', { class: 'crhand' }, craftHands(d, x, true).map(hand), key || d.follow ? h('li', {}, h('div', {}, h('b', {}, h('kbd', {}, t('item.copy_key')), d.follow ? '' : h('kbd', {}, key)), h('small', {}, t(craftFree(x) ? 'craft.h_again_hit' : 'craft.h_again') + (d.follow ? '' : ' ' + t('craft.h_again_key'))))) : ''), craftForks(d, w, w.path, done, done + 2)), x.do === 'new' ? '' : why(w.path, done),
+    h('div', { class: 'crkopf' }, x.pic ? itemPic(x.pic, 'big') : '', h('div', {}, h('h3', { class: x.do === 'new' ? 'crr0' : 'crw' }, craftStepName(x)), x.do === 'new' ? h('p', { class: 'warnt' }, ic('warn', 's'), craftNewNote(w)) : h('p', {}, craftDoes(x))), h('div', { class: 'crpreis' }, h('b', {}, money(x.price)), x.do === 'new' ? '' : h('small', {}, each(x)), h('small', {}, craftTimes(x)))), craftSums(d, w, done),
+    h('div', { class: 'crzwei' }, h('ol', { class: 'crhand' }, craftHands(d, x, true).map(hand), key || d.follow ? h('li', {}, h('div', {}, h('b', {}, h('kbd', {}, t('item.copy_key')), d.follow ? '' : h('kbd', {}, key)), h('small', {}, t(craftFree(x) ? 'craft.h_again_hit' : 'craft.h_again') + (d.follow ? '' : ' ' + t('craft.h_again_key'))))) : ''), craftForks(d, w, w.path, done, done + 2, true)), x.do === 'new' ? '' : why(w.path, done),
     CRAFT_OVER ? '' : h('label', { class: 'crab' }, tick(done, said + ': ' + craftStepName(x)), h('span', {}, h('b', {}, said), h('small', {}, t('craft.tick_text'))))));
   const end = () => h('li', { class: 'ziel' }, h('i', { class: 'crnr' }, ic('pokal')), h('div', { class: 'crschon' }, h('span', { class: 'crwas' }, h('b', {}, t('craft.end'))), dots(all)));
   const anew = w.path[0].do === 'new'; // what the item has counts for nothing on this way
