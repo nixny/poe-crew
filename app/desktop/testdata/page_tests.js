@@ -812,7 +812,8 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       eq(errs(), 1, 'when it does not run');
     },
     'media: the creator deletes a whole playlist at once, and is asked first': async () => {
-      let files = ['01-a', '02-b', '03-c'].map((name, i) => ({ id: 'f' + i, slot: 'streak:Mine', kind: 'sound', name, created: 1 })), refuse = '', role = 'creator';
+      let files = ['01-a', '02-b', '03-c'].map((name, i) => ({ id: 'f' + i, slot: 'streak:Mine', kind: 'sound', name, created: 1 })), refuse = '';
+      const role = 'creator';
       const media = () => ({ media: files, standard: { out: [] }, themes: [{ group: 'deaths', prefix: 'streak', lists: [] }], used: 1, limits: {} });
       await at({ ...srv, me: me('a1', 'Anna', { crew: { id: 'c1', name: 'Crew', role } }) }, 'med', { 'GET /api/crew/v2/crew/media': media, 'GET /api/crew/v2/crew/lines': { themes: {} },
         'GET /api/crew/v2/crew': () => ({ crew: { id: 'c1', name: 'Crew', my_role: role } }), 'GET /api/std': { lists: [], files: {} },
@@ -842,12 +843,20 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       doc.querySelectorAll('.dlg button').find((b) => b.textContent === T('media.drop_list')).click();
       await until(() => said().includes(T('media.drop_done', { name: 'Mine' })), 'done');
       eq([files.length, gone()], [0, ['f0', 'f1', 'f2', 'f2']], 'all of it');
-      files = [{ id: 'g', slot: 'streak:Mine', kind: 'sound', name: 'x', created: 1 }]; role = 'member';
-      run('S.medStale = true');
-      await run('refresh(true)');
-      await until(() => run('!!S.med && !S.medLoading && !S.med.adm && S.med.d.media.length === 1'), 'as a member');
-      await open();
-      ok(look().includes('x') && !drop(), 'a member sees it and cannot delete it');
+    },
+    'media: only the creator has the page': async () => {
+      const has = () => doc.querySelectorAll('.anav button').some((b) => b.textContent === T('crew.tab_media')), as = (role) => ({ ...srv, me: me('a1', 'Anna', { crew: { id: 'c1', name: 'Crew', role } }) });
+      const show = async (state) => { app.state = { ...app.state, ...state }; await run('refresh()'); return [has(), run('S.ap')]; };
+      await at(as('member'), 'med');
+      eq([has(), run('S.ap')], [false, 'ueb'], 'a member');
+      eq(await show(as('creator')), [true, 'ueb'], 'made the creator');
+      run("S.ap = 'med'");
+      eq(await show({ me: undefined, error: 'server.unreachable' }), [true, 'med'], 'no answer for a moment: it stays');
+      eq(await show({ ...as('member'), error: '' }), [false, 'ueb'], 'the crew was handed over');
+      eq(await show({ me: undefined }), [false, 'ueb'], 'and not back without an answer');
+      eq(await show({ server: '', logged_in: false, p2p: { on: true, crew: 'X', creator: true } }), [true, 'ueb'], 'without a server');
+      eq(await show({ p2p: { on: true, crew: 'X', creator: false } }), [false, 'ueb'], 'a member there');
+      eq(await show({ p2p: {}, solo: { on: true, running: true } }), [true, 'ueb'], 'alone');
     },
     'notes: solo that never starts can be put away, and the page stays': async () => {
       const solo = (busy) => { app.state = { ...app.state, solo: { on: true, running: false, busy } }; return run('refresh()'); };

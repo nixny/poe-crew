@@ -11,10 +11,10 @@ You need only one of these two files: [how to install it](https://github.com/nix
 ## Fixed in 2.1.1
 
 - **Setup**: without a character it no longer asks for a build, and "Next" waits until you have pressed the keys for menu, sound and overlay once each. The menu you open there to try it out closes by itself.
-- **Media**: the creator of a crew can delete a whole playlist at once and is asked first.
+- **Media**: the creator of a crew can delete a whole playlist at once and is asked first. The page "Media" is now there only for the creator.
 - **Crafting**: the list under "Choose yourself" stays where it is when you click, and four ways no longer lie on top of each other.
 
-*Deutsch:* Die Einrichtung fragt ohne Charakter nicht mehr nach einem Build, und „Weiter“ geht erst, wenn du die Tasten für Menü, Ton und Overlay je einmal gedrückt hast. Wer die Crew erstellt hat, kann eine ganze Playlist auf einmal löschen. Beim Crafting springt die Liste unter „Selbst aussuchen“ nicht mehr.
+*Deutsch:* Die Einrichtung fragt ohne Charakter nicht mehr nach einem Build, und „Weiter“ geht erst, wenn du die Tasten für Menü, Ton und Overlay je einmal gedrückt hast. Wer die Crew erstellt hat, kann eine ganze Playlist auf einmal löschen. Die Seite „Medien“ sieht nur noch, wer die Crew erstellt hat. Beim Crafting springt die Liste unter „Selbst aussuchen“ nicht mehr.
 
 ## New in 2.1.0
 

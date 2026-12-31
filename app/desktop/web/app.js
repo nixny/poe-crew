@@ -1432,11 +1432,20 @@ function confirmTailnet(own) {
 // connection without a server is the last part of the crew page: rarely needed, and looked for there first.
 const AP = [['ueb', 'haus', 'ap.overview'], ['prof', 'spieler', 'crew.tab_profile'], ['crew', 'crew', 'ap.crew'], ['med', 'bild', 'crew.tab_media'],
   ['ovt', 'ton', 'ap.overlay'], ['teil', 'stream', 'ap.stream'], ['werk', 'hammer', 'ap.tools'], ['ein', 'zahnrad', 'ap.settings'], ['perf', 'tacho', 'ap.perf']];
+// ownsCrew: the media are the creator's (nixny, 31.12.: "Nur Ersteller"), and one's own playing alone. While the server
+// does not answer, what was known last holds: the creator is not taken off the page.
+function ownsCrew(st) {
+  const p2p = st.p2p || {}, crew = (st.me || {}).crew;
+  if ((st.solo || {}).on) return true;
+  if (p2p.on) return !!p2p.creator;
+  if (crew) S.owns = { at: st.server, is: crew.role === 'creator' };
+  return !!S.owns && S.owns.at === st.server && S.owns.is;
+}
 // apPages: the pages this player has. Profile, media and stream need a way to play (a crew, or alone).
 function apPages(st) {
   const p2p = st.p2p || {}, solo = st.solo || {};
   const playing = solo.on || (!solo.busy && (p2p.on || (st.logged_in && !(st.me && !st.me.crew))));
-  return AP.filter(([id]) => playing || !['prof', 'med', 'teil'].includes(id));
+  return AP.filter(([id]) => (playing || !['prof', 'med', 'teil'].includes(id)) && (id !== 'med' || ownsCrew(st)));
 }
 
 // resumeWizard is the assistant's place after the window was closed in the middle of it. What is set up already
