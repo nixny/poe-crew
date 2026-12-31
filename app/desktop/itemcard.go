@@ -35,6 +35,7 @@ import (
 
 const (
 	cardKind  = "card"                 // the window's kind ("-webwin card")
+	cardBack  = 5 * time.Second        // so soon after the window "Crafting" the way back to the game leads from there
 	cardLook  = 12 * time.Second       // how long the card stays after the last key; the pinned one has its keys so long
 	cardNote  = 6 * time.Second        // and where there is nothing to open: it is only read
 	cardLate  = 5 * time.Second        // an answer that took longer names no keys: the player is on to something else, maybe the chat
@@ -74,7 +75,7 @@ type itemCard struct {
 	told   bool         // its page has it: a window made again shows it without a sound
 	over   bool         // one was there before it: until its page has it the crew's cards stay where they are
 	off    bool         // the pinned one is hidden: the game is not in front, or the overlay is off
-	ready  bool         // the player is at the window "Crafting": back in the game it has its keys, as after a copy (cardReady)
+	ready  time.Time    // when the player was last at the window "Crafting": back in the game it has its keys, as after a copy (cardReady)
 }
 
 // stays: it does not go by itself.
@@ -304,12 +305,14 @@ func (a *app) itemKeys(now time.Time) {
 	case card.off == free: // hidden or shown again; the keys do not come back by themselves, for the chat may be open
 		card.off, gone = !free, true
 		card.chat = card.chat || card.off
-		if free && card.ready {
+		if free && now.Sub(card.ready) < cardBack {
 			card.mine(now.Add(enterLead)) // the click or the keys that led back to the game are no reason to leave the keys to it
 			card.hold(now)
 			card.from = now.Add(itemGrace)
 		}
-		card.ready = card.ready && !free
+		if free {
+			card.ready = time.Time{}
+		}
 	}
 	if menu && card.there(now) {
 		card.chat = true
@@ -524,7 +527,7 @@ func (a *app) cardLoose() {
 
 // cardReady: the player is at the window "Crafting", to pin the item or to look at its plan. Back in the game the pinned card has
 // its keys at once, for as long as after a copy; nobody has to copy the item again first (nixny, 30.12.). From any other program
-// it comes without them: the chat may be open.
+// it comes without them: the chat may be open. The window says so every two seconds for as long as it is in front (tools.js).
 func (a *app) cardReady() {
 	front, known := core.GameFocused()                          // asked anew: the watch may still have the game in front when the window has just come
 	if front && known || !known && a.tools.craft.front.Load() { // it was the plan over the game
@@ -533,7 +536,9 @@ func (a *app) cardReady() {
 	st := &a.tools.item
 	st.mu.Lock()
 	for _, card := range []*itemCard{&st.card, &st.under} {
-		card.ready = card.stays() && !card.due
+		if card.stays() && !card.due {
+			card.ready = time.Now()
+		}
 	}
 	st.mu.Unlock()
 }

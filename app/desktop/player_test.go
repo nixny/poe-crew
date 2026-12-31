@@ -305,7 +305,9 @@ func TestBuildStaysWithCharacter(t *testing.T) {
 // Asked for in the overlay, the page takes it up at once or not at all.
 func TestBuildsAsked(t *testing.T) {
 	a := testApp(t)
-	asks := func() any { return a.handleChanges(nil, nil).(map[string]any)["builds"] }
+	asks := func() any {
+		return a.handleChanges(nil, httptest.NewRequest("GET", "/api/changes", nil)).(map[string]any)["builds"]
+	}
 	if asks() != false {
 		t.Error("nobody asked")
 	}

@@ -3,10 +3,13 @@ package craft
 import (
 	"cmp"
 	"errors"
+	"fmt"
 	"maps"
 	"math"
+	"runtime/debug"
 	"slices"
 	"sync"
+	"sync/atomic"
 )
 
 // Step is something to do with the item: a currency, perhaps with omens in the inventory.
@@ -152,6 +155,31 @@ type do struct {
 	on   func(s situation) spread
 }
 
+// together does several things at once. A mistake in one of them is passed on to the caller, who can catch it: left alone in
+// its goroutine it would end the app in the middle of the game.
+type together struct {
+	all    sync.WaitGroup
+	broken atomic.Value
+}
+
+func (t *together) run(work func()) {
+	t.all.Go(func() {
+		defer func() {
+			if r := recover(); r != nil {
+				t.broken.Store(fmt.Sprintf("%v\n%s", r, debug.Stack()))
+			}
+		}()
+		work()
+	})
+}
+
+func (t *together) wait() {
+	t.all.Wait()
+	if r := t.broken.Load(); r != nil {
+		panic(r)
+	}
+}
+
 // Ways works out the ways: the balanced one first, then those that differ enough from it to be worth a thought.
 //
 // The cheap one is the cheapest there is (nixny, 30.12.: "du musst sicher sein, dass es immer der günstigste ist"): a click counts
@@ -187,26 +215,26 @@ func (q *Ask) Ways() ([]*Way, error) {
 	}
 
 	var cheap, fast, safe *Way
-	var all sync.WaitGroup
-	all.Go(func() {
+	var all together
+	all.run(func() {
 		_, pick := p.solve(q.Click/100, never, nil, pick)
 		cheap = p.way("cheap", pick, q.Click/100)
 	})
-	all.Go(func() {
+	all.run(func() {
 		_, pick := p.solve(q.Click*10, never, nil, pick)
 		if mean, steps := p.mean(pick); steps < 0.7*best.Steps && mean < 5*best.Mean[Middle] {
 			fast = p.way("fast", pick, q.Click*10)
 		}
 	})
 	if p.has > 0 {
-		all.Go(func() { // it may end without the goals, so it does not pay any price for the last bit of luck
+		all.run(func() { // it may end without the goals, so it does not pay any price for the last bit of luck
 			_, pick := p.solve(q.Click, 3*best.Mean[Middle], p.keeps, nil)
 			if pick[0] != giveUp {
 				safe = p.way("safe", pick, q.Click)
 			}
 		})
 	}
-	all.Wait()
+	all.wait()
 	if cheap.Mean[Middle] > 0.95*best.Mean[Middle] && best.Steps > 0.8*cheap.Steps && best.Next.Do != "new" == (cheap.Next.Do != "new") {
 		out[0] = cheap
 	} else {
@@ -657,7 +685,7 @@ func (p *plan) simple(pick []int, each float64) (*plan, []int) {
 					next, mass, _, _ = p.misses(set, pick)
 					steps = slices.SortedFunc(maps.Keys(mass), func(a, b *Step) int { return cmp.Compare(mass[b], mass[a]) })
 				}
-				if steps[0] == nil {
+				if len(steps) == 0 || steps[0] == nil { // with the other click there may be nothing left that misses
 					break
 				}
 				set = next[steps[0]]

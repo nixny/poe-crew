@@ -19,7 +19,7 @@ const craftClass = (c) => S.dict['craft.c.' + c] || c;
 
 async function loadCrafting() {
   if (!CRAFT_OVER && K.step < 3) loadGear();
-  const d = await api('GET', '/api/craft' + (!CRAFT_OVER && document.hasFocus() ? '?here=1' : '')); // whoever goes from here to the game steers the pinned card at once
+  const d = await api('GET', '/api/craft' + craftHere());
   if (!d.error) craftGot(d);
 }
 async function loadGear() {

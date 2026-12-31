@@ -829,6 +829,21 @@ func TestPinnedCardHasKeysInGame(t *testing.T) {
 	if front(true); !slices.Equal(a.heldKeys(), wayKeys) {
 		t.Errorf("at the window only for a moment: keys %v", a.heldKeys())
 	}
+	time.Sleep(time.Millisecond)
+	click = time.Now()
+	a.lookEnter()
+	a.itemKeys(time.Now())
+	front(false) // the window, then a long time in the browser: back in the game the first Enter is the chat's
+	a.handleChanges(nil, httptest.NewRequest("GET", "/api/changes?here=1", nil))
+	a.tools.item.card.ready = a.tools.item.card.ready.Add(-cardBack)
+	if front(true); !slices.Equal(a.heldKeys(), []string{"esc"}) {
+		t.Errorf("long after the window: keys %v", a.heldKeys())
+	}
+	front(false)
+	a.handleChanges(nil, httptest.NewRequest("GET", "/api/changes?here=1", nil))
+	if front(true); !slices.Equal(a.heldKeys(), wayKeys) {
+		t.Errorf("the window was in front until now: keys %v", a.heldKeys())
+	}
 	if a.itemKeys(time.Now().Add(cardLook + time.Second)); !slices.Equal(a.heldKeys(), []string{"esc"}) {
 		t.Errorf("the game never gets its keys back: %v", a.heldKeys())
 	}

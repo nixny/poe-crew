@@ -3,6 +3,7 @@ package craft
 import (
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"maps"
 	"math"
 	"math/rand/v2"
@@ -756,4 +757,36 @@ func TestBlind(t *testing.T) {
 	if known*4 < all*3 {
 		t.Errorf("only %d of %d steps go on without a look", known, all)
 	}
+}
+
+// Where the click is exchanged for one that needs no look at the item, nothing may be left that misses (31.12.: that ended the app).
+func TestSimpleLeavesNothing(t *testing.T) {
+	t.Parallel()
+	for _, n := range []uint64{13, 42} { // the prices have to be odd for it
+		q := ask(t, "Ruby Ring", 82, Magic, []Have{{Mod: mod(t, "ChaosResist6")}, {Mod: mod(t, "IncreasedMana11")}},
+			"ItemFoundRarityIncreasePrefix1", "ManaLeech2", "IncreasedAccuracy3")
+		q.New, q.Click = -1, []float64{1, 0.02, 5}[n%3]
+		q.Price = func(id string) float64 {
+			h := fnv.New64a()
+			h.Write([]byte(id))
+			return math.Exp(rand.New(rand.NewPCG(h.Sum64(), n)).Float64()*8 - 2)
+		}
+		if _, err := q.Ways(); err != nil {
+			t.Fatalf("%d: %v", n, err)
+		}
+	}
+}
+
+// A mistake while the ways are worked out comes to the caller, who can catch it.
+func TestMistakeStaysWithTheCaller(t *testing.T) {
+	done := false
+	defer func() {
+		if r := recover(); r == nil || !strings.Contains(fmt.Sprint(r), "wrong") || !done {
+			t.Errorf("caught %v, the other one done: %v", r, done)
+		}
+	}()
+	var all together
+	all.run(func() { panic("wrong") })
+	all.run(func() { done = true })
+	all.wait()
 }

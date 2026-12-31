@@ -453,6 +453,17 @@ func TestCraftNews(t *testing.T) {
 	if n := see(bootsText(t))["news"].(*craftNews); !n.Same || n.Missed {
 		t.Errorf("nothing changed: %+v", n)
 	}
+	craftWaits(t, a)
+	base := craft.FindBase("Sekhema Sandals")
+	better := strings.Replace(bootsText(t), "--------\nEvasion", "--------\nQuality: +20% (augmented)\nEvasion", 1)
+	if better == bootsText(t) {
+		better = strings.Replace(bootsText(t), "--------\n", "--------\nQuality: +20% (augmented)\n", 1)
+	}
+	see(better)
+	if p := a.craftPlan(base); p.Spent != 0 || p.Unseen {
+		t.Errorf("only better in quality: %+v", p)
+	}
+	see(bootsText(t))
 	v := see(bootsText(t, cold))
 	if n := v["news"].(*craftNews); n.Same || !slices.Equal(n.Gained, []int{3}) || len(n.Lost) != 0 || !v["item"].(map[string]any)["lines"].([]craftLine)[3].Goal {
 		t.Errorf("cold resistance came: %+v", n)

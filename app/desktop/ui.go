@@ -1087,6 +1087,9 @@ func (a *app) bump() { a.changes.Add(1) }
 // handleChanges is what the app page asks every 2 seconds: a counter that grows with every change it shows, so the
 // page reloads its state only when there is something new (live, but without reloading everything all the time).
 func (a *app) handleChanges(w http.ResponseWriter, r *http.Request) any {
+	if r.URL.Query().Get("here") != "" { // the window "Crafting" is in front
+		a.cardReady()
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return map[string]any{"n": a.changes.Load(), "builds": a.wantsBuilds()} // builds: at once, also while a field has the focus

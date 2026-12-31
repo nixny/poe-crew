@@ -392,7 +392,7 @@ func (a *app) craftPressed(f *craft.Found, text string) {
 		}
 		hit := news != nil && craftHit(f, news, goals)
 		free := w != nil && old != nil && ticked == 0 && len(w.Path) > 0 && len(w.Path[0].Miss) > 0 // the card says to copy only a hit
-		missed := news != nil && w != nil && !clicked && ticked == 0 && !craftRevealed(old, f)
+		missed := news != nil && !news.Same && w != nil && !clicked && ticked == 0 && !craftRevealed(old, f)
 		around := free && w.Path[0].Back >= 0 // and to begin again without a copy: nobody knows how often
 		tries := around && clicked && hit && looked < 2 && !quick
 		plan.Unseen = plan.Unseen || missed || tries

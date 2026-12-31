@@ -411,10 +411,12 @@ function welcome(st) {
   else crewWelcome({ target: '.marke img', skipText: t('welcome.skip'), sound: st.sound, volume: st.volume / 100 });
 }
 
+// craftHere says that the player is at the window "Crafting": from here the pinned card has its keys at once in the game.
+const craftHere = () => TOOL === 'craft' && !CRAFT_OVER && document.hasFocus() ? '?here=1' : '';
 // look follows the app: another language, a new answer for the item key.
 async function look() {
   if (document.hidden) return;
-  const c = await api('GET', '/api/changes');
+  const c = await api('GET', '/api/changes' + craftHere());
   if (c.error || c.n === S.n) return;
   const st = await api('GET', '/api/tools');
   if (st.error) return;
@@ -443,7 +445,6 @@ async function look() {
 for (const [on, ev] of [[document, 'visibilitychange'], [window, 'focus']]) on.addEventListener(ev, () => {
   if (document.hidden) return;
   look();
-  if (TOOL === 'craft' && ev === 'focus' && !CRAFT_OVER) api('GET', '/api/craft?here=1'); // also where nothing has changed: from here the pinned card has its keys at once
   if (TOOL === 'prices' && P.data && Date.now() / 1000 > P.data.hour + 7200 && Date.now() - P.at > 60000) loadPrices();
   if (TOOL === 'builds' && B.list) loadBuilds(); // a build saved meanwhile is simply there
 });
