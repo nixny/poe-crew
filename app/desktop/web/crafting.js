@@ -21,6 +21,7 @@ async function loadCrafting() {
   if (!CRAFT_OVER && K.step < 3) loadGear();
   const d = await api('GET', '/api/craft' + craftHere());
   if (!d.error) craftGot(d);
+  loadSim();
 }
 async function loadGear() {
   const g = await api('GET', '/api/craft/gear');
@@ -80,6 +81,7 @@ async function craftGot(d, anew) {
   }
   loadLadder();
   loadLess();
+  loadBought();
   if (!same || anew) drawCrafting(); // the window asks every two seconds: what is typed or open stays
   clearTimeout(K.soon);
   if (K.d.wait) K.soon = setTimeout(loadCrafting, 250);
@@ -135,6 +137,8 @@ function goStep(n) {
   if (n < 3) loadGear();
   loadLadder();
   loadLess();
+  loadBought();
+  loadSim();
   drawCrafting();
   scrollTo({ top: 0, behavior: 'instant' });
 }
@@ -146,9 +150,10 @@ function craftSteps(d) {
   const sum = w && t('craft.about', { cost: craftColumn(w.mean[1], d.div, S.lang)(w.mean[1]) }), err = n && d.err && d.err !== 'goals' ? t('craft.e_' + d.err) : '', wait = n && d.wait && !w ? t('craft.wait') : '';
   const steps = [['craft.s1', d.item ? craftCalled(d.item) + ' · ' + t('craft.level_short', { n: d.item.level }).replace(' ', '\u00a0') : t('craft.s1_none'), true],
     ['craft.s2', n ? [t('craft.n_goals', { n }), d.done ? t('craft.done') : sum].filter(Boolean).join(' · ') : t('craft.s2_none'), !!d.item],
-    ['craft.s3', d.done ? t('craft.done') : err || wait || t(!n ? 'craft.s3_none' : d.pin ? 'craft.s3_pin' : 'craft.s3_say'), n > 0]];
-  return h('nav', { class: 'crsteps', 'aria-label': t('craft.steps') }, steps.map(([name, say, can], i) => h('button', { type: 'button', 'data-k': 'step ' + (i + 1), 'aria-current': K.step === i + 1 ? 'step' : null, disabled: !can, onclick: () => goStep(i + 1) },
-    h('i', {}, String(i + 1)), h('span', {}, h('b', {}, t(name)), h('small', {}, say)))));
+    ['craft.s3', d.done ? t('craft.done') : err || wait || t(!n ? 'craft.s3_none' : d.pin ? 'craft.s3_pin' : 'craft.s3_say'), n > 0],
+    ['sim.s4', t('sim.s4_text'), !!d.item, 'wuerfel']];
+  return h('nav', { class: 'crsteps', 'aria-label': t('craft.steps') }, steps.map(([name, say, can, icon], i) => h('button', { type: 'button', 'data-k': 'step ' + (i + 1), 'aria-current': K.step === i + 1 ? 'step' : null, disabled: !can, onclick: () => goStep(i + 1) },
+    h('i', {}, icon ? ic(icon) : String(i + 1)), h('span', {}, h('b', {}, t(name)), h('small', {}, say)))));
 }
 
 // ── 1: which item ──
@@ -436,7 +441,7 @@ function craftTable(d, w, cost) {
 function craftNewOne(d, w, cost) {
   const alone = d.new < 0, some = d.item.lines.length > 0 || alone;
   const fixed = d.item.lines.find((l) => l.fractured);
-  return alone ? h('section', { class: 'card crneu' }, h('span', {}, fixed ? t('craft.alone_fixed') : t('craft.alone')), h('button', { class: 'btn ter', 'data-k': 'alone', onclick: () => setCraft({ alone: false }) }, t(fixed ? 'craft.anew_fixed' : 'craft.not_alone')))
+  return alone && craftWhite(d, w, cost) ? '' : alone ? h('section', { class: 'card crneu' }, h('span', {}, fixed ? t('craft.alone_fixed') : t('craft.alone')), h('button', { class: 'btn ter', 'data-k': 'alone', onclick: () => setCraft({ alone: false }) }, t(fixed ? 'craft.anew_fixed' : 'craft.not_alone')))
     : w.news >= 0.05 ? h('section', { class: 'card crneu' }, h('span', {}, t(w.news < 0.5 ? 'craft.needs_new_few' : 'craft.needs_new', { n: craftCount(Math.max(1, Math.round(w.news)), S.lang), kind: d.item.kind, sum: cost(w.news * d.new), all: cost(w.mean[1]) })), h('label', {}, h('input', { id: 'crnew', class: 'inp', type: 'number', min: 0, step: 'any', value: K.price ?? d.new, 'aria-label': t('craft.new_price'), oninput: (e) => { K.price = e.target.value; }, onchange: (e) => { K.price = null; setCraft({ new: Math.max(0, +e.target.value || 0) }); } }), t('craft.per_new')),
       some ? h('button', { class: 'btn ter', 'data-k': 'alone', onclick: () => setCraft({ alone: true }) }, t('craft.only_this')) : '') : '';
 }
@@ -524,7 +529,7 @@ function craftWhyWay(d, w, cost) {
   const clicks = (x) => t('craft.n_clicks', { n: craftCount(x.steps, S.lang) });
   const sure = d.ways.filter((x) => x !== w && x.works >= 0.995), cheap = sure.find((x) => x.kind === 'cheap'), fast = sure.find((x) => x.kind === 'fast');
   const than = w.works < 0.995 ? null : w.kind === 'cheap' ? fast : cheap;
-  return craftWhy('craft.why_way', t('craft.w_' + (w.kind === 'best' && !d.ways.some((x) => x.kind === 'cheap') ? 'cheap' : w.kind)), than ? t('craft.w_than', { way: t('craft.way_' + than.kind), cost: cost(than.mean[1]), clicks: clicks(than), cost2: cost(w.mean[1]), clicks2: clicks(w) }) : '',
+  return craftWhy('craft.why_way', t(w.kind !== 'cheap' && (w.kind !== 'best' || d.ways.some((x) => x.kind === 'cheap')) ? 'craft.w_' + w.kind : d.new < 0 ? 'craft.w_cheap_this' : 'craft.w_cheap'), than ? t('craft.w_than', { way: t('craft.way_' + than.kind), cost: cost(than.mean[1]), clicks: clicks(than), cost2: cost(w.mean[1]), clicks2: clicks(w) }) : '',
     fixed ? t('craft.w_fixed', { name: fixed.text }) : '');
 }
 
@@ -599,7 +604,8 @@ function craftPlanPage(d) {
   const anew = CRAFT_OVER || d.new < 0 ? craftNewOne(d, w, cost) : ''; // else it stands with what is to be bought
   const mind = h('p', { class: 'crmerk' }, ic('idee'), h('span', {}, t('craft.no_undo')));
   const [track, fresh] = craftTrack(d, w);
-  return [news, paid, unsafe, top, over, track, mind, anew, h('div', { class: 'crfalts' }, h('p', { class: 'crjetzt' }, t('craft.more_plan')), fresh || '', craftFolds(d, w, cost))];
+  const brief = d.brief && !CRAFT_OVER;
+  return [news, paid, unsafe, top, craftWhite(d, w, cost), over, craftHow(d), ...(brief ? [...craftBrief(d, w), h('section', { class: 'card' }, h('p', { class: 'ch' }, ic('muenzen', 's'), t('sim.buy')), craftBought(d, w))] : [track]), mind, anew, h('div', { class: 'crfalts' }, h('p', { class: 'crjetzt' }, t('craft.more_plan')), fresh || '', craftFolds(d, w, cost))];
 }
 
 // Of the parts that open only one is open at a time (nixny, 30.12.); K keeps which, for the page drawn anew. The steps for a new
@@ -609,6 +615,7 @@ function craftTurn(e) {
   e.preventDefault();
   const it = e.currentTarget.parentNode, y = it.getBoundingClientRect().top;
   craftOnly(it.getAttribute('data-row'), it.open ? '' : it.getAttribute('data-id'));
+  loadBought();
   scrollBy({ top: it.getBoundingClientRect().top - y, behavior: 'instant' });
 }
 function craftOnly(row, id) {
@@ -639,7 +646,8 @@ function craftFolds(d, w, cost) {
   const list = fold('buy', 'muenzen', 'craft.buy', cost(w.mean[1]), h('p', { class: 'crsay0' }, t('craft.b_half')), craftTable(d, w, cost), h('p', { class: 'hlp' }, t('craft.buy_where')), CRAFT_OVER || d.new < 0 ? '' : craftNewOne(d, w, cost));
   const tell = (key, vars) => h('p', { class: 'crsay0' }, h('b', {}, t(key)), ' ', t(key + '_text', vars));
   const sure = fold('sure', 'idee', 'craft.sure', t('craft.f_sure'), h('p', { class: 'crsay0' }, h('b', {}, t('craft.sure_prices')), ' ', t('craft.sure_prices_text', { time: time(d.hour), league: d.league }), ' ', t('craft.sure_new')), tell('craft.sure_rules'), tell('craft.sure_odds', { cost: cost(w.mean[1]), low: cost(w.mean[0]), high: cost(w.mean[2]) }), tell('craft.sure_left'), tell('craft.sure_worth'));
-  return [list, budget, sure];
+  const more = CRAFT_OVER || d.brief ? [] : [w.ranks && !d.ticks ? fold('ranks', 'stufe', 'sim.compare', t('sim.compare_em'), h('p', { class: 'crsay0' }, t('sim.compare_text')), craftCompare(w.ranks, d.div)) : '', fold('bought', 'suche', 'sim.buy', t('sim.buy_em'), craftBought(d, w))];
+  return [...more, list, budget, sure];
 }
 
 function drawCrafting() {
@@ -649,8 +657,8 @@ function drawCrafting() {
   if (!d) return draw(head(t('craft.lead')));
   const list = document.getElementById('crmods'), top = list ? list.scrollTop : 0, at = list && K.own ? list.getBoundingClientRect().top : null, from = K.tick ? craftFrom(d) : null;
   const sample = h('button', { class: 'btn ter', onclick: () => { K.step = 3; setCraft({ demo: true }); } }, t('item.try'));
-  const page = K.step === 1 || !d.item ? craftItemPage(d) : K.step === 2 ? craftWishPage(d) : [h('div', { class: 'crplan' + (d.wait ? ' crbusy' : ''), 'aria-busy': d.wait ? 'true' : null }, craftPlanPage(d))];
-  draw(head(d.demo ? t('craft.demo') : t('craft.lead'), false, (d.auto || key) && d.item && K.step < 3 ? h('div', { class: 'tasten' }, h('kbd', {}, d.auto ? t('item.copy_key') : key), t(d.auto ? 'craft.copy_over' : 'craft.key_over')) : '', d.demo ? '' : sample), craftSteps(d), craftPin(d), ...page,
+  const page = K.step === 1 || !d.item ? craftItemPage(d) : K.step === 2 ? craftWishPage(d) : K.step === 4 ? simPage() : [h('div', { class: 'crplan' + (d.wait ? ' crbusy' : ''), 'aria-busy': d.wait ? 'true' : null }, craftPlanPage(d))];
+  draw(head(d.demo ? t('craft.demo') : t('craft.lead'), false, (d.auto || key) && d.item && K.step < 3 ? h('div', { class: 'tasten' }, h('kbd', {}, d.auto ? t('item.copy_key') : key), t(d.auto ? 'craft.copy_over' : 'craft.key_over')) : '', d.demo ? '' : sample), craftSteps(d), K.step === 4 ? '' : craftPin(d), ...page,
     d.item ? h('p', { class: 'fuss' }, t(d.auto ? 'item.once_auto' : key ? 'item.once' : 'item.once_none') + ' ' + t('tools.ggg')) : foot());
   const now = document.getElementById('crmods');
   if (now) now.scrollTop = top;

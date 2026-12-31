@@ -34,7 +34,10 @@ type Way struct {
 	done   []float64  // of those that ended with what was wanted
 	Uses   []Use      // what is used up on average, the most expensive first
 	Path   []Stage    // how it goes from here when it works, Next first
-	Fresh  []Stage    // and with a new plain item, if the way can come to that and Path does not
+	Ranks  []Rank     // what can be clicked now, and what the way costs on average then (Ask.Compare)
+	plan   *plan      // for Guide
+	pick   []int
+	Fresh  []Stage // and with a new plain item, if the way can come to that and Path does not
 }
 
 // Stage is one step of the way as it goes when each step works, for somebody who wants to see the whole of it.
@@ -89,11 +92,13 @@ func (w *Way) Done(share float64) float64 {
 
 // Ask is a question to the helper.
 type Ask struct {
-	Item  *Item
-	Goals []Goal
-	Price func(id string) float64 // in exalted orbs; 0: not known, then it is not used
-	New   float64                 // what another plain item of this kind costs; below 0: there is none
-	Click float64                 // what a click counts beside its price: about a hundredth of a Divine Orb
+	Item    *Item
+	Goals   []Goal
+	Price   func(id string) float64 // in exalted orbs; 0: not known, then it is not used
+	New     float64                 // what another plain item of this kind costs; below 0: there is none
+	Keep    bool                    // the ways can be followed click by click (Way.Guide); that takes some 30 MB and more
+	Compare bool                    // every click that can be done now is compared (Way.Ranks)
+	Click   float64                 // what a click counts beside its price: about a hundredth of a Divine Orb
 }
 
 var (
@@ -190,6 +195,25 @@ func (t *together) wait() {
 // its name.
 // For that one every click counts something (Ask.Click), for the fast one ten times as much.
 func (q *Ask) Ways() ([]*Way, error) {
+	out, err := q.ways()
+	var play *Play
+	for _, w := range out {
+		if q.Compare {
+			if g := w.Guide(); g != nil {
+				if play == nil {
+					play = NewKit(q.Item, q.Goals).Play(nil)
+				}
+				w.Ranks = g.Ranks(play, true)
+			}
+		}
+		if !q.Keep {
+			w.plan, w.pick = nil, nil
+		}
+	}
+	return out, err
+}
+
+func (q *Ask) ways() ([]*Way, error) {
 	if err := q.Check(); err != nil {
 		return nil, err
 	}
@@ -408,7 +432,7 @@ func (p *plan) mean(pick []int) (cost, steps float64) {
 // way is what is to be said about a policy. It was chosen with the middle chances and is the same with the others: the
 // player follows one way, whatever the chances really are.
 func (p *plan) way(kind string, pick []int, each float64) *Way {
-	w := &Way{Kind: kind}
+	w := &Way{Kind: kind, plan: p, pick: pick}
 	easy, on := p, pick
 	if kind != "safe" { // that one keeps to the steps that take nothing away
 		easy, on = p.simple(pick, each)

@@ -53,6 +53,7 @@ type rung struct {
 	Cost  float64 `json:"cost"`
 	Steps float64 `json:"steps"`
 	Works float64 `json:"works"`
+	News  float64 `json:"news,omitempty"` // plain items used up
 	Err   string  `json:"err,omitempty"`
 	at    time.Time
 }
@@ -459,7 +460,17 @@ func (a *app) gearSolve(q gearAsk, p *craftPrices) (r *rung) {
 	if w == nil { // it has them all
 		return &rung{Works: 1}
 	}
-	return &rung{Cost: w.Mean[craft.Middle], Steps: w.Steps, Works: w.Works}
+	return rungOf(w)
+}
+
+func rungOf(w *craft.Way) *rung {
+	r := &rung{Cost: w.Mean[craft.Middle], Steps: w.Steps, Works: w.Works}
+	for _, u := range w.Uses {
+		if u.Do == "new" {
+			r.News += u.Times
+		}
+	}
+	return r
 }
 
 // gearPrices are the prices the costs are for. With other ones they are forgotten, also that there were none. It may take

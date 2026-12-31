@@ -72,6 +72,14 @@ Never call these numbers exact, and never the outer ones limits.
 Of modifiers that a rune unlocks (Soul, Marksman, Decay, Berserking, Chronomancy, Destruction) not even the size of the
 chance is known: the helper does not offer them.
 
+Modifiers nobody asked for are weighted by the middle guess as well (since 2.1.1), rare tiers included.
+
+## The simulator
+
+It clicks by the same rules, on one real item after another (`play.go`). `TestPlayOdds` counts for every currency and omen what
+comes and goes against the chance that is shown; `TestGuide` plays the ways to their end. A click is judged by what the whole
+way costs on average if one begins with it, never by what came of it: that is told apart as luck.
+
 ## GGG's rules for programs
 
 [Developer docs](https://www.pathofexile.com/developer/docs): the clipboard may be read once for each key the player

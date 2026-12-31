@@ -242,7 +242,20 @@ func (a *app) handleCraftOver(w http.ResponseWriter, r *http.Request) any {
 
 // handleCraftTrade opens the official trade site from the window, as Enter does in the game.
 func (a *app) handleCraftTrade(w http.ResponseWriter, r *http.Request) any {
-	go openBrowser(tradeURL(a.craftLeague(), a.craftSold()))
+	var in struct {
+		Goal  string `json:"goal"` // one that has this goal already, to go on with (handleBought)
+		Fixed bool   `json:"fixed"`
+	}
+	sold := a.craftSold()
+	if readBody(r, &in) && in.Goal != "" {
+		m := craft.ByID(in.Goal)
+		if m == nil || sold.base == "" {
+			return map[string]string{"error": "input.invalid"}
+		}
+		fixed, more := simBought(craft.FindBase(sold.base), 1, craft.Goal{Mod: m}, in.Fixed).Sought()
+		sold = soldItem{base: sold.base, rarity: map[bool]string{true: "rare", false: "magic"}[in.Fixed], all: append(fixed, more...)}
+	}
+	go openBrowser(tradeURL(a.craftLeague(), sold))
 	return map[string]bool{"ok": true}
 }
 

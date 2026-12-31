@@ -319,3 +319,27 @@ func text0(t []string) string {
 	}
 	return t[0]
 }
+
+var within = regexp.MustCompile(`\(-?\d[\d.]*-(-?\d[\d.]*)\)`)
+
+// rolledTo is a value within a range such as "(10-19)", at 0 to 1 of it, written as finely as the range is.
+func rolledTo(s string, at float64) string {
+	f := within.FindStringSubmatchIndex(s)
+	from, to := s[1:f[2]-1], s[f[2]:f[3]]
+	a, err1 := strconv.ParseFloat(from, 64)
+	b, err2 := strconv.ParseFloat(to, 64)
+	if err1 != nil || err2 != nil {
+		return s
+	}
+	digits, unit := 0, 1.0
+	for _, x := range []string{from, to} {
+		if _, d, ok := strings.Cut(x, "."); ok {
+			digits = max(digits, len(d))
+		}
+	}
+	for range digits {
+		unit /= 10
+	}
+	steps := int((b-a)/unit + 0.5)
+	return strconv.FormatFloat(a+unit*float64(min(steps, int(at*float64(steps+1)))), 'f', digits, 64)
+}

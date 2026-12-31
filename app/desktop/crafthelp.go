@@ -144,6 +144,7 @@ type craftResult struct {
 	Wait   bool
 	Err    string // why there is none (craftErrors), "goals": nothing wanted yet, "prices": none to be had
 	Ways   []*craft.Way
+	White  *rung // what it costs with new, plain ones, where the ways go on with this item because something on it is fractured
 	prices *craftPrices
 }
 
@@ -694,7 +695,7 @@ func (a *app) craftAsk() {
 		st.mu.Unlock()
 		a.bump()
 	}
-	q := &craft.Ask{Item: &f.Item, Goals: craftGoals(plan, f.Base), New: craftNew(plan, &f.Item)}
+	q := &craft.Ask{Item: &f.Item, Goals: craftGoals(plan, f.Base), New: craftNew(plan, &f.Item), Compare: true}
 	if q.New >= 0 {
 		q.New = max(q.New, 0.01) // for nothing at all it would never use anything else
 	}
@@ -723,11 +724,19 @@ func (a *app) craftAsk() {
 			}
 		}()
 		q.Price, q.Click = p.of, p.of(idDivine)/100
+		// What is fractured is worth going on with, but not at any price (nixny, 31.12.: "was der mathematisch bessere Weg ist").
+		white := make(chan *rung, 1)
+		if q.New < 0 && !plan.Alone {
+			go func() { white <- a.craftWhite(f, plan, q) }()
+		} else {
+			white <- nil
+		}
 		ways, err := q.Ways()
 		if err != nil {
 			answer(craftResult{Err: craftError(err)})
 			return
 		}
+		plain := <-white
 		st.mu.Lock()
 		moved, guess, late := st.moved, st.guess, st.n != n
 		if !late {
@@ -738,8 +747,31 @@ func (a *app) craftAsk() {
 			return
 		}
 		a.craftMeanNow(f.Base, ways, moved, guess)
-		answer(craftResult{Ways: ways, prices: p})
+		answer(craftResult{Ways: ways, White: plain, prices: p})
 	}()
+}
+
+// craftWhite is what the goals cost with new, plain items; nil: that is not known.
+func (a *app) craftWhite(f *craft.Found, plan core.CraftPlan, q *craft.Ask) (r *rung) {
+	defer func() {
+		if x := recover(); x != nil {
+			log.Printf("crafting, plain ones: %v\n%s", x, debug.Stack())
+			r = nil
+		}
+	}()
+	ways, err := (&craft.Ask{Item: &craft.Item{Base: f.Base, Level: f.Level}, Goals: q.Goals, New: craftFreshPrice(plan), Price: q.Price, Click: q.Click}).Ways()
+	if w := craftChosen(ways, plan.Way); err == nil && w != nil {
+		return rungOf(w)
+	}
+	return nil
+}
+
+// craftFreshPrice is what a new, plain one costs, also where the plan counts none.
+func craftFreshPrice(p core.CraftPlan) float64 {
+	if p.New != nil {
+		return max(*p.New, 0.01)
+	}
+	return 1
 }
 
 // craftNew is what another plain item costs, below 0: there is none. Nobody publishes that; one exalted orb until the player says otherwise. Below
@@ -830,6 +862,7 @@ type craftWay struct {
 	// Only for the window: what the luckiest 0 %, 2 % … 100 % of those that got there paid, and what is to be bought.
 	Costs []float64  `json:"costs,omitempty"`
 	Buy   []craftBuy `json:"buy,omitempty"`
+	Ranks []simRank  `json:"ranks,omitempty"` // what can be clicked now, and what the way costs then (craftsim.go)
 }
 
 // modText is a modifier's text in the language of the names from the game.
@@ -966,7 +999,7 @@ func craftWayOf(w *craft.Way, b *craft.Base, p *craftPrices, plan core.CraftPlan
 			}
 			return 0
 		})
-		out.Buy = buy
+		out.Buy, out.Ranks = buy, simRanks(w.Ranks, b, lang)
 		for i := range 51 {
 			out.Costs = append(out.Costs, math.Round(w.Done(float64(i)/50)*100)/100)
 		}
@@ -1016,6 +1049,9 @@ func (a *app) craftView(all bool) map[string]any {
 				x = craftFrom(x, n)
 			}
 			ways = append(ways, x)
+		}
+		if res.White != nil {
+			out["white"], out["fresh"] = res.White, craftFreshPrice(plan)
 		}
 		out["ways"], out["div"], out["hour"], out["league"] = ways, p.Div, p.Hour, p.Name
 	}
@@ -1103,6 +1139,7 @@ func (a *app) handleCraft(w http.ResponseWriter, r *http.Request) any {
 	a.mu.Lock()
 	out["key"], out["overlay"] = a.hotkeysNow()["craft"], a.set.Overlay && !a.set.OverlayHidden
 	plans := slices.Clone(a.set.Craft)
+	out["brief"] = a.set.CraftBrief
 	a.mu.Unlock()
 	out["auto"] = a.copyCards()
 	out["follow"], out["pin"] = out["auto"] == true && a.craftFollows(time.Now()), a.craftPinned()
@@ -1175,6 +1212,7 @@ func (a *app) handleCraftSet(w http.ResponseWriter, r *http.Request) any {
 		Ticks *int      `json:"ticks"` // so many steps of the way are ticked off
 		At    string    `json:"at"`    // where the page was then (craftAt)
 		Last  bool      `json:"last"`  // the item copied last (craftLast)
+		Brief *bool     `json:"brief"` // the plan in short
 		Pin   *bool     `json:"pin"`   // its card into the overlay, or out of it
 	}
 	if !readBody(r, &in) {
@@ -1280,6 +1318,12 @@ func (a *app) handleCraftSet(w http.ResponseWriter, r *http.Request) any {
 		}
 	} else if in.Way != nil && !again && len(ways) > 0 {
 		craftMean(&plan, craftChosen(ways, plan.Way), false)
+	}
+	if in.Brief != nil {
+		a.mu.Lock()
+		a.set.CraftBrief = *in.Brief
+		a.save()
+		a.mu.Unlock()
 	}
 	if in.Goals != nil || in.Way != nil || in.New != nil || in.Alone != nil || in.Limit != nil || in.Spent != nil {
 		a.keepPlan(plan)

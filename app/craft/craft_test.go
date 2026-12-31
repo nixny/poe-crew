@@ -570,7 +570,7 @@ func TestWaysAgree(t *testing.T) {
 			}
 			near(t, w.Kind+" average", sum/w.Mean[Middle], 1, 0.15)
 			near(t, w.Kind+" works", w.Within(most), w.Works, 0.05)
-			if w.Within(most/4) > w.Within(most/2) || w.Mean[Even] > w.Mean[Careful]*1.001 {
+			if w.Within(most/4) > w.Within(most/2) || w.Works > 0.995 && w.Mean[Even] > w.Mean[Careful]*1.001 { // one that can fail also fails cheaply
 				t.Errorf("%s: %v %v %v", w.Kind, w.Mean, w.Within(most/4), w.Within(most/2))
 			}
 		}

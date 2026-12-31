@@ -1101,7 +1101,7 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       const win = await tool('craft'), all = () => doc.body.querySelectorAll('button'), b = (k) => all().find((x) => x.getAttribute('data-k') === k), now = () => all().find((x) => x.getAttribute('aria-current') === 'step').getAttribute('data-k');
       const sent = () => { const l = asked('POST', '/api/craft'); return l.length ? l[l.length - 1][2] : null; };
       await until(() => b('step 1'), 'the bar');
-      eq([now(), ...[2, 3].map((n) => b('step ' + n).disabled), b('step 4')], ['step 1', true, true, undefined], 'without an item: the first');
+      eq([now(), ...[2, 3, 4].map((n) => b('step ' + n).disabled), !!b('step 5')], ['step 1', true, true, true, false], 'without an item: the first');
       ok(b('base Ring'), 'what was worked on last');
       d = { ...base, item, goals: [], err: 'goals' };
       await win.poll();
@@ -1147,7 +1147,7 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       d = { ...d, new: -1, limit: 10, spent: 9, ways: [way('best', { news: 0 })] };
       await win.poll();
       await until(() => look().includes(T('craft.alone')), 'said');
-      ok(look().includes(T('craft.w_cheap')), 'why this way, without opening anything: the only one is the cheapest');
+      ok(look().includes(T(d.new < 0 ? 'craft.w_cheap_this' : 'craft.w_cheap')), 'why this way, without opening anything: the only one is the cheapest');
       const plain = d;
       d = { ...d, item: { ...d.item, lines: [line('Life', { goal: true, fractured: true }), line('Cold', { suffix: true, bad: true })] }, ways: [way('best', { news: 0 }), way('cheap', { news: 0 })] };
       await win.poll();
@@ -1385,6 +1385,50 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       await win.poll();
       await until(() => b('step 1') && !b('piece Boots1 0'), 'without a build: search, paste, copy');
       await wait(300);
+    },
+    'crafting: the simulator shows the chances before a click, and tells the decision from the luck after it': async () => {
+      const line = (id, more) => ({ id, text: '+25 to ' + id, tier: 2, of: 3, ...more }), goal = (id, more) => ({ id, text: '+(20-30) to ' + id, tier: 2, of: 3, ...more });
+      const item = { base: 'Boots', kind: 'Boots', class: 'Boots', name: 'Sol Trail', level: 82, rarity: 2, slots: [3, 3], free: [2, 2], lines: [line('Life', { goal: true, fractured: true }), line('Cold', { suffix: true })] };
+      const way = { kind: 'best', next: { do: 'exalt', names: ['Orb'], price: 2 }, hit: [0.1, 0.2, 0.3], lose: 0, mean: [400, 500, 600], works: 1, steps: 20, half: 400, bad: 900, news: 0, costs: Array.from({ length: 51 }, (_, i) => i * 30), buy: [{ name: 'Orb', times: 5, price: 2 }], path: [{ do: 'exalt', names: ['Orb'], price: 2, hit: 0.2, gets: [1], wins: 1, have: 1, times: 5, cost: 10, left: 0 }] };
+      const rank = (names, cost, more) => ({ do: 'exalt', names, price: 2, hit: 0.2, cost, ...more });
+      way.ranks = [rank(['Orb'], 500), rank(['Big Orb', 'Omen'], 505, { own: true }), rank(['Chaos'], 700, { do: 'chaos', lose: 0.5, hit: 0.1 })];
+      const d = { key: 'F3', overlay: true, recent: [], limit: 0, spent: 0, new: -1, way: 'best', div: 300, hour: 0, league: 'X', brief: true, item, goals: [goal('Life', { have: 0 }), goal('Fire', { suffix: true })], ways: [way], white: { cost: 100, steps: 50, works: 1, news: 12 }, fresh: 1 };
+      const tools = [{ do: 'magic', id: 'magic', name: 'Magic Orb', price: 1, why: 'normal' }, { do: 'exalt', id: 'orb', name: 'Orb', price: 2 }, { do: 'chaos', id: 'chaos', name: 'Chaos', price: 5 }];
+      const odds = { times: 1, hit: 0.2, lose: 0.25, come: [{ text: '+(20-30) to Fire', suffix: true, p: 0.3, goal: 0.2, tiers: [{ tier: 2, text: 'second', p: 0.2, level: 10, goal: true }, { tier: 3, text: 'third', p: 0.1, level: 1 }], find: 'fire' }, { text: '+(20-30) to Mana', p: 0.7, tiers: [{ tier: 1, text: 'first', p: 0.7, level: 1 }], find: 'mana' }] };
+      let sim = { base: 'Boots', kind: 'Boots', level: 82, rarity: 2, free: [2, 2], slots: [3, 3], own: true, spent: 0, clicks: 0, div: 300, goals: 2, best: 0, of: 0, fresh: 1, wants: d.goals, mean: 500, left: 500, ranks: way.ranks, tools, omens: [], lines: [{ ...item.lines[0], stays: true }, item.lines[1]], log: [] };
+      app.answers = { 'GET /api/craft': () => d, 'POST /api/craft': () => d, 'GET /api/craft/choices': () => ({ choices: [] }), 'GET /api/craft/sim': () => sim, 'POST /api/craft/sim': () => sim, 'GET /api/craft/bought': () => ({ wait: false, white: { cost: 100, works: 1 }, rows: [{ goal: d.goals[1], magic: { cost: 40, works: 1 }, fixed: { cost: 99, works: 1 } }] }), 'POST /api/craft/trade': () => ({}) };
+      app.calls.length = 0;
+      const win = await tool('craft');
+      const all = () => doc.body.querySelectorAll('button'), b = (k) => all().find((x) => x.getAttribute('data-k') === k), text = () => doc.body.textContent;
+      await until(() => b('step 4'), 'the bar');
+      b('step 3').click();
+      // In short: the way as a table, all clicks compared, and up to which price buying is the better beginning.
+      await until(() => b('buy Firefalse'), 'what may be bought');
+      ok(text().includes(T('sim.buy_up', { cost: win.run('craftColumn(100, 300, S.lang)(60)') })), 'worth what it saves against new ones, for those are cheaper than this item');
+      eq(!!b('buy Firetrue'), false, 'what saves next to nothing is not looked for');
+      ok(text().includes(T('sim.own')) && text().includes(T('sim.more', { cost: win.run('craftColumn(500, 300, S.lang)(200)') })), 'the clicks compared');
+      ok(b('anew') && !b('alone'), 'new ones are far cheaper: said once');
+      b('buy Firefalse').click();
+      eq(asked('POST', '/api/craft/trade').pop()[2], { goal: 'Fire', fixed: false }, 'looked for as it is meant');
+      // The simulator: nothing can be used before something is chosen.
+      b('step 4').click();
+      await until(() => b('cur orb'), 'the simulator');
+      ok(!b('use') && b('crew'), 'first one chooses oneself, or asks');
+      eq(all().map((x) => x.getAttribute('data-k')).filter((k) => /^cur /.test(k || '')), ['cur orb', 'cur chaos', 'cur magic'], 'what does not fit this item comes last');
+      sim = { ...sim, tool: tools[2], odds, lines: [sim.lines[0], { ...sim.lines[1], gone: 1 }] };
+      b('cur chaos').click();
+      await until(() => b('use') && !b('use').disabled, 'chosen');
+      eq(asked('POST', '/api/craft/sim').pop()[2], { do: 'tool', tool: { do: 'chaos', id: 'chaos', omens: [], marks: [] } }, 'what is chosen');
+      ok(text().includes(T('sim.goes', { p: '100\u00a0%' })) && text().includes(T('sim.goal_p', { p: '20\u00a0%' })), 'what can go and what can come');
+      const fire = b('come +(20-30) to Fire') || all().find((x) => /^come second/.test(x.getAttribute('data-k') || ''));
+      fire.click();
+      ok(text().includes('third'), 'its tiers');
+      sim = { ...sim, clicks: 1, spent: 5, undo: true, of: 1, last: { step: { do: 'chaos', names: ['Chaos'] }, times: 1, gone: [sim.lines[1]], come: [line('Mana')], fixed: [], mine: way.ranks[2], best: way.ranks[0], good: 'dear', luck: -80 }, log: [{ step: { do: 'chaos', names: ['Chaos'] }, times: 1, gone: [], come: [line('Mana')], fixed: [], good: 'dear' }] };
+      b('use').click();
+      await until(() => text().includes(T('sim.good_dear')), 'the click judged');
+      ok(text().includes(T('sim.why_lose', { a: T('craft.odds', { n: 50 }), b: T('sim.never') })), 'and why');
+      ok(text().includes(T('sim.unlucky', { cost: win.run('craftColumn(700, 300, S.lang)(80)') })), 'bad luck is told apart from it');
+      ok(!b('sim undo').disabled, 'it can be taken back');
     },
     'crafting over the game: the whole plan, used with the keys of the app': async () => {
       const step = { do: 'exalt', names: ['Orb'], price: 2 }, stage = { ...step, hit: 0.2, gets: [1], wins: 1, have: 2, times: 5, else: { do: 'new', names: ['Boots'], price: 1 } };

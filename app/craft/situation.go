@@ -105,6 +105,7 @@ type bench struct {
 	guess Guess
 	goals []Goal
 	pool  []*Mod
+	heavy map[*Mod]float64 // how often each of them comes, by the guess
 	item  *Item
 	was   [2]int             // unwanted modifiers on the item
 	byMin map[int]*levels    // by the minimum level of a currency
@@ -114,13 +115,14 @@ type bench struct {
 }
 
 func newBench(it *Item, goals []Goal, guess Guess) *bench {
-	b := &bench{base: it.Base, level: it.Level, guess: guess, goals: goals, item: it, byMin: map[int]*levels{}, dark: map[string]*levels{}}
+	b := &bench{base: it.Base, level: it.Level, guess: guess, goals: goals, item: it, byMin: map[int]*levels{}, dark: map[string]*levels{}, heavy: map[*Mod]float64{}}
 	for r := range b.most {
 		b.most[r] = it.slots(Rarity(r))
 	}
 	for _, m := range it.Base.Of() {
 		if m.Level <= it.Level && !m.Crafted {
 			b.pool = append(b.pool, m)
+			b.heavy[m] = guess.weight(it.Base, m)
 		}
 	}
 	for i, g := range goals {
@@ -219,14 +221,14 @@ func (b *bench) sum(may func(*Mod) bool) *levels {
 		x := side(m.Suffix)
 		dark = dark || m.Desecrated
 		if i := b.goalOf(m); i >= 0 {
-			l.want[i] += b.guess.weight(b.base, m)
+			l.want[i] += b.heavy[m]
 		} else if w := b.ward(m); w != (ward{}) {
 			b.pair(w)
 			k := slices.IndexFunc(l.block, func(o blocker) bool { return o.ward == w && o.side == x })
 			if k < 0 {
 				k, l.block = len(l.block), append(l.block, blocker{w, x, 0})
 			}
-			l.block[k].w++
+			l.block[k].w += b.heavy[m]
 		} else {
 			group := m.Type
 			if len(m.Groups) > 0 {
@@ -235,11 +237,12 @@ func (b *bench) sum(may func(*Mod) bool) *levels {
 			if groups[x][group] == 0 {
 				order[x] = append(order[x], group)
 			}
-			l.junk[x]++
-			groups[x][group]++
+			w := b.heavy[m]
+			l.junk[x] += w
+			groups[x][group] += w
 			junk[x] = append(junk[x], m)
 			if m.fits(tags) && !slices.ContainsFunc(b.item.Mods, func(h Have) bool { return h.shares(m) }) {
-				l.here[x]++
+				l.here[x] += w
 			}
 		}
 	}
@@ -261,7 +264,7 @@ func (b *bench) sum(may func(*Mod) bool) *levels {
 			n++
 			for _, d := range junk[x] {
 				if d.shares(m) {
-					l.one[x]++
+					l.one[x] += b.heavy[d]
 				}
 			}
 		}

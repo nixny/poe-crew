@@ -108,6 +108,7 @@ type Settings struct {
 	MenuFold      string            `json:"menu_fold,omitempty"`  // the glance's row that was folded out last ("-": none)
 	DiscordStatus bool              `json:"discord_status,omitempty"`
 	CardUsed      bool              `json:"card_used,omitempty"`     // the card of a copied item was shown once: its window comes with the game (app/desktop/itemcard.go)
+	CraftBrief    bool              `json:"craft_brief,omitempty"`   // the crafting plan in short, as a table
 	CopyCardOff   bool              `json:"copy_card_off,omitempty"` // copying an item in the game does not show its card by itself (app/desktop/itemcopy.go)
 	Craft         []CraftPlan       `json:"craft,omitempty"`         // what is wanted on which items, the one used last first (app/desktop/crafthelp.go)
 	// Worn is what the characters (lower case) wear, as far as the player has copied it (app/desktop/gear.go).

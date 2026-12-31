@@ -162,7 +162,7 @@ async function tool(name) {
   win.window = win;
   const go = (code) => vm.runInContext(code, win), from = tickers.length;
   app.answers['GET /api/tools'] = { lang: 'en', items: 'en', platform: 'darwin', volume: 50 };
-  for (const f of ['keys.js', 'worth.js', 'art.js', 'buildfile.js', 'buildtree.js', 'buildview.js', 'craftwords.js', 'crafting.js', 'tools.js']) go(fs.readFileSync(path.join(web, f), 'utf8'));
+  for (const f of ['keys.js', 'worth.js', 'art.js', 'buildfile.js', 'buildtree.js', 'buildview.js', 'craftwords.js', 'crafting.js', 'craftsim.js', 'tools.js']) go(fs.readFileSync(path.join(web, f), 'utf8'));
   return { run: go, poll: () => { app.changes++; return tickers.slice(from).find((x) => x[1] === 2000)[0](); } };
 }
 const tests = require('./page_tests.js')({ app, run, wait, until, look, said, T, button, press, poll, asked, eq, ok, me, at, wiz, doc, ahead: (ms) => { shift += ms; }, file: (p) => fs.readFileSync(path.join(web, p), 'utf8'), ctx: (k, v) => { ctx[k] = v; }, tool });

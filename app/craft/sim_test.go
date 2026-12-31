@@ -9,7 +9,7 @@ import (
 )
 
 // throwOne puts a random modifier on a real item, as the game does it by the rules: it knows nothing of situations. The best tiers
-// of what is wanted are as rare as the middle guess says.
+// are as rare as the middle guess says.
 func (b *bag) throwOne(r *rand.Rand, it *Item, least, on int) {
 	free, tags := it.slots(it.Rarity), it.tags()
 	for _, h := range it.Mods {
@@ -52,11 +52,7 @@ func newBag(q *Ask) *bag {
 		if m.Level > q.Item.Level || m.Desecrated || m.Crafted {
 			continue
 		}
-		x := thrown{m, 1}
-		if slices.ContainsFunc(q.Goals, func(g Goal) bool { return g.Reached(m) }) {
-			x.weight = Middle.weight(q.Item.Base, m)
-		}
-		b.all, b.best[m.Type] = append(b.all, x), max(b.best[m.Type], m.Level)
+		b.all, b.best[m.Type] = append(b.all, thrown{m, Middle.weight(q.Item.Base, m)}), max(b.best[m.Type], m.Level)
 	}
 	return b
 }
