@@ -1422,10 +1422,11 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       await until(() => b('cur orb'), 'the simulator');
       ok(!b('use') && b('crew'), 'first one chooses oneself, or asks');
       eq(all().map((x) => x.getAttribute('data-k')).filter((k) => /^cur /.test(k || '')), ['cur orb', 'cur chaos', 'cur magic'], 'what does not fit this item comes last');
-      sim = { ...sim, tool: tools[2], odds, lines: [sim.lines[0], { ...sim.lines[1], gone: 1 }] };
+      sim = { ...sim, tool: tools[2], omens: [{ id: 'o1', name: 'Omen of Left', price: 9, does: 'prefix', on: true }], odds, lines: [sim.lines[0], { ...sim.lines[1], gone: 1 }] };
       b('cur chaos').click();
       await until(() => b('use') && !b('use').disabled, 'chosen');
       eq(asked('POST', '/api/craft/sim').pop()[2], { do: 'tool', tool: { do: 'chaos', id: 'chaos', omens: [], marks: [] } }, 'what is chosen');
+      ok(text().includes('Omen of Left: ' + T('craft.om_prefix') + ' ' + T('craft.om_free')), 'what the chosen omen does, in the open');
       ok(text().includes(T('sim.goes', { p: '100\u00a0%' })) && text().includes(T('sim.goal_p', { p: '20\u00a0%' })), 'what can go and what can come');
       const fire = b('come +(20-30) to Fire') || all().find((x) => /^come second/.test(x.getAttribute('data-k') || ''));
       fire.click();
@@ -1512,7 +1513,7 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       has(craft({ ways: [way('best', { path: path({ hit: 0.67 }) })] }), '67 of 100');
       has(craft({ ways: [way('best', { path: path({ hit: 0.004 }) })] }), T('card.nth', { n: 250 }));
       s = craft({ ways: [way('best', { path: [...path({ cost: 20, left: 30 }), ...path({ cost: 30, left: 0 })] })] }); // the share of this step, where more than one is left
-      order(s, T('card.l_left') + T('craft.about', { cost: '50\u00a0Ex' }), T('card.l_step') + T('craft.about', { cost: '20 Ex' }));
+      order(s, T('card.l_left') + T('craft.about', { cost: '50\u00a0Ex' }), T('card.l_step') + T('craft.about', { cost: '20\u00a0Ex' }));
       not(craft({ ways: [way('best', { path: path({ cost: 50, left: 0 }) })] }), T('card.l_step'));
       has(craft({ item: { ...c.item, lines: [...c.item.lines, { text: 'Rage', bad: true }] } }), 'Rage' + T('card.goes'));
       s = craft({ item: { ...c.item, lines: [...c.item.lines, { text: 'Hidden Suffix', bad: true, hidden: true }, { text: '+7 to Mana' }] } });

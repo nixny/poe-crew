@@ -492,7 +492,7 @@ const craftWayNow = (d) => { const w = craftWay(d); return w && w.next && w.path
 // what comes after it (nixny, 31.12.: "step by step erwartungswert", "das man die chancen vor dem auge hat").
 function craftSums(d, w, i) {
   const x = w.path[i], share = craftPart(w, x);
-  const about = (ex) => craftAbout(ex, d.div, S.lang);
+  const about = (ex) => craftAbout(ex, d.div, S.lang, w.mean[1]);
   if (x.do === 'new') return '';
   const one = (label, big, small) => h('div', {}, h('small', { class: 'crl' }, t(label)), h('strong', {}, big), h('small', {}, small));
   const odds = craftTry(w.path, i) ? '' : craftSure(x) ? one('craft.s_hit', t('craft.s_sure'), t('craft.s_sure_text')) : one('craft.s_hit', craftNth(x.hit), t('craft.s_hit_text', { odds: craftOdds(x.hit) }));
@@ -548,7 +548,7 @@ function craftTrack(d, w) {
   const line = (path, i, nr) => {
     const x = path[i], own = path === w.path, id = (own ? 'a' : 'b') + i;
     return h('li', {}, h('i', { class: 'crnr' }, String(nr)), h('details', { class: 'crschritt', ...craftSect(own ? 'sect' : 'sub', id) },
-      h('summary', { 'data-k': 'stage ' + id, onclick: craftTurn }, h('span', { class: 'crwas' }, h('b', { class: x.do === 'new' ? 'crr0' : 'crw' }, craftTitle(x)), h('small', {}, craftBrings(d, path, i))), h('span', { class: 'crmal' }, x.do === 'new' || !(x.gets || []).length ? '' : h('b', {}, craftSure(x) ? t('craft.b_sure') : craftOdds(x.hit)), h('small', {}, craftTimes(x)), craftPart(w, x) && x.do !== 'new' ? h('small', {}, t('craft.s_row', { cost: craftAbout(x.cost, d.div, S.lang) })) : ''), dots(x.have)),
+      h('summary', { 'data-k': 'stage ' + id, onclick: craftTurn }, h('span', { class: 'crwas' }, h('b', { class: x.do === 'new' ? 'crr0' : 'crw' }, craftTitle(x)), h('small', {}, craftBrings(d, path, i))), h('span', { class: 'crmal' }, x.do === 'new' || !(x.gets || []).length ? '' : h('b', {}, craftSure(x) ? t('craft.b_sure') : craftOdds(x.hit)), h('small', {}, craftTimes(x)), craftPart(w, x) && x.do !== 'new' ? h('small', {}, t('craft.s_row', { cost: craftAbout(x.cost, d.div, S.lang, w.mean[1]) })) : ''), dots(x.have)),
       h('p', { class: 'crsay0' }, craftDoes(x), x.do === 'new' ? '' : ' ' + money(x.price) + ' ' + each(x) + '.', craftRare(x) ? ' ' + t('craft.times_why') : ''),
       h('div', { class: 'crzwei' }, h('ol', { class: 'crhand' }, craftHands(d, x).map(hand)), craftForks(d, w, path, i, nr + 1)), x.do === 'new' ? '' : why(path, i)));
   };
@@ -657,10 +657,12 @@ function drawCrafting() {
   const d = K.d, key = d && keyLabel(d.key);
   if (!d) return draw(head(t('craft.lead')));
   const list = document.getElementById('crmods'), top = list ? list.scrollTop : 0, at = list && K.own ? list.getBoundingClientRect().top : null, from = K.tick ? craftFrom(d) : null;
+  const stay = simKeep();
   const sample = h('button', { class: 'btn ter', onclick: () => { K.step = 3; setCraft({ demo: true }); } }, t('item.try'));
   const page = K.step === 1 || !d.item ? craftItemPage(d) : K.step === 2 ? craftWishPage(d) : K.step === 4 ? simPage() : [h('div', { class: 'crplan' + (d.wait ? ' crbusy' : ''), 'aria-busy': d.wait ? 'true' : null }, craftPlanPage(d))];
   draw(head(d.demo ? t('craft.demo') : t('craft.lead'), false, (d.auto || key) && d.item && K.step < 3 ? h('div', { class: 'tasten' }, h('kbd', {}, d.auto ? t('item.copy_key') : key), t(d.auto ? 'craft.copy_over' : 'craft.key_over')) : '', d.demo ? '' : sample), craftSteps(d), K.step === 4 ? '' : craftPin(d), ...page,
     d.item ? h('p', { class: 'fuss' }, t(d.auto ? 'item.once_auto' : key ? 'item.once' : 'item.once_none') + ' ' + t('tools.ggg')) : foot());
+  stay();
   const now = document.getElementById('crmods');
   if (now) now.scrollTop = top;
   if (now && at !== null) scrollBy({ top: now.getBoundingClientRect().top - at, behavior: 'instant' }); // the build's list above it grows with every goal

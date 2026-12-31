@@ -42,14 +42,14 @@ const craftTier = (n, s) => { const r = [...s.matchAll(/\((-?[\d.]+)-(-?[\d.]+)\
 const craftStepName = (s) => (s.do === 'new' ? t('craft.new', { name: s.names[0] }) : (s.count ? s.count + ' × ' : '') + s.names[0]);
 // The fast way starts anew to save clicks, even where that costs more.
 const craftNewNote = (w) => t(w.kind === 'fast' ? 'craft.new_fast' : 'craft.new_text');
+// craftOmen is what an omen does. One for a side decides what comes, or with what takes something away, what goes.
+const craftOmen = (id, kind) => (id ? t('craft.om_' + id + (/fix$/.test(id) && ['exalt', 'bone'].includes(kind) ? '_add' : '')) + (kind === 'chaos' && /fix$/.test(id) ? ' ' + t('craft.om_free') : '') : '');
 // craftHands is what the hands do for one step of the way, one after the other: [what, how]. now: it is the next click, so
 // the lines of the item itself can be named.
 function craftHands(c, x, now) {
   if (x.do === 'new') { const b = now && craftBlind(x); return [[t('craft.h_new', { name: x.names[0] }), t('craft.h_new_text', { n: c.item.level })], ...(b ? craftHands(c, b.first) : [])]; }
   const names = (list) => list.map(craftLeast).join(', '), want = (x.gets || []).map((g) => c.goals[g].text);
-  // An omen for one side decides what comes, or with what takes something away, what goes.
-  const omen = (id) => (id ? t('craft.om_' + id + (/fix$/.test(id) && ['exalt', 'bone'].includes(x.do) ? '_add' : '')) + (x.do === 'chaos' && /fix$/.test(id) ? ' ' + t('craft.om_free') : '') : '');
-  const out = x.names.slice(1).map((name, i) => [t('craft.h_omen', { name }), t('craft.h_omen_text') + ' ' + omen((x.omens || [])[i])]);
+  const out = x.names.slice(1).map((name, i) => [t('craft.h_omen', { name }), t('craft.h_omen_text') + ' ' + craftOmen((x.omens || [])[i], x.do)]);
   const off = x.do === 'forge' && now ? c.item.lines.filter((l) => !l.goal && !l.stays).map((l) => l.text) : [];
   out.push([x.count ? t('craft.h_use_n', { n: x.count, name: x.names[0] }) : t('craft.h_use', { name: x.names[0] }), off.length ? t('craft.h_forge_text', { names: off.join(', ') }) : t('craft.h_use_text')]);
   if (x.do === 'bone') out.push([t('craft.h_well'), want.length ? t('craft.h_well_take', { names: names(want) }) : t('craft.h_well_text')]);
@@ -61,7 +61,8 @@ const craftNth = (hit) => (hit >= 0.995 ? t('craft.b_sure') : hit > 0.35 || hit 
 // craftPart says whether a step has a share of the average cost to show: not on a way that can end without the goals. It is not what
 // the step costs until it works: often it goes on without a hit as well.
 const craftPart = (w, x) => w.works >= 0.995 && x.cost > 0;
-const craftAbout = (ex, div, lang) => (ex < 1 ? craftMoney(ex, div, lang) : t('craft.about', { cost: craftMoney(ex, div, lang) }));
+// of: the cost of the whole way, for its unit.
+const craftAbout = (ex, div, lang, of) => (ex < 1 ? craftMoney(ex, div, lang) : t('craft.about', { cost: craftColumn(of, div, lang)(ex) }));
 // craftRare: the same click again and again, and yet so few of them on the whole way, because it often does not come to it.
 const craftRare = (x) => !!x.again && x.times >= 0.5 && x.times * x.hit < 0.6;
 const craftSure = (x) => x.hit >= 0.995;

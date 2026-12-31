@@ -26,6 +26,14 @@ async function setSim(change) {
   if (change.do === 'use' || change.do === 'until' || change.do === 'again' || change.do === 'white' || change.do === 'new') M.show = false;
   simGot(d);
 }
+// simKeep: the list last clicked in stays rolled to where it was. Called before the page is drawn anew; what it gives back is called after that.
+const SIM_LISTS = ['.simkiste', '.simliste'];
+for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, (e) => { M.own = (e.target.closest && SIM_LISTS.find((q) => e.target.closest(q))) || ''; }, true);
+function simKeep() {
+  const kept = SIM_LISTS.filter((q) => q === M.own || (q === '.simkiste' && M.kept === M.box)).map((q) => [q, document.querySelector('#main ' + q)]).filter(([, el]) => el).map(([q, el]) => [q, el.scrollTop]);
+  M.kept = M.box;
+  return () => { for (const [q, top] of kept) { const el = document.querySelector('#main ' + q); if (el) el.scrollTop = top; } };
+}
 const simTool = (tool) => setSim({ do: 'tool', tool: { do: tool.do, id: tool.id, omens: tool.omens || [], marks: tool.marks || [] } });
 
 // simPct writes a chance for a table of many: in per cent, finer the smaller it is.
@@ -40,7 +48,7 @@ function craftCompare(ranks, div) {
   const more = (x) => (x.dead ? t('sim.dead', { odds: craftOdds(x.dead) }) : x.cost < least * 1.03 ? (x === ranks[0] ? '' : t('sim.same')) : t('sim.more', { cost: cost(x.cost - least) })) + (x.own && x !== ranks[0] ? ' · ' + t('sim.own') : '');
   return h('table', { class: 'crbuy crcmp' }, h('thead', {}, h('tr', {}, ['sim.click', 'sim.hits', 'sim.loses', 'sim.total'].map((k, i) => h('th', { scope: 'col', class: i ? 'r' : null }, t(k))))),
     h('tbody', {}, ranks.map((x, i) => h('tr', { class: i ? null : 'an' }, h('td', {}, h('b', {}, craftStepName(x)), x.names.length > 1 ? h('small', {}, t('sim.with', { list: x.names.slice(1).join(', ') })) : ''),
-      h('td', { class: 'r' }, x.do === 'new' ? '–' : simPct(x.hit)), h('td', { class: 'r' + (x.lose >= 0.005 ? ' warnt' : '') }, x.do === 'new' ? '–' : simPct(x.lose || 0)), h('td', { class: 'r' }, h('b', {}, cost(x.cost)), h('small', {}, more(x)))))));
+      h('td', { class: 'r' }, x.do === 'new' ? '–' : simPct(x.hit)), h('td', { class: 'r' + (x.do !== 'new' && x.lose >= 0.005 ? ' warnt' : '') }, x.do === 'new' ? '–' : simPct(x.lose || 0)), h('td', { class: 'r' }, h('b', {}, cost(x.cost)), h('small', {}, more(x)))))));
 }
 
 // simReason says what makes one click dearer than the other, from their figures.
@@ -58,7 +66,7 @@ function simWord(d) {
   const x = d.last, cost = craftColumn(x.mine ? x.mine.cost : 0, d.div, S.lang), out = [];
   if (x.mine) {
     const name = craftTitle(x.best), more = craftMoney(Math.max(0, x.mine.cost - x.best.cost), d.div, S.lang);
-    out.push(h('p', { class: 'simurteil ' + (x.good === 'best' ? 'gut' : x.good === 'good' ? '' : 'warnt') }, h('b', {}, t('sim.good_' + x.good)), ' ', x.good === 'best' ? '' : x.good === 'dead' ? t('sim.dead', { odds: craftOdds(x.mine.dead) }) + '.' : t('sim.more_than', { cost: more, name })));
+    out.push(h('p', { class: 'simurteil ' + (x.good === 'best' ? 'gut' : x.good === 'good' ? '' : 'warnt') }, h('b', {}, t('sim.good_' + x.good)), ' ', x.good === 'best' ? '' : x.good === 'dead' ? t('sim.dead', { odds: craftOdds(x.mine.dead) }) + '.' : x.best.do === 'new' ? t('sim.more_new', { cost: more }) : t('sim.more_than', { cost: more, name })));
     if (x.good !== 'best') out.push(x.good === 'good' ? '' : h('p', {}, simReason(x.mine, x.best)), x.best.do === 'new' ? '' : h('p', {}, h('b', {}, t('sim.why_best', { name })), ' ', t('craft.y_' + x.best.do)));
     if (x.luck !== undefined && Math.abs(x.luck) > Math.max(0.05 * x.mine.cost, 0.5)) out.push(h('p', {}, t(x.luck > 0 ? 'sim.lucky' : 'sim.unlucky', { cost: cost(Math.abs(x.luck)) })));
   }
@@ -81,7 +89,7 @@ function simItem(d) {
     const mine = d.lines.map((l, i) => [l, i]).filter(([l]) => !!l.suffix === suffix), room = d.slots[suffix ? 1 : 0], most = Math.max(room, d.rarity < 2 ? (d.base && K.d.item ? K.d.item.slots[suffix ? 1 : 0] : 3) : 0);
     const tool = d.tool && !d.tool.why ? d.tool : null;
     return h('div', { class: 'crside' }, h('p', { class: 'crsh' }, h('b', {}, t(suffix ? 'craft.suffixes' : 'craft.prefixes')), h('small', {}, t('sim.places', { n: mine.length, of: room }))),
-      h('ul', { class: 'crplace' }, mine.map(([l, i]) => h('li', { class: l.goal ? 'da' : l.gone > 0 ? 'geht' : null }, l.goal ? ic('check') : l.fractured ? ic('schluessel') : h('i', { class: 'crp' }),
+      h('ul', { class: 'crplace' }, mine.map(([l, i]) => h('li', { class: [l.goal && 'da', l.gone > 0 && 'geht'].filter(Boolean).join(' ') || null }, l.goal ? ic('check') : l.fractured ? ic('schluessel') : h('i', { class: 'crp' }),
         h('div', {}, h('span', {}, modLine(l.text)), h('small', {}, [simRankOf(l), l.fractured && t('sim.fixed'), l.dark && t('sim.dark'), l.gone > 0 && !(tool && tool.do === 'forge') && t('sim.goes', { p: simPct(l.gone) }), l.fix > 0 && t('sim.fixes', { p: simPct(l.fix) })].filter(Boolean).join(' · '))),
         d.tool && d.tool.do === 'forge' && !l.stays ? h('input', { type: 'checkbox', class: 'crhak', 'data-k': 'mark ' + i, checked: !!l.mark, 'aria-label': t('sim.mark', { name: l.text }), onchange: () => simTool({ ...d.tool, marks: l.mark ? d.tool.marks.filter((n) => n !== i) : [...(d.tool.marks || []), i] }) }) : '')),
       Array.from({ length: Math.max(0, most - mine.length) }, (_, i) => h('li', { class: 'simfrei' }, t(mine.length + i < room ? 'sim.free' : 'sim.later')))));
@@ -103,28 +111,32 @@ function simItem(d) {
 
 function simUse(d) {
   if (d.well) return h('section', { class: 'card simjetzt' }, h('p', { class: 'ch' }, ic('auge', 's'), t('sim.well')), h('p', { class: 'crsay0' }, t('sim.well_text')),
-    h('div', { class: 'crlist' }, d.well.map((l, i) => h('button', { type: 'button', 'data-k': 'well ' + i, onclick: () => setSim({ do: 'take', i }) }, h('span', { class: l.goal ? 'simziel' : null }, modLine(craftText(l.text))), h('small', {}, l.goal ? t('sim.goal') : simRankOf(l))))),
+    h('div', { class: 'crlist' }, d.well.map((l, i) => h('button', { type: 'button', class: l.goal ? 'ziel' : null, 'data-k': 'well ' + i, onclick: () => setSim({ do: 'take', i }) }, h('span', { class: l.goal ? 'simziel' : null }, modLine(craftText(l.text))), h('small', {}, l.goal ? t('sim.goal') : simRankOf(l))))),
     d.echo ? h('button', { type: 'button', class: 'btn ter crmore', 'data-k': 'others', onclick: () => setSim({ do: 'others' }) }, t('sim.others')) : '');
-  const x = d.tool, tip = d.left !== undefined && !d.done && h('button', { type: 'button', class: 'btn ter', 'data-k': 'crew', onclick: () => setSim({ do: 'crew' }) }, ic('idee', 's'), t('sim.crew'));
+  const x = d.tool, tip = simTip(d);
   const fresh = (d.ranks || [])[0], anew = tip && fresh && fresh.do === 'new';
-  if (!x) return h('section', { class: 'card simjetzt' }, h('div', { class: 'crkopf' }, h('div', {}, h('h3', {}, t('sim.pick')), h('p', {}, t('sim.pick_text')))), h('div', { class: 'simtun' }, tip || ''));
+  if (!x) return h('section', { class: 'card simjetzt' }, h('div', { class: 'crkopf' }, h('div', {}, h('h3', {}, t('sim.pick')), h('p', {}, t('sim.pick_text')))));
+  const does = (m) => craftOmen(m.does, x.do); // said where it is chosen: a tooltip alone teaches nobody
   const o = d.odds, num = (label, big, small, cls) => h('div', {}, h('small', { class: 'crl' }, t(label)), h('strong', { class: cls || null }, big), h('small', {}, small)), can = !x.why;
   const figures = [o && d.goals && d.wants.some((g) => g.have === undefined) ? num('sim.hit', craftNth(o.hit), t('sim.hit_text', { odds: craftOdds(o.hit) })) : '', o && d.lines.some((l) => l.goal) ? num('sim.lose', o.lose >= 0.005 ? simPct(o.lose) : t('sim.no'), t('sim.lose_text'), o.lose >= 0.005 ? 'warnt' : '') : '', num('sim.price', craftMoney(x.price, d.div, S.lang), t('sim.price_text'))].filter(Boolean);
   return h('section', { class: 'card simjetzt' }, h('div', { class: 'crkopf' }, x.pic ? itemPic(x.pic, 'big') : '', h('div', {}, h('h3', { class: 'crw' }, x.name)), h('button', { type: 'button', class: 'btn pri', 'data-k': 'use', disabled: !can, onclick: () => setSim({ do: 'use' }) }, t('sim.use'))),
-    h('p', { class: 'crsay0' + (can ? '' : ' warnt') }, can ? craftDoes(x) : t('sim.no_' + x.why)),
-    d.omens && d.omens.length ? h('div', { class: 'crthema', role: 'group', 'aria-label': t('sim.omens') }, d.omens.map((m) => h('button', { type: 'button', 'data-k': 'omen ' + m.id, 'aria-pressed': String(!!m.on), title: t('craft.om_' + m.does + (x.do === 'exalt' && /fix$/.test(m.does) ? '_add' : '')) + ' ' + craftMoney(m.price, d.div, S.lang), onclick: () => simTool({ ...x, omens: m.on ? x.omens.filter((id) => id !== m.id) : [...(x.omens || []), m.id] }) }, m.name))) : '',
+    h('p', { class: 'crsay0' + (can ? '' : ' warnt') }, can ? craftDoes({ ...x, omens: (d.omens || []).filter((m) => m.on).map((m) => m.does) }) : t('sim.no_' + x.why)),
+    d.omens && d.omens.length ? h('div', { class: 'crthema', role: 'group', 'aria-label': t('sim.omens') }, d.omens.map((m) => h('button', { type: 'button', 'data-k': 'omen ' + m.id, 'aria-pressed': String(!!m.on), title: does(m) + ' ' + craftMoney(m.price, d.div, S.lang), onclick: () => simTool({ ...x, omens: m.on ? x.omens.filter((id) => id !== m.id) : [...(x.omens || []), m.id] }) }, m.name))) : '',
+    ...(d.omens || []).filter((m) => m.on).map((m) => h('p', { class: 'hlp simomen' }, h('b', {}, m.name + ':'), ' ', does(m))),
     can ? h('div', { class: 'crzahl' }, figures) : '',
-    h('div', { class: 'simtun' }, can && d.goals && x.do === 'chaos' ? h('button', { type: 'button', class: 'btn ter', 'data-k': 'until', onclick: () => setSim({ do: 'until' }) }, ic('nochmal', 's'), t('sim.until')) : '', tip || ''),
+    h('div', { class: 'simtun' }, can && d.goals && x.do === 'chaos' ? h('button', { type: 'button', class: 'btn ter', 'data-k': 'until', onclick: () => setSim({ do: 'until' }) }, ic('nochmal', 's'), t('sim.until')) : ''),
     anew ? h('p', { class: 'hlp' }, t('sim.crew_new')) : '');
 }
 
+const simTip = (d) => d.left !== undefined && !d.done;
 function simBox(d) {
   const kinds = Object.keys(SIM_BOX).filter((k) => d.tools.some((x) => SIM_BOX[k].includes(x.do)));
   const never = (x) => /^(normal|magic|rare|plain|low|high|stuck)$/.test(x.why || ''); // what this kind of item cannot take at all comes last; what is only full or empty just now keeps its place
   const list = d.tools.filter((x) => SIM_BOX[M.box].includes(x.do)).sort((a, b) => never(a) - never(b));
   return h('section', { class: 'card' }, h('div', { class: 'crthema simwahl', role: 'group', 'aria-label': t('sim.kind') }, kinds.map((k) => h('button', { type: 'button', 'data-k': 'box ' + k, 'aria-pressed': String(M.box === k), onclick: () => { M.box = k; drawCrafting(); } }, t('sim.box_' + k)))),
     h('div', { class: 'simkiste' }, list.map((x) => h('button', { type: 'button', class: x.why ? 'aus' : null, 'data-k': 'cur ' + x.id, 'aria-pressed': String(!!d.tool && d.tool.id === x.id), title: x.why ? t('sim.no_' + x.why) : null, onclick: () => simTool({ ...x, omens: d.tool && d.tool.do === x.do ? d.tool.omens : [] }) }, itemPic(x.pic, 'klein'), h('span', {}, h('b', {}, x.name), h('small', {}, craftMoney(x.price, d.div, S.lang)))))),
-    h('button', { type: 'button', class: 'btn ter crmore simweiss', 'data-k': 'sim new', onclick: () => setSim({ do: 'new' }) }, t('sim.new', { name: d.kind, cost: craftMoney(d.fresh, d.div, S.lang) })));
+    h('div', { class: 'simtun simweiss' }, simTip(d) ? h('button', { type: 'button', class: 'btn ter', 'data-k': 'crew', onclick: () => setSim({ do: 'crew' }) }, ic('idee', 's'), t('sim.crew')) : '',
+      h('button', { type: 'button', class: 'btn ter', 'data-k': 'sim new', onclick: () => setSim({ do: 'new' }) }, t('sim.new', { cost: craftMoney(d.fresh, d.div, S.lang) }))));
 }
 
 // simChances is everything that can come, with its chance; a line opens to its tiers.
@@ -168,7 +180,7 @@ function simFolds(d) {
   if (d.left > 0) {
     const cost = craftColumn(r && r.mean ? r.mean : d.left, d.div, S.lang);
     out.push(fold('simrun', 'wuerfel', 'sim.run', t('sim.run_em'), h('p', { class: 'crsay0' }, t('sim.run_text')),
-      h('button', { type: 'button', class: 'btn sec', 'data-k': 'run', disabled: !!(r && r.wait), onclick: simRun }, t(r && r.wait ? 'sim.run_wait' : r ? 'sim.run_again' : 'sim.run_go')),
+      h('button', { type: 'button', class: 'btn ter', 'data-k': 'run', disabled: !!(r && r.wait), onclick: simRun }, t(r && r.wait ? 'sim.run_wait' : r ? 'sim.run_again' : 'sim.run_go')),
       r && r.n ? h('div', { class: 'crzahl' }, [['sim.r_mean', cost(r.mean), t('sim.r_said', { cost: cost(r.said) })], ['sim.r_half', cost(r.half), t('sim.r_half_text')], ['sim.r_bad', cost(r.bad), t('sim.r_bad_text')], ['sim.r_range', cost(r.costs[0]) + ' – ' + cost(r.costs[50]), t('sim.r_clicks', { n: craftCount(r.clicks, S.lang) })]].map(([a, b, c]) => h('div', {}, h('small', { class: 'crl' }, t(a)), h('strong', {}, b), h('small', {}, c)))) : r && r.none ? h('p', { class: 'hlp' }, t('sim.run_none')) : '',
       r && r.n ? craftCurve({ costs: r.costs, works: 1 }, Math.max(r.costs[45], 1), 0, cost) : '', r && r.n && r.n < 1000 ? h('p', { class: 'hlp' }, t('sim.r_less', { n: r.n })) : ''));
   }
@@ -183,14 +195,14 @@ function simPage() {
   if (!d) return [h('section', { class: 'card crmsg', role: 'status' }, ic('zeit'), h('div', {}, h('b', {}, t('craft.wait'))))];
   if (d.none) return [h('section', { class: 'card crmsg' }, ic('warn'), h('div', {}, h('b', {}, t('craft.e_prices')), h('span', {}, t('craft.e_prices_text'))))];
   return [h('p', { class: 'crmerk crbsp' }, ic('wuerfel'), h('span', {}, t('sim.lead'))),
-    h('div', { class: 'crgrid simgrid' }, h('div', {}, simItem(d)), h('div', {}, simUse(d), simNews(d), d.well ? '' : simBox(d), simChances(d))), simFolds(d)];
+    h('div', { class: 'crgrid simgrid' }, h('div', {}, simItem(d)), h('div', {}, simBox(d), simUse(d), simNews(d), simChances(d))), simFolds(d)];
 }
 
 // ── The plan in short, and what to buy for it ──
 
 // craftBrief is the way as a table, for those who know how it is done.
 function craftBrief(d, w) {
-  const about = (ex) => craftAbout(ex, d.div, S.lang);
+  const about = (ex) => craftAbout(ex, d.div, S.lang, w.mean[1]);
   const then = (path, i) => { const x = path[i]; return x.do === 'new' || craftSure(x) ? '–' : craftFree(x) || x.again ? t('sim.once_more') : x.else ? craftStepName(x.else) : t('sim.stop'); };
   const row = (path, i) => { const x = path[i]; return h('tr', { class: i === Math.min(d.ticks || 0, path.length - 1) && path === w.path ? 'an' : null }, h('td', {}, String(i + 1)), h('td', {}, h('b', {}, craftStepName(x)), x.names.length > 1 && x.do !== 'new' ? h('small', {}, t('sim.with', { list: x.names.slice(1).join(', ') })) : '', (x.gets || []).length ? h('small', {}, t('sim.for', { list: x.gets.map((g) => craftLeast(d.goals[g].text)).join(', ') })) : ''),
     h('td', { class: 'r' }, x.do === 'new' ? '–' : craftSure(x) ? t('craft.b_sure') : simPct(x.hit)), h('td', { class: 'r' }, craftPart(w, x) ? about(x.cost) : '–'), h('td', { class: 'r' }, craftPart(w, x) && x.left > 0 ? about(x.left) : '–'), h('td', {}, then(path, i))); };

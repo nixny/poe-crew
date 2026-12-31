@@ -2476,8 +2476,8 @@
   "sim.s4_text": "Practise without spending anything",
   "sim.lead": "Nothing here costs anything, and nothing happens in the game. All chances are estimates.",
   "sim.begin": "Your first click",
-  "sim.begin_text": "Choose a currency below. Before the click you see what can happen. After it Crew says how good the click was and what of it was only luck.",
-  "sim.begin_free": "Choose a currency below. With goals from step 2 Crew also tells you after each click how good it was.",
+  "sim.begin_text": "Choose a currency above. Before the click you see what can happen. After it Crew says how good the click was and what of it was only luck.",
+  "sim.begin_free": "Choose a currency above. With goals from step 2 Crew also tells you after each click how good it was.",
   "sim.click": "Click",
   "sim.hits": "Hits a goal",
   "sim.loses": "Takes a goal away",
@@ -2528,7 +2528,7 @@
   "sim.crew": "What would Crew take?",
   "sim.crew_new": "Crew would take a new, white one here: going on costs more on average.",
   "sim.pick": "What do you take?",
-  "sim.pick_text": "Choose a currency below. Its chances will be shown here.",
+  "sim.pick_text": "Choose a currency above. Its chances will be shown here.",
   "sim.hit": "Hits a goal",
   "sim.hit_text": "it works, {odds}",
   "sim.lose": "Takes a goal away",
@@ -2585,7 +2585,7 @@
   "sim.r_mean": "On average",
   "sim.r_said": "worked out: {cost}",
   "sim.r_half": "Half paid at most",
-  "sim.r_half_text": "as often as not",
+  "sim.r_half_text": "the other half paid more",
   "sim.r_bad": "9 of 10 paid at most",
   "sim.r_bad_text": "this much you should have",
   "sim.r_range": "Best and worst",
@@ -2644,5 +2644,6 @@
   "craft.w_cheap_this": "Of all the ways with this item, this one costs the least on average.",
   "sim.own": "Crew takes this one, it saves clicks",
   "craft.w_safe_once": "No click may take away what you want already. In return it does not always work out.",
-  "wiz.chars_still": "Nothing found yet."
+  "wiz.chars_still": "Nothing found yet.",
+  "sim.more_new": "With a new, white one it gets {cost} cheaper on average."
 }
