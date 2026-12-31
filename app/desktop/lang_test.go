@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"regexp"
+	"slices"
 	"testing"
 )
 
@@ -39,9 +40,17 @@ func TestLanguageFiles(t *testing.T) {
 			t.Errorf("en.json is missing err.%s", code)
 		}
 	}
+	gap := regexp.MustCompile(`\{\w+\}`)
+	gaps := func(s string) []string {
+		l := gap.FindAllString(s, -1)
+		slices.Sort(l)
+		return slices.Compact(l)
+	}
 	for k := range en {
 		if _, ok := de[k]; !ok {
 			t.Errorf("de.json is missing %q", k)
+		} else if a, b := gaps(en[k]), gaps(de[k]); !slices.Equal(a, b) { // one of them would be shown as "{name}"
+			t.Errorf("%q has the gaps %v in English and %v in German", k, a, b)
 		}
 	}
 	for k := range de {

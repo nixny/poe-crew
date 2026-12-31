@@ -117,7 +117,7 @@ html.ueber main.tools{box-sizing:border-box;width:auto;max-width:none;max-height
 /* Der Simulator (craftsim.js): links der Gegenstand, rechts die Währung und was sie bringen kann. Der Knopf „Benutzen“ bleibt beim Klicken an seinem Platz. */
 .crsteps i .i{width:17px;height:17px;color:inherit}.simgrid{grid-template-columns:minmax(290px,38%) minmax(0,1fr)}.simgrid .crside:first-of-type{margin-top:0}
 .simteil .simfrei{min-height:36px;padding:4px 12px;border:1px dashed var(--line2);background:none;color:var(--mut);font-size:var(--t-xs)}.simteil .geht{box-shadow:inset 0 0 0 1px rgba(255,166,61,.55)}.simteil .geht small{color:#FFC27A}.simjetzt .crlist .ziel{background:#0F2E2B;box-shadow:inset 0 0 0 1px rgba(76,242,154,.55)}
-.simteil .crzahl{grid-template-columns:repeat(2,minmax(0,1fr))}.simteil .crzahl strong,.simjetzt .crzahl strong{font-size:1.15rem;white-space:normal}.simteil .hlp b{color:var(--ok)}
+.crfalt .crzahl strong{white-space:normal}.simteil .crzahl{grid-template-columns:repeat(2,minmax(0,1fr))}.simteil .crzahl strong,.simjetzt .crzahl strong{font-size:1.15rem;white-space:normal}.simteil .hlp b{color:var(--ok)}
 .simtun{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.simtun:empty{display:none}.simtun .btn{margin:0}
 .simneu{min-height:104px}.simneu p{margin:0;font-size:var(--t-s);line-height:1.5;color:#E4DCF8}.simneu p+p{margin-top:6px}.simneu .ch{margin-bottom:8px}.simneu.gut{background:rgba(76,242,154,.12);box-shadow:inset 0 0 0 1px rgba(76,242,154,.55)}.simneu.weg{background:rgba(255,166,61,.14);box-shadow:inset 0 0 0 1px #FFA63D}
 .simneu .simurteil{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}.simurteil.gut b{color:var(--ok)}.simurteil.warnt b{color:var(--warn)}.simziel{color:var(--ok)}

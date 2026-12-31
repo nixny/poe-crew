@@ -2544,7 +2544,7 @@
   "sim.box_essence": "Essences",
   "sim.box_bone": "Bones",
   "sim.box_forge": "Forgemarks",
-  "sim.new": "New, white: {name} ({cost})",
+  "sim.new": "New, white one ({cost})",
   "sim.can_come": "What can come",
   "sim.come_one": "Everything this click can bring, with its chance. A line opens its tiers.",
   "sim.come_more": "This click brings {n} modifiers. The chance is for the first.",
