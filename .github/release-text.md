@@ -8,6 +8,14 @@ You need only one of these two files: [how to install it](https://github.com/nix
 
 *Deutsch:* Du brauchst nur eine dieser beiden Dateien: [so installierst du Crew](https://github.com/nixny/poe-crew/blob/main/docs/de/installieren.md). Die übrigen sind für einen eigenen Crew-Server, für die Updates der App und zum Prüfen der Signaturen.
 
+## Fixed in 2.1.1
+
+- **Setup**: without a character it no longer asks for a build, and "Next" waits until you have pressed the keys for menu, sound and overlay once each. The menu you open there to try it out closes by itself.
+- **Media**: the creator of a crew can delete a whole playlist at once and is asked first.
+- **Crafting**: the list under "Choose yourself" stays where it is when you click, and four ways no longer lie on top of each other.
+
+*Deutsch:* Die Einrichtung fragt ohne Charakter nicht mehr nach einem Build, und „Weiter“ geht erst, wenn du die Tasten für Menü, Ton und Overlay je einmal gedrückt hast. Wer die Crew erstellt hat, kann eine ganze Playlist auf einmal löschen. Beim Crafting springt die Liste unter „Selbst aussuchen“ nicht mehr.
+
 ## New in 2.1.0
 
 - **Your build over the game** (Shift+F6, on a Mac ⌃⌥B): gear, skills and passive tree. What a level or an act adds is marked in blue. Takes `.build` files, a ZIP of them, or a friend's code from Crew.
