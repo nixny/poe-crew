@@ -110,6 +110,22 @@ func TestOverlayKeysTriedOut(t *testing.T) {
 	if !reflect.DeepEqual(*a.set, before) {
 		t.Fatalf("a setting changed: %+v, before %+v", *a.set, before)
 	}
+	page := func() {
+		a.handleOverlayMenu(httptest.NewRecorder(), httptest.NewRequest("GET", "/api/overlay/menu", nil))
+	}
+	a.menu.tryAt = time.Now().Add(-tryMenu - time.Second)
+	a.menuKey("down") // used: it stays
+	if page(); !a.menu.Open {
+		t.Fatal("the menu went while it was used")
+	}
+	a.menu.tryAt = time.Now().Add(-tryMenu - time.Second)
+	if page(); a.menu.Open || events()["menu"].(overlayMenu).Open {
+		t.Fatal("the menu does not go by itself")
+	}
+	a.hotkey(hotkeyMenuID)
+	if !a.menu.Open {
+		t.Fatal("the menu does not come again")
+	}
 	a.tryUntil = time.Time{} // the page is gone
 	if m := events()["menu"].(overlayMenu); m.Open || a.menu.Open {
 		t.Fatal("the menu stayed open")

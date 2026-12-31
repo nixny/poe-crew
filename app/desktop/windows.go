@@ -316,7 +316,7 @@ func (a *app) hotkey(id int) {
 		}
 		a.menu.Guide = a.menu.Open && !(glance && (none || a.set.GlanceSeen) || !glance && a.set.MenuSeen)
 		if a.menu.Open && a.trying() {
-			a.menu.try = true
+			a.menu.try, a.menu.tryAt = true, time.Now()
 			a.trySet = *a.set
 		}
 		if a.menu.Open {
@@ -377,6 +377,7 @@ type overlayMenu struct {
 	Who    string         `json:"who,omitempty"`   // the one the overview is about
 	Sound  string         `json:"sound,omitempty"` // the last key had the window made again: the new one lets it be heard (overlay.js menuSound)
 	try    bool
+	tryAt  time.Time // when it was opened to try it out, or last used since
 }
 
 func (m *overlayMenu) rows() []string {
@@ -471,6 +472,10 @@ type menuUse struct {
 // tryTime: the assistant's page asks every 300 ms; this long after its last question the keys work for real again.
 const tryTime = 2 * time.Second
 
+// tryMenu: a menu opened there to try it out goes by itself this long after its last key: it lies over the page, and the
+// next key is waiting (nixny, 31.12.).
+const tryMenu = 3 * time.Second
+
 // trying tells whether the assistant's page about the keys is open: then they only show that they work, and the menu
 // changes nothing but what stands in it (nixny, 28.12.). a.mu is held.
 func (a *app) trying() bool { return time.Now().Before(a.tryUntil) }
@@ -479,9 +484,13 @@ func (a *app) trying() bool { return time.Now().Before(a.tryUntil) }
 func (a *app) handleOverlayMenu(w http.ResponseWriter, r *http.Request) any {
 	a.gate.seen(&a.gate.show)
 	a.mu.Lock()
-	defer a.mu.Unlock()
 	a.tryUntil, a.tryAway = time.Now().Add(tryTime), r.URL.Query().Has("away")
-	return map[string]any{"used": a.menuUsed}
+	used, over := a.menuUsed, a.menu.Open && a.menu.try && time.Since(a.menu.tryAt) > tryMenu
+	a.mu.Unlock()
+	if over {
+		a.menuOver()
+	}
+	return map[string]any{"used": used}
 }
 
 // menuKey handles a key while the menu is open: up, down, left, right, enter, esc. It returns whether the menu is
@@ -514,7 +523,7 @@ func (a *app) menuKey(key string) bool {
 		set.MenuSeen, set.GlanceSeen = set.MenuSeen || !m.Glance, set.GlanceSeen || m.Glance
 	}
 	if m.Sound = ""; m.try {
-		set = &a.trySet
+		set, m.tryAt = &a.trySet, time.Now()
 	}
 	defer func() {
 		if set == a.set {

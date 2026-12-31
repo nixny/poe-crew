@@ -160,6 +160,16 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       ok(look().includes(T('wiz.sum_build')) && look().includes('Mine') && look().includes(T('wiz.sum_link', { site: 'poe.ninja' })), 'in the summary');
       await wiz({ step: 6, mode: 'p2p', applied: 'p2p', watcher: true });
       ok(!look().includes(T('wiz.addon_title')), 'who only watches has no build');
+      const steps = () => +look().match(new RegExp(T('wiz.step', { n: '\\d', of: '(\\d)' })))[1], none = { mode: 'solo', applied: 'solo', charsLoaded: true, have: [] };
+      await wiz({ ...none, step: 6, chars: [] });
+      ok(!look().includes(T('wiz.addon_title')) && look().includes(T('wiz.card_title')), 'no character: nobody a build could belong to');
+      const few = steps();
+      await wiz({ ...none, step: 7, chars: [], menuPage: true });
+      ok(!look().includes(T('wiz.sum_build')), 'nor a line in the summary');
+      await wiz({ ...none, step: 6, chars: [{ name: 'Left', on: false }] });
+      ok(!look().includes(T('wiz.addon_title')), 'one was found and not taken');
+      await wiz({ ...none, step: 6, chars: [{ name: 'Hero', on: true }] });
+      eq([look().includes(T('wiz.addon_title')), steps()], [true, few + 2], 'with one the page is there, and counted like the characters\' own');
       await wiz({ step: 6, mode: 'solo', applied: 'solo' });
       byId('wbcode').value = 'CREWBUILD1:x';
       byId('wbcode').dispatchEvent({ type: 'input', inputType: 'insertFromPaste', target: byId('wbcode') });
@@ -189,14 +199,20 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       eq(doc.querySelectorAll('.lern li')[0].querySelectorAll('kbd').map((k) => k.textContent), ['⌥', '⌘', 'P'], 'caps');
       await until(() => run('!!S.wiz.menuFrom && !S.menuAsk'), 'the first answer');
       await run('menuTick()');
-      eq([lines('ok'), lines('dran')], [[], ['menu']], 'only the menu\'s key, and what was pressed before counts');
-      eq(why(), T('wiz.need_keys'), 'the key first');
+      eq([lines('ok'), lines('dran')], [[], ['menu']], 'the menu\'s key first, and nothing pressed before counts');
+      eq(why(), T('wiz.need_keys'), 'the keys first');
       await next();
-      ok(look().includes(T('wiz.keys_title')), 'goes on without the key');
-      used.show++; used.sound++;
-      await run('menuTick()');
-      eq([lines('ok'), lines('dran'), why()], [['sound', 'show'], ['menu'], T('wiz.need_keys')], 'the other keys are free: checked, but the menu\'s is still asked for');
+      ok(look().includes(T('wiz.keys_title')), 'goes on without the keys');
       used.menu++;
+      await run('menuTick()');
+      await run('refresh()');
+      eq([lines('ok'), lines('dran'), why()], [['menu'], ['sound'], T('wiz.need_keys')], 'one is not enough (nixny, 31.12.)');
+      await next();
+      ok(look().includes(T('wiz.keys_title')), 'goes on after the first key');
+      used.show++;
+      await run('menuTick()');
+      eq([lines('ok'), lines('dran')], [['menu', 'show'], ['sound']], 'in any order');
+      used.sound++;
       await run('menuTick()');
       eq([lines('ok'), byId('lernlead').textContent], [['menu', 'sound', 'show'], T('wiz.keys_done')], 'done');
       await run('refresh()');
@@ -223,7 +239,7 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       ok(look().includes(T('wiz.scope_mixed')), 'does not say that they differ');
     },
     'wizard: a new page does not begin in red, only going to "Next" says what is missing': async () => {
-      await at({ overlay: true, overlay_look: {} }, 'ueb', { 'GET /api/overlay/menu': () => ({ used: {} }) });
+      await at({ overlay: true, overlay_look: { keys: { show: 'Shift+F8', sound: 'Shift+F9', menu: 'Shift+F10' } } }, 'ueb', { 'GET /api/overlay/menu': () => ({ used: {} }) });
       await wiz({ step: 6, mode: 'solo', applied: 'solo', addonDone: true, testDone: true });
       const red = () => byId('wwhy').className.includes('on');
       const enter = (x) => byId('wnext').onmouseenter({ type: 'mouseenter', clientX: x, clientY: 5 });
@@ -360,7 +376,7 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       const go = async (chars) => {
         await at({ ...srv, me: me('a1', 'Anna') }, 'ueb', { 'GET /api/builds': { builds: [], open: '', shown: {} }, 'GET /api/log/characters': { characters: [] },
           'GET /api/crew/v2/me': me('a1', 'Anna', { characters: chars }), 'POST /api/builds/import': { builds: [{ name: 'Mine', link: 'https://pobb.in/x' }], bad: 0 } });
-        await wiz({ step: 6, mode: 'solo', applied: 'solo', charsLoaded: true, chars: [], have: [] }); // alone, nobody known yet
+        await wiz({ step: 6, mode: 'solo', applied: 'solo' }); // the characters are not known yet
         await run("wizTake(S.wiz, null, S.wiz.per[''], [{ text: 'CREWBUILD1:x' }])");
         await next();
         await wiz({ ...run('S.wiz'), step: 2, mode: 'server', charsFor: 'solo|' }); // the summary's "Change"
@@ -794,6 +810,44 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       eq(errs(), 0, 'while it starts');
       await at({ solo: { on: true, running: false, busy: false }, error: 'server.unreachable' });
       eq(errs(), 1, 'when it does not run');
+    },
+    'media: the creator deletes a whole playlist at once, and is asked first': async () => {
+      let files = ['01-a', '02-b', '03-c'].map((name, i) => ({ id: 'f' + i, slot: 'streak:Mine', kind: 'sound', name, created: 1 })), refuse = '', role = 'creator';
+      const media = () => ({ media: files, standard: { out: [] }, themes: [{ group: 'deaths', prefix: 'streak', lists: [] }], used: 1, limits: {} });
+      await at({ ...srv, me: me('a1', 'Anna', { crew: { id: 'c1', name: 'Crew', role } }) }, 'med', { 'GET /api/crew/v2/crew/media': media, 'GET /api/crew/v2/crew/lines': { themes: {} },
+        'GET /api/crew/v2/crew': () => ({ crew: { id: 'c1', name: 'Crew', my_role: role } }), 'GET /api/std': { lists: [], files: {} },
+        'POST /api/crew/v2/crew/media/delete': (b) => { if (b.id === refuse) return { status: 429, data: { error: 'rate.limited' } }; files = files.filter((m) => m.id !== b.id); return { ok: true }; } });
+      const open = async () => { run("S.medTab = 'sounds'; S.medOpen = { sounds: 'streak', gifs: '', lines: '' }; S.medIn = { streak: 'streak:Mine' }"); await run('refresh(true)'); };
+      await until(() => run('!!S.med && !S.medLoading'), 'the media');
+      await open();
+      const drop = () => button(T('media.drop_list'), doc.getElementById('main')), gone = () => asked('POST', '/api/crew/v2/crew/media/delete').map((c) => c[2].id);
+      drop().click();
+      await until(() => doc.querySelector('.dlg'), 'asks first');
+      ok(doc.querySelector('.dlg').textContent.includes(T('media.drop_text', { n: 3 })), 'how many files go');
+      eq(gone(), [], 'nothing before the answer');
+      doc.querySelectorAll('.dlg button').find((b) => b.textContent === T('ui.cancel')).click();
+      await wait(300);
+      eq(gone(), [], 'called off');
+      refuse = 'f2';
+      drop().click();
+      await until(() => doc.querySelector('.dlg'), 'asks again');
+      doc.querySelectorAll('.dlg button').find((b) => b.textContent === T('media.drop_list')).click();
+      await until(() => said().includes(T('media.drop_partly', { n: 2, of: 3 })), 'says how far it came');
+      eq(files.length, 1, 'the one refused is still there');
+      refuse = '';
+      await wait(300);
+      await open();
+      drop().click();
+      await until(() => doc.querySelector('.dlg'), 'the rest');
+      doc.querySelectorAll('.dlg button').find((b) => b.textContent === T('media.drop_list')).click();
+      await until(() => said().includes(T('media.drop_done', { name: 'Mine' })), 'done');
+      eq([files.length, gone()], [0, ['f0', 'f1', 'f2', 'f2']], 'all of it');
+      files = [{ id: 'g', slot: 'streak:Mine', kind: 'sound', name: 'x', created: 1 }]; role = 'member';
+      run('S.medStale = true');
+      await run('refresh(true)');
+      await until(() => run('!!S.med && !S.medLoading && !S.med.adm && S.med.d.media.length === 1'), 'as a member');
+      await open();
+      ok(look().includes('x') && !drop(), 'a member sees it and cannot delete it');
     },
     'notes: solo that never starts can be put away, and the page stays': async () => {
       const solo = (busy) => { app.state = { ...app.state, solo: { on: true, running: false, busy } }; return run('refresh()'); };

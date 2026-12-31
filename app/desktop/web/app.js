@@ -438,8 +438,9 @@ function wizard(st) {
   // The overlay's keys are a page of their own after the card, and count as well.
   const menuStep = st.webview2 && !gone(6) ? 1 : 0;
   // The tools' own page comes before both (nixny, 29.12.: "einrichtungsassisten soll eine lila seite bekommen die dem
-  // gewidmet ist. vllt nach charakter auswahl"): which build the overlay shows. Who only watches has none.
-  const addonStep = st.webview2 && !gone(6) && !watching ? 1 : 0, onAddon = step === 6 && !!addonStep && !w.addonDone;
+  // gewidmet ist. vllt nach charakter auswahl"): which build the overlay shows. Who only watches has none, and with no character known
+  // there is nobody a build could belong to (nixny, 31.12.): the profile takes one later.
+  const addonStep = st.webview2 && !gone(6) && !watching && !(w.charsLoaded && !wizChars(w).length) ? 1 : 0, onAddon = step === 6 && !!addonStep && !w.addonDone;
   const total = WIZ_STEPS + (w.wvShown ? 1 : 0) + wayStep + menuStep + addonStep - [4, 5, 6].filter(gone).length;
   const shownStep = (showWV || step < 2 || !w.wvShown ? step : step + 1) + (wayStep && (step > 4 || (step === 4 && (w.wayPage || w.dcGuide))) ? 1 : 0) + (menuStep && (step > 6 || (step === 6 && w.menuPage)) ? 1 : 0) + (addonStep && (step > 6 || (step === 6 && !onAddon)) ? 1 : 0) - [4, 5, 6].filter((n) => n < step && gone(n)).length;
   if (showWV) {
@@ -681,8 +682,8 @@ function wizard(st) {
     } else {
       // The app holds these keys for the whole computer, so this page never sees them: the app says which were pressed
       // (menuWatch), and the line gets its check then. While this page is open they change nothing (windows.go trying);
-      // how the menu is used, the open menu says itself. Only the menu's key has to be pressed (nixny, 29.12.: "noch mehr
-      // tasten? ziel war weniger"); muting and hiding stand below it to try or change, as he missed them (30.12.).
+      // how the menu is used, the open menu says itself, and it goes by itself. Each of the keys is pressed once before "Next"
+      // (nixny, 31.12.; for two days the menu's alone was enough).
       const line = (k) => { const rec = S.recKey === k; return h('li', { 'data-lern': k }, h('span', { class: 'tstate' }), h('span', { class: 'kaps' }, ...keyCaps(k).map((c) => h('kbd', {}, c))),
         h('span', { class: 'lwas' }, h('b', {}, t('wiz.key_' + k)), h('small', rec ? { role: 'status' } : {}, t(rec ? 'wiz.key_how' : 'wiz.key_' + k + '_sub'))),
         h('button', { type: 'button', id: 'key-' + k, class: 'keyf' + (rec ? ' rec' : ''), 'aria-pressed': String(rec), 'aria-label': t('wiz.key_other') + ': ' + t('wiz.key_' + k), onclick: () => recSet(rec ? '' : k) }, t(rec ? 'wiz.key_rec' : 'wiz.key_other'))); };
@@ -2912,6 +2913,24 @@ function medSoundCard(st, M, l, X) {
   return card;
 }
 
+// medDropList deletes a whole playlist at once (nixny, 31.12.): the crew's own files for good, so it asks first; what the
+// app brings is only taken out of it and can come back. One file after the other, as a server from before knows no more.
+async function medDropList(st, name, files, std) {
+  if (!await dialog({ danger: true, title: t('media.drop_title', { name }), text: t('media.drop_text', { n: files.length }) + (std.length ? ' ' + t('media.drop_std', { n: std.length }) : ''), ok: t('media.drop_list') })) return;
+  if (S.med) S.med.newList = ''; // one that was just made goes with its files
+  msg(t('media.dropping'), 'busy');
+  let r = null, n = 0;
+  for (const m of files) {
+    r = await crewApi('POST', '/api/v2/crew/media/delete', { id: m.id });
+    if (!r.ok && (r.data || {}).error !== 'not_found') break; // somebody else took it away meanwhile: gone is gone
+    n++;
+  }
+  if (n === files.length && std.length) r = await crewApi('POST', '/api/v2/crew/media/standard', { ids: std, out: true });
+  await loadMedia(st);
+  if (n < files.length || (std.length && !r.ok)) msg(t('media.drop_partly', { n, of: files.length }) + ' ' + crewErr(r), true);
+  else msg(t('media.drop_done', { name }));
+}
+
 // medPlaylistCard is a half's playlists ("streak:<name>", "mapserie:<name>"): the pack's, with the crew's own clips
 // after the standard ones, then the crew's own playlists, and the field for a new one. One of them is open.
 function medPlaylistCard(st, M, th, X) {
@@ -2932,7 +2951,8 @@ function medPlaylistCard(st, M, th, X) {
     if (S.medIn[pre] === x) {
       const label = (i) => t(n > 1 && i === n - 1 ? 'media.step_last' : 'media.step', { n: first + i, what });
       if (n) sec.append(h('div', { class: 'vorzeile' }, n > 1 ? h('button', { class: 'btn ter', onclick: () => medPlayAll([...std.map(stdSound), ...files]) }, t('media.listen_all')) : '',
-        M.adm && std.length ? h('button', { class: 'btn ter', onclick: () => medAct(st, '/api/v2/crew/media/standard', { ids: std, out: true }) }, t('media.all_out')) : ''));
+        M.adm && std.length ? h('button', { class: 'btn ter', onclick: () => medAct(st, '/api/v2/crew/media/standard', { ids: std, out: true }) }, t('media.all_out')) : '',
+        M.adm && files.length ? h('button', { class: 'btn ter', onclick: () => medDropList(st, X.names[x] || x.split(':')[1], files, std) }, ic('papierkorb', 's'), t('media.drop_list')) : ''));
       sec.append(...std.map((id, i) => medStdRow(st, M, id, label(i))));
       sec.append(...medList(st, { id: x, kind: 'sound', mode: 'playlist' }, files, M.adm, '', std.length).childNodes, medTaken(st, M, x, X.out[x] || []));
     }
@@ -4079,7 +4099,9 @@ function menuWatch() {
   if (run === !!S.menuTimer) return;
   if (run) { S.menuTimer = setInterval(menuTick, 300); menuTick(); } else { clearInterval(S.menuTimer); S.menuTimer = 0; }
 }
-const keysDone = (w) => !!(w.menuDone || {}).menu;
+// keysLeft: which of them are still to be pressed. One that was taken away in the settings cannot be, and is not waited for.
+const keysLeft = (w) => ['menu', 'sound', 'show'].filter((k) => keyCaps(k).length && !(w.menuDone || {})[k]);
+const keysDone = (w) => !!w.menuDone && !keysLeft(w).length;
 async function menuTick() {
   if (S.menuAsk) return; // the last question is still on its way
   S.menuAsk = true;
@@ -4097,7 +4119,7 @@ async function menuTick() {
 function menuPaint(still) {
   const list = document.querySelector('.lern'), done = (S.wiz || {}).menuDone || {};
   if (!list) return;
-  const lines = [...list.querySelectorAll('li')], next = done.menu ? null : lines[0]; // the menu's; the other two are free
+  const lines = [...list.querySelectorAll('li')], next = lines.find((x) => x.dataset.lern === keysLeft(S.wiz || {})[0]);
   if (!still) list.classList.remove('still'); // a check that comes now jumps in, one drawn again does not
   for (const x of lines) { x.classList.toggle('ok', !!done[x.dataset.lern]); x.classList.toggle('dran', x === next); }
   const lead = document.getElementById('lernlead'), text = t(next ? 'wiz.keys_lead' : 'wiz.keys_done');
