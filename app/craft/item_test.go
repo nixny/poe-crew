@@ -173,6 +173,7 @@ func TestReadTraps(t *testing.T) {
 		err              error
 	}{
 		{item("Jewels", "Rare", "X Y\nTime-Lost Ruby", "{ Prefix Modifier \"Flaming\" (Tier: 1) }\nSmall Passive Skills in Radius also grant 2(1-2)% increased Fire Damage"), "Time-Lost Ruby", "JewelRadiusFireDamage", nil},
+		{item("Jewels", "Rare", "X Y\nTime-Lost Ruby", "{ Crafted Prefix Modifier \"Anger\" }\nIncreases and Reductions to\n Cold and Lightning Damage in Radius are transformed to apply to Fire Damage"), "Time-Lost Ruby", "JewelRadiusIncLightningColdToFire+", nil},
 		{item("Jewels", "Rare", "X Y\nEmerald", "{ Crafted Fractured Prefix Modifier \"Delirious\" }\n+1 Suffix Modifier allowed"), "Emerald", "CraftedJewelAdditionalSuffixAllowed!+", nil},
 		{item("Charms", "Magic", "Analyst's Ruby Charm", "{ Prefix Modifier \"Analyst's\" (Tier: 1) }\n21(20-25)% increased Charges gained"), "", "", ErrBase},
 		{item("Rings", "Magic", "Sapphire Ring", "{ Implicit Modifier — Elemental, Cold, Resistance }\n+25(20-30)% to Cold Resistance"), "Sapphire Ring", "", nil},

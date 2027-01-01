@@ -296,9 +296,10 @@ func (b *Base) line(kind, name string, tier int, text []string, level int) Line 
 	return l
 }
 
-// shape is a modifier's text without its numbers.
+// shape is a modifier's text without its numbers. The game's own texts have a blank at the start of some lines.
 func shape(lines []string) string {
-	s := strings.ToLower(numbers.ReplaceAllString(radius.ReplaceAllString(strings.Join(lines, " "), ""), "#"))
+	s := strings.Join(strings.Fields(strings.Join(lines, " ")), " ")
+	s = strings.ToLower(numbers.ReplaceAllString(radius.ReplaceAllString(s, ""), "#"))
 	s, _, _ = strings.Cut(s, " — ")
 	for _, of := range []string{"legacy of ", "vermächtnis "} { // which one it is differs
 		if strings.HasPrefix(s, of) {
