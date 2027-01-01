@@ -928,6 +928,20 @@ func TestCraftFractured(t *testing.T) {
 	if r = craftWaits(t, a); anew(r) {
 		t.Error("taken back, and new ones are still counted")
 	}
+	// A Bloodmark brought something else: that stays for good, so only another one can have the goals. Whoever has no other is told so.
+	chain := head + "Rare\nApocalypse Needle\nVeridical Chain\n--------\nItem Level: 82\n--------\n{ Suffix Modifier \"of the Infinite\" (Tier: 1) — Attribute }\n+24(23-24) to all Attributes\n{ Fractured Suffix Modifier \"of Blood\" }\nGrants Skill: Unleash\n"
+	a.pressed(t, strings.Replace(chain, "Two Hand Swords", "Amulets", 1))
+	setCraft(t, a, `{"goals":["AllAttributes7","ConquerorsAmuletBloodGroundBoost1"]}`)
+	if r = craftWaits(t, a); r.Err != "" || len(r.Ways) == 0 || !r.Ways[0].Dead || r.Ways[0].Next.Do != "new" {
+		t.Errorf("another one is fractured: %+v", r)
+	}
+	setCraft(t, a, `{"alone":true}`)
+	if r = craftWaits(t, a); r.Err != "together" {
+		t.Errorf("another one is fractured, and there is no new one: %q", r.Err)
+	}
+	a.pressed(t, sword)
+	setCraft(t, a, `{"goals":["GlobalMeleeSkillGemLevelTwoHandWeapon4","LocalIncreasedPhysicalDamagePercent7","LocalIncreasedAttackSpeed7"]}`)
+	craftWaits(t, a)
 	// The trade site looks for a finished one: every goal, whether it was put on or is fractured.
 	search := func(s soldItem) string {
 		u, err := url.Parse(tradeURL("Test", s))

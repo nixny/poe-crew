@@ -512,8 +512,13 @@ func TestCheck(t *testing.T) {
 		t.Error("a corrupted item was crafted on")
 	}
 	q = ask(t, "Sapphire Ring", 82, Rare, []Have{{Mod: mod(t, "FireResist2"), Fractured: true}}, "FireResist6")
-	if _, err := q.Ways(); !errors.Is(err, ErrTogether) {
-		t.Error("a fractured lower tier is in the way")
+	if ways, err := q.Ways(); err != nil || !ways[0].Dead || ways[0].Next.Do != "new" { // that one stays for good: only another ring can
+		t.Errorf("a fractured lower tier is in the way: %v", err)
+	}
+	if q.New = -1; !q.Blocked() {
+		t.Error("a fractured lower tier is in the way, and it is not said")
+	} else if _, err := q.Ways(); !errors.Is(err, ErrTogether) {
+		t.Errorf("a fractured lower tier is in the way, and there is no other ring: %v", err)
 	}
 }
 

@@ -38,6 +38,7 @@ type Way struct {
 	plan   *plan      // for Guide
 	pick   []int
 	Fresh  []Stage // and with a new plain item, if the way can come to that and Path does not
+	Dead   bool    // this item cannot have the goals any more, because of what is fractured (Ask.Blocked): every way begins with another
 }
 
 // Stage is one step of the way as it goes when each step works, for somebody who wants to see the whole of it.
@@ -152,6 +153,12 @@ func (q *Ask) Check() error {
 	return cmp.Or(first, ErrGoals)
 }
 
+// Blocked says that only what is fractured on this item stands in the way of the goals: a plain one can have them. That is how it
+// ends when a Bloodmark brings another modifier than the wanted one.
+func (q *Ask) Blocked() bool {
+	return q.Item.Fractured() && errors.Is(q.Check(), ErrTogether) && (&Ask{Item: &Item{Base: q.Item.Base, Level: q.Item.Level}, Goals: q.Goals}).Check() == nil
+}
+
 // fit says whether these can be on it together.
 func (q *Ask) fit(goals []Goal) error {
 	b := &bench{base: q.Item.Base, goals: goals}
@@ -254,7 +261,9 @@ func (q *Ask) Ways() ([]*Way, error) {
 }
 
 func (q *Ask) ways() ([]*Way, error) {
-	if err := q.Check(); err != nil {
+	err := q.Check()
+	dead := err != nil && q.New >= 0 && q.Blocked()
+	if err != nil && !dead {
 		return nil, err
 	}
 	p := q.plan()
@@ -314,6 +323,9 @@ func (q *Ask) ways() ([]*Way, error) {
 	}
 	if safe != nil && safe.Works >= 0.1 { // below that it is a lottery ticket, not a way
 		out = append(out, safe)
+	}
+	for _, w := range out {
+		w.Dead = dead
 	}
 	return out, nil
 }

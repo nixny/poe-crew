@@ -46,7 +46,7 @@ const craftLeast = (s) => s.replace(/\((-?[\d.]+)-(-?[\d.]+)\)/g, '$1').replace(
 const craftTier = (n, s) => { const r = [...s.matchAll(/\((-?[\d.]+)-(-?[\d.]+)\)/g)].map((m) => m[1] + '–' + m[2]).join(' / ') || (/[\d.]+%?/.exec(s) || [''])[0]; return t(n > 1 ? 'craft.tier_or' : 'craft.tier_best', { n }) + (r ? ': ' + r : ''); };
 const craftStepName = (s) => (s.do === 'new' ? t('craft.new', { name: s.names[0] }) : (s.count ? s.count + ' × ' : '') + s.names[0]);
 // The fast way starts anew to save clicks, even where that costs more.
-const craftNewNote = (w) => t(w.kind === 'fast' ? 'craft.new_fast' : 'craft.new_text');
+const craftNewNote = (w) => t(w.dead ? 'craft.new_dead' : w.kind === 'fast' ? 'craft.new_fast' : 'craft.new_text');
 // craftOmen is what an omen does. One for a side decides what comes, or with what takes something away, what goes.
 const craftOmen = (id, kind) => (id ? t('craft.om_' + id + (/fix$/.test(id) && ['exalt', 'bone'].includes(kind) ? '_add' : '')) + (kind === 'chaos' && /fix$/.test(id) ? ' ' + t('craft.om_free') : '') : '');
 // craftMarked: what a Forgemark is to replace, or the one suffix a Bloodmark is.

@@ -750,7 +750,7 @@ func (a *app) craftAsk() {
 	if q.New >= 0 {
 		q.New = max(q.New, 0.01) // for nothing at all it would never use anything else
 	}
-	if err := q.Check(); err != nil {
+	if err := q.Check(); err != nil && (q.New < 0 || !q.Blocked()) {
 		answer(craftResult{Err: craftError(err)})
 		return
 	}
@@ -827,10 +827,11 @@ func craftFreshPrice(p core.CraftPlan) float64 {
 
 // craftNew is what another plain item costs, below 0: there is none. Nobody publishes that; one exalted orb until the player says otherwise. Below
 // 0: the player has only this one, or something on it is fractured: that is what such an item is for, and no plain one has it (nixny,
-// 31.12.). Whoever wants new ones counted all the same says so (CraftPlan.Anew).
+// 31.12.). Whoever wants new ones counted all the same says so (CraftPlan.Anew), and where that very modifier rules the goals out,
+// nothing else is left.
 func craftNew(p core.CraftPlan, it *craft.Item) float64 {
 	switch {
-	case p.Alone, !p.Anew && it.Fractured():
+	case p.Alone, !p.Anew && it.Fractured() && !(&craft.Ask{Item: it, Goals: craftGoals(p, it.Base)}).Blocked():
 		return -1
 	case p.New != nil:
 		return *p.New
@@ -908,6 +909,7 @@ type craftWay struct {
 	Works  float64      `json:"works"`
 	Steps  float64      `json:"steps"`
 	News   float64      `json:"news"` // plain items used up
+	Dead   bool         `json:"dead,omitempty"`
 	Half   float64      `json:"half"`
 	Bad    float64      `json:"bad"`
 	Within *float64     `json:"within,omitempty"` // the chance to be done with what is left of the limit
@@ -996,7 +998,7 @@ func craftFrom(w craftWay, i int) craftWay {
 }
 
 func craftWayOf(w *craft.Way, b *craft.Base, p *craftPrices, plan core.CraftPlan, lang string, all bool) craftWay {
-	out := craftWay{Kind: w.Kind, Hit: w.Hit, Lose: w.Lose, Mean: w.Mean, Works: w.Works, Steps: w.Steps, Half: w.Luck(0.5), Bad: w.Luck(0.9)}
+	out := craftWay{Kind: w.Kind, Hit: w.Hit, Lose: w.Lose, Mean: w.Mean, Works: w.Works, Steps: w.Steps, Dead: w.Dead, Half: w.Luck(0.5), Bad: w.Luck(0.9)}
 	if w.Next != nil {
 		out.Next = craftStepOf(w.Next, b, lang)
 	}

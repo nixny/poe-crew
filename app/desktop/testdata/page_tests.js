@@ -1460,7 +1460,7 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       await win.poll();
       await until(() => b('need 2'), 'how many of them are enough');
       ok(on('any Fire') && !on('any Life') && on('need 1') && !on('need 2'), 'one of the two');
-      ok(text().includes(T('craft.sum_any', { n: 2 })), 'so two in all');
+      ok(text().includes(T('craft.sum_any', { n: 2, all: 3 })), 'so two in all');
       b('need 2').click();
       eq(sent(), { need: 2 }, 'or both');
       await wait(30);

@@ -66,7 +66,7 @@ async function craftGot(d, anew) {
     history.replaceState(null, '', location.pathname + location.search.replace('&start=1', '') + location.hash); // loaded again it stays where it is
   }
   craftStart = false;
-  if (K.step > 2 && !d.goals.length) K.step = 2;
+  if (K.step === 3 && !d.goals.length) K.step = 2; // the simulator goes without goals
   if (d.ways && d.ways.length) K.last = d;
   const of = d.item ? JSON.stringify([S.items, d.item.base, d.item.level, d.item.lines.filter((l) => l.fractured), craftIDs()]) : '';
   if (of !== K.of) {
@@ -150,7 +150,7 @@ function craftSteps(d) {
   const w = craftWay(d.wait && K.last && d.item && K.last.item.base === d.item.base ? { ...K.last, way: d.way } : d), n = (d.goals || []).length;
   const sum = w && t('craft.about', { cost: craftColumn(w.mean[1], d.div, S.lang)(w.mean[1]) }), err = n && d.err && d.err !== 'goals' ? t('craft.e_' + d.err) : '', wait = n && d.wait && !w ? t('craft.wait') : '';
   const steps = [['craft.s1', d.item ? craftCalled(d.item) + ' · ' + t('craft.level_short', { n: d.item.level }).replace(' ', '\u00a0') : t('craft.s1_none'), true],
-    ['craft.s2', n ? [t('craft.n_goals', { n }), d.done ? t('craft.done') : sum].filter(Boolean).join(' · ') : t('craft.s2_none'), !!d.item],
+    ['craft.s2', n ? [craftNeed(d).of < n ? t('craft.n_any', { n: craftNeed(d).of, all: n }) : t('craft.n_goals', { n }), d.done ? t('craft.done') : sum].filter(Boolean).join(' · ') : t('craft.s2_none'), !!d.item],
     ['craft.s3', d.done ? t('craft.done') : err || wait || t(!n ? 'craft.s3_none' : d.pin ? 'craft.s3_pin' : 'craft.s3_say'), n > 0],
     ['sim.s4', t('sim.s4_text'), !!d.item, 'wuerfel']];
   return h('nav', { class: 'crsteps', 'aria-label': t('craft.steps') }, steps.map(([name, say, can, icon], i) => h('button', { type: 'button', 'data-k': 'step ' + (i + 1), 'aria-current': K.step === i + 1 ? 'step' : null, disabled: !can, onclick: () => goStep(i + 1) },
@@ -237,7 +237,9 @@ async function loadLadder() {
     const x = await api('GET', '/api/craft/ladder?goals=' + ids.map(encodeURIComponent).join(','));
     if (n !== K.wants || x.error || !x.rungs) return;
     // What brings more brings this as well: a goal alone never costs more than together with the next one, only the way chosen for it may.
-    if (!d.need) x.rungs.reduceRight((least, y) => (y.wait || y.err ? least : (y.cost = Math.min(y.cost, least))), Infinity);
+    // One more to choose from than are needed is the exception: that makes it cheaper.
+    const any = craftAny(d)[1], more = x.rungs.map((y, i) => any.includes(y.id) && x.rungs.slice(0, i + 1).filter((z) => any.includes(z.id)).length > d.need);
+    x.rungs.reduceRight((least, y, i) => { if (!y.wait && !y.err) y.cost = least = Math.min(y.cost, least); return more[i] ? Infinity : least; }, Infinity);
     const now = Object.fromEntries(x.rungs.map((y) => [y.id, y])), was = JSON.stringify(K.rungs);
     K.rungs = now;
     if (was !== JSON.stringify(now)) drawCrafting();
@@ -302,12 +304,13 @@ function craftLadder(d, rows) {
   const dear = (x) => d.limit > 0 && rung(x) && rung(x).cost && twoDigits(rung(x).cost) > twoDigits(rest);
   const reach = d.limit > 0 ? craftReach(d, rows, d.limit) : null, line = reach !== null && reach < asked.length ? asked[reach] : null;
   const upTo = (x) => setGoals(rows.filter((y, i) => i <= rows.indexOf(x) && (y.on || y === x || !y.skip)).map((y) => y.id));
+  const less = (x) => { const y = rung(asked[asked.indexOf(x) - 1] || {}); return d.need > 0 && x.any && !!y && twoDigits(y.cost) > twoDigits(rung(x).cost); }; // one more to choose from makes it cheaper
   const price = (x) => {
     const r = rung(x), first = asked[0] === x;
     if (x.skip) return h('span', { class: 'crmal' }, h('small', {}, t('craft.l_skip')));
     if (!r || r.wait) return h('span', { class: 'crmal' }, h('small', {}, t('craft.wait_short')));
     if (r.err) return h('span', { class: 'crmal' }, h('small', {}, t(r.err === 'prices' ? 'craft.no_price' : 'craft.e_' + r.err)));
-    return h('span', { class: 'crmal' }, h('small', {}, t(first ? 'craft.l_only' : 'craft.l_upto')), h('b', { class: dear(x) ? 'warnt' : null }, r.cost > 0 ? cost(r.cost) : t('craft.l_free')));
+    return h('span', { class: 'crmal' }, h('small', {}, t(first ? 'craft.l_only' : less(x) ? 'craft.l_less' : 'craft.l_upto')), h('b', { class: dear(x) ? 'warnt' : null }, r.cost > 0 ? cost(r.cost) : t('craft.l_free')));
   };
   const row = (x, i) => h('li', { class: 'crstufe' + (x.on ? ' an' : '') + (x.skip ? ' aus' : '') }, h('button', { type: 'button', 'data-k': 'upto ' + i, 'aria-pressed': String(x.on), onclick: () => upTo(x) }, x.have ? ic('check') : h('i', { class: 'crnr' }, String(i + 1)),
     h('span', { class: 'crwas' }, h('b', {}, modLine(craftLeast(x.text))), h('small', {}, [x.have && t('craft.is_there'), x.of > 1 && t('craft.rank_of', { n: x.tier, of: x.of }), x.any && t('craft.any'), x.mine && t('craft.l_mine')].filter(Boolean).join(' · '))), price(x)),
@@ -359,10 +362,10 @@ function craftPlaces(d, suffix) {
   const of = (id) => K.choices.find((x) => x.tiers.some((y) => y.id === id));
   const goal = (g) => {
     const c = of(g.id), tiers = c ? c.tiers : [], line = g.have !== undefined && it.lines[g.have];
-    return h('li', { class: line ? 'da' : 'will' }, line ? ic('check') : h('i', { class: 'cro' }), h('div', {}, h('span', {}, modLine(line ? line.text : craftLeast(g.text))), h('small', {}, t(line ? 'craft.is_there' : 'craft.is_missing') + (!line && c && c.by ? ' · ' + craftBy(c) : '')),
+    return h('li', { class: line ? 'da' : 'will' }, line ? ic('check') : h('i', { class: 'cro' }), h('div', {}, h('span', {}, modLine(line ? line.text : craftLeast(g.text))), h('div', { class: 'crstand' }, h('small', {}, t(line ? 'craft.is_there' : 'craft.is_missing') + (!line && c && c.by ? ' · ' + craftBy(c) : '')),
+        h('button', { type: 'button', class: 'crmuss', 'data-k': 'any ' + (c ? c.tiers[0].id : g.id), disabled: d.goals.length < 2, 'aria-pressed': String(!!g.any), title: t(g.any ? 'craft.any_is' : 'craft.must_is'), onclick: () => setCraft({ pick: g.id }) }, t(g.any ? 'craft.any' : 'craft.must'))),
       tiers.length > 1 ? h('select', { class: 'inp', 'aria-label': t('craft.tier_of', { name: craftText(g.text) }), 'data-k': 'tier ' + c.tiers[0].id, onchange: (e) => setGoals(chosen.map((id) => (id === g.id ? e.target.value : id))) },
         tiers.map((y, i) => h('option', { value: y.id, selected: y.id === g.id, disabled: y.level > it.level && y.id !== g.id }, craftTier(i + 1, y.text) + (y.level > it.level ? ' · ' + t('craft.from_level', { n: y.level }) : '')))) : ''),
-    h('button', { type: 'button', class: 'crmuss', 'data-k': 'any ' + (c ? c.tiers[0].id : g.id), disabled: d.goals.length < 2, 'aria-pressed': String(!!g.any), title: t(g.any ? 'craft.any_is' : 'craft.must_is'), onclick: () => setCraft({ pick: g.id }) }, t(g.any ? 'craft.any' : 'craft.must')),
     h('button', { type: 'button', class: 'crx', 'data-k': 'rm ' + (c ? c.tiers[0].id : g.id), 'aria-label': t('craft.remove', { name: craftText(g.text) }), onclick: () => setGoals(chosen.filter((id) => id !== g.id)) }, ic('x')));
   };
   // What is on it and not wanted: Crew may take it away. Keeping it is one press; a lower tier of a goal can be good enough.
@@ -439,7 +442,7 @@ function craftPriceBar(d) {
   const stale = d.wait && K.last && K.last.item.base === d.item.base, x = stale ? { ...K.last, way: d.way } : d, w = craftWay(x), n = d.goals.length && craftNeed(d).of;
   const cost = w && craftColumn(w.mean[1], x.div, S.lang), undo = K.undo && h('button', { class: 'btn ter', 'data-k': 'undo', onclick: () => { const back = K.undo; setGoals(back); } }, t('craft.undo'));
   const say = !n ? h('span', {}, t('craft.want_none')) : d.done ? h('span', {}, t('craft.want_done')) : d.err && d.err !== 'goals' ? h('span', { class: 'warnt' }, ic('warn'), t('craft.e_' + d.err) + '. ' + t('craft.e_' + d.err + '_text'))
-    : w ? h('span', { class: stale ? 'crbusy' : null }, h('b', {}, t('craft.about', { cost: cost(w.mean[1]) }) + ', ' + t('craft.n_clicks', { n: craftCount(w.steps, S.lang) })), h('small', {}, [t(w.works < 0.995 ? 'craft.sum_hit' : d.need ? 'craft.sum_any' : 'craft.sum_goals', { n, odds: craftOdds(w.works) }), !stale && K.before > 0 && cost(K.before) !== cost(w.mean[1]) && t('craft.was', { cost: cost(K.before) })].filter(Boolean).join(' · '))) : h('span', {}, t('craft.wait'));
+    : w ? h('span', { class: stale ? 'crbusy' : null }, h('b', {}, t('craft.about', { cost: cost(w.mean[1]) }) + ', ' + t('craft.n_clicks', { n: craftCount(w.steps, S.lang) })), h('small', {}, [t(w.works < 0.995 ? 'craft.sum_hit' : n < d.goals.length ? 'craft.sum_any' : 'craft.sum_goals', { n, all: d.goals.length, odds: craftOdds(w.works) }), !stale && K.before > 0 && cost(K.before) !== cost(w.mean[1]) && t('craft.was', { cost: cost(K.before) })].filter(Boolean).join(' · '))) : h('span', {}, t('craft.wait'));
   return h('div', { class: 'card crprice', role: 'status' }, say, d.err && d.err !== 'goals' && d.err !== 'prices' ? undo || '' : '');
 }
 
@@ -521,7 +524,7 @@ function craftSums(d, w, i) {
 // now: its odds stand above in figures.
 function craftForks(d, w, path, i, next, now) {
   const x = path[i], goals = (x.gets || []).map((g) => d.goals[g]);
-  if (x.do === 'new') return h('div', { class: 'craeste' }, h('div', { class: 'crast' }, ic('idee'), h('div', {}, h('p', {}, h('b', {}, t('craft.why_new'))), h('p', {}, t(w.kind === 'fast' ? 'craft.new_fast' : 'craft.y_new')))),
+  if (x.do === 'new') return h('div', { class: 'craeste' }, h('div', { class: 'crast' }, ic('idee'), h('div', {}, h('p', {}, h('b', {}, t('craft.why_new'))), h('p', {}, t(w.dead && path === w.path && !i ? 'craft.new_dead' : w.kind === 'fast' ? 'craft.new_fast' : 'craft.y_new')))),
     craftFree(x) ? h('div', { class: 'crast' }, ic('nochmal'), h('div', {}, h('p', {}, h('b', {}, t('craft.b_no'))), h('p', {}, t('craft.b_miss', { list: craftNext(x) })))) : '');
   const lost = x.lose >= 0.005 ? h('p', { class: 'crsay0 warnt' }, t('craft.b_lose', { odds: craftOdds(x.lose) })) : '';
   if (!goals.length) {
@@ -578,7 +581,7 @@ function craftTrack(d, w) {
     h('div', { class: 'crkopf' }, x.pic ? itemPic(x.pic, 'big') : '', h('div', {}, h('h3', { class: x.do === 'new' ? 'crr0' : 'crw' }, craftStepName(x)), x.do === 'new' ? h('p', { class: 'warnt' }, ic('warn', 's'), craftNewNote(w)) : h('p', {}, craftDoes(x))), h('div', { class: 'crpreis' }, h('b', {}, money(x.price)), x.do === 'new' ? '' : h('small', {}, each(x)), h('small', {}, craftTimes(x)))), craftSums(d, w, done),
     h('div', { class: 'crzwei' }, h('ol', { class: 'crhand' }, craftHands(d, x, true).map(hand), key || d.follow ? h('li', {}, h('div', {}, h('b', {}, h('kbd', {}, t('item.copy_key')), d.follow ? '' : h('kbd', {}, key)), h('small', {}, t(craftFree(x) ? 'craft.h_again_hit' : 'craft.h_again') + (d.follow ? '' : ' ' + t('craft.h_again_key'))))) : ''), craftForks(d, w, w.path, done, done + 2, true)), x.do === 'new' ? '' : why(w.path, done),
     CRAFT_OVER ? '' : h('label', { class: 'crab' }, tick(done, said + ': ' + craftStepName(x)), h('span', {}, h('b', {}, said), h('small', {}, t('craft.tick_text'))))));
-  const end = () => h('li', { class: 'ziel' }, h('i', { class: 'crnr' }, ic('pokal')), h('div', { class: 'crschon' }, h('span', { class: 'crwas' }, h('b', {}, t('craft.end'))), dots(all)));
+  const end = () => h('li', { class: 'ziel' }, h('i', { class: 'crnr' }, ic('pokal')), h('div', { class: 'crschon' }, h('span', { class: 'crwas' }, h('b', {}, t(d.need && craftNeed(d).of < d.goals.length ? 'craft.end_any' : 'craft.end'))), dots(all)));
   const anew = w.path[0].do === 'new'; // what the item has counts for nothing on this way
   const track = h('ol', { class: 'crweg' }, there.length && !anew ? h('li', { class: 'fertig' }, h('i', { class: 'crnr' }, ic('check')), h('div', { class: 'crschon' }, h('span', { class: 'crwas' }, h('b', {}, t('craft.on_it')), h('small', {}, there.flatMap((g, i) => [i ? ' · ' : '', ...modLine(d.item.lines[g.have].text)]))), dots(craftNeed(d).have))) : '',
     w.path.slice(0, done).map((_, i) => ticked(i)), now, w.path.length > done + 1 ? h('li', { class: 'crdann' }, t('craft.then')) : '', w.path.slice(done + 1).map((_, i) => line(w.path, done + i + 1, done + i + 2)), end());
@@ -598,7 +601,7 @@ function craftPolish(d) {
   const list = (d.polish || []).filter((x) => x.have || x.cost > 0), cost = list.length ? craftColumn((list.find((x) => x.cost) || {}).cost || 0, d.div, S.lang) : null;
   if (!list.some((x) => !x.have)) return '';
   return h('section', { class: 'card' }, h('p', { class: 'ch' }, ic('stern', 's'), t('craft.polish')), h('p', { class: 'crsay0' }, t('craft.polish_text')),
-    h('table', { class: 'crbuy crcmp' }, h('thead', {}, h('tr', {}, ['craft.polish_to', 'sim.hits', 'craft.polish_cost'].map((k, i) => h('th', { scope: 'col', class: i ? 'r' : null }, t(k))))),
+    h('table', { class: 'crbuy crcmp' }, h('thead', {}, h('tr', {}, ['craft.polish_to', 'craft.polish_hit', 'craft.polish_cost'].map((k, i) => h('th', { scope: 'col', class: i ? 'r' : null }, t(k))))),
       h('tbody', {}, list.map((x) => h('tr', {}, h('td', {}, h('b', {}, t('craft.polish_' + Math.round(x.least * 100)))), h('td', { class: 'r' }, x.have ? '–' : craftNth(x.hit)), h('td', { class: 'r' }, x.have ? t('craft.is_there') : h('b', {}, cost(x.cost))))))),
     h('p', { class: 'hlp' }, t('craft.polish_note')));
 }
@@ -690,17 +693,28 @@ function drawCrafting() {
   const d = K.d, key = d && keyLabel(d.key);
   if (!d) return draw(head(t('craft.lead')));
   const list = document.getElementById('crmods'), top = list ? list.scrollTop : 0, at = list && K.own ? list.getBoundingClientRect().top : null, from = K.tick ? craftFrom(d) : null;
-  const stay = simKeep();
+  const stay = simKeep(), down = window.scrollY;
   const sample = h('button', { class: 'btn ter', onclick: () => { K.step = 3; setCraft({ demo: true }); } }, t('item.try'));
   const page = K.step === 1 || !d.item ? craftItemPage(d) : K.step === 2 ? craftWishPage(d) : K.step === 4 ? simPage() : [h('div', { class: 'crplan' + (d.wait ? ' crbusy' : ''), 'aria-busy': d.wait ? 'true' : null }, craftPlanPage(d))];
   draw(head(d.demo ? t('craft.demo') : t('craft.lead'), false, (d.auto || key) && d.item && K.step < 3 ? h('div', { class: 'tasten' }, h('kbd', {}, d.auto ? t('item.copy_key') : key), t(d.auto ? 'craft.copy_over' : 'craft.key_over')) : '', d.demo ? '' : sample), craftSteps(d), K.step === 4 ? '' : craftPin(d), ...page,
     d.item ? h('p', { class: 'fuss' }, t(d.auto ? 'item.once_auto' : key ? 'item.once' : 'item.once_none') + ' ' + t('tools.ggg')) : foot());
+  craftHold(down);
   stay();
   const now = document.getElementById('crmods');
   if (now) now.scrollTop = top;
   if (now && at !== null) scrollBy({ top: now.getBoundingClientRect().top - at, behavior: 'instant' }); // the build's list above it grows with every goal
   if (from !== null) craftStay(from);
   if (!d.wait) K.tick = '';
+}
+// craftHold: a page that got shorter within a step keeps its length as far as it is scrolled, so what was pressed stays under the pointer.
+function craftHold(down) {
+  const same = K.drawn === K.step, el = document.querySelector('#main>.ap');
+  K.drawn = K.step;
+  if (!el || !(down > 0)) return;
+  el.style.minHeight = '';
+  const less = down + innerHeight - document.documentElement.scrollHeight;
+  if (same && less > 0) el.style.minHeight = Math.ceil(el.offsetHeight + less) + 'px';
+  if (same && window.scrollY !== down) scrollTo({ top: down, behavior: 'instant' });
 }
 // craftFrom and craftStay: ticked off, the next box is where the one before was, under the pointer, and a step taken back opens
 // in its own place; but the head of the step is always to be seen (nixny, 30.12.). It holds until the plan is worked out.
