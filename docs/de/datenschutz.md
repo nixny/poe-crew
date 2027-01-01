@@ -2,7 +2,7 @@
 
 Welche Daten Crew verarbeitet, wohin sie gehen und wie du sie löschst. Derselbe Text steht in der App.
 
-Stand: 31. Dezember 2026
+Stand: 1. Januar 2027
 
 ## Kurz gesagt
 
@@ -26,7 +26,9 @@ Die Zwischenablage liest die App nur, wenn etwas kopiert wird, während das Spie
 kopierten Gegenstand oder für die Crafting-Hilfe drückst oder auf „Einfügen“ klickst. Ist es kein Gegenstand, vergisst
 sie es sofort. Die Wertkarte beim Kopieren kannst du abschalten. Der Text des Gegenstands bleibt auf deinem Computer.
 Liest du für das Crafting deine Ausrüstung ein, merkt sich die App den Text dieser Teile, bis du dort auf „Alle
-vergessen“ klickst. Schaltest du den Status in Discord ein, sehen alle, die dein Discord-Profil sehen können, Klasse,
+vergessen“ klickst. Beim Crafting schreibt sie auf, welche Eigenschaften deine Klicks gebracht haben, ohne Namen und ohne
+Uhrzeit, damit ihre Schätzung besser wird. Diese Datei, craft-rolls.tsv neben den Einstellungen, bleibt auf deinem
+Computer, und du kannst sie löschen. Schaltest du den Status in Discord ein, sehen alle, die dein Discord-Profil sehen können, Klasse,
 Level, Gebiet und wie lange du schon spielst, solange das Spiel läuft.
 
 Die App fragt das System, ob einzelne Tasten gedrückt wurden, zum Beispiel Enter, Esc, Strg, Umschalt, die Maustasten

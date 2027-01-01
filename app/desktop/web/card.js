@@ -119,7 +119,7 @@ function craftOther(c, w) {
 // now, one thing after the other, the odds, and what is on the item and what is missing. Tiers and the other ways are in the plan,
 // one Enter away. Pinned before anything is wanted it says what it rolled and what is free.
 function guideCard(c, old) {
-  const d = c.craft, it = d.item, out = [el('div', 'crkh klein', el('b', 'crr' + it.rarity, craftCalled(it)), el('small', '', !d.goals.length ? t('craft.s2_none') : t('craft.s2_have', { n: d.goals.filter((g) => g.have !== undefined).length, of: d.goals.length })))];
+  const d = c.craft, it = d.item, out = [el('div', 'crkh klein', el('b', 'crr' + it.rarity, craftCalled(it)), el('small', '', !d.goals.length ? t('craft.s2_none') : t('craft.s2_have', { n: craftNeed(d).have, of: craftNeed(d).of })))];
   const news = d.done ? ['gut', t('card.reached'), ''] : craftNews(d);
   if (news && !d.done) { // short: what is on it now is in the list below
     const hits = (d.news.gained || []).filter((i) => (d.item.lines[i] || {}).goal).length;
@@ -146,10 +146,10 @@ function cardPaid(d, old) {
 function cardGoals(d) {
   const nice = (s) => modNodes(s.replace(/ %/g, '\u00a0%'), el), lines = d.item.lines;
   const row = (cls, sign, text, more) => el('div', cls, sign, el('span', '', ...text), more && el('small', '', more));
-  const here = d.goals.filter((g) => g.have !== undefined), miss = d.goals.filter((g) => g.have === undefined);
+  const here = d.goals.filter((g) => g.have !== undefined), miss = d.goals.filter((g) => g.have === undefined && !d.done);
   const bad = (l) => l.bad && !l.hidden && !d.done;
   const rest = lines.filter((l, i) => !bad(l) && !here.some((g) => g.have === i));
-  return el('div', 'crkg crkl', ...here.map((g) => row('da', icon('check'), nice((lines[g.have] || g).text))), ...miss.map((g) => row('fehlt', el('i', 'cro'), nice(craftLeast(g.text)), t('card.missing'))),
+  return el('div', 'crkg crkl', ...here.map((g) => row('da', icon('check'), nice((lines[g.have] || g).text))), ...miss.map((g) => row('fehlt', el('i', 'cro'), nice(craftLeast(g.text)), t(g.any ? 'card.any' : 'card.missing'))),
     ...lines.filter(bad).map((l) => row('stoert', icon('warn'), [l.text], t('card.goes'))), ...rest.map((l) => row('rest', el('i', 'crp'), nice(l.text))));
 }
 
@@ -164,7 +164,7 @@ function cardHands(c, d, s, first) {
   const blind = craftBlind(first);
   if (s.do === 'new') out.push(fill('card.s_new', { name: el('b', 'crr0', s.names[0]), n: String(d.item.level) }), ...(blind ? blind.first.names.slice(1).map((n) => fill('card.s_omen', { name: name(n) })) : []), blind && fill('card.s_use', { name: name((blind.first.count ? blind.first.count + ' × ' : '') + blind.first.names[0]) }));
   else out.push(fill('card.s_use', { name: name((s.count ? s.count + ' × ' : '') + s.names[0]) }));
-  const off = s.do === 'forge' && d.item.lines.filter((l) => !l.goal && !l.stays).map((l) => l.text).join(', ');
+  const off = craftMarked(d, s).join(', ');
   if (off) out.push([t('craft.h_forge_text', { names: off })]);
   if (s.do === 'bone') { const want = ((first || {}).gets || []).map((g) => craftLeast(d.goals[g].text)); out.push([[t('craft.h_well') + '.', want.length && t('card.s_take', { names: want.join(t('card.or')) }), (s.omens || []).includes('echo') && t('card.s_echo')].filter(Boolean).join(' ')]); }
   if (blind && blind.miss.length) out.push(cardCopy(c, s.do === 'new', true), [t('card.s_miss', { list: craftNext(first) })]);
@@ -276,14 +276,14 @@ function cardSound(d) {
   const c = d.card, k = window.crewKlick, was = P.card, done = !!(c && c.craft && c.craft.done);
   if (k) k.set({ sound: !!d.ui_sound, haptic: false, volume: (d.volume || 80) / 100, own: (d.ui_volume || 70) / 100 });
   const goals = (c && c.craft && c.craft.goals) || [], lines = (c && c.craft && c.craft.item && c.craft.item.lines) || [];
-  const on = goals.filter((g) => g.have !== undefined).length, what = c && c.craft ? JSON.stringify(lines) : P.hit;
+  const on = goals.filter((g) => g.have !== undefined).length, most = goals.length && craftNeed(c.craft).of, what = c && c.craft ? JSON.stringify(lines) : P.hit;
   const hit = !!c && c.fresh && on > 0 && what !== P.hit && ((c.craft.news || {}).gained || []).some((i) => (lines[i] || {}).goal);
   P.hit = what;
   const kind = hit ? 'hit' : c && c.fresh ? (done && !P.done ? 'ok' : 'main') : c && was && c.n === was.n && was.pick && c.pick !== was.pick && (c.picks || []).length > 1 ? 'step' : was && d.shut !== P.shut ? 'back' : '';
   P.card = c;
   P.done = done;
   P.shut = d.shut;
-  if (k && kind) k.play(kind, hit ? (goals.length < 2 ? 1 : (on - 1) / (goals.length - 1)) : undefined);
+  if (k && kind) k.play(kind, hit ? (most < 2 ? 1 : Math.min(1, (on - 1) / (most - 1))) : undefined);
 }
 
 async function poll() {

@@ -337,7 +337,7 @@ func (s *simState) view(lang string) map[string]any {
 	}
 	wants := []craftGoal{}
 	for _, g := range s.kit.Goals {
-		w := craftGoal{ID: g.Mod.ID, Text: modText(g.Mod, lang), Suffix: g.Mod.Suffix}
+		w := craftGoal{ID: g.Mod.ID, Text: modText(g.Mod, lang), Suffix: g.Mod.Suffix, Any: g.Any > 0}
 		w.Tier, w.Of = s.tier(g.Mod)
 		if i := slices.IndexFunc(p.Mods, func(o craft.Piece) bool { return g.Reached(o.Mod) }); i >= 0 {
 			w.Have = &i
@@ -375,8 +375,8 @@ func (s *simState) view(lang string) map[string]any {
 	tools := []simTool{}
 	for _, t := range s.kit.ToolBox() {
 		v := part(t.ID)
-		if v.Tool = t; t.Do == "forge" { // which ones is asked after it is chosen
-			t.Marks = s.marks()
+		if v.Tool = t; t.Do == "forge" || t.Do == "blood" { // which ones is asked after it is chosen
+			t.Marks = s.marks(t.Do)
 		}
 		v.Why = p.Why(t)
 		tools = append(tools, v)
@@ -480,14 +480,21 @@ func (s *simState) lastView(x *simTurn, lang string) map[string]any {
 }
 
 // marks are the modifiers a Forgemark would be used on: chosen ones, else everything that is unwanted.
-func (s *simState) marks() (out []int) {
-	if s.tool.Do == "forge" && len(s.tool.Marks) > 0 {
+func (s *simState) marks(do string) (out []int) {
+	if s.tool.Do == do && len(s.tool.Marks) > 0 {
 		return s.tool.Marks
 	}
 	for i, m := range s.now().p.Mods {
-		if s.kit.Goal(m.Mod) < 0 && !m.Made && !m.Dark && !m.Desecrated {
-			out = append(out, i)
+		if s.kit.Goal(m.Mod) >= 0 || m.Made || m.Dark || m.Desecrated {
+			continue
 		}
+		if do == "blood" { // one suffix
+			if m.Suffix {
+				return []int{i}
+			}
+			continue
+		}
+		out = append(out, i)
 	}
 	return out
 }
@@ -596,9 +603,9 @@ func (s *simState) pick(t craft.Tool) {
 	slices.Reverse(omens)
 	t.Omens = omens
 	s.tool = t
-	if t.Do == "forge" && len(t.Marks) == 0 {
+	if (t.Do == "forge" || t.Do == "blood") && len(t.Marks) == 0 {
 		s.tool.Marks = nil
-		s.tool.Marks = s.marks()
+		s.tool.Marks = s.marks(t.Do)
 	}
 }
 

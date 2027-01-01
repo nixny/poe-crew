@@ -2,7 +2,7 @@
 
 Which data Crew processes, where it goes and how you delete it. The same text is in the app.
 
-As of 31 December 2026
+As of 1 January 2027
 
 ## In short
 
@@ -25,7 +25,9 @@ crew.
 The app reads the clipboard only when something is copied while the game is in front, when you press the key for the
 copied item or for the crafting helper, or when you click “Paste”. If it is no item, it is forgotten at once. You can
 switch the item card for copying off. The item's text stays on your computer. If you read your gear in for crafting,
-the app remembers the text of these pieces until you click “Forget all” there. If you switch on the status in Discord,
+the app remembers the text of these pieces until you click “Forget all” there. While you craft, it writes
+down which modifiers your clicks brought, without a name or a time, so that its estimates get better. This file,
+craft-rolls.tsv beside the settings, stays on your computer, and you can delete it. If you switch on the status in Discord,
 everyone who can see your Discord profile sees class, level, area and how long you have been playing while the game
 runs.
 

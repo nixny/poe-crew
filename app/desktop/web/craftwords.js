@@ -30,6 +30,11 @@ const craftTooMuch = (price, spent, limit, cost, div, lang) => {
 const craftCount = (n, lang) => twoDigits(n).toLocaleString(lang === 'de' ? 'de-DE' : 'en-US', { maximumFractionDigits: n < 10 ? 1 : 0 });
 // craftOdds writes a chance as "7 of 100", the way people count tries.
 const craftOdds = (p) => (p > 0 && p < 0.01 ? t('craft.odds_rare') : t('craft.odds', { n: Math.min(p < 1 ? 99 : 100, Math.round(p * 100)) }));
+// craftNeed: how many goals there have to be and how many of them are there; of a choice only as many count as are enough.
+function craftNeed(d) {
+  const must = d.goals.filter((g) => !g.any), pick = d.goals.filter((g) => g.any), need = pick.length ? Math.min(d.need || 1, pick.length) : 0, on = (l) => l.filter((g) => g.have !== undefined).length;
+  return { of: must.length + need, have: on(must) + Math.min(need, on(pick)) };
+}
 // craftCalled: what an item is called everywhere: by its kind, for the plan and the trade site know it by that. The name of a rare one
 // changes with every new one (nixny, 30.12.: "weil der helm Gale Brow war und dann anders hieß").
 const craftCalled = (it) => (it.rarity < 3 && it.kind) || it.name || it.kind;
@@ -44,13 +49,15 @@ const craftStepName = (s) => (s.do === 'new' ? t('craft.new', { name: s.names[0]
 const craftNewNote = (w) => t(w.kind === 'fast' ? 'craft.new_fast' : 'craft.new_text');
 // craftOmen is what an omen does. One for a side decides what comes, or with what takes something away, what goes.
 const craftOmen = (id, kind) => (id ? t('craft.om_' + id + (/fix$/.test(id) && ['exalt', 'bone'].includes(kind) ? '_add' : '')) + (kind === 'chaos' && /fix$/.test(id) ? ' ' + t('craft.om_free') : '') : '');
+// craftMarked: what a Forgemark is to replace, or the one suffix a Bloodmark is.
+const craftMarked = (c, x) => { const l = c.item.lines.filter((y) => !y.goal && !y.stays && !y.hidden && (x.do === 'forge' || y.suffix)).map((y) => y.text); return x.do === 'forge' ? l : x.do === 'blood' ? l.slice(0, 1) : []; };
 // craftHands is what the hands do for one step of the way, one after the other: [what, how]. now: it is the next click, so
 // the lines of the item itself can be named.
 function craftHands(c, x, now) {
   if (x.do === 'new') { const b = now && craftBlind(x); return [[t('craft.h_new', { name: x.names[0] }), t('craft.h_new_text', { n: c.item.level })], ...(b ? craftHands(c, b.first) : [])]; }
   const names = (list) => list.map(craftLeast).join(', '), want = (x.gets || []).map((g) => c.goals[g].text);
   const out = x.names.slice(1).map((name, i) => [t('craft.h_omen', { name }), t('craft.h_omen_text') + ' ' + craftOmen((x.omens || [])[i], x.do)]);
-  const off = x.do === 'forge' && now ? c.item.lines.filter((l) => !l.goal && !l.stays).map((l) => l.text) : [];
+  const off = now ? craftMarked(c, x) : [];
   out.push([x.count ? t('craft.h_use_n', { n: x.count, name: x.names[0] }) : t('craft.h_use', { name: x.names[0] }), off.length ? t('craft.h_forge_text', { names: off.join(', ') }) : t('craft.h_use_text')]);
   if (x.do === 'bone') out.push([t('craft.h_well'), want.length ? t('craft.h_well_take', { names: names(want) }) : t('craft.h_well_text')]);
   return out;

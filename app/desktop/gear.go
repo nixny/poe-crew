@@ -353,7 +353,7 @@ func gearHas(f *craft.Found, goals []craft.Goal) (n int) {
 
 func gearKey(it *craft.Item, goals []craft.Goal, fresh float64, way string) string {
 	var b strings.Builder
-	fmt.Fprint(&b, it.Base.En, "|", it.Level, "|", it.Rarity, "|", it.Stuck, "|", fresh, "|", way)
+	fmt.Fprint(&b, craft.Learnt(), "|", it.Base.En, "|", it.Level, "|", it.Rarity, "|", it.Stuck, "|", fresh, "|", way)
 	for _, h := range it.Mods {
 		id := ""
 		if h.Mod != nil {
@@ -363,7 +363,9 @@ func gearKey(it *craft.Item, goals []craft.Goal, fresh float64, way string) stri
 	}
 	ids := make([]string, len(goals))
 	for i, g := range goals {
-		ids[i] = g.Mod.ID
+		if ids[i] = g.Mod.ID; g.Any > 0 {
+			ids[i] += "?" + strconv.Itoa(g.Any)
+		}
 	}
 	slices.Sort(ids)
 	return b.String() + ">" + strings.Join(ids, ",")
@@ -499,7 +501,7 @@ func (a *app) gearFresh() {
 
 func gearGoalOf(g craft.Goal, b *craft.Base, f *craft.Found, lang string) craftGoal {
 	tier, of := craftRank(b, g.Mod)
-	out := craftGoal{ID: g.Mod.ID, Text: modText(g.Mod, lang), Tier: tier, Of: of, Suffix: g.Mod.Suffix}
+	out := craftGoal{ID: g.Mod.ID, Text: modText(g.Mod, lang), Tier: tier, Of: of, Suffix: g.Mod.Suffix, Any: g.Any > 0}
 	if f != nil {
 		if i := slices.IndexFunc(f.Lines, func(l craft.Line) bool { return !l.Hidden && l.Mod != nil && g.Reached(l.Mod) }); i >= 0 {
 			out.Have = &i
@@ -639,7 +641,7 @@ func (a *app) handleLadder(w http.ResponseWriter, r *http.Request) any {
 	plan := a.planNow(f.Base)
 	goals := craftGoals(plan, f.Base)
 	if v.Has("goals") {
-		plan.Goals = strings.Split(v.Get("goals"), ",")
+		plan = craftPick(plan, strings.Split(v.Get("goals"), ","), f.Base)
 		goals = craftGoals(plan, f.Base)
 	}
 	goals = goals[:min(len(goals), 6)]

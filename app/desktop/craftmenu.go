@@ -272,7 +272,15 @@ func (a *app) craftSold() soldItem {
 	if len(goals) == 0 {
 		return soldLike(f)
 	}
-	return soldItem{base: f.Base.En, rarity: "rare", all: craft.SoughtGoals(goals)}
+	out, some := soldItem{base: f.Base.En, rarity: "rare"}, []craft.Goal{}
+	for _, g := range goals {
+		if g.Any > 0 {
+			some, out.least = append(some, g), g.Any
+		}
+	}
+	out.all = craft.SoughtGoals(slices.DeleteFunc(goals, func(g craft.Goal) bool { return g.Any > 0 }))
+	out.some = craft.SoughtGoals(some)
+	return out
 }
 
 // craftLeague is the league of the answer's prices.

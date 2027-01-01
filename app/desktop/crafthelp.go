@@ -219,10 +219,53 @@ func craftGoals(p core.CraftPlan, b *craft.Base) []craft.Goal {
 	var out []craft.Goal
 	for _, id := range p.Goals {
 		if m := craft.ByID(id); m != nil && b.Can(m) {
-			out = append(out, craft.Goal{Mod: m})
+			g := craft.Goal{Mod: m}
+			if slices.Contains(p.Any, id) {
+				g.Any = max(p.Need, 1)
+			}
+			out = append(out, g)
 		}
 	}
 	return out
+}
+
+// craftPick is the plan with other goals. What was a choice stays one in another tier; what would fit in no other way becomes one, if
+// there is a choice already (nixny, 1.1.: "denke an alle Variationen").
+func craftPick(p core.CraftPlan, ids []string, b *craft.Base) core.CraftPlan {
+	was, any := p, []string{}
+	p.Goals, p.Any = nil, nil
+	for _, id := range ids {
+		m := craft.ByID(id)
+		if m == nil || !b.Can(m) || len(p.Goals) == 6 || slices.Contains(p.Goals, id) {
+			continue
+		}
+		p.Goals = append(p.Goals, id)
+		if slices.ContainsFunc(was.Any, func(o string) bool {
+			x := craft.ByID(o)
+			return o == id || x != nil && !slices.Contains(ids, o) && slices.Contains(b.Tiers(m), x)
+		}) {
+			any = append(any, id)
+		}
+	}
+	p.Any = any
+	for _, id := range p.Goals {
+		if len(any) == 0 || slices.Contains(any, id) || slices.Contains(was.Goals, id) {
+			continue
+		}
+		q := &craft.Ask{Item: &craft.Item{Base: b, Level: 100}, Goals: craftGoals(p, b)}
+		if errors.Is(q.Check(), craft.ErrTogether) {
+			p.Any = append(p.Any, id)
+		}
+	}
+	return craftNeed(p)
+}
+
+// craftNeed keeps the number within what there is to choose from.
+func craftNeed(p core.CraftPlan) core.CraftPlan {
+	if p.Need = min(max(p.Need, 1), len(p.Any)); len(p.Any) == 0 {
+		p.Any, p.Need = nil, 0
+	}
+	return p
 }
 
 func craftReached(f *craft.Found, g craft.Goal) bool {
@@ -230,7 +273,7 @@ func craftReached(f *craft.Found, g craft.Goal) bool {
 }
 
 func craftDone(f *craft.Found, goals []craft.Goal) bool {
-	return len(goals) > 0 && !slices.ContainsFunc(goals, func(g craft.Goal) bool { return !craftReached(f, g) })
+	return craft.Met(goals, func(i int) bool { return craftReached(f, goals[i]) })
 }
 
 // craftNext: after a finished item the money counts anew for the next one.
@@ -430,6 +473,9 @@ func (a *app) craftPressed(f *craft.Found, text string) {
 		if news != nil && w != nil && ticked == 0 {
 			news.Missed = missed
 		}
+		if clicked && ticked == 0 {
+			a.craftCount(old, f, steps, goals, free || plan.Unseen)
+		}
 		st.mu.Lock()
 		// Without a copy of every click a new one may look like quite another item: the average stays all the same.
 		st.moved = st.moved || len(steps) > 0 || news != nil && !news.Same || news == nil && plan.Unseen && plan.Spent > 0
@@ -521,7 +567,7 @@ func craftOther(old, now *craft.Found, w *craft.Way) bool {
 		return false
 	}
 	// Unless the way did it, by clicks nobody copied. An orb or a Forgemark does that on an item with four of them or more.
-	return w == nil || len(now.Lines) < 4 || !slices.ContainsFunc(w.Uses, func(u craft.Use) bool { return u.Do == "fracture" || u.Do == "forge" })
+	return w == nil || len(now.Lines) < 4 || !slices.ContainsFunc(w.Uses, func(u craft.Use) bool { return u.Do == "fracture" || u.Do == "forge" || u.Do == "blood" })
 }
 
 // craftSteps are the clicks from the way that made the item of the one before; none: it was something else. Nobody
@@ -594,7 +640,7 @@ func craftClicked(old, now *craft.Found, step *craft.Step) bool {
 	for _, n := range left {
 		lost += n
 	}
-	if fixed > 0 && step.Do != "fracture" && step.Do != "forge" && step.Do != "swap" { // nothing else fractures
+	if fixed > 0 && step.Do != "fracture" && step.Do != "forge" && step.Do != "blood" && step.Do != "swap" { // nothing else fractures
 		return false
 	}
 	became := func(was, is craft.Rarity) bool { return old.Rarity == was && now.Rarity == is }
@@ -618,6 +664,8 @@ func craftClicked(old, now *craft.Found, step *craft.Step) bool {
 		return stayed && gained == 1 && lost <= 1
 	case "fracture":
 		return stayed && gained == 0 && lost == 0 && fixed == 1
+	case "blood":
+		return stayed && gained == 1 && lost == 1 && fixed == 1
 	case "forge":
 		return stayed && gained > 0 && gained <= len(step.Uses) && lost <= len(step.Uses)
 	}
@@ -687,6 +735,9 @@ func (a *app) craftAsk() {
 		return
 	}
 	plan := a.planNow(f.Base)
+	if plan.Spent == 0 {
+		a.craftLearn()
+	}
 	answer := func(r craftResult) {
 		st.mu.Lock()
 		if st.n == n {
@@ -808,6 +859,7 @@ type craftGoal struct {
 	Tier   int    `json:"tier"`
 	Of     int    `json:"of"`
 	Suffix bool   `json:"suffix,omitempty"`
+	Any    bool   `json:"any,omitempty"`  // one of the choice
 	Have   *int   `json:"have,omitempty"` // the line that is it
 }
 
@@ -1029,6 +1081,9 @@ func (a *app) craftView(all bool) map[string]any {
 	goals := craftGoals(plan, f.Base)
 	out["item"], out["goals"] = a.craftItem(f, goals)
 	out["done"] = craftDone(f, goals)
+	if plan.Need > 0 {
+		out["need"] = plan.Need
+	}
 	chosen := craftChosen(res.Ways, plan.Way)
 	n := craftTicked(chosen, ticks)
 	if res.Wait {
@@ -1054,6 +1109,12 @@ func (a *app) craftView(all bool) map[string]any {
 			out["white"], out["fresh"] = res.White, craftFreshPrice(plan)
 		}
 		out["ways"], out["div"], out["hour"], out["league"] = ways, p.Div, p.Hour, p.Name
+		if all {
+			out["counted"] = a.craftCounted(f.Base)
+		}
+		if all && out["done"] == true {
+			out["polish"] = craftPolish(f, goals, p)
+		}
 	}
 	if len(plan.Used) > 0 {
 		used := []craftUsed{}
@@ -1097,7 +1158,7 @@ func (a *app) craftItem(f *craft.Found, goals []craft.Goal) (map[string]any, []c
 		lines[i].Bad = bad
 	}
 	for _, g := range goals {
-		x := craftGoal{ID: g.Mod.ID, Text: modText(g.Mod, lang), Suffix: g.Mod.Suffix}
+		x := craftGoal{ID: g.Mod.ID, Text: modText(g.Mod, lang), Suffix: g.Mod.Suffix, Any: g.Any > 0}
 		x.Tier, x.Of = craftRank(f.Base, g.Mod)
 		if i := slices.IndexFunc(f.Lines, func(l craft.Line) bool { return !l.Hidden && g.Reached(l.Mod) }); i >= 0 {
 			x.Have, lines[i].Goal = &i, true
@@ -1203,6 +1264,8 @@ func (a *app) handleCraftSet(w http.ResponseWriter, r *http.Request) any {
 		Demo  bool      `json:"demo"`
 		Again bool      `json:"again"` // the same once more, after the prices could not be reached
 		Goals *[]string `json:"goals"`
+		Pick  string    `json:"pick"`  // this goal becomes part of the choice, or has to be there again
+		Need  int       `json:"need"`  // so many of the choice are enough
 		First []string  `json:"first"` // the goals to begin with, where none are known for this kind
 		Way   *string   `json:"way"`
 		New   *float64  `json:"new"`
@@ -1277,14 +1340,24 @@ func (a *app) handleCraftSet(w http.ResponseWriter, r *http.Request) any {
 		in.Goals = &in.First
 	}
 	if in.Goals != nil {
-		plan.Goals = nil
-		for _, g := range *in.Goals {
-			if m := craft.ByID(g); m != nil && f.Base.Can(m) && len(plan.Goals) < 6 {
-				plan.Goals = append(plan.Goals, g)
-			}
+		plan = craftPick(plan, *in.Goals, f.Base)
+	}
+	if slices.Contains(plan.Goals, in.Pick) {
+		if i := slices.Index(plan.Any, in.Pick); i >= 0 {
+			plan.Any = slices.Delete(slices.Clone(plan.Any), i, i+1)
+		} else {
+			plan.Any = append(slices.Clone(plan.Any), in.Pick)
 		}
+		plan = craftNeed(plan)
+	}
+	if in.Need > 0 {
+		plan.Need = in.Need
+		plan = craftNeed(plan)
+	}
+	other := !slices.Equal(was.Goals, plan.Goals) || !slices.Equal(was.Any, plan.Any) || was.Need != plan.Need
+	if in.Goals != nil || other {
 		plan.Done = craftDone(f, craftGoals(plan, f.Base)) // wanting more on it goes on with the same one
-		again = again || !slices.Equal(was.Goals, plan.Goals)
+		again = again || other
 	}
 	if in.Way != nil && len(*in.Way) < 10 {
 		plan.Way = *in.Way
@@ -1305,7 +1378,7 @@ func (a *app) handleCraftSet(w http.ResponseWriter, r *http.Request) any {
 		}
 		st.mu.Unlock()
 	}
-	if in.Goals != nil && !slices.Equal(was.Goals, plan.Goals) {
+	if other {
 		st.mu.Lock()
 		st.ticks = nil
 		st.mu.Unlock()
@@ -1325,7 +1398,7 @@ func (a *app) handleCraftSet(w http.ResponseWriter, r *http.Request) any {
 		a.save()
 		a.mu.Unlock()
 	}
-	if in.Goals != nil || in.Way != nil || in.New != nil || in.Alone != nil || in.Limit != nil || in.Spent != nil {
+	if in.Goals != nil || other || in.Way != nil || in.New != nil || in.Alone != nil || in.Limit != nil || in.Spent != nil {
 		a.keepPlan(plan)
 	}
 	if again {
@@ -1399,8 +1472,8 @@ func (a *app) handleCraftChoices(w http.ResponseWriter, r *http.Request) any {
 	}
 	type choice struct {
 		Suffix bool     `json:"suffix,omitempty"`
-		From   string   `json:"from,omitempty"` // "bone": only from the Well of Souls, "essence"
-		By     string   `json:"by,omitempty"`   // the essence it comes from
+		From   string   `json:"from,omitempty"` // "bone": only from the Well of Souls, "essence", "emotion", "alloy", "blood"
+		By     string   `json:"by,omitempty"`   // the essence or the like it comes from
 		Rare   bool     `json:"rare,omitempty"` // which works on a rare item only
 		Why    string   `json:"why,omitempty"`  // why it cannot be chosen
 		Not    string   `json:"not,omitempty"`  // the goal it cannot be beside
@@ -1429,6 +1502,9 @@ func (a *app) handleCraftChoices(w http.ResponseWriter, r *http.Request) any {
 		case m.Crafted:
 			x.From = "essence"
 			ids, rare := f.Base.From(m)
+			if len(ids) > 0 {
+				x.From = craftSource(ids[0])
+			}
 			names := make([]string, len(ids))
 			for i, id := range ids {
 				names[i] = partName(id, lang)
@@ -1439,6 +1515,9 @@ func (a *app) handleCraftChoices(w http.ResponseWriter, r *http.Request) any {
 			x.Build = t.ID
 		}
 		for _, g := range goals {
+			if g.Any > 0 {
+				continue // it becomes part of the choice then
+			}
 			q := &craft.Ask{Item: plain, Goals: []craft.Goal{g, {Mod: m}}}
 			if !slices.Contains(c.Tiers, g.Mod) && errors.Is(q.Check(), craft.ErrTogether) {
 				x.Not = g.Mod.ID
@@ -1451,6 +1530,41 @@ func (a *app) handleCraftChoices(w http.ResponseWriter, r *http.Request) any {
 		out = append(out, x)
 	}
 	return map[string]any{"choices": out, "level": f.Level}
+}
+
+// craftSource is what kind of currency brings a modifier that never comes by chance.
+func craftSource(id string) string {
+	switch {
+	case strings.Contains(id, "DistilledEmotion"):
+		return "emotion"
+	case strings.Contains(id, "VerisiumAlloy"):
+		return "alloy"
+	case strings.Contains(id, "ConquerorsReforge"):
+		return "blood"
+	}
+	return "essence"
+}
+
+// craftPolish is what better values cost on the finished item, one Divine Orb after the other.
+func craftPolish(f *craft.Found, goals []craft.Goal, p *craftPrices) any {
+	type offer struct {
+		Least float64 `json:"least"`
+		Hit   float64 `json:"hit"`
+		Cost  float64 `json:"cost,omitempty"`
+		Have  bool    `json:"have,omitempty"`
+	}
+	out := []offer{}
+	if f.Stuck != "" {
+		return out
+	}
+	for _, x := range f.Polish(goals) {
+		o := offer{Least: x.Least, Hit: x.Hit, Have: x.Have}
+		if x.Hit > 0 {
+			o.Cost = p.of(idDivine) / x.Hit
+		}
+		out = append(out, o)
+	}
+	return out
 }
 
 // craftSample is a pair of boots with three of four wishes, for everyone who wants to see an answer before playing.

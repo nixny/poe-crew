@@ -67,6 +67,7 @@ type toolState struct {
 	craft    craftState  // crafthelp.go
 	gear     gearState   // gear.go
 	sim      simState    // craftsim.go
+	rolls    rollState   // craftrolls.go
 }
 
 func (a *app) toolRoutes(mux *http.ServeMux) {

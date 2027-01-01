@@ -1303,7 +1303,7 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       let d = { ...base }, g = { build: 'My Build', char: '', level: 82, reading: false, copies: true, pieces: [piece('Boots1', { base: 'Boots', kind: 'Boots' }), piece('Helm1', { worn: { item: 'Hat', have: 3, at: 1 } }), piece('Ring1', { goals: [], first: 0, cost: null })] };
       const costs = { Life: 20, Cold: 50, Speed: 300, Mana: 2000 };
       const less = () => ({ wait: false, less: [{ lower: 1, cost: 20, steps: 9, works: 1, goals: [goal('Life'), goal('Cold2')] }, { lower: 2, cost: 19, steps: 9, works: 1, goals: [goal('Life'), goal('Cold3')] }] });
-      app.answers = { 'GET /api/craft': () => d, 'GET /api/craft/choices': () => ({ choices: ids.map((id) => choice(id, { build: id })) }), 'POST /api/craft': () => d, 'GET /api/craft/less': less, 'GET /api/craft/gear': () => g, 'POST /api/craft/gear': () => (g = { ...g, reading: true }),
+      app.answers = { 'GET /api/craft': () => d, 'GET /api/craft/choices': () => ({ choices: ids.map((id) => choice(id, { build: id, suffix: id === 'Mana' })) }), 'POST /api/craft': () => d, 'GET /api/craft/less': less, 'GET /api/craft/gear': () => g, 'POST /api/craft/gear': () => (g = { ...g, reading: true }),
         'GET /api/craft/ladder': (_, url) => ({ wait: false, rungs: decodeURIComponent(url.split('goals=')[1]).split(',').map((id) => ({ id, cost: costs[id], steps: 1, works: 1 })) }) };
       app.calls.length = 0;
       const win = await tool('craft'), all = () => doc.body.querySelectorAll('button'), b = (k) => all().find((x) => x.getAttribute('data-k') === k), sent = (path = '/api/craft') => { const l = asked('POST', path); return l.length ? l[l.length - 1][2] : null; };
@@ -1437,6 +1437,77 @@ module.exports = ({ app, run, wait, until, look, said, T, button, press, poll, a
       ok(text().includes(T('sim.why_lose', { a: T('craft.odds', { n: 50 }), b: T('sim.never') })), 'and why');
       ok(text().includes(T('sim.unlucky', { cost: win.run('craftColumn(700, 300, S.lang)(80)') })), 'bad luck is told apart from it');
       ok(!b('sim undo').disabled, 'it can be taken back');
+    },
+    'crafting: two of three are enough, the values afterwards, and what the simulator has in which box': async () => {
+      const goal = (id, more) => ({ id, text: '+(20-30) to ' + id, tier: 1, of: 1, ...more }), line = (id, more) => ({ id, text: '+25 to ' + id, tier: 1, of: 1, ...more });
+      const way = { kind: 'best', next: { do: 'exalt', names: ['Orb'], price: 2 }, hit: [0.1, 0.2, 0.3], lose: 0, mean: [40, 50, 60], works: 1, steps: 20, half: 40, bad: 90, news: 0, costs: Array.from({ length: 51 }, (_, i) => i * 3), buy: [{ name: 'Orb', times: 5, price: 2 }], path: [{ do: 'exalt', names: ['Orb'], price: 2, hit: 0.2, gets: [1], wins: 1, have: 1, times: 5 }] };
+      const item = { base: 'Boots', kind: 'Boots', class: 'Boots', name: 'Sol Trail', level: 82, rarity: 2, slots: [3, 3], free: [2, 3], lines: [line('Life', { goal: true })] };
+      const base = { overlay: true, recent: [], limit: 0, spent: 0, new: -1, way: 'best', div: 300, hour: 0, league: 'X', item, ways: [way], counted: { n: 0 } };
+      const ids = ['Life', 'Fire', 'Cold'], choices = ids.map((id) => ({ tiers: [{ id, text: '+(20-30) to ' + id, level: 1 }], find: id.toLowerCase(), suffix: id !== 'Life', tags: [] }));
+      let d = { ...base, goals: [goal('Life', { have: 0 }), goal('Fire', { suffix: true }), goal('Cold', { suffix: true })] }, sim = null;
+      app.answers = { 'GET /api/craft': () => d, 'POST /api/craft': () => d, 'GET /api/craft/choices': () => ({ choices }), 'GET /api/craft/sim': () => sim, 'POST /api/craft/sim': () => sim };
+      app.calls.length = 0;
+      const win = await tool('craft'), all = () => doc.body.querySelectorAll('button'), b = (k) => all().find((x) => x.getAttribute('data-k') === k), text = () => doc.body.textContent, sent = () => asked('POST', '/api/craft').pop()[2];
+      const on = (k) => b(k).getAttribute('aria-pressed') === 'true';
+      await until(() => b('step 2'), 'the bar');
+      b('step 2').click();
+      await until(() => b('any Fire'), 'each goal says whether it has to be there');
+      ok(!on('any Fire') && text().includes(T('craft.any_tip')) && !b('need 1'), 'all of them, at first');
+      b('any Fire').click();
+      eq(sent(), { pick: 'Fire' }, 'one that can be missing');
+      await wait(30);
+      d = { ...d, need: 1, goals: [d.goals[0], { ...d.goals[1], any: true }, { ...d.goals[2], any: true }] };
+      await win.poll();
+      await until(() => b('need 2'), 'how many of them are enough');
+      ok(on('any Fire') && !on('any Life') && on('need 1') && !on('need 2'), 'one of the two');
+      ok(text().includes(T('craft.sum_any', { n: 2 })), 'so two in all');
+      b('need 2').click();
+      eq(sent(), { need: 2 }, 'or both');
+      await wait(30);
+
+      // What it counted of the player's own clicks is said where it says how sure all this is.
+      b('step 3').click();
+      await until(() => text().includes(T('craft.learnt_none')), 'nothing yet');
+      d = { ...d, counted: { n: 1234, top: 40, even: 80.4 } };
+      await win.poll();
+      await until(() => text().includes(T('craft.learnt_other', { n: '1,234', top: '40', even: '80' })), 'what it was');
+
+      // Finished: the values are next, and only if there is anything to gain.
+      d = { ...d, done: true, polish: [{ least: 0.5, hit: 1, have: true }, { least: 0.75, hit: 0.25, cost: 1200 }] };
+      await win.poll();
+      await until(() => text().includes(T('craft.polish_75')), 'what better values cost');
+      ok(text().includes(T('craft.polish_50')) && text().includes(win.run('craftColumn(1200, 300, S.lang)(1200)')) && text().includes(T('craft.is_there')), 'and what is there already');
+      d = { ...d, polish: [{ least: 0.5, hit: 1, have: true }] };
+      await win.poll();
+      await until(() => !text().includes(T('craft.polish_50')), 'nothing to gain: not a word');
+
+      // Everything of one kind is in one box. A Bloodmark takes one suffix, a Forgemark as many as one likes.
+      const tool2 = (id, kind, more) => ({ do: kind, id, name: id, price: 1, ...more });
+      const tools = [tool2('orb', 'exalt'), tool2('EndgameDistilledEmotion1', 'swap'), tool2('VerisiumAlloy1', 'swap'), tool2('Essence1', 'swap'), tool2('Mark1', 'forge'), tool2('Blood1', 'blood')];
+      const lines = [line('Life', { goal: true }), line('Rage', { suffix: true }), line('Mana')];
+      sim = { base: 'Boots', kind: 'Boots', level: 82, rarity: 2, free: [1, 2], slots: [3, 3], own: true, spent: 0, clicks: 0, div: 300, goals: 2, best: 0, of: 0, fresh: 1, wants: d.goals, mean: 500, left: 500, tools, omens: [], lines, log: [] };
+      d = { ...d, done: false };
+      await win.poll();
+      b('step 4').click();
+      await until(() => b('box blood'), 'the boxes');
+      eq(all().map((x) => x.getAttribute('data-k')).filter((k) => /^box /.test(k || '')), ['orb', 'emotion', 'essence', 'alloy', 'forge', 'blood'].map((k) => 'box ' + k), 'only those with something in them');
+      for (const [k, id] of [['emotion', 'EndgameDistilledEmotion1'], ['alloy', 'VerisiumAlloy1'], ['essence', 'Essence1']]) {
+        b('box ' + k).click();
+        await until(() => b('cur ' + id), k);
+        eq(all().filter((x) => /^cur /.test(x.getAttribute('data-k') || '')).length, 1, 'nothing else in ' + k);
+      }
+      const marks = (type) => doc.body.querySelectorAll('input').filter((x) => x.getAttribute('type') === type || x.type === type).map((x) => x.getAttribute('data-k')).filter((k) => /^mark /.test(k || ''));
+      sim = { ...sim, tool: { ...tools[5], marks: [] }, odds: { times: 1, hit: 0, lose: 0, come: [] } };
+      b('box blood').click();
+      await until(() => b('cur Blood1'), 'the Bloodmark');
+      b('cur Blood1').click();
+      await until(() => marks('radio').length, 'which one');
+      eq(marks('radio'), ['mark 1'], 'one of the suffixes');
+      sim = { ...sim, tool: { ...tools[4], marks: [] } };
+      b('box forge').click();
+      await until(() => b('cur Mark1'), 'the Forgemark');
+      b('cur Mark1').click();
+      await until(() => marks('checkbox').length === 3, 'any of them');
     },
     'crafting over the game: the whole plan, used with the keys of the app': async () => {
       const step = { do: 'exalt', names: ['Orb'], price: 2 }, stage = { ...step, hit: 0.2, gets: [1], wins: 1, have: 2, times: 5, else: { do: 'new', names: ['Boots'], price: 1 } };

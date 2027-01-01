@@ -79,6 +79,8 @@ type situation struct {
 	// suffix, 3+i goal i, fast one that is fractured and nobody asked for.
 	desecrated, crafted uint8
 	first               bool // the item as it was copied, whose modifiers are known exactly
+	// Goals that are there, but that a fractured modifier keeps away by a tag: if one of them goes, it never comes again.
+	last goalSet
 }
 
 // key is the situation as one number, for an order that is always the same.
@@ -89,6 +91,7 @@ func (s *situation) key() (k uint64) {
 	for _, x := range [...]uint8{s.junk[0], s.junk[1], s.locked[0], s.locked[1], s.desecrated, s.crafted, s.rarity} {
 		k = k<<4 | uint64(x)
 	}
+	k = k<<maxGoals | uint64(s.last)
 	k <<= 1
 	if s.first {
 		k++
@@ -151,7 +154,9 @@ func newBench(it *Item, goals []Goal, guess Guess) *bench {
 			b.most[r][suffix] -= own[suffix]
 		}
 	}
-	b.more = rooms(slices.DeleteFunc(slices.Clone(it.Mods), func(h Have) bool { return b.goalOf(h.Mod) >= 0 }))
+	b.more = rooms(slices.DeleteFunc(slices.Clone(it.Mods), func(h Have) bool {
+		return b.goalOf(h.Mod) >= 0 || slices.ContainsFunc(goals, func(g Goal) bool { return g.Mod.room != [2]int{} && g.Mod.shares(h.Mod) })
+	}))
 	for _, m := range it.Base.Of() {
 		if m.Level <= it.Level && !m.Crafted {
 			b.pool = append(b.pool, m)
@@ -404,9 +409,15 @@ func (b *bench) free(s *situation) [2]int {
 		most[suffix] += b.more[suffix]
 	}
 	for i := range b.goals {
-		if x := b.goals[i].Mod.room; x != ([2]int{}) && has(s.goal[i]) {
-			most[prefix] += x[prefix]
-			most[suffix] += x[suffix]
+		if x := b.goals[i].Mod.room; x != ([2]int{}) {
+			switch s.goal[i] {
+			case there, thereLocked:
+				most[prefix] += x[prefix]
+				most[suffix] += x[suffix]
+			case across, acrossLocked: // its counterpart is there: there are only these two
+				most[prefix] += x[suffix]
+				most[suffix] += x[prefix]
+			}
 		}
 	}
 	return [2]int{most[0] - n[0], most[1] - n[1]}
@@ -417,6 +428,16 @@ func (b *bench) met(s *situation) bool {
 }
 
 func has(state uint8) bool { return state == there || state == thereLocked }
+
+// have are the goals that are there.
+func (s *situation) have() (g goalSet) {
+	for i, x := range s.goal {
+		if has(x) {
+			g |= 1 << i
+		}
+	}
+	return g
+}
 
 // loose says whether something that can be taken away is there.
 func loose(state uint8) bool { return state == there || state == blocked || state == across }
@@ -458,7 +479,10 @@ func (d spread) then(f func(s situation) spread) spread {
 }
 
 // add puts one modifier of these on the item, on one side or either.
-func (b *bench) add(s situation, l *levels, on int) spread {
+func (b *bench) add(s situation, l *levels, on int) spread { return b.added(s, l, on, false) }
+
+// added is add, and if fixed what comes is fractured at once.
+func (b *bench) added(s situation, l *levels, on int, fixed bool) spread {
 	free, out, all := b.free(&s), spread{}, 0.0
 	put := func(t situation, w float64) {
 		out[t] += w
@@ -471,20 +495,28 @@ func (b *bench) add(s situation, l *levels, on int) spread {
 		for i := range b.goals {
 			if l.want[i] > 0 && side(b.goals[i].Mod.Suffix) == x && b.open(&s, i) {
 				t := s
-				t.goal[i] = there
+				if t.goal[i] = there; fixed {
+					t = b.lock(t, uint8(3+i))
+				}
 				put(t, l.want[i])
 			}
 		}
 		for _, m := range l.block {
 			if m.side == x {
-				if t, _, ok := b.put(s, m.ward, x); ok {
+				if t, place, ok := b.put(s, m.ward, x); ok {
+					if fixed {
+						t = b.lock(t, place)
+						t.last |= b.keepsAway(&t, m.ward)
+					}
 					put(t, m.w)
 				}
 			}
 		}
 		if w := l.left(b, &s, x); w > 0 {
 			t := s
-			t.junk[x]++
+			if t.junk[x]++; fixed {
+				t = b.lock(t, uint8(1+x))
+			}
 			put(t, w)
 		}
 	}
@@ -552,7 +584,9 @@ func (b *bench) without(s situation, place uint8) situation {
 			}
 		}
 	}
-	s.goal[i] = missing
+	if s.goal[i] = missing; s.last.has(i) {
+		b.shut(&s, i)
+	}
 	if s.desecrated == place {
 		s.desecrated = 0
 	}
@@ -560,6 +594,31 @@ func (b *bench) without(s situation, place uint8) situation {
 		s.crafted = 0
 	}
 	return s
+}
+
+// shut is what becomes of a goal that has gone while a fractured modifier keeps it away: it is as with any other that is blocked by one.
+func (b *bench) shut(s *situation, i int) {
+	s.last &^= 1 << i
+	x := 1 - side(b.goals[i].Mod.Suffix)
+	for j := range b.goals {
+		if (s.goal[j] == blockedLocked || s.goal[j] == acrossLocked) && b.pairs[i].has(j) { // the same one
+			if x = b.sideOf(s, j); j < i {
+				s.goal[i] = along
+				return
+			}
+			s.goal[j] = along
+			s.locked[x]++
+			break
+		}
+	}
+	if s.locked[x] == 0 {
+		x = 1 - x
+	}
+	s.goal[i] = acrossLocked
+	if x == side(b.goals[i].Mod.Suffix) {
+		s.goal[i] = blockedLocked
+	}
+	s.locked[x]--
 }
 
 // removeLowest takes away the modifier with the lowest level (Omen of Whittling), on one side or either. That takes the
@@ -669,6 +728,52 @@ func (b *bench) swap(s situation, on int, e *essence) spread {
 	return out
 }
 
+// keepsAway are the goals on the item that this modifier, fractured, would not let come again.
+func (b *bench) keepsAway(s *situation, w ward) (g goalSet) {
+	for i := range b.goals {
+		if w.bar.has(i) && s.goal[i] == there {
+			g |= 1 << i
+		}
+	}
+	return g
+}
+
+// odd are the unwanted ones of a side that keep away a goal that is there: how likely it is, for one of them, to be such a one.
+func (b *bench) odd(s *situation, x int, each func(g goalSet, share float64)) {
+	type one struct {
+		ward
+		w float64
+	}
+	var all []one
+	sum := 0.0
+	if s.first {
+		for _, h := range b.item.Mods {
+			if side(h.Suffix) == x && b.goalOf(h.Mod) < 0 && !h.Made && !h.Desecrated && !h.Dark {
+				all = append(all, one{b.ward(h.Mod), 1})
+			}
+		}
+	} else {
+		l := b.from(0)
+		sum = l.left(b, s, x)
+		for _, m := range l.block {
+			if m.side == x {
+				all = append(all, one{m.ward, m.w})
+			}
+		}
+	}
+	for k := range all { // one that would be in the way of a missing goal is not among them: it is in that goal's place
+		if all[k].w > 0 && all[k].blocks()&^s.have() != 0 {
+			all[k].w = 0
+		}
+		sum += all[k].w
+	}
+	for _, o := range all {
+		if g := b.keepsAway(s, o.ward); g != 0 && o.w > 0 {
+			each(g, o.w/sum)
+		}
+	}
+}
+
 // lock is the situation with that place fractured.
 func (b *bench) lock(s situation, place uint8) situation {
 	if place >= 3 {
@@ -708,10 +813,17 @@ func (b *bench) fracture(s situation) spread {
 			n--
 		}
 		if n > 0 {
-			put(b.lock(s, place), n)
+			rest := n
+			b.odd(&s, x, func(g goalSet, share float64) {
+				t := b.lock(s, place)
+				t.last |= g
+				put(t, n*share)
+				rest -= n * share
+			})
+			put(b.lock(s, place), rest)
 		}
 	}
-	if all < 4 {
+	if all < 4-1e-9 {
 		return nil
 	}
 	for t := range out {
@@ -792,12 +904,50 @@ func (b *bench) desecrate(s situation, level, on int, lord string, again bool) s
 				out[t] += p * (1 - miss) * w / sum
 			}
 		}
+		// All three can be in the way of a goal. That is rare, but on a long way it comes, and then one of them has to be taken.
+		poor := math.Pow(b.barring(open, &s, x, openAll, nil), float64(ordinary))
+		in := open
+		if darkAll > 0 {
+			d := b.barring(dark, &s, x, darkAll, nil)
+			if in = dark; again {
+				d *= d
+			}
+			poor *= d
+		}
+		if poor = min(poor, miss); poor > 1e-7 {
+			share := b.barring(in, &s, x, 1, nil)
+			b.barring(in, &s, x, 1, func(t situation, place uint8, w float64) {
+				t.desecrated = place
+				out[t] += p * poor * w / share
+			})
+		} else {
+			poor = 0
+		}
 		t := s
 		t.junk[x]++
 		t.desecrated = uint8(1 + x)
-		out[t] += p * miss
+		out[t] += p * (miss - poor)
 	}
 	return out
+}
+
+// barring is the share of those that would be in the way of a goal, among all that can come on a side; each, if it is set, gets every one
+// of them with what it makes of the situation.
+func (b *bench) barring(l *levels, s *situation, x int, all float64, each func(t situation, place uint8, w float64)) (sum float64) {
+	if !(all > 0) {
+		return 0
+	}
+	for _, m := range l.block {
+		if m.side != x {
+			continue
+		}
+		if t, place, ok := b.put(*s, m.ward, x); ok && place >= 3 {
+			if sum += m.w / all; each != nil {
+				each(t, place, m.w)
+			}
+		}
+	}
+	return sum
 }
 
 // side is the weight of all that can still come on a side.
@@ -851,20 +1001,7 @@ func (b *bench) forge(s situation, level, n int) spread {
 	for x := range 2 {
 		for range sides[x] {
 			d = d.then(func(s situation) spread {
-				out := spread{}
-				for t, p := range b.add(s, b.from(level), x) {
-					for i := range t.goal {
-						if s.goal[i] == missing && t.goal[i] != missing && t.goal[i] != along {
-							t.goal[i] += locked
-						}
-					}
-					if t.junk[x] > s.junk[x] {
-						t.junk[x]--
-						t.locked[x]++
-					}
-					out[t] += p
-				}
-				return out
+				return b.added(s, b.from(level), x, true)
 			})
 		}
 	}
@@ -898,16 +1035,18 @@ func (b *bench) bleed(s situation, may []*Mod) spread {
 	}
 	out, all := spread{}, 0.0
 	for _, m := range may {
-		t, place := gone, uint8(0)
+		t, place, w := gone, uint8(0), b.ward(m)
 		if i := b.goalOf(m); i >= 0 {
 			if !b.open(&t, i) {
 				continue
 			}
 			t.goal[i], place = there, uint8(3+i)
-		} else if t, place, ok = b.put(gone, b.ward(m), suffix); !ok {
+		} else if t, place, ok = b.put(gone, w, suffix); !ok {
 			continue
 		}
-		out[b.lock(t, place)]++
+		t = b.lock(t, place)
+		t.last |= b.keepsAway(&t, w)
+		out[t]++
 		all++
 	}
 	for t := range out {
@@ -922,6 +1061,9 @@ func (b *bench) see(it *Item) (s situation) {
 	mark := func(h Have, place uint8) {
 		if h.Fractured {
 			s = b.lock(s, place)
+			if b.goalOf(h.Mod) < 0 {
+				s.last |= b.keepsAway(&s, b.ward(h.Mod))
+			}
 			if place < 3 {
 				place = fast
 			}

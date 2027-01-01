@@ -3,7 +3,9 @@
 'use strict';
 
 const M = { d: null, box: 'orb', find: '', side: -1, open: '', busy: false, run: null, show: false, bought: null, boughtOf: '', of: '' };
-const SIM_BOX = { orb: ['magic', 'augment', 'regal', 'alchemy', 'exalt', 'chaos', 'annul', 'fracture', 'divine'], essence: ['essence', 'swap'], bone: ['bone'], forge: ['forge'] };
+const SIM_BOX = ['orb', 'emotion', 'essence', 'alloy', 'bone', 'forge', 'blood'];
+const simKind = (x) => (/Distilled/.test(x.id) ? 'emotion' : /VerisiumAlloy/.test(x.id) ? 'alloy' : x.do === 'swap' ? 'essence' : SIM_BOX.includes(x.do) ? x.do : 'orb');
+const simMarks = (d, l) => !!d.tool && !l.stays && (d.tool.do === 'forge' || d.tool.do === 'blood' && !!l.suffix);
 
 async function loadSim() {
   if (K.step !== 4) return;
@@ -90,15 +92,15 @@ function simItem(d) {
     const tool = d.tool && !d.tool.why ? d.tool : null;
     return h('div', { class: 'crside' }, h('p', { class: 'crsh' }, h('b', {}, t(suffix ? 'craft.suffixes' : 'craft.prefixes')), h('small', {}, t('sim.places', { n: mine.length, of: room }))),
       h('ul', { class: 'crplace' }, mine.map(([l, i]) => h('li', { class: [l.goal && 'da', l.gone > 0 && 'geht'].filter(Boolean).join(' ') || null }, l.goal ? ic('check') : l.fractured ? ic('schluessel') : h('i', { class: 'crp' }),
-        h('div', {}, h('span', {}, modLine(l.text)), h('small', {}, [simRankOf(l), l.fractured && t('sim.fixed'), l.dark && t('sim.dark'), l.gone > 0 && !(tool && tool.do === 'forge') && t('sim.goes', { p: simPct(l.gone) }), l.fix > 0 && t('sim.fixes', { p: simPct(l.fix) })].filter(Boolean).join(' · '))),
-        d.tool && d.tool.do === 'forge' && !l.stays ? h('input', { type: 'checkbox', class: 'crhak', 'data-k': 'mark ' + i, checked: !!l.mark, 'aria-label': t('sim.mark', { name: l.text }), onchange: () => simTool({ ...d.tool, marks: l.mark ? d.tool.marks.filter((n) => n !== i) : [...(d.tool.marks || []), i] }) }) : '')),
+        h('div', {}, h('span', {}, modLine(l.text)), h('small', {}, [simRankOf(l), l.fractured && t('sim.fixed'), l.dark && t('sim.dark'), l.gone > 0 && !(tool && (tool.do === 'forge' || tool.do === 'blood')) && t('sim.goes', { p: simPct(l.gone) }), l.fix > 0 && t('sim.fixes', { p: simPct(l.fix) })].filter(Boolean).join(' · '))),
+        simMarks(d, l) ? h('input', { type: d.tool.do === 'blood' ? 'radio' : 'checkbox', class: 'crhak', 'data-k': 'mark ' + i, checked: !!l.mark, 'aria-label': t('sim.mark', { name: l.text }), onchange: () => simTool({ ...d.tool, marks: d.tool.do === 'blood' ? [i] : l.mark ? d.tool.marks.filter((n) => n !== i) : [...(d.tool.marks || []), i] }) }) : '')),
       Array.from({ length: Math.max(0, most - mine.length) }, (_, i) => h('li', { class: 'simfrei' }, t(mine.length + i < room ? 'sim.free' : 'sim.later')))));
   };
   const cost = craftColumn(d.mean || d.spent, d.div, S.lang), num = (label, big, small) => h('div', {}, h('small', { class: 'crl' }, t(label)), h('strong', {}, big), h('small', {}, small));
   const miss = d.wants.filter((g) => g.have === undefined);
   return h('section', { class: 'card simteil' }, h('div', { class: 'critem' }, h('div', {}, h('b', { class: 'crr' + d.rarity }, d.kind), h('small', {}, t('craft.rarity' + d.rarity) + ' · ' + t('craft.level_short', { n: d.level })))),
     places(false), places(true),
-    d.goals ? h('p', { class: 'hlp' }, d.done ? h('b', {}, t('craft.done')) : h('span', {}, t('sim.missing') + ' ', miss.flatMap((g, i) => [i ? ' · ' : '', ...modLine(craftLeast(g.text))]))) : h('p', { class: 'hlp' }, t('sim.no_goals')),
+    d.goals ? h('p', { class: 'hlp' }, d.done ? h('b', {}, t('craft.done')) : h('span', {}, t('sim.missing') + ' ', miss.flatMap((g, i) => [i ? ' · ' : '', ...modLine(craftLeast(g.text)), g.any ? ' (' + t('craft.any') + ')' : '']))) : h('p', { class: 'hlp' }, t('sim.no_goals')),
     h('div', { class: 'crzahl' }, num('sim.spent', cost(d.spent, true), t(d.clicks === 1 ? 'sim.click1' : 'sim.clicks', { n: d.clicks.toLocaleString(S.lang === 'de' ? 'de-DE' : 'en-US') })),
       d.done ? '' : d.left !== undefined ? num('sim.left', cost(d.left), t('sim.left_text')) : d.wait ? num('sim.left', '…', t('craft.wait')) : '',
       d.of ? num('sim.score', t('craft.of', { n: d.best, of: d.of }), t('sim.score_text')) : ''),
@@ -130,10 +132,10 @@ function simUse(d) {
 
 const simTip = (d) => d.left !== undefined && !d.done;
 function simBox(d) {
-  const kinds = Object.keys(SIM_BOX).filter((k) => d.tools.some((x) => SIM_BOX[k].includes(x.do)));
+  const kinds = SIM_BOX.filter((k) => d.tools.some((x) => simKind(x) === k)), box = kinds.includes(M.box) ? M.box : 'orb';
   const never = (x) => /^(normal|magic|rare|plain|low|high|stuck)$/.test(x.why || ''); // what this kind of item cannot take at all comes last; what is only full or empty just now keeps its place
-  const list = d.tools.filter((x) => SIM_BOX[M.box].includes(x.do)).sort((a, b) => never(a) - never(b));
-  return h('section', { class: 'card' }, h('div', { class: 'crthema simwahl', role: 'group', 'aria-label': t('sim.kind') }, kinds.map((k) => h('button', { type: 'button', 'data-k': 'box ' + k, 'aria-pressed': String(M.box === k), onclick: () => { M.box = k; drawCrafting(); } }, t('sim.box_' + k)))),
+  const list = d.tools.filter((x) => simKind(x) === box).sort((a, b) => never(a) - never(b));
+  return h('section', { class: 'card' }, h('div', { class: 'crthema simwahl', role: 'group', 'aria-label': t('sim.kind') }, kinds.map((k) => h('button', { type: 'button', 'data-k': 'box ' + k, 'aria-pressed': String(box === k), onclick: () => { M.box = k; drawCrafting(); } }, t('sim.box_' + k)))),
     h('div', { class: 'simkiste' }, list.map((x) => h('button', { type: 'button', class: x.why ? 'aus' : null, 'data-k': 'cur ' + x.id, 'aria-pressed': String(!!d.tool && d.tool.id === x.id), title: x.why ? t('sim.no_' + x.why) : null, onclick: () => simTool({ ...x, omens: d.tool && d.tool.do === x.do ? d.tool.omens : [] }) }, itemPic(x.pic, 'klein'), h('span', {}, h('b', {}, x.name), h('small', {}, craftMoney(x.price, d.div, S.lang)))))),
     h('div', { class: 'simtun simweiss' }, simTip(d) ? h('button', { type: 'button', class: 'btn ter', 'data-k': 'crew', onclick: () => setSim({ do: 'crew' }) }, ic('idee', 's'), t('sim.crew')) : '',
       h('button', { type: 'button', class: 'btn ter', 'data-k': 'sim new', onclick: () => setSim({ do: 'new' }) }, t('sim.new', { cost: craftMoney(d.fresh, d.div, S.lang) }))));
@@ -214,7 +216,7 @@ function craftBrief(d, w) {
 async function loadBought() {
   const d = K.d;
   if (CRAFT_OVER || K.step !== 3 || !d || !d.item || d.wait || !(d.brief || K.sect === 'bought')) return;
-  const of = d.goals.length && !d.done && !d.err ? JSON.stringify([d.item.base, d.item.level, d.item.lines, craftIDs(), d.way, d.new, d.hour]) : '';
+  const of = d.goals.length && !d.done && !d.err ? JSON.stringify([d.item.base, d.item.level, d.item.lines, craftIDs(), d.way, d.new, d.hour, craftAny(d)]) : '';
   if (of === M.boughtOf) return;
   M.boughtOf = of;
   M.bought = null;

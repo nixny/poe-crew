@@ -22,6 +22,7 @@ type Throw struct {
 
 // Lesson is what has been counted, for weapons and for everything else.
 type Lesson struct {
+	Of    int // how many throws it was made from
 	at    [2][3]float64
 	Count [2]Tally
 }
@@ -34,6 +35,14 @@ type Tally struct {
 }
 
 var lesson atomic.Pointer[Lesson]
+
+// Learnt is how many throws the calculations use now.
+func Learnt() int {
+	if l := lesson.Load(); l != nil {
+		return l.Count[0].Throws + l.Count[1].Throws
+	}
+	return 0
+}
 
 // SetLesson has all calculations from now on use what was counted; nil: nothing was.
 func SetLesson(l *Lesson) { lesson.Store(l) }
@@ -61,12 +70,13 @@ const (
 // Learn is what these throws say. It weighs each degree of rarity with how well it explains them, and takes the middle and the two
 // ends outside of which only one in twenty lies, as the guesses did before.
 func Learn(throws []Throw) *Lesson {
-	l := &Lesson{}
+	l := &Lesson{Of: len(throws)}
 	n := int((learnTo-learnFrom)/learnStep) + 1
 	for kind := range 2 {
-		weapon, like := kind == 0, make([]float64, n)
+		weapon, like, best, second := kind == 0, make([]float64, n), make([]float64, n), make([]float64, n)
 		for k := range like {
 			at := learnFrom + float64(k)*learnStep
+			best[k], second[k] = rare(weapon, true, at), rare(weapon, false, at)
 			like[k] = -(at - 1) * (at - 1) / (2 * learnWide * learnWide)
 		}
 		for _, t := range throws {
@@ -81,16 +91,14 @@ func Learn(throws []Throw) *Lesson {
 				c.Top++
 			}
 			for k := range like {
-				at := learnFrom + float64(k)*learnStep
-				best, second := rare(weapon, true, at), rare(weapon, false, at)
 				came := 1.0
 				switch t.Top {
 				case 1:
-					came = best
+					came = best[k]
 				case 2:
-					came = second
+					came = second[k]
 				}
-				like[k] += math.Log(came / (float64(t.Plain) + float64(t.Second)*second + float64(t.Best)*best))
+				like[k] += math.Log(came / (float64(t.Plain) + float64(t.Second)*second[k] + float64(t.Best)*best[k]))
 			}
 		}
 		if l.at[kind] = [3]float64{0, 1, 2}; l.Count[kind].Throws == 0 {
@@ -119,16 +127,14 @@ func Learn(throws []Throw) *Lesson {
 	return l
 }
 
-// Rare is how often the best tier comes against an ordinary one, by the middle guess and the outer ones, for weapons or the rest.
-func (l *Lesson) Rare(weapon bool) (out [3]float64) {
-	at := [3]float64{0, 1, 2}
-	if l != nil {
-		at = l.at[kindOf(weapon)]
+// For is what was counted for this kind of item, and how often the best tier comes against an ordinary one by it: the middle guess and
+// the outer ones.
+func (l *Lesson) For(b *Base) (c Tally, weapon bool, best [3]float64) {
+	weapon = b.weapon()
+	for g := range best {
+		best[g] = rare(weapon, true, l.at[kindOf(weapon)][g])
 	}
-	for g := range out {
-		out[g] = rare(weapon, true, at[g])
-	}
-	return out
+	return l.Count[kindOf(weapon)], weapon, best
 }
 
 // Throw is what the click that made now of old has thrown, if exactly one random modifier came and nobody can have chosen it. skip: a
@@ -187,7 +193,7 @@ func (f *Found) Throw(old *Found, s *Step, skip func(*Mod) bool) (Throw, bool) {
 	_, most := p.Room()
 	there := false
 	p.pool(least, on, -1, most, func(m *Mod, _ float64) {
-		if skip(m) {
+		if skip(m) || gone > 0 && m == left[0].Mod { // had the same one come again, it would not have been counted
 			return
 		}
 		there = there || m == came

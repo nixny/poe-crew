@@ -8,6 +8,16 @@ You need only one of these two files: [how to install it](https://github.com/nix
 
 *Deutsch:* Du brauchst nur eine dieser beiden Dateien: [so installierst du Crew](https://github.com/nixny/poe-crew/blob/main/docs/de/installieren.md). Die übrigen sind für einen eigenen Crew-Server, für die Updates der App und zum Prüfen der Signaturen.
 
+## New since 2.1.1
+
+- **Crafting: goals can be a choice.** "Two of these three resistances are enough": switch a goal from "required" to "choice" and say how many of them you need. That is often far cheaper, and the card in the overlay and the search on the trade site go by it too.
+- **More ways to craft**: jewels with liquid emotions, also Time-Lost ones, alloys, and Bloodmarks. They are in the plan where they help, and in the simulator to try out.
+- **Better values**: once all goals are on the item, Crew says how many Divine Orbs it takes on average until they are in the upper half, quarter or tenth of their range.
+- **It learns from your clicks**: nobody outside Grinding Gear Games knows how likely a modifier is. Crew now counts what your own clicks bring when you copy the item, and its estimate for the best tiers follows that. The count stays on your computer.
+- **Fixed**: on some items, mostly with Forgemarks, the plan could end where a fractured modifier keeps a goal away for good, and the simulator had no advice there. An essence that gives one of several attributes can now be used if the item has one of them already.
+
+*Deutsch:* Ziele dürfen jetzt eine Auswahl sein: „Zwei von drei Widerständen reichen.“ Stell ein Ziel von „muss drauf“ auf „Auswahl“ und sag, wie viele davon du brauchst. Das ist oft viel billiger, und die Karte im Overlay und die Suche auf der Handelsseite richten sich danach. Crew rechnet jetzt auch mit Flüssigen Emotionen für Juwelen, mit Legierungen und mit Blutmalen, im Plan und im Simulator. Sind alle Ziele drauf, steht da, wie viele Göttliche Sphären es im Schnitt für bessere Werte braucht. Und Crew lernt aus deinen Klicks: Wie selten eine Eigenschaft ist, sagt Grinding Gear Games nicht. Darum zählt Crew mit, was deine eigenen Klicks bringen, wenn du den Gegenstand kopierst, und die Schätzung für die besten Ränge richtet sich danach. Das Gezählte bleibt auf deinem Computer. Behoben: Bei manchen Gegenständen, meist mit Schmiedezeichen, konnte der Plan in einer Sackgasse enden.
+
 ## Fixed in 2.1.1
 
 - **Setup**: without a character it no longer asks for a build, and "Next" waits until you have pressed the keys for menu, sound and overlay once each. The menu you open there to try it out closes by itself. The step for your characters always comes before the build and says why if none was found. If the window's page is loaded anew, the setup goes on where it was; "Back" could take you to the second step before.

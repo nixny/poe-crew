@@ -365,13 +365,14 @@ func (p *Play) Why(t Tool) string {
 		} else if e.locks && fixed {
 			return "fixed"
 		}
-		for _, m := range e.mods {
+		may := p.open(e)
+		if len(may) == 0 {
+			return "group"
+		}
+		for _, m := range may {
 			x := side(m.Suffix)
 			if m.Level > p.Item.Level {
 				return "low"
-			}
-			if slices.ContainsFunc(p.Mods, func(o Piece) bool { return o.shares(m) }) {
-				return "group"
 			}
 			if t.Do == "swap" && free[x] == 0 {
 				if on != either && on != x {
@@ -411,6 +412,16 @@ func (p *Play) Why(t Tool) string {
 		return "stuck"
 	}
 	return ""
+}
+
+// open are those of an essence whose group is not on the item yet. Of several the others can still come (assumed).
+func (p *Play) open(e *essence) (out []*Mod) {
+	for _, m := range e.mods {
+		if !slices.ContainsFunc(p.Mods, func(o Piece) bool { return o.shares(m) }) {
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 func (x *Piece) dark() bool { return x.Dark || x.Desecrated }
@@ -541,7 +552,7 @@ func (p *Play) Odds(t Tool) *Odds {
 		o.Gone = p.gone(&t, nil)
 	} else {
 		o.Gone = make([]float64, len(p.Mods))
-		mods := p.essence(t.ID).mods
+		mods := p.open(p.essence(t.ID))
 		for _, m := range mods {
 			for i, c := range p.gone(&t, m) {
 				o.Gone[i] += c / float64(len(mods))
@@ -637,7 +648,7 @@ func (p *Play) Odds(t Tool) *Odds {
 			}
 		}
 	case "essence", "swap":
-		mods := p.essence(t.ID).mods
+		mods := p.open(p.essence(t.ID))
 		for _, m := range mods {
 			come[m] += 1 / float64(len(mods))
 			if missing(m) {
@@ -815,7 +826,9 @@ func (p *Play) Use(r *rand.Rand, t Tool) (*Play, Change) {
 	least, on := t.orb().level, t.side()
 	var comes *Mod
 	if e := p.essence(t.ID); e != nil {
-		comes = e.mods[r.IntN(len(e.mods))]
+		if may := p.open(e); len(may) > 0 {
+			comes = may[r.IntN(len(may))]
+		}
 	}
 	if i := pick(r, p.gone(&t, comes)); i >= 0 && t.Do != "forge" {
 		c.Gone = append(c.Gone, q.Mods[i])
@@ -1074,16 +1087,23 @@ func (p *Play) toolOf(s *Step) *Tool {
 	return t
 }
 
-// best is which of those at the Well of Souls to take: a missing goal, else what leaves the most open.
+// best is which of those at the Well of Souls to take, as the page says it: a missing goal, else one that is in no goal's way (that it can
+// be cheaper to take one that is, and to have everything else fractured then, is left out), and of these what leaves the least to pay.
 func (g *Guide) best(p *Play, r *rand.Rand) (int, bool) {
-	at, least := 0, math.Inf(1)
+	at, least, bars := 0, math.Inf(1), math.MaxInt
 	for i, m := range p.Well {
 		if k := p.Goal(m); k >= 0 && !p.has(k) {
 			return i, true
 		}
 		q, _ := p.Take(r, i)
-		if n, ok := g.at(q, false); ok && g.left[n] < least {
-			at, least = i, g.left[n]
+		s, n := g.p.see(q.Now()), 0
+		for _, x := range s.goal {
+			if x != missing && !has(x) {
+				n++
+			}
+		}
+		if k, ok := g.p.index[s]; ok && (n < bars || n == bars && g.left[k] < least) {
+			at, least, bars = i, g.left[k], n
 		}
 	}
 	return at, false
