@@ -42,6 +42,11 @@ var (
 		"jewel":     {{cur + "ConquerorsReforgeJewel", 0, 0}},
 	}
 
+	// Bloodmarks take the place of one suffix of the player's choice and become a modifier of a list of their own, fractured as well.
+	// The tag says which material makes it. Nobody has seen what the jewels' one does.
+	vials = []struct{ id, tag string }{{cur + "ConquerorsReforgeKarui", "conquerors_karui_mod"}, {cur + "ConquerorsReforgeEzomyte", "conquerors_ezomyte_mod"},
+		{cur + "ConquerorsReforgeMaraketh", "conquerors_maraketh_mod"}, {cur + "ConquerorsReforgeVampireJewellery", "conquerors_vampire_mod"}}
+
 	omenExalt   = [2]string{cur + "OmenOnExaltAddPrefixes", cur + "OmenOnExaltAddSuffixes"}
 	omenChaos   = [2]string{cur + "OmenOnChaosPrefix", cur + "OmenOnChaosSuffix"}
 	omenAnnul   = [2]string{cur + "OmenOnAnnulRemovePrefixes", cur + "OmenOnAnnulRemoveSuffixes"}
@@ -107,11 +112,12 @@ func (b *Base) boneKind() string {
 //go:embed essences.tsv
 var essenceTSV string
 
-// essence is what an essence is sure to add to some kinds of items.
+// essence is what an essence, an alloy or a liquid emotion is sure to add to some kinds of items.
 type essence struct {
 	id      string
 	mods    []*Mod // one of these
 	swaps   bool   // used on a rare item: it takes a modifier away first
+	omens   bool   // and omens can say from which side
 	locks   bool   // what it adds is fractured
 	classes string
 }
@@ -127,9 +133,13 @@ var essences = sync.OnceValue(func() (out []*essence) {
 			out[n-1].mods = append(out[n-1].mods, m)
 			continue
 		}
-		out = append(out, &essence{id: cur + f[0], mods: []*Mod{m}, classes: f[1],
-			swaps: strings.HasPrefix(f[0], "CurrencyPerfect") || strings.HasPrefix(f[0], "CurrencyCorrupted") || strings.HasPrefix(f[0], "CurrencyConquerors"),
-			locks: f[0] == "CurrencyCorruptedEssenceBreach"})
+		is := func(start ...string) bool {
+			return slices.ContainsFunc(start, func(s string) bool { return strings.HasPrefix(f[0], s) })
+		}
+		feels := is("DistilledEmotion", "EndgameDistilledEmotion")
+		swaps := feels || is("CurrencyPerfect", "CurrencyCorrupted", "CurrencyConquerors", "CurrencyVerisiumAlloy")
+		out = append(out, &essence{id: cur + f[0], mods: []*Mod{m}, classes: f[1], swaps: swaps, omens: swaps && !feels,
+			locks: f[0] == "CurrencyCorruptedEssenceBreach" || f[0] == "EndgameDistilledEmotion3" || f[0] == "EndgameDistilledEmotionTimeLost3"})
 	}
 	return out
 })
@@ -138,7 +148,7 @@ var essences = sync.OnceValue(func() (out []*essence) {
 // one the base can have by chance too ("Armour, Evasion or Energy Shield"), or one of all if there is none such.
 func (b *Base) essences() (out []essence) {
 	for _, e := range essences() {
-		if !slices.Contains(strings.Split(e.classes, ","), b.Class) {
+		if on := strings.Split(e.classes, ","); !slices.Contains(on, b.Class) && !slices.Contains(on, b.En) {
 			continue
 		}
 		x := *e
@@ -155,6 +165,11 @@ func (b *Base) essences() (out []essence) {
 
 // From are the essences that can add this modifier to an item of this kind. swaps: they need a rare one.
 func (b *Base) From(m *Mod) (ids []string, swaps bool) {
+	for _, v := range vials {
+		if slices.Contains(b.blood(v.tag), m) {
+			ids, swaps = append(ids, v.id), true
+		}
+	}
 	for _, e := range b.essences() {
 		if slices.Contains(e.mods, m) {
 			ids, swaps = append(ids, e.id), e.swaps
@@ -163,9 +178,19 @@ func (b *Base) From(m *Mod) (ids []string, swaps bool) {
 	return ids, swaps
 }
 
+// blood are the modifiers a Bloodmark of this material can become on this kind of item.
+func (b *Base) blood(tag string) (out []*Mod) {
+	for _, m := range lists().mods {
+		if m.Blood && m.fits(b.Tags) && slices.Contains(m.Tags, tag) {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
 // Can says whether an item of this kind can have the modifier, by chance or from an essence.
 func (b *Base) Can(m *Mod) bool {
-	return !m.Crafted && m.fits(b.Tags) ||
+	return (!m.Crafted || m.Blood) && m.fits(b.Tags) ||
 		slices.ContainsFunc(b.essences(), func(e essence) bool { return slices.Contains(e.mods, m) })
 }
 
@@ -176,4 +201,9 @@ func (q *Ask) essences(b *bench) []essence {
 			return m.Level <= q.Item.Level && slices.ContainsFunc(b.goals, func(g Goal) bool { return g.Reached(m) })
 		})
 	})
+}
+
+// bloodOf is blood for this item: its level has to be high enough.
+func (it *Item) bloodOf(tag string) []*Mod {
+	return slices.DeleteFunc(it.Base.blood(tag), func(m *Mod) bool { return m.Level > it.Level })
 }

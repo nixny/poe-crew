@@ -1,6 +1,9 @@
 package craft
 
-import "slices"
+import (
+	"math"
+	"slices"
+)
 
 // Rarity of an item, as far as crafting cares.
 type Rarity int
@@ -15,7 +18,7 @@ const (
 type Have struct {
 	*Mod
 	Fractured bool // locked in place
-	Made      bool // crafted: from an essence, an alloy or the like
+	Made      bool // crafted: from an essence, an alloy, a liquid emotion or the like
 	Dark      bool // from the Well of Souls
 	Hidden    bool // and not revealed there yet
 }
@@ -45,6 +48,15 @@ func (it *Item) slots(r Rarity) [2]int {
 		n = 2
 	}
 	return [2]int{max(0, n+more[prefix]), max(0, n+more[suffix])}
+}
+
+// rooms is what modifiers on an item change about its places.
+func rooms(mods []Have) (n [2]int) {
+	for _, h := range mods {
+		n[prefix] += h.room[prefix]
+		n[suffix] += h.room[suffix]
+	}
+	return n
 }
 
 // Slots is how many prefixes and suffixes a rare item of this kind has: three each, a jewel two.
@@ -109,7 +121,7 @@ func (it *Item) Choices() []Choice {
 	seen, most := map[*Mod]bool{}, it.slots(Rare)
 	var out []Choice
 	for _, m := range mods {
-		if seen[m] || !it.Base.Can(m) { // Bloodmarks are left out: RULES.md
+		if seen[m] || !it.Base.Can(m) {
 			continue
 		}
 		c := Choice{Tiers: it.Base.Tiers(m)}
@@ -122,7 +134,7 @@ func (it *Item) Choices() []Choice {
 		there := slices.ContainsFunc(it.Mods, func(h Have) bool { return h.Fractured && slices.Contains(c.Tiers, h.Mod) })
 		switch {
 		case !there && (fixed[side(m.Suffix)] >= most[side(m.Suffix)] ||
-			slices.ContainsFunc(it.Mods, func(h Have) bool { return h.Fractured && h.shares(m) })):
+			m.Blood && it.Fractured() || slices.ContainsFunc(it.Mods, func(h Have) bool { return h.Fractured && h.shares(m) })):
 			c.Why = "fixed"
 		case c.Tiers[len(c.Tiers)-1].Level > it.Level:
 			c.Why = "level"
@@ -149,23 +161,46 @@ const (
 	Careful              // the best tiers are rare
 )
 
+// weight is how often a tier comes, against one of the ordinary ones.
 func (g Guess) weight(b *Base, m *Mod) float64 {
+	switch b.top(m) {
+	case 1:
+		return rare(b.weapon(), true, learnt(b.weapon())[g])
+	case 2:
+		return rare(b.weapon(), false, learnt(b.weapon())[g])
+	}
+	return 1
+}
+
+// top is 1 for the best tier, 2 for the second and 0 for all others, and where there are fewer than three.
+func (b *Base) top(m *Mod) int {
 	tiers := b.Tiers(m)
-	if g == Even || len(tiers) < 3 || m.Level < tiers[1].Level {
+	if len(tiers) < 3 || m.Level < tiers[1].Level {
+		return 0
+	}
+	if m.Level >= tiers[0].Level {
 		return 1
 	}
-	best := m.Level >= tiers[0].Level
+	return 2
+}
+
+// rare is how often the best tier or the second comes if they are as rare as at says: 0, 1 and 2 are the three guesses as they are
+// without any counting, and between and beyond them it goes on evenly.
+func rare(weapon, best bool, at float64) float64 {
+	w := [3]float64{1, 0.7, 0.3}
 	switch {
-	case g == Middle && b.weapon():
-		return 0.5
-	case g == Middle && best:
-		return 0.7
-	case g == Middle:
-		return 1
-	case b.weapon():
-		return 0.15
+	case weapon:
+		w = [3]float64{1, 0.5, 0.15}
+	case !best:
+		w = [3]float64{1, 1, 0.3}
 	}
-	return 0.3
+	switch {
+	case at <= 0:
+		return w[0]
+	case at <= 1:
+		return w[0] * math.Pow(w[1]/w[0], at)
+	}
+	return w[1] * math.Pow(w[2]/w[1], at-1)
 }
 
 // Chance is the estimated chance that a random modifier added now is one of the wanted ones.
@@ -190,8 +225,26 @@ func (it *Item) Chance(g Guess, wanted func(*Mod) bool) float64 {
 func (f *Found) InTheWay(goals []Goal) []bool {
 	out := make([]bool, len(f.Lines))
 	room, missing := f.slots(Rare), []*Mod{}
+	need, _ := needed(goals)
+	any := [2]int{}
 	for _, g := range goals {
-		room[side(g.Mod.Suffix)]--
+		if g.Any > 0 {
+			any[side(g.Mod.Suffix)]++
+		}
+	}
+	for x := range any { // what of the choice has to be on this side, as there are not enough on the other
+		room[x] -= max(0, need-any[1-x])
+	}
+	done := Met(goals, func(i int) bool {
+		return slices.ContainsFunc(f.Mods, func(h Have) bool { return !h.Hidden && goals[i].Reached(h.Mod) })
+	})
+	for _, g := range goals {
+		if g.Any == 0 {
+			room[side(g.Mod.Suffix)]--
+		}
+		if done {
+			continue
+		}
 		if !slices.ContainsFunc(f.Mods, func(h Have) bool { return !h.Hidden && g.Reached(h.Mod) }) {
 			missing = append(missing, g.Mod)
 		}

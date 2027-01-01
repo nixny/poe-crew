@@ -14,7 +14,7 @@ import (
 
 // Step is something to do with the item: a currency, perhaps with omens in the inventory.
 type Step struct {
-	Do    string   // what happens: "magic", "augment", "regal", "alchemy", "exalt", "chaos", "annul", "fracture", "essence", "swap", "bone", "forge", "new"
+	Do    string   // what happens: "magic", "augment", "regal", "alchemy", "exalt", "chaos", "annul", "fracture", "essence", "swap", "bone", "forge", "blood", "new"
 	Uses  []string // ids of what is used up, the currency first
 	Adds  []*Mod   // the modifier an essence is sure to add; if there are several, one of them
 	Price float64  // of all of it, in exalted orbs
@@ -121,13 +121,43 @@ func (q *Ask) Check() error {
 	if slices.ContainsFunc(q.Item.Mods, func(h Have) bool { return h.Hidden }) {
 		return ErrHidden
 	}
-	b := &bench{base: q.Item.Base, goals: q.Goals}
-	n, dark, made := [2]int{}, 0, 0
-	for i, g := range q.Goals {
+	need, _ := needed(q.Goals)
+	var first error
+	for _, g := range q.Goals {
 		if !q.Item.Base.Can(g.Mod) || g.Mod.Level > q.Item.Level {
 			return ErrNever
 		}
-		for j, o := range q.Goals[:i] {
+	}
+	for set := range 1 << len(q.Goals) { // of a choice it is enough if some of them go together
+		var some []Goal
+		left := need
+		for i, g := range q.Goals {
+			if in := set>>i&1 > 0; g.Any == 0 && !in {
+				left = -1
+			} else if in {
+				if some = append(some, g); g.Any > 0 {
+					left--
+				}
+			}
+		}
+		if left != 0 {
+			continue
+		}
+		err := q.fit(some)
+		if err == nil {
+			return nil
+		}
+		first = cmp.Or(first, err)
+	}
+	return cmp.Or(first, ErrGoals)
+}
+
+// fit says whether these can be on it together.
+func (q *Ask) fit(goals []Goal) error {
+	b := &bench{base: q.Item.Base, goals: goals}
+	n, dark, made, blood, more := [2]int{}, 0, 0, 0, rooms(q.Item.Mods)
+	for i, g := range goals {
+		for j, o := range goals[:i] {
 			if g.Mod.shares(o.Mod) || !b.fits(i, o.Mod) && !b.fits(j, g.Mod) {
 				return ErrTogether
 			}
@@ -136,13 +166,22 @@ func (q *Ask) Check() error {
 		if g.Mod.Desecrated {
 			dark++
 		}
-		if g.Mod.Crafted {
+		if g.Mod.Blood {
+			blood++
+		} else if g.Mod.Crafted {
 			made++
+		}
+		if !slices.ContainsFunc(q.Item.Mods, func(h Have) bool { return g.Reached(h.Mod) }) {
+			more[prefix] += g.Mod.room[prefix]
+			more[suffix] += g.Mod.room[suffix]
 		}
 	}
 	for _, h := range q.Item.Mods { // what is fractured keeps its place
 		if h.Fractured {
-			i := slices.IndexFunc(q.Goals, func(g Goal) bool { return g.Reached(h.Mod) })
+			i := slices.IndexFunc(goals, func(g Goal) bool { return g.Reached(h.Mod) })
+			if blood > 0 && !(i >= 0 && goals[i].Mod.Blood) { // it takes one fractured modifier at most
+				return ErrTogether
+			}
 			if i < 0 {
 				n[side(h.Suffix)]++
 				if b.ward(h.Mod).blocks() != 0 {
@@ -151,7 +190,8 @@ func (q *Ask) Check() error {
 			}
 		}
 	}
-	if most := q.Item.slots(Rare); n[0] > most[0] || n[1] > most[1] || dark > 1 || made > 1 {
+	most, own := q.Item.slots(Rare), rooms(q.Item.Mods)
+	if n[prefix] > most[prefix]-own[prefix]+more[prefix] || n[suffix] > most[suffix]-own[suffix]+more[suffix] || dark > 1 || made > 1 || blood > 1 {
 		return ErrTogether
 	}
 	return nil
@@ -906,6 +946,9 @@ func (q *Ask) steps(b *bench) []do {
 			continue
 		}
 		sides(e.id, omenEssence, func(on int, uses ...string) {
+			if on != either && !e.omens {
+				return
+			}
 			add(Step{Do: "swap", Uses: uses, Adds: e.mods}, func(s situation) spread {
 				if !is(s, Rare) {
 					return nil
@@ -950,6 +993,18 @@ func (q *Ask) steps(b *bench) []do {
 				}
 				return b.forge(s, c.level, n)
 			})
+		}
+	}
+	if slices.ContainsFunc(q.Goals, func(g Goal) bool { return g.Mod.Blood }) {
+		for _, v := range vials {
+			if may := q.Item.bloodOf(v.tag); slices.ContainsFunc(may, func(m *Mod) bool { return b.goalOf(m) >= 0 }) {
+				add(Step{Do: "blood", Uses: []string{v.id}}, func(s situation) spread {
+					if !is(s, Rare) {
+						return nil
+					}
+					return b.bleed(s, may)
+				})
+			}
 		}
 	}
 	if q.New >= 0 {

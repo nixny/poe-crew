@@ -172,7 +172,8 @@ func TestReadTraps(t *testing.T) {
 		text, base, mods string
 		err              error
 	}{
-		{item("Jewels", "Rare", "X Y\nTime-Lost Ruby", "{ Prefix Modifier \"Cruel\" (Tier: 1) }\n5(4-7)% increased Fire Damage"), "", "", ErrBase},
+		{item("Jewels", "Rare", "X Y\nTime-Lost Ruby", "{ Prefix Modifier \"Flaming\" (Tier: 1) }\nSmall Passive Skills in Radius also grant 2(1-2)% increased Fire Damage"), "Time-Lost Ruby", "JewelRadiusFireDamage", nil},
+		{item("Jewels", "Rare", "X Y\nEmerald", "{ Crafted Fractured Prefix Modifier \"Delirious\" }\n+1 Suffix Modifier allowed"), "Emerald", "CraftedJewelAdditionalSuffixAllowed!+", nil},
 		{item("Charms", "Magic", "Analyst's Ruby Charm", "{ Prefix Modifier \"Analyst's\" (Tier: 1) }\n21(20-25)% increased Charges gained"), "", "", ErrBase},
 		{item("Rings", "Magic", "Sapphire Ring", "{ Implicit Modifier — Elemental, Cold, Resistance }\n+25(20-30)% to Cold Resistance"), "Sapphire Ring", "", nil},
 		{item("Rings", "Rare", "X Y\nGold Ring", "+68 to maximum Life\n+30 to Intelligence"), "", "", ErrShort},
@@ -181,7 +182,7 @@ func TestReadTraps(t *testing.T) {
 		{"Gegenstandsklasse: Einhandschwerter\nSeltenheit: Magisch\nRasiermesserscharfes Messer\n--------\nGegenstandsstufe: 80", "Messer", "", nil},
 		{item("Two Hand Maces", "Rare", "X Y\nAberrant Sledge", "{ Crafted Suffix Modifier \"of the Essence\" }\n+3 to Level of all Attack Skills"), "Aberrant Sledge", "EssenceAttackSkillLevel2H1+", nil},
 		{item("Body Armours", "Rare", "X Y\nSacramental Robe", "{ Crafted Prefix Modifier \"Essence's\" }\nAllocates Paragon"), "Sacramental Robe", "EssenceGrantedPassive+", nil},
-		{item("Belts", "Rare", "X Y\nHeavy Belt", "{ Crafted Suffix Modifier \"of Blood\" }\nLegacy of Ruby Flask"), "Heavy Belt", "?+", nil},
+		{item("Belts", "Rare", "X Y\nHeavy Belt", "{ Fractured Suffix Modifier \"of Blood\" }\nLegacy of Ruby Flask"), "Heavy Belt", "ConquerorsBeltMagebloodLegacy1!", nil},
 		{item("Rings", "Rare", "X Y\nSapphire Ring", "{ Prefix Modifier \"Stout\" (Tier: 4) }\n"+strings.Repeat("1(", 1<<20)), "", "", ErrNoItem},
 		{item("Rings", "Rare", "X Y\nSapphire Ring", "{ Prefix Modifier \"Stout\" (Tier: 4) }\n"+strings.Repeat("1(", 7<<10)), "Sapphire Ring", "IncreasedLife5", nil}, // at once
 		{item("Rings", "Rare", "X Y\nSapphire Ring", strings.Repeat("{ Prefix Modifier \"Stout\" (Tier: 4) }\n+80 to maximum Life\n", 15)), "", "", ErrNoItem},         // several items in one text
@@ -198,7 +199,7 @@ func TestReadTraps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = (&Ask{Item: &f.Item, Goals: []Goal{{mod(t, "IncreasedLife7")}}, Price: testPrice}).Ways(); !errors.Is(err, ErrHidden) {
+	if _, err = (&Ask{Item: &f.Item, Goals: []Goal{{Mod: mod(t, "IncreasedLife7")}}, Price: testPrice}).Ways(); !errors.Is(err, ErrHidden) {
 		t.Errorf("a hidden modifier: %v", err)
 	}
 }

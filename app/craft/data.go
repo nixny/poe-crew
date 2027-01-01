@@ -23,7 +23,8 @@ type Mod struct {
 	ID         string
 	Suffix     bool
 	Desecrated bool // comes only from the Well of Souls
-	Crafted    bool // comes only from an essence or an alloy
+	Crafted    bool // comes only from an essence, an alloy, a liquid emotion or a Bloodmark
+	Blood      bool // from a Bloodmark: then it is fractured, and not the one crafted modifier
 	Level      int  // the item level it needs
 	Type       string
 	Groups     []string // an item never has two modifiers of one group
@@ -37,6 +38,7 @@ type Mod struct {
 	loose bool     // its text is another one each time
 	where []tagWeight
 	adds  []string // tags it gives the item: they can keep other modifiers away
+	room  [2]int   // more or fewer prefixes and suffixes than without it
 }
 
 type tagWeight struct {
@@ -85,6 +87,13 @@ var lists = sync.OnceValue(func() *data {
 				Tags: split(f[7], ","), Name: f[9], NameDe: split(f[10], "/"), adds: split(f[12], ","),
 				En: split(f[13], `\n`), De: split(f[14], `\n`)}
 			m.Level, _ = strconv.Atoi(f[4])
+			m.Blood = m.Crafted && strings.HasPrefix(m.ID, "Conquerors")
+			for _, l := range m.En {
+				if x := allowing.FindStringSubmatch(l); x != nil {
+					n, _ := strconv.Atoi(x[1])
+					m.room[side(x[2] == "Suffix")] += n
+				}
+			}
 			for _, w := range split(f[8], ",") {
 				tag, on, _ := strings.Cut(w, ":")
 				m.where = append(m.where, tagWeight{tag, on != "0"})
@@ -100,6 +109,9 @@ var lists = sync.OnceValue(func() *data {
 				x, _ := strconv.ParseFloat(lo, 64)
 				y, _ := strconv.ParseFloat(hi, 64)
 				m.Values = append(m.Values, [2]float64{x, y})
+			}
+			if m.ID == "ConquerorsBeltMagebloodLegacy1" { // the files have a gap there
+				m.En, m.De = []string{"Legacy of a random Utility Flask"}, []string{"Vermächtnis eines zufälligen Hilfsfläschchens"}
 			}
 			if len(m.En) == 0 { // Essence of Delirium
 				m.loose, m.En, m.De = true, []string{"Allocates a random Notable Passive Skill"}, []string{"Teilt eine zufällige bedeutende passive Fertigkeit zu"}

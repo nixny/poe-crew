@@ -20,6 +20,9 @@ func TestPlayOdds(t *testing.T) {
 		ask(t, "Heavy Belt", 60, Magic, []Have{{Mod: mod(t, "IncreasedLife5")}}, "IncreasedLife4", "FireResist4"),
 		ask(t, "Sekhema Sandals", 82, Normal, nil, "MovementVelocity4", "FireResist4"),
 		ask(t, "Gemini Bow", 82, Rare, []Have{{Mod: mod(t, "LocalAddedFireDamage7"), Fractured: true}, {Mod: mod(t, "LocalIncreasedAttackSpeed3")}, {Mod: mod(t, "LocalIncreasedPhysicalDamagePercent3"), Dark: true}}, "LocalIncreasedAttackSpeed3"),
+		ask(t, "Ruby", 82, Rare, []Have{{Mod: mod(t, "JewelFireDamage")}, {Mod: mod(t, "JewelLifeRegeneration")}, {Mod: mod(t, "JewelArmour")}}, "JewelFireDamage", "CraftedJewelAdditionalSuffixAllowed", "JewelCriticalDamage"),
+		ask(t, "Time-Lost Sapphire", 82, Rare, []Have{{Mod: mod(t, "JewelRadiusColdDamage")}, {Mod: mod(t, "JewelRadiusManaonKill")}}, "JewelRadiusColdDamage", "JewelRadiusCastSpeed"),
+		ask(t, "Topaz Ring", 82, Rare, []Have{{Mod: mod(t, "IncreasedLife6")}, {Mod: mod(t, "FireResist4")}, {Mod: mod(t, "ColdResist2")}, {Mod: mod(t, "IncreasedMana4")}}, "ConquerorsMarakethRingReservationEfficiency1", "AlloyAttackSpeedRing1"),
 	} {
 		t.Run(q.Item.Base.En, func(t *testing.T) {
 			t.Parallel()
@@ -36,6 +39,8 @@ func TestPlayOdds(t *testing.T) {
 					tool.Omens, tool.Marks = set, nil
 					if tool.Do == "forge" {
 						tool.Marks = []int{0, 1}
+					} else if tool.Do == "blood" {
+						tool.Marks = []int{1}
 					}
 					if why := p.Why(tool); why != "" {
 						continue

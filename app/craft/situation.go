@@ -11,6 +11,32 @@ import (
 // Goal is a wanted modifier: this one, in the tier that needs Level or in a better one.
 type Goal struct {
 	Mod *Mod // the least tier that is good enough
+	Any int  // 0: it has to be there; else so many of all goals that say this have to be ("two of these three resistances")
+}
+
+// needed is how many of the goals that are a choice have to be there, and how many such goals there are.
+func needed(goals []Goal) (need, of int) {
+	for _, g := range goals {
+		if g.Any > 0 {
+			need, of = max(need, g.Any), of+1
+		}
+	}
+	return min(need, of), of
+}
+
+// Met says whether the goals are reached: has tells it for each.
+func Met(goals []Goal, has func(i int) bool) bool {
+	need, _ := needed(goals)
+	for i, g := range goals {
+		if has(i) {
+			if g.Any > 0 {
+				need--
+			}
+		} else if g.Any == 0 {
+			return false
+		}
+	}
+	return len(goals) > 0 && need <= 0
 }
 
 // Reached says whether this modifier is good enough.
@@ -100,7 +126,8 @@ func (g goalSet) has(i int) bool { return g>>i&1 > 0 }
 // bench is what the item and the goals are, for a whole calculation.
 type bench struct {
 	base  *Base
-	most  [3][2]int // prefixes and suffixes, by rarity
+	most  [3][2]int // prefixes and suffixes, by rarity, without what modifiers change about that
+	more  [2]int    // what an unwanted one on the item changes: it is fractured, as all of them are
 	level int
 	guess Guess
 	goals []Goal
@@ -116,9 +143,15 @@ type bench struct {
 
 func newBench(it *Item, goals []Goal, guess Guess) *bench {
 	b := &bench{base: it.Base, level: it.Level, guess: guess, goals: goals, item: it, byMin: map[int]*levels{}, dark: map[string]*levels{}, heavy: map[*Mod]float64{}}
+	own := rooms(it.Mods)
 	for r := range b.most {
 		b.most[r] = it.slots(Rarity(r))
+		if r > 0 {
+			b.most[r][prefix] -= own[prefix]
+			b.most[r][suffix] -= own[suffix]
+		}
 	}
+	b.more = rooms(slices.DeleteFunc(slices.Clone(it.Mods), func(h Have) bool { return b.goalOf(h.Mod) >= 0 }))
 	for _, m := range it.Base.Of() {
 		if m.Level <= it.Level && !m.Crafted {
 			b.pool = append(b.pool, m)
@@ -127,7 +160,7 @@ func newBench(it *Item, goals []Goal, guess Guess) *bench {
 	}
 	for i, g := range goals {
 		for j := range goals {
-			if i != j && !b.fits(j, g.Mod) {
+			if i != j && (!b.fits(j, g.Mod) || g.Mod.shares(goals[j].Mod)) { // two of a group: a choice between them
 				b.bars[i] |= 1 << j
 			}
 		}
@@ -366,16 +399,21 @@ func (b *bench) put(s situation, w ward, x int) (t situation, place uint8, ok bo
 
 func (b *bench) free(s *situation) [2]int {
 	n, most := b.used(s), b.most[s.rarity]
+	if b.more != ([2]int{}) && s.fractured() {
+		most[prefix] += b.more[prefix]
+		most[suffix] += b.more[suffix]
+	}
+	for i := range b.goals {
+		if x := b.goals[i].Mod.room; x != ([2]int{}) && has(s.goal[i]) {
+			most[prefix] += x[prefix]
+			most[suffix] += x[suffix]
+		}
+	}
 	return [2]int{most[0] - n[0], most[1] - n[1]}
 }
 
 func (b *bench) met(s *situation) bool {
-	for i := range b.goals {
-		if !has(s.goal[i]) {
-			return false
-		}
-	}
-	return true
+	return Met(b.goals, func(i int) bool { return has(s.goal[i]) })
 }
 
 func has(state uint8) bool { return state == there || state == thereLocked }
@@ -831,6 +869,51 @@ func (b *bench) forge(s situation, level, n int) spread {
 		}
 	}
 	return d
+}
+
+// bleed puts a Bloodmark in the place of an unwanted suffix, one that is in the way of a goal first. What it becomes is one of these,
+// each with the same chance, as nobody knows better, and fractured.
+func (b *bench) bleed(s situation, may []*Mod) spread {
+	if s.fractured() {
+		return nil
+	}
+	gone, ok := s, false
+	for i := range b.goals {
+		if (s.goal[i] == blocked || s.goal[i] == across) && b.sideOf(&s, i) == suffix && s.desecrated != uint8(3+i) && s.crafted != uint8(3+i) {
+			gone, ok = b.without(s, uint8(3+i)), true
+			break
+		}
+	}
+	if n := int(s.junk[suffix]); !ok {
+		if s.desecrated == 1+suffix {
+			n--
+		}
+		if s.crafted == 1+suffix {
+			n--
+		}
+		if n <= 0 {
+			return nil
+		}
+		gone.junk[suffix]--
+	}
+	out, all := spread{}, 0.0
+	for _, m := range may {
+		t, place := gone, uint8(0)
+		if i := b.goalOf(m); i >= 0 {
+			if !b.open(&t, i) {
+				continue
+			}
+			t.goal[i], place = there, uint8(3+i)
+		} else if t, place, ok = b.put(gone, b.ward(m), suffix); !ok {
+			continue
+		}
+		out[b.lock(t, place)]++
+		all++
+	}
+	for t := range out {
+		out[t] /= all
+	}
+	return out
 }
 
 // see turns the item into its situation.

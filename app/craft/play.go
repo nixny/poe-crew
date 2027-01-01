@@ -25,6 +25,7 @@ type Play struct {
 	*Kit
 	Rarity Rarity
 	Mods   []Piece
+	shift  [2]int // more or fewer places, without what modifiers on it change about them
 	Well   []*Mod
 	Echo   bool // three others can be shown once
 	echoes Tool
@@ -69,7 +70,11 @@ func NewKit(it *Item, goals []Goal) *Kit {
 
 // Play is the item as it was copied. text are the lines of it, as many as it has modifiers.
 func (k *Kit) Play(lines []Line) *Play {
-	p := &Play{Kit: k, Rarity: k.Item.Rarity}
+	p := &Play{Kit: k, Rarity: k.Item.Rarity, shift: k.Item.Base.Shift}
+	if s := k.Item.Shift; s != nil {
+		own := rooms(k.Item.Mods)
+		p.shift = [2]int{s[prefix] - own[prefix], s[suffix] - own[suffix]}
+	}
 	for i, h := range k.Item.Mods {
 		x := Piece{Have: h, Roll: []float64{0.5}}
 		if i < len(lines) {
@@ -81,7 +86,7 @@ func (k *Kit) Play(lines []Line) *Play {
 }
 
 // White is a new, plain one.
-func (k *Kit) White() *Play { return &Play{Kit: k} }
+func (k *Kit) White() *Play { return &Play{Kit: k, shift: k.Item.Base.Shift} }
 
 func (p *Play) clone() *Play {
 	q := *p
@@ -96,12 +101,29 @@ func (p *Play) Now() *Item {
 	for i, x := range p.Mods {
 		it.Mods[i] = x.Have
 	}
+	shift := p.places(0)
+	it.Shift = &shift
 	return &it
+}
+
+// places is how many more there are than others of its class have, beside n.
+func (p *Play) places(n int) [2]int {
+	out := [2]int{p.shift[prefix] + n, p.shift[suffix] + n}
+	for i := range p.Mods {
+		out[prefix] += p.Mods[i].room[prefix]
+		out[suffix] += p.Mods[i].room[suffix]
+	}
+	return out
+}
+
+func (p *Play) slots(r Rarity) [2]int {
+	shift := p.places(0)
+	return (&Item{Base: p.Item.Base, Shift: &shift}).slots(r)
 }
 
 // Room is how many places are free now, and how many there are: a magic item has one each.
 func (p *Play) Room() (free, most [2]int) {
-	most = p.Item.slots(p.Rarity)
+	most = p.slots(p.Rarity)
 	free = most
 	for _, x := range p.Mods {
 		free[side(x.Suffix)]--
@@ -120,12 +142,7 @@ func (p *Play) has(goal int) bool {
 
 // Done says whether all goals are on it.
 func (p *Play) Done() bool {
-	for i := range p.Goals {
-		if !p.has(i) {
-			return false
-		}
-	}
-	return len(p.Goals) > 0
+	return Met(p.Goals, p.has)
 }
 
 // ── The currencies ──
@@ -155,6 +172,11 @@ func (k *Kit) ToolBox() (out []Tool) {
 	}
 	put("bone", bones[k.Item.Base.boneKind()])
 	put("forge", marks[k.Item.Base.kind()])
+	for _, v := range vials {
+		if len(k.Item.Base.blood(v.tag)) > 0 {
+			out = append(out, Tool{Do: "blood", ID: v.id})
+		}
+	}
 	return out
 }
 
@@ -220,6 +242,9 @@ func (t *Tool) orb() orb {
 			}
 		}
 	}
+	if t.Do == "blood" {
+		return orb{t.ID, 65, 0}
+	}
 	return orb{id: t.ID}
 }
 
@@ -227,6 +252,16 @@ func (k *Kit) essence(id string) *essence {
 	for _, e := range k.Item.Base.essences() {
 		if e.id == id {
 			return &e
+		}
+	}
+	return nil
+}
+
+// blood are those that a Bloodmark in this place can become.
+func (p *Play) blood(t *Tool) []*Mod {
+	for _, v := range vials {
+		if v.id == t.ID && len(t.Marks) == 1 {
+			return slices.DeleteFunc(p.Item.bloodOf(v.tag), func(m *Mod) bool { return p.taken(m, t.Marks[0]) })
 		}
 	}
 	return nil
@@ -346,7 +381,7 @@ func (p *Play) Why(t Tool) string {
 				}
 			} else if t.Do == "swap" && loose(on) == 0 {
 				return "empty"
-			} else if t.Do == "essence" && p.Item.slots(Rare)[x] <= p.count(x) {
+			} else if t.Do == "essence" && p.slots(Rare)[x] <= p.count(x) {
 				return "full"
 			}
 		}
@@ -358,7 +393,7 @@ func (p *Play) Why(t Tool) string {
 		} else if room == 0 && loose(on) == 0 {
 			return "empty"
 		}
-	case "forge":
+	case "forge", "blood":
 		if p.Rarity != Rare {
 			return "rare"
 		} else if fixed {
@@ -369,7 +404,7 @@ func (p *Play) Why(t Tool) string {
 				return "mark"
 			}
 		}
-		if len(t.Marks) == 0 {
+		if len(t.Marks) == 0 || t.Do == "blood" && (len(t.Marks) > 1 || !p.Mods[t.Marks[0]].Suffix) {
 			return "mark"
 		}
 	default:
@@ -454,7 +489,7 @@ func (p *Play) gone(t *Tool, comes *Mod) []float64 {
 			return nil
 		}
 	case "chaos", "annul":
-	case "forge":
+	case "forge", "blood":
 		out := make([]float64, len(p.Mods))
 		for _, i := range t.Marks {
 			out[i] = 1
@@ -536,9 +571,9 @@ func (p *Play) Odds(t Tool) *Odds {
 	}
 	switch t.Do {
 	case "magic":
-		o.Hit = one(p, -1, p.Item.slots(Magic), 1)
+		o.Hit = one(p, -1, p.slots(Magic), 1)
 	case "regal":
-		o.Hit = one(p, -1, p.Item.slots(Rare), 1)
+		o.Hit = one(p, -1, p.slots(Rare), 1)
 	case "augment":
 		o.Hit = one(p, -1, most, 1)
 	case "exalt":
@@ -579,7 +614,7 @@ func (p *Play) Odds(t Tool) *Odds {
 			}
 		}
 		missing = func(m *Mod) bool { return p.Goal(m) >= 0 }
-		one(q, -1, p.Item.slots(Rare), 1)
+		one(q, -1, q.slots(Rare), 1)
 		if len(p.Goals) > 0 {
 			white := q.Now()
 			white.Rarity = Rare
@@ -607,6 +642,18 @@ func (p *Play) Odds(t Tool) *Odds {
 			come[m] += 1 / float64(len(mods))
 			if missing(m) {
 				o.Hit += 1 / float64(len(mods))
+			}
+		}
+	case "blood":
+		mods := p.blood(&t)
+		for _, m := range mods {
+			come[m] = 1 / float64(len(mods))
+			if missing(m) {
+				o.Hit += 1 / float64(len(mods))
+			}
+			if come[m] > 0 {
+				o.Come = append(o.Come, Come{m, come[m]})
+				delete(come, m)
 			}
 		}
 	case "fracture":
@@ -776,7 +823,7 @@ func (p *Play) Use(r *rand.Rand, t Tool) (*Play, Change) {
 	}
 	add := func(times, on int, h Have) {
 		for range times {
-			if m := q.throwOne(r, least, on, q.Item.slots(q.Rarity)); m != nil {
+			if m := q.throwOne(r, least, on, q.slots(q.Rarity)); m != nil {
 				h.Mod = m
 				x := q.roll(r, h)
 				q.Mods, c.Come = append(q.Mods, x), append(c.Come, x)
@@ -824,6 +871,11 @@ func (p *Play) Use(r *rand.Rand, t Tool) (*Play, Change) {
 	case "bone":
 		q.Echo, q.echoes = t.with(idEchoes), t
 		q.show(r)
+	case "blood": // what was there has gone above
+		if may := p.blood(&t); len(may) > 0 {
+			x := q.roll(r, Have{Mod: may[r.IntN(len(may))], Fractured: true})
+			q.Mods, c.Come = append(q.Mods, x), append(c.Come, x)
+		}
 	case "forge":
 		q.Mods = nil
 		sides := []int{}
@@ -996,6 +1048,18 @@ func (p *Play) toolOf(s *Step) *Tool {
 	t := &Tool{Do: s.Do}
 	switch s.Do {
 	case "new":
+		return t
+	case "blood": // one suffix, what is in the way of a goal first
+		t.ID = s.Uses[0]
+		for i, x := range p.Mods {
+			if x.Suffix && p.Goal(x.Mod) < 0 && !x.Made && !x.dark() && !x.Fractured {
+				if in := slices.ContainsFunc(p.Goals, func(g Goal) bool { return g.Mod.shares(x.Mod) }); in || t.Marks == nil {
+					if t.Marks = []int{i}; in {
+						break
+					}
+				}
+			}
+		}
 		return t
 	case "forge": // all that are unwanted at once
 		t.ID = s.Uses[0]

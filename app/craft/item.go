@@ -42,12 +42,14 @@ var (
 )
 
 var (
-	header   = regexp.MustCompile(`^\{ ([^"—]*?)(?: "([^"]*)")?(?: \((?:Tier|Level): (\d+)\))?(?: \([^)]*\))?(?: — .*)? \}$`)
-	itemLvl  = regexp.MustCompile(`^(?:Item Level|Gegenstandsstufe): (\d+)`)
-	numbers  = regexp.MustCompile(`[+-]?\d[\d.,]*(?:\([^()]{0,40}\))?|[+-]?\([\d.,+-]+\)`)
-	rolled   = regexp.MustCompile(`([+-]?\d[\d.]*)\((-?\d[\d.]*)-(-?\d[\d.]*)\)`)
-	values   = regexp.MustCompile(`\d[\d.]*(\([^()]{0,40}\))`)
-	ranges   = regexp.MustCompile(`(\d)\([^()]{0,40}\)`)
+	header  = regexp.MustCompile(`^\{ ([^"—]*?)(?: "([^"]*)")?(?: \((?:Tier|Level): (\d+)\))?(?: \([^)]*\))?(?: — .*)? \}$`)
+	itemLvl = regexp.MustCompile(`^(?:Item Level|Gegenstandsstufe): (\d+)`)
+	numbers = regexp.MustCompile(`[+-]?\d[\d.,]*(?:\([^()]{0,40}\))?|[+-]?\([\d.,+-]+\)`)
+	rolled  = regexp.MustCompile(`([+-]?\d[\d.]*)\((-?\d[\d.]*)-(-?\d[\d.]*)\)`)
+	values  = regexp.MustCompile(`\d[\d.]*(\([^()]{0,40}\))`)
+	ranges  = regexp.MustCompile(`(\d)\([^()]{0,40}\)`)
+	// A Time-Lost jewel says with each modifier which passive skills have it; the lists do not.
+	radius   = regexp.MustCompile(`^(?:\S+ Passive Skills in Radius also grant|\S+ passive Fertigkeiten im \S+ (?:gewähren|verleihen) \S+):? `)
 	allowing = regexp.MustCompile(`^([+-]\d) (Prefix|Suffix|Präfix|Suffix)-?\s?Modif\S* (?:allowed|erlaubt)`)
 )
 
@@ -198,10 +200,7 @@ func Read(text string) (*Found, error) {
 // findBases finds the kinds of items of that name, the longest name first. A magic item's name has its modifiers around
 // it, and some of them look like the start of another kind: Heavy + Crown Mace.
 func findBases(name string, within bool) []*Base {
-	name = " " + strings.TrimSuffix(strings.ToLower(name), " (hochwertig)") + " "         // "Superior": the German game has it behind the name
-	if strings.Contains(name, " time-lost ") || strings.Contains(name, " zeitverloren") { // jewels of their own kind
-		return nil
-	}
+	name = " " + strings.TrimSuffix(strings.ToLower(name), " (hochwertig)") + " " // "Superior": the German game has it behind the name
 	var fit []string
 	for n := range lists().bases {
 		if x := " " + n + " "; strings.HasSuffix(name, x) || within && strings.Contains(name, x) { // "Superior …"
@@ -299,8 +298,13 @@ func (b *Base) line(kind, name string, tier int, text []string, level int) Line 
 
 // shape is a modifier's text without its numbers.
 func shape(lines []string) string {
-	s := strings.ToLower(numbers.ReplaceAllString(strings.Join(lines, " "), "#"))
+	s := strings.ToLower(numbers.ReplaceAllString(radius.ReplaceAllString(strings.Join(lines, " "), ""), "#"))
 	s, _, _ = strings.Cut(s, " — ")
+	for _, of := range []string{"legacy of ", "vermächtnis "} { // which one it is differs
+		if strings.HasPrefix(s, of) {
+			return of
+		}
+	}
 	return s
 }
 

@@ -5,7 +5,8 @@
 //
 //	go run data_gen.go <folder with en/ and de/, each with mods and base_items .min.json; en/ also with mods_by_base>
 //
-// essences.tsv beside it says which essence is sure to add what to which kinds of items; it is kept by hand.
+// essences.tsv beside it says which essence, alloy or liquid emotion is sure to add what to which kinds of items (classes, or
+// single ones by name); it is kept by hand.
 //
 // The lines: b(ase), English, German, class, tags, more or fewer
 // prefixes and suffixes than others; m(odifier), id, p(refix) or s(uffix), "", d(esecrated) or
@@ -163,8 +164,8 @@ var (
 // crafted; only: it is nothing else. The number follows from the names of the game's stats, a line of the text each; checked on 31 December 2026 against
 // the lists of Path of Building and Exiled Exchange 2. A line without a least value is only looked for.
 func (m mod) sought(id string, only, made bool) string {
-	if slices.Contains(unknown, id) {
-		return ""
+	if slices.Contains(unknown, id) || strings.Contains(id, "JewelRadius") || strings.Contains(id, "RadiusJewel") {
+		return "" // of a Time-Lost jewel: the site has "Passive Skills in Radius also grant" apart, and which of them is which the files do not say
 	}
 	out, stats, lines := []string{}, m.Stats, strings.Split(strings.TrimSpace(link.ReplaceAllString(m.Text, "$1")), "\n")
 	for _, l := range lines {
@@ -242,7 +243,7 @@ func main() {
 			tags, any := strings.Split(tagList, ","), false
 			for _, id := range x.Bases {
 				b := bases[id]
-				if b.Release != "released" || b.Name == "" || strings.Contains(b.Name, "[DNT") || slices.Contains(b.Tags, "not_for_sale") {
+				if b.Release != "released" || b.Name == "" || strings.Contains(b.Name, "[DNT") || class != "Jewels" && slices.Contains(b.Tags, "not_for_sale") {
 					continue
 				}
 				short[b.Class] = true

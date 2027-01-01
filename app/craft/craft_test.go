@@ -52,7 +52,7 @@ func ask(t testing.TB, base string, level int, r Rarity, have []Have, goals ...s
 	}
 	q := &Ask{Item: &Item{Base: b, Level: level, Rarity: r, Mods: have}, Price: testPrice, New: 1, Click: 3.7}
 	for _, g := range goals {
-		q.Goals = append(q.Goals, Goal{mod(t, g)})
+		q.Goals = append(q.Goals, Goal{Mod: mod(t, g)})
 	}
 	return q
 }
@@ -373,7 +373,7 @@ func TestAddEverywhere(t *testing.T) {
 		for range 3 {
 			q := &Ask{Item: &Item{Base: base, Level: 40 + r.IntN(45), Rarity: Rare}}
 			for range 1 + r.IntN(4) {
-				q.Goals = append(q.Goals, Goal{pool[r.IntN(len(pool))]})
+				q.Goals = append(q.Goals, Goal{Mod: pool[r.IntN(len(pool))]})
 				if q.Check() != nil {
 					q.Goals = q.Goals[:len(q.Goals)-1]
 				}
