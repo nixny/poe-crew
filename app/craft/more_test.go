@@ -33,7 +33,12 @@ func follow(t *testing.T, q *Ask, within float64) []*Way {
 		p := player(q)
 		out := g.Run(p, true, 2000, 3*time.Second, 11)
 		t.Logf("%-5s %-8s said %.0f, counted %.0f; clicks %.0f, %.0f; %d tries, %d lost", w.Kind, w.Next.Do, w.Mean[Middle], out.Mean(), w.Steps, out.Clicks, len(out.Costs), out.Lost)
-		near(t, w.Kind+" average", out.Mean()/w.Mean[Middle], 1, within)
+		// A slow computer gets to few tries, and their average is off by chance: that much is allowed for. With all 2,000 it is a few percent.
+		mean, n, far := out.Mean(), float64(len(out.Costs)), 0.0
+		for _, c := range out.Costs {
+			far += (c - mean) * (c - mean)
+		}
+		near(t, w.Kind+" average", mean/w.Mean[Middle], 1, max(within, 4*math.Sqrt(far)/n/w.Mean[Middle]))
 		if out.Lost*50 > len(out.Costs) {
 			t.Errorf("%s: %d tries lost of %d", w.Kind, out.Lost, len(out.Costs))
 		}
