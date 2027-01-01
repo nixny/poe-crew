@@ -8,7 +8,7 @@ You need only one of these two files: [how to install it](https://github.com/nix
 
 *Deutsch:* Du brauchst nur eine dieser beiden Dateien: [so installierst du Crew](https://github.com/nixny/poe-crew/blob/main/docs/de/installieren.md). Die übrigen sind für einen eigenen Crew-Server, für die Updates der App und zum Prüfen der Signaturen.
 
-## New since 2.1.1
+## New in 2.2.0
 
 - **Crafting: goals can be a choice.** "Two of these three resistances are enough": switch a goal from "required" to "choice" and say how many of them you need. That is often far cheaper, and the card in the overlay and the search on the trade site go by it too.
 - **More ways to craft**: jewels with liquid emotions, also Time-Lost ones, alloys, and Bloodmarks. They are in the plan where they help, and in the simulator to try out.
